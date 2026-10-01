@@ -1,0 +1,330 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Auth Models ────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  studentId     String?   @unique
+  departmentId  String?
+  batch         String?
+  role          Role      @default(STUDENT)
+  isBanned      Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  department Department? @relation(fields: [departmentId], references: [id])
+  accounts   Account[]
+  sessions   Session[]
+
+  classSchedules    ClassSchedule[]
+  semesterRecords   SemesterRecord[]
+  posts             Post[]
+  comments          Comment[]
+  resources         Resource[]
+  busUpdates        BusUpdate[]
+  assignments       Assignment[]
+  facultyReviews    FacultyReview[]
+  pushSubscriptions PushSubscription[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── App Models ─────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+model Department {
+  id     String @id @default(cuid())
+  name   String
+  code   String @unique
+  school String
+
+  users     User[]
+  posts     Post[]
+  faculties Faculty[]
+  resources Resource[]
+  programs  Program[]
+  courses   Course[]
+}
+
+model Program {
+  id             String @id @default(cuid())
+  name           String
+  code           String @unique
+  departmentId   String
+  totalCredits   Int?
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+}
+
+model Course {
+  id           String @id @default(cuid())
+  code         String @unique
+  title        String
+  credits      Float
+  departmentId String?
+
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+}
+
+model ClassSchedule {
+  id                 String  @id @default(cuid())
+  userId             String
+  courseName         String
+  courseCode          String?
+  teacher            String?
+  room               String?
+  dayOfWeek          Int // 0=Sunday, 1=Monday, etc.
+  startTime          String // "HH:mm" format
+  endTime            String // "HH:mm" format
+  color              String  @default("#3b82f6")
+  alarmEnabled       Boolean @default(true)
+  alarmMinutesBefore Int     @default(15)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SemesterRecord {
+  id             String @id @default(cuid())
+  userId         String
+  semesterName   String
+  semesterNumber Int
+  gpa            Float?
+  totalCredits   Int    @default(0)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseGrades CourseGrade[]
+}
+
+model CourseGrade {
+  id           String @id @default(cuid())
+  semesterId   String
+  courseName   String
+  credits      Float
+  grade        String
+  gradePoint   Float
+
+  semester SemesterRecord @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+}
+
+model Post {
+  id           String   @id @default(cuid())
+  userId       String
+  departmentId String?
+  title        String
+  content      String   @db.Text
+  tags         String[] @default([])
+  upvotes      Int      @default(0)
+  downvotes    Int      @default(0)
+  isAnonymous  Boolean  @default(false)
+  isApproved   Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+  comments   Comment[]
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  postId      String
+  userId      String
+  content     String   @db.Text
+  isAnonymous Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Resource {
+  id            String  @id @default(cuid())
+  userId        String
+  title         String
+  description   String? @db.Text
+  courseCode     String?
+  departmentId  String?
+  fileUrl       String
+  fileType      String
+  downloadCount Int     @default(0)
+  rating        Float   @default(0)
+  isApproved    Boolean @default(true)
+  createdAt     DateTime @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+}
+
+model BusUpdate {
+  id        String   @id @default(cuid())
+  userId    String
+  routeName String
+  location  String
+  direction String?
+  note      String?  @db.Text
+  reportedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BusSession {
+  id                 String   @id @default(cuid())
+  routeId            String
+  driverPin          String?
+  validationPhotoUrl String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  
+  locations          BusLocation[]
+}
+
+model BusLocation {
+  id        String   @id @default(cuid())
+  sessionId String
+  latitude  Float
+  longitude Float
+  speed     Float?
+  heading   Float?
+  timestamp DateTime @default(now())
+
+  session BusSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+model Assignment {
+  id           String           @id @default(cuid())
+  userId       String
+  title        String
+  description  String?          @db.Text
+  courseCode    String?
+  status       AssignmentStatus @default(TODO)
+  dueDate      DateTime
+  reminderSent Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum AssignmentStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Announcement {
+  id        String           @id @default(cuid())
+  adminId   String
+  title     String
+  content   String           @db.Text
+  type      AnnouncementType @default(GENERAL)
+  eventDate DateTime?
+  createdAt DateTime         @default(now())
+}
+
+enum AnnouncementType {
+  GENERAL
+  EVENT
+  URGENT
+}
+
+model Faculty {
+  id                 String  @id @default(cuid())
+  name               String
+  designation        String?
+  email              String?
+  photoUrl           String?
+  initials           String?
+  room               String?
+  avgTeachingQuality Float   @default(0)
+  avgGradingFairness Float   @default(0)
+  avgHelpfulness     Float   @default(0)
+  overallRating      Float   @default(0)
+  totalReviews       Int     @default(0)
+
+  departments Department[]
+  reviews     FacultyReview[]
+}
+
+model FacultyReview {
+  id              String   @id @default(cuid())
+  facultyId       String
+  userId          String
+  teachingQuality Int // 1-5
+  gradingFairness Int // 1-5
+  helpfulness     Int // 1-5
+  reviewText      String   @db.Text
+  isApproved      Boolean  @default(true)
+  isFlagged       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([facultyId, userId]) // One review per student per faculty
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @db.Text
+  p256dhKey String
+  authKey   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
