@@ -1,0 +1,63 @@
+[
+  {
+    "code": "CSE 101",
+    "title": "Introduction to Computer Systems",
+    "credits": 3,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "CSE 102",
+    "title": "Structured Programming Language",
+    "credits": 3,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "CSE 103",
+    "title": "Structured Programming Language Lab",
+    "credits": 1.5,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "CSE 201",
+    "title": "Discrete Mathematics",
+    "credits": 3,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "CSE 203",
+    "title": "Data Structures",
+    "credits": 3,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "CSE 204",
+    "title": "Data Structures Lab",
+    "credits": 1.5,
+    "program": "B.Sc. in Computer Science & Engineering"
+  },
+  {
+    "code": "EEE 101",
+    "title": "Electrical Circuits I",
+    "credits": 3,
+    "program": "B.Sc in Electrical & Electronic Engineering"
+  },
+  {
+    "code": "BBA 101",
+    "title": "Principles of Management",
+    "credits": 3,
+    "program": "Bachelor of Business Administration"
+  },
+  {
+    "code": "ENG 101",
+    "title": "Foundation English",
+    "credits": 3,
+    "program": "BA (Hons) in English"
+  },
+  {
+    "code": "ECO 101",
+    "title": "Principles of Microeconomics",
+    "credits": 3,
+    "program": "BSS (Hons.) in Economics"
+  }
+]
+

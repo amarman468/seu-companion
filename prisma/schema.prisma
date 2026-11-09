@@ -36,6 +36,7 @@ model User {
   semesterRecords   SemesterRecord[]
   posts             Post[]
   comments          Comment[]
+  postVotes         PostVote[]
   resources         Resource[]
   busUpdates        BusUpdate[]
   assignments       Assignment[]
@@ -135,6 +136,8 @@ model ClassSchedule {
   alarmMinutesBefore Int     @default(15)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model SemesterRecord {
@@ -143,10 +146,12 @@ model SemesterRecord {
   semesterName   String
   semesterNumber Int
   gpa            Float?
-  totalCredits   Int    @default(0)
+  totalCredits   Float  @default(0)
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   courseGrades CourseGrade[]
+
+  @@index([userId])
 }
 
 model CourseGrade {
@@ -158,6 +163,8 @@ model CourseGrade {
   gradePoint   Float
 
   semester SemesterRecord @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@index([semesterId])
 }
 
 model Post {
@@ -177,6 +184,30 @@ model Post {
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   department Department? @relation(fields: [departmentId], references: [id])
   comments   Comment[]
+  votes      PostVote[]
+
+  @@index([userId])
+  @@index([departmentId])
+}
+
+enum VoteType {
+  UP
+  DOWN
+}
+
+model PostVote {
+  id        String   @id @default(cuid())
+  userId    String
+  postId    String
+  type      VoteType
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([userId])
+  @@index([postId])
 }
 
 model Comment {
@@ -189,6 +220,9 @@ model Comment {
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([postId])
 }
 
 model Resource {
@@ -207,6 +241,9 @@ model Resource {
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   department Department? @relation(fields: [departmentId], references: [id])
+
+  @@index([userId])
+  @@index([departmentId])
 }
 
 model BusUpdate {
@@ -220,6 +257,8 @@ model BusUpdate {
   expiresAt  DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model BusSession {
@@ -243,6 +282,8 @@ model BusLocation {
   timestamp DateTime @default(now())
 
   session BusSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 model Assignment {
@@ -257,6 +298,8 @@ model Assignment {
   createdAt    DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum AssignmentStatus {
@@ -316,6 +359,8 @@ model FacultyReview {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([facultyId, userId]) // One review per student per faculty
+  @@index([userId])
+  @@index([facultyId])
 }
 
 model PushSubscription {
