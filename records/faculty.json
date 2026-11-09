@@ -1,0 +1,2864 @@
+[
+  {
+    "name": "A N M Zahid Hossain Milkan",
+    "designation": "Lecturer",
+    "email": "anmzahid.milkan@seu.edu.bd",
+    "initials": "ANM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/a_n_m_zahid_hossain_milkan.webp",
+    "departments": []
+  },
+  {
+    "name": "Abdul Barik",
+    "designation": "Lecturer",
+    "email": "abdul.barik@seu.edu.bd",
+    "initials": "AB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/abdul_barik.webp",
+    "departments": []
+  },
+  {
+    "name": "Abdullah Al Amin",
+    "designation": "Coordinator & Lecturer",
+    "email": "abdullah.alamin@seu.edu.bd",
+    "initials": "AAA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/abdullah_al_amin.webp",
+    "departments": []
+  },
+  {
+    "name": "Abdullah Al Hasan",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "abdullah.hasan@seu.edu.bd",
+    "initials": "AAH",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Abid Ahmad",
+    "designation": "Lecturer",
+    "email": "abid.ahmad@seu.edu.bd",
+    "initials": "AA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/abid_ahmad.webp",
+    "departments": []
+  },
+  {
+    "name": "Adib Md. Ridwan",
+    "designation": "Lecturer",
+    "email": "adib.ridwan@seu.edu.bd",
+    "initials": "AR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/adib_md_ridwan.webp",
+    "departments": []
+  },
+  {
+    "name": "Adiba Murtaza",
+    "designation": "Assistant Professor",
+    "email": "adiba.murtaza@seu.edu.bd",
+    "initials": "AM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Afifa Parvin",
+    "designation": "Assistant Professor",
+    "email": "afifa.parvin@seu.edu.bd",
+    "initials": "AP",
+    "room": null,
+    "photoUrl": "/faculty_extracted/afifa_parvin.webp",
+    "departments": []
+  },
+  {
+    "name": "Anik Mahmud Shanto",
+    "designation": "Lecturer",
+    "email": "anik.mahmudshanto@seu.edu.bd",
+    "initials": "AMS",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Anika Shormily Meem",
+    "designation": "Lecturer",
+    "email": "anika.shormilymeem@seu.edu.bd",
+    "initials": "ASM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/anika_shormily_meem.webp",
+    "departments": []
+  },
+  {
+    "name": "Arfan Ahmed",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "arfan.ahmed@seu.edu.bd",
+    "initials": "AA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/arfan_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Arif Rafid",
+    "designation": "Lecturer",
+    "email": "arif.rafid@seu.edu.bd",
+    "initials": "AR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/arif_rafid.webp",
+    "departments": []
+  },
+  {
+    "name": "Ashfaq Ferdous",
+    "designation": "Lecturer",
+    "email": "ashfaq.ferdous@seu.edu.bd",
+    "initials": "AF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ashfaq_ferdous.webp",
+    "departments": []
+  },
+  {
+    "name": "Ashik Das",
+    "designation": "Coordinator & Lecturer",
+    "email": "ashik.das@seu.edu.bd",
+    "initials": "AD",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ashik_das.webp",
+    "departments": []
+  },
+  {
+    "name": "Ashiqur Rasul",
+    "designation": "Lecturer",
+    "email": "ashiqur.rasul@seu.edu.bd",
+    "initials": "AR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ashiqur_rasul.webp",
+    "departments": []
+  },
+  {
+    "name": "Atiqul Alam Chowdhury",
+    "designation": "Lecturer",
+    "email": "atiqul.alamchowdhury@seu.edu.bd",
+    "initials": "AAC",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Azra Mahjabin Nirjhor",
+    "designation": "Lecturer",
+    "email": "azra.mahjabinnirjhor@seu.edu.bd",
+    "initials": "AMN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/azra_mahjabin_nirjhor.webp",
+    "departments": []
+  },
+  {
+    "name": "Bahreen Khan",
+    "designation": "Chairman & Assistant Professor",
+    "email": "dlj.chair@seu.edu.bd",
+    "initials": "BK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/bahreen_khan.webp",
+    "departments": []
+  },
+  {
+    "name": "Basra Sultana",
+    "designation": "Lecturer",
+    "email": "basra.sultana@seu.edu.bd",
+    "initials": "BS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/basra_sultana.webp",
+    "departments": []
+  },
+  {
+    "name": "Borhan Ul Arif",
+    "designation": "Lecturer",
+    "email": "borhan.ularif@seu.edu.bd",
+    "initials": "BUA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/borhan_ul_arif.webp",
+    "departments": []
+  },
+  {
+    "name": "Dewan Abul Fatah Naeem",
+    "designation": "Lecturer",
+    "email": "dewanfatah.naeem@seu.edu.bd",
+    "initials": "DAF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dewan_abul_fatah_naeem.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. A. B. M. Foisal",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "abm.foisal@seu.edu.bd",
+    "initials": "ABM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_a_b_m_foisal.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Abdullah Al Mahfazur Rahman",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "amrahman@seu.edu.bd",
+    "initials": "AAM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_abdullah_al_mahfazur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Abdullah-Al-Mamun",
+    "designation": "Assistant Professor",
+    "email": "dr.abdullahalmamun@seu.edu.bd",
+    "initials": "AAM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Abul Barkat Mollah Sayeed Ud Doulah",
+    "designation": "Associate Professor",
+    "email": "sayeed.doulah@seu.edu.bd",
+    "initials": "ABM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Abul Hasanat Alamgir",
+    "designation": "Director, IRT & Professor",
+    "email": "director.irt@seu.edu.bd",
+    "initials": "AHA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__abul_hasanat_alamgir.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Anika Nashat Matin Mridula",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "anika.mridula@seu.edu.bd",
+    "initials": "ANM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_anika_nashat_matin_mridula.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Arun Kanti Guha",
+    "designation": "Treasurer & Professor",
+    "email": "arun.guha@seu.edu.bd",
+    "initials": "AKG",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_arun_kanti_guha.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Engr. Moyinul Islam",
+    "designation": "Assistant Professor",
+    "email": "moyinul.islam@seu.edu.bd",
+    "initials": "MI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_engr_moyinul_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Faieza Chowdhury",
+    "designation": "Assistant Professor",
+    "email": "faieza.chowdhur@seu.edu.bd",
+    "initials": "FC",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__faieza_chowdhury.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Farhana Ferdousi",
+    "designation": "Director, DBA & Associate Professor",
+    "email": "bba.director@seu.edu.bd",
+    "initials": "FF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_farhana_ferdousi.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Fatema Nasrin",
+    "designation": "Assistant Professor",
+    "email": "fatema.nasrin@seu.edu.bd",
+    "initials": "FN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__fatema_nasrin.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Fuad Hasan",
+    "designation": "Director, MBA & Professor",
+    "email": "mba.director@seu.edu.bd",
+    "initials": "FH",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Gazi Zahirul Islam",
+    "designation": "Associate Professor",
+    "email": "gazi.islam@seu.edu.bd",
+    "initials": "GZI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__gazi_zahirul_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Habiba Begum",
+    "designation": "Assistant Professor",
+    "email": "habiba.begum@seu.edu.bd",
+    "initials": "HB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__habiba_begum.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Israt Jahan Bulbul",
+    "designation": "Chairman & Associate Professor",
+    "email": "pharm.chair@seu.edu.bd",
+    "initials": "IJB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_israt_jahan_bulbul.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Jasia Tahzeeda",
+    "designation": "Assistant Professor",
+    "email": "jasia.tahzeeda@seu.edu.bd",
+    "initials": "JT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_jasia_tahzeeda.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mahjabin Mobarak",
+    "designation": "Associate Professor",
+    "email": "mahajbin.m@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_mahjabin_mobarak.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Masud Ur Rashid",
+    "designation": "Chairman & Professor",
+    "email": "arch.chair@seu.edu.bd",
+    "initials": "MUR",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Ahsanuzzaman Nishu",
+    "designation": "Assistant Professor",
+    "email": "md.ahsanuzzamannishu@seu.edu.bd",
+    "initials": "AN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_ahsanuzzaman_nishu.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Arafat Hossain",
+    "designation": "Assistant Professor",
+    "email": "arafat.hossain@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Asif Hossain",
+    "designation": "Associate Professor",
+    "email": "asif.hossain@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_asif_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Ayub Ali",
+    "designation": "Assistant Professor",
+    "email": "ali.ayub@seu.edu.bd",
+    "initials": "AA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_ayub_ali.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Azizur Rahman",
+    "designation": "Assistant Professor",
+    "email": "azizur.rahman@seu.edu.bd",
+    "initials": "AR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__md__azizur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Latiful Haque",
+    "designation": "Assistant Professor",
+    "email": "md.latifulhaque@seu.edu.bd",
+    "initials": "LH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_latiful_haque.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Maruf Hassan",
+    "designation": "Director, CCS & Associate Professor",
+    "email": "director.ccs@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__md__maruf_hassan.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Ruhul Amin",
+    "designation": "Associate Professor",
+    "email": "dr.mdruhulamin@seu.edu.bd",
+    "initials": "RA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_ruhul_amin.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Shahjalal",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "md.shahjalal@seu.edu.bd",
+    "initials": "S",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_shahjalal.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Shamim Alam",
+    "designation": "Coordinator & Associate Professor",
+    "email": "shamim.alam@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__md__shamim_alam.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Md. Shelim Miah",
+    "designation": "Associate Professor",
+    "email": "shelim.miah@seu.edu.bd",
+    "initials": "SM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_md_shelim_miah.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mohammad Abu Nayeem",
+    "designation": "Director, CML & Assistant Professor",
+    "email": "abu.nayeem@seu.edu.bd",
+    "initials": "AN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__mohammad_abu_nayeem.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mohammad Lutful Hakim",
+    "designation": "Assistant Professor",
+    "email": "lutful.hakim@seu.edu.bd",
+    "initials": "LH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_mohammad_lutful_hakim.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mohammed Ashikur Rahman",
+    "designation": "Associate Professor",
+    "email": "ashikur.rahman@seu.edu.bd",
+    "initials": "MAR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_mohammed_ashikur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mohammed Shamsul Hoque",
+    "designation": "Dean, SASS & Professor",
+    "email": "dean.sass@seu.edu.bd",
+    "initials": "MSH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_mohammed_shamsul_hoque.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Mst. Shahanaz Khanam",
+    "designation": "Associate Professor",
+    "email": "shahanaz.khanam@seu.edu.bd",
+    "initials": "MSK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__mst__shahanaz_khanam.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Muhammad Fazle Ramzan Khan",
+    "designation": "Coordinator & Associate Professor",
+    "email": "muhammad.fazleramzan@seu.edu.bd",
+    "initials": "FRK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_muhammad_fazle_ramzan_khan.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Muhammad Tofazzel Hossain",
+    "designation": "Assistant Professor",
+    "email": "tofazzel.hossain@seu.edu.bd",
+    "initials": "TH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_muhammad_tofazzel_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Nisrat Jahan",
+    "designation": "Assistant Professor",
+    "email": "nisrat.jahan@seu.edu.bd",
+    "initials": "NJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__nisrat_jahan.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Nur Hosain Md. Ariful Azim",
+    "designation": "Coordinator & Professor",
+    "email": "nhmarif@seu.edu.bd",
+    "initials": "NHA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__nur_hosain_md__ariful_azim.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Nur Nahar Sarmin Sultana",
+    "designation": "Assistant Professor",
+    "email": "nurnahar.sarminsultana@seu.edu.bd",
+    "initials": "NNS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__nur_nahar_sarmin_sultana.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Nusratun Nahar",
+    "designation": "Associate Professor",
+    "email": "nusratun.nahar@seu.edu.bd",
+    "initials": "NN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_nusratun_nahar.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Oli Ahad Thakur",
+    "designation": "Professor",
+    "email": "oli.thakur@seu.edu.bd",
+    "initials": "OAT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__oli_ahad_thakur.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Sabiha Ferdowsy Koly",
+    "designation": "Assistant Professor",
+    "email": "sabiha.ferdousi@seu.edu.bd",
+    "initials": "SFK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_sabiha_ferdowsy_koly.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Salahuddin Ahmed",
+    "designation": "Assistant Professor",
+    "email": "salahuddin.ahmed@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_salahuddin_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Shanjida Chowdhury",
+    "designation": "Associate Professor",
+    "email": "shanjida.chowdhury@seu.edu.bd",
+    "initials": "SC",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_shanjida_chowdhury.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Sherejad Sanam",
+    "designation": "Associate Professor",
+    "email": "sherejad.sanam@seu.edu.bd",
+    "initials": "SS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_sherejad_sanam.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Shuchismita Dey",
+    "designation": "Assistant Professor",
+    "email": "shuchismita.dey@seu.edu.bd",
+    "initials": "SD",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__shuchismita_dey.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Syed Atiqur Rahman",
+    "designation": "Associate Professor",
+    "email": "atiqur.rahman@seu.edu.bd",
+    "initials": "SAR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr_syed_atiqur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Tariqur Rahman Bhuiyan",
+    "designation": "Assistant Professor",
+    "email": "tariqur.rahmanbhuiyan@seu.edu.bd",
+    "initials": "TRB",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Dr. Wasim Akram",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "wasim.akram@seu.edu.bd",
+    "initials": "WA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__wasim_akram.webp",
+    "departments": []
+  },
+  {
+    "name": "Dr. Zaheed Alam Munna",
+    "designation": "Chairman & Associate Professor",
+    "email": "eng.chair@seu.edu.bd",
+    "initials": "ZAM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/dr__zaheed_alam_munna.webp",
+    "departments": []
+  },
+  {
+    "name": "Ehteshamul Hoq",
+    "designation": "Assistant Professor",
+    "email": "hoq.ehtesham@seu.edu.bd",
+    "initials": "EH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ehteshamul_hoq.webp",
+    "departments": []
+  },
+  {
+    "name": "Elachi Akter",
+    "designation": "Lecturer",
+    "email": "elachi.akter@seu.edu.bd",
+    "initials": "EA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/elachi_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Fahima Kabir",
+    "designation": "Chairman & Assistant Professor",
+    "email": "eco.chair@seu.edu.bd",
+    "initials": "FK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/fahima_kabir.webp",
+    "departments": []
+  },
+  {
+    "name": "Farah Ulfat Mohinee",
+    "designation": "Lecturer",
+    "email": "farah.ulfatmohinee@seu.edu.bd",
+    "initials": "FUM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farah_ulfat_mohinee.webp",
+    "departments": []
+  },
+  {
+    "name": "Farhad Uz Zaman",
+    "designation": "Lecturer",
+    "email": "farhad.zaman@seu.edu.bd",
+    "initials": "FUZ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farhad_uz_zaman.webp",
+    "departments": []
+  },
+  {
+    "name": "Farhana Foysal Satata",
+    "designation": "Lecturer",
+    "email": "farhana.foysalsatata@seu.edu.bd",
+    "initials": "FFS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farhana_foysal_satata.webp",
+    "departments": []
+  },
+  {
+    "name": "Farhana Rumi",
+    "designation": "Assistant Professor",
+    "email": "farhana.rumi@seu.edu.bd",
+    "initials": "FR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farhana_rumi.webp",
+    "departments": []
+  },
+  {
+    "name": "Farhanaz Maria",
+    "designation": "Lecturer",
+    "email": "naz.maria@seu.edu.bd",
+    "initials": "FM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farhanaz_maria.webp",
+    "departments": []
+  },
+  {
+    "name": "Faria Akter",
+    "designation": "Lecturer",
+    "email": "faria.akter@seu.edu.bd",
+    "initials": "FA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Fariah Hossain Labonno",
+    "designation": "Lecturer",
+    "email": "fariah.hossainlabonno@seu.edu.bd",
+    "initials": "FHL",
+    "room": null,
+    "photoUrl": "/faculty_extracted/fariah_hossain_labonno.webp",
+    "departments": []
+  },
+  {
+    "name": "Farjana Akter",
+    "designation": "Lecturer",
+    "email": "farjana.akter@seu.edu.bd",
+    "initials": "FA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Farjana Yeasmin",
+    "designation": "Lecturer",
+    "email": "farzana.yeasmin@seu.edu.bd",
+    "initials": "FY",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Farzana Akter",
+    "designation": "Assistant Professor",
+    "email": "farzana.akter@seu.edu.bd",
+    "initials": "FA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farzana_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Farzana Alam",
+    "designation": "Lecturer",
+    "email": "farzana.alam@seu.edu.bd",
+    "initials": "FA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farzana_alam.webp",
+    "departments": []
+  },
+  {
+    "name": "Farzana Haque",
+    "designation": "Lecturer",
+    "email": "farzana.haque@seu.edu.bd",
+    "initials": "FH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farzana_haque.webp",
+    "departments": []
+  },
+  {
+    "name": "Farzana Huda",
+    "designation": "Assistant Professor",
+    "email": "farzana.huda@seu.edu.bd",
+    "initials": "FH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/farzana_huda.webp",
+    "departments": []
+  },
+  {
+    "name": "Ferdowsi Akter",
+    "designation": "Lecturer",
+    "email": "ferdowsi.akter@seu.edu.bd",
+    "initials": "FA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ferdowsi_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Golam Mostafa",
+    "designation": "Assistant Professor",
+    "email": "golam.mostafa@seu.edu.bd",
+    "initials": "GM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/golam_mostafa.webp",
+    "departments": []
+  },
+  {
+    "name": "Habibullah Khan",
+    "designation": "Lecturer",
+    "email": "habibullah.khan@seu.edu.bd",
+    "initials": "HK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/habibullah_khan.webp",
+    "departments": []
+  },
+  {
+    "name": "Homayra Binte Bahar",
+    "designation": "Assistant Professor",
+    "email": "homayra.bahar@seu.edu.bd",
+    "initials": "HBB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/homayra_binte_bahar.webp",
+    "departments": []
+  },
+  {
+    "name": "Humayra Afruj",
+    "designation": "Lecturer",
+    "email": "humayra.afruj@seu.edu.bd",
+    "initials": "HA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Iffath Jahan Moumita",
+    "designation": "Lecturer",
+    "email": "iffat.jahanmoumita@seu.edu.bd",
+    "initials": "IJM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Iftekhar Shahab Uddin",
+    "designation": "Coordinator & Lecturer",
+    "email": "iftekhar.uddin@seu.edu.bd",
+    "initials": "ISU",
+    "room": null,
+    "photoUrl": "/faculty_extracted/iftekhar_shahab_uddin.webp",
+    "departments": []
+  },
+  {
+    "name": "Ishraque Labib",
+    "designation": "Lecturer",
+    "email": "ishraque.labib@seu.edu.bd",
+    "initials": "IL",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Ishrat Jahan",
+    "designation": "Lecturer",
+    "email": "ishrat.jahan@seu.edu.bd",
+    "initials": "IJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ishrat_jahan.webp",
+    "departments": []
+  },
+  {
+    "name": "Israt Zebin Ansari",
+    "designation": "Lecturer",
+    "email": "israt.ansari@seu.edu.bd",
+    "initials": "IZA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/israt_zebin_ansari.webp",
+    "departments": []
+  },
+  {
+    "name": "Jahanara Begum",
+    "designation": "Assistant Professor",
+    "email": "jahanara.begum@seu.edu.bd",
+    "initials": "JB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jahanara_begum.webp",
+    "departments": []
+  },
+  {
+    "name": "Jannatul Nabone",
+    "designation": "Lecturer",
+    "email": "jannatul.nabone@seu.edu.bd",
+    "initials": "JN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jannatul_nabone.webp",
+    "departments": []
+  },
+  {
+    "name": "Jannatul Naim Sweety",
+    "designation": "Lecturer",
+    "email": "jannatul.naimsweety@seu.edu.bd",
+    "initials": "JNS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jannatul_naim_sweety.webp",
+    "departments": []
+  },
+  {
+    "name": "Jayed Bin Azad",
+    "designation": "Lecturer",
+    "email": "jayed.binazad@seu.edu.bd",
+    "initials": "JBA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Jeba Fowziyah Muniat",
+    "designation": "Lecturer",
+    "email": "jeba.fowziyahmuniat@seu.edu.bd",
+    "initials": "JFM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jeba_fowziyah_muniat.webp",
+    "departments": []
+  },
+  {
+    "name": "Jeba Tahsin",
+    "designation": "Lecturer",
+    "email": "jeba.tahsin@seu.edu.bd",
+    "initials": "JT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jeba_tahsin.webp",
+    "departments": []
+  },
+  {
+    "name": "Jubaida Gulshan Ara",
+    "designation": "Assistant Professor",
+    "email": "jubaida.gulshan@seu.edu.bd",
+    "initials": "JGA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/jubaida_gulshan_ara.webp",
+    "departments": []
+  },
+  {
+    "name": "Kanij Fatema",
+    "designation": "Lecturer",
+    "email": "kanij.fatema@seu.edu.bd",
+    "initials": "KF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/kanij_fatema.webp",
+    "departments": []
+  },
+  {
+    "name": "Kanis Fatema",
+    "designation": "Assistant Professor",
+    "email": "kanis.fatema@seu.edu.bd",
+    "initials": "KF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/kanis_fatema.webp",
+    "departments": []
+  },
+  {
+    "name": "Kazi Humyra Wazeda",
+    "designation": "Lecturer",
+    "email": "kazi.humyra@seu.edu.bd",
+    "initials": "KHW",
+    "room": null,
+    "photoUrl": "/faculty_extracted/kazi_humyra_wazeda.webp",
+    "departments": []
+  },
+  {
+    "name": "Khairun Nahar",
+    "designation": "Lecturer",
+    "email": "khairun.nahar@seu.edu.bd",
+    "initials": "KN",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Khaled Ahmad",
+    "designation": "Lecturer",
+    "email": "khaled.ahmad@seu.edu.bd",
+    "initials": "KA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/khaled_ahmad.webp",
+    "departments": []
+  },
+  {
+    "name": "Khandaker Mohammad Mohi Uddin",
+    "designation": "Assistant Professor",
+    "email": "mohiuddin.kh@seu.edu.bd",
+    "initials": "KMU",
+    "room": null,
+    "photoUrl": "/faculty_extracted/khandaker_mohammad_mohi_uddin.webp",
+    "departments": []
+  },
+  {
+    "name": "Khandaker Nahian Tasnim",
+    "designation": "Lecturer",
+    "email": "khandaker.tasnim@seu.edu.bd",
+    "initials": "KNT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/khandaker_nahian_tasnim.webp",
+    "departments": []
+  },
+  {
+    "name": "Khondker Rawan Hamid",
+    "designation": "Lecturer",
+    "email": "rawan.hamid@seu.edu.bd",
+    "initials": "KRH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/khondker_rawan_hamid.webp",
+    "departments": []
+  },
+  {
+    "name": "Kowshik Ahmed",
+    "designation": "Lecturer",
+    "email": "kowshik.ahmed@seu.edu.bd",
+    "initials": "KA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/kowshik_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Laila Tuz Johora",
+    "designation": "Lecturer",
+    "email": "laila.johora@seu.edu.bd",
+    "initials": "LTJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/laila_tuz_johora.webp",
+    "departments": []
+  },
+  {
+    "name": "Latifa Sultana",
+    "designation": "Assistant Professor",
+    "email": "latifa.sultana@seu.edu.bd",
+    "initials": "LS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/latifa_sultana.webp",
+    "departments": []
+  },
+  {
+    "name": "Limon Mollah",
+    "designation": "Lecturer",
+    "email": "limon.mollah@seu.edu.bd",
+    "initials": "LM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/limon_mollah.webp",
+    "departments": []
+  },
+  {
+    "name": "Lizu Akter",
+    "designation": "Coordinator & Lecturer",
+    "email": "lizu.akter@seu.edu.bd",
+    "initials": "LA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/lizu_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Lutfun Nahar Chowdhury",
+    "designation": "Coordinator & Lecturer",
+    "email": "lutfun.nahar@seu.edu.bd",
+    "initials": "LNC",
+    "room": null,
+    "photoUrl": "/faculty_extracted/lutfun_nahar_chowdhury.webp",
+    "departments": []
+  },
+  {
+    "name": "Maeesha Wajid",
+    "designation": "Lecturer",
+    "email": "maeesha.wajid@seu.edu.bd",
+    "initials": "MW",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Mahbub Ahmed",
+    "designation": "Lecturer",
+    "email": "mahbub.ahmed@seu.edu.bd",
+    "initials": "MA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Mahbub Hasan",
+    "designation": "Lecturer",
+    "email": "mahbub.hasan@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahbub_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahbubul Haq Bhuiyan",
+    "designation": "Lecturer",
+    "email": "mahbubul.haq@seu.edu.bd",
+    "initials": "MHB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahbubul_haq_bhuiyan.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahdi Bhuiyan",
+    "designation": "Lecturer",
+    "email": "mahdi.bhuiyan@seu.edu.bd",
+    "initials": "MB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahdi_bhuiyan.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahdin Mahboob",
+    "designation": "Assistant Professor",
+    "email": "mahdin.mahboob@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahdin_mahboob.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahedi Hasan",
+    "designation": "Lecturer",
+    "email": "mahedi.hasan@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahedi_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahfuzur Rahman Munna",
+    "designation": "Lecturer",
+    "email": "mahfuzur.munna@seu.edu.bd",
+    "initials": "MRM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahfuzur_rahman_munna.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahjabin Sultana",
+    "designation": "Lecturer",
+    "email": "mahjabin.sultana@seu.edu.bd",
+    "initials": "MS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahjabin_sultana.webp",
+    "departments": []
+  },
+  {
+    "name": "Mahmila Sanjana Mim",
+    "designation": "Lecturer",
+    "email": "mahmila.sanjanamim@seu.edu.bd",
+    "initials": "MSM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mahmila_sanjana_mim.webp",
+    "departments": []
+  },
+  {
+    "name": "Maisha Muntaha",
+    "designation": "Lecturer",
+    "email": "maisha.muntaha@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/maisha_muntaha.webp",
+    "departments": []
+  },
+  {
+    "name": "Maksuda Rabeya",
+    "designation": "Lecturer",
+    "email": "maksuda.rabeya@seu.edu.bd",
+    "initials": "MR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/maksuda_rabeya.webp",
+    "departments": []
+  },
+  {
+    "name": "Maliha Islam",
+    "designation": "Lecturer",
+    "email": "maliha.islam@seu.edu.bd",
+    "initials": "MI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/maliha_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Maliha Islam Monami",
+    "designation": "Lecturer",
+    "email": "maliha.monami@seu.edu.bd",
+    "initials": "MIM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/maliha_islam_monami.webp",
+    "departments": []
+  },
+  {
+    "name": "Marjahan Akter Jhumu",
+    "designation": "Lecturer",
+    "email": "marjahan.akterjhuma@seu.edu.bd",
+    "initials": "MAJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/marjahan_akter_jhumu.webp",
+    "departments": []
+  },
+  {
+    "name": "Marjarin Binta Bani",
+    "designation": "Lecturer",
+    "email": "marjarin.bintabani@seu.edu.bd",
+    "initials": "MBB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/marjarin_binta_bani.webp",
+    "departments": []
+  },
+  {
+    "name": "Mashudur Rahman Fahim",
+    "designation": "Lecturer",
+    "email": "mashudur.fahim@seu.edu.bd",
+    "initials": "MRF",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mashudur_rahman_fahim.webp",
+    "departments": []
+  },
+  {
+    "name": "Mayukh Mallick",
+    "designation": "Lecturer",
+    "email": "mayukh.mallick@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mayukh_mallick.webp",
+    "departments": []
+  },
+  {
+    "name": "Md Alamin",
+    "designation": "Lecturer",
+    "email": "alamin.md@seu.edu.bd",
+    "initials": "A",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_alamin.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Abdullah Al-Imran Khan",
+    "designation": "Lecturer",
+    "email": "abdullah.khan@seu.edu.bd",
+    "initials": "AAI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_abdullah_al_imran_khan.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Asaduzzaman",
+    "designation": "Lecturer",
+    "email": "m.asaduzzaman@seu.edu.bd",
+    "initials": "A",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_asaduzzaman.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Ashad Ull Haque Akash",
+    "designation": "Lecturer",
+    "email": "ashad.akash@seu.edu.bd",
+    "initials": "AUH",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Md. Ashiqur Rahman",
+    "designation": "Assistant Professor",
+    "email": "ashiqur.rahman@seu.edu.bd",
+    "initials": "AR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_ashiqur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Asiful Islam Miah",
+    "designation": "Lecturer",
+    "email": "asiful.miah@seu.edu.bd",
+    "initials": "AIM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_asiful_islam_miah.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Asraful Islam",
+    "designation": "Assistant Professor",
+    "email": "asraful.islam@seu.edu.bd",
+    "initials": "AI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_asraful_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Asrafur Rahman Ashiq",
+    "designation": "Lecturer",
+    "email": "asrafurrahman.ashiq@seu.edu.bd",
+    "initials": "ARA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_asrafur_rahman_ashiq.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Ayon Mia",
+    "designation": "Lecturer",
+    "email": "md.ayonmia@seu.edu.bd",
+    "initials": "AM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_ayon_mia.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Eanamul Haque Nizam",
+    "designation": "Assistant Professor",
+    "email": "eanamul.nizam@seu.edu.bd",
+    "initials": "EHN",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Md. Ebrahim Shaikh",
+    "designation": "Lecturer",
+    "email": "ebrahim.shaikh@seu.edu.bd",
+    "initials": "ES",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_ebrahim_shaikh.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Ferdous Bin Hafiz",
+    "designation": "Co-ordinator & Assistant Professor",
+    "email": "ferdous.binhafiz@seu.edu.bd",
+    "initials": "FBH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_ferdous_bin_hafiz.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Habibullah Belali",
+    "designation": "Assistant Professor",
+    "email": "habibullah.belali@seu.edu.bd",
+    "initials": "HB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__habibullah_belali.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Hasan Mehedi",
+    "designation": "Lecturer",
+    "email": "hasan.mehedi@seu.edu.bd",
+    "initials": "HM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__hasan_mehedi.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Inzamul Haque",
+    "designation": "Lecturer",
+    "email": "inzamul.haque@seu.edu.bd",
+    "initials": "IH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__inzamul_haque.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Ismail",
+    "designation": "Lecturer",
+    "email": "md.ismail@seu.edu.bd",
+    "initials": "I",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Md. Kamrul Huda Plaban",
+    "designation": "Lecturer",
+    "email": "kamrulhuda.plabon@seu.edu.bd",
+    "initials": "KHP",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_kamrul_huda_plaban.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Manzurul Hasan",
+    "designation": "Lecturer",
+    "email": "manzurul.hasan@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_manzurul_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Mijanur Rahman",
+    "designation": "Assistant Professor",
+    "email": "mijanur.rahman@seu.edu.bd",
+    "initials": "MR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__mijanur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Mominul Islam",
+    "designation": "Lecturer",
+    "email": "mdmominul.islam@seu.edu.bd",
+    "initials": "MI",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Md. Mosiqur Rahman",
+    "designation": "Assistant Professor",
+    "email": "mosiqur.rahman@seu.edu.bd",
+    "initials": "MR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_mosiqur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Nahid Anam Opu",
+    "designation": "Lecturer",
+    "email": "md.nahidanamopu@seu.edu.bd",
+    "initials": "NAO",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__nahid_anam_opu.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Nazrul Islam",
+    "designation": "Lecturer",
+    "email": "islam.nazrul@seu.edu.bd",
+    "initials": "NI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__nazrul_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Nizam Ul Hossain",
+    "designation": "Lecturer",
+    "email": "nizam.hossain@seu.edu.bd",
+    "initials": "NUH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_nizam_ul_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Rakibul Hasan Roni",
+    "designation": "Lecturer",
+    "email": "rakibul.hasanroni@seu.edu.bd",
+    "initials": "RHR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_rakibul_hasan_roni.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Rounakul Islam",
+    "designation": "Assistant Professor",
+    "email": "rounakul.islam@seu.edu.bd",
+    "initials": "RI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__rounakul_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Safwan Zaher Asif",
+    "designation": "Lecturer",
+    "email": "safwan.zaherasif@seu.edu.bd",
+    "initials": "SZA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__safwan_zaher_asif.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Sariful Alam",
+    "designation": "English Language Coordinator & Lecturer",
+    "email": "sariful.alam@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__sariful_alam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Sarowar Hossain Rana",
+    "designation": "Lecturer",
+    "email": "mdsarowar.rana@seu.edu.bd",
+    "initials": "SHR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_sarowar_hossain_rana.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shafiur Raihan Shafi",
+    "designation": "Lecturer",
+    "email": "shafiur.raihan@seu.edu.bd",
+    "initials": "SRS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shafiur_raihan_shafi.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shahadat Hossain",
+    "designation": "Lecturer",
+    "email": "mdshahadat.hossain@seu.edu.bd",
+    "initials": "SH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shahadat_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shahidul Islam",
+    "designation": "Lecturer",
+    "email": "shahidul.md@seu.edu.bd",
+    "initials": "SI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shahidul_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shahriar Hasan Shaon",
+    "designation": "Lecturer",
+    "email": "shahriar.shaon@seu.edu.bd",
+    "initials": "SHS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shahriar_hasan_shaon.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shamim",
+    "designation": "Lecturer",
+    "email": "shamim@seu.edu.bd",
+    "initials": "S",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shamim.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shams Arifin Sourav",
+    "designation": "Lecturer",
+    "email": "mdshams.arifinsourav@seu.edu.bd",
+    "initials": "SAS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shams_arifin_sourav.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shamsul Arefin",
+    "designation": "Lecturer",
+    "email": "shamsul.arefin@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_shamsul_arefin.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shanto Islam",
+    "designation": "Lecturer",
+    "email": "shanto.islam@seu.edu.bd",
+    "initials": "SI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__shanto_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Shohel Babu",
+    "designation": "Co-ordinator & Assistant Professor",
+    "email": "shohel.babu@seu.edu.bd",
+    "initials": "SB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md__shohel_babu.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Tamim Khandakar",
+    "designation": "Lecturer",
+    "email": "md.tamimkhandakar@seu.edu.bd",
+    "initials": "TK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_tamim_khandakar.webp",
+    "departments": []
+  },
+  {
+    "name": "Md. Tanbeer Jubaer",
+    "designation": "Lecturer",
+    "email": "md.tanbeerjubaer@seu.edu.bd",
+    "initials": "TJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/md_tanbeer_jubaer.webp",
+    "departments": []
+  },
+  {
+    "name": "Mehedi Ahamed",
+    "designation": "Lecturer",
+    "email": "mehedi.ahamed@seu.edu.bd",
+    "initials": "MA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mehedi_ahamed.webp",
+    "departments": []
+  },
+  {
+    "name": "Mehedi Hassan Talukder",
+    "designation": "Lecturer",
+    "email": "mehedi.hassantalukder@seu.edu.bd",
+    "initials": "MHT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mehedi_hassan_talukder.webp",
+    "departments": []
+  },
+  {
+    "name": "Meherun Nesa",
+    "designation": "Lecturer",
+    "email": "meherun.nesa@seu.edu.bd",
+    "initials": "MN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/meherun_nesa.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Anwar Hossain",
+    "designation": "Lecturer",
+    "email": "m.anwarhossain@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_anwar_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Ariful Huq",
+    "designation": "Assistant Professor",
+    "email": "ariful.huq@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_ariful_huq.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Ashraful Hoque",
+    "designation": "Assistant Professor",
+    "email": "ashraful@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_ashraful_hoque.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Asrarul Hasanat",
+    "designation": "Coordinator & Lecturer",
+    "email": "asrarul.hasanat@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_asrarul_hasanat.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Azhar Hossain",
+    "designation": "Assistant Professor",
+    "email": "azhar.hossain@seu.edu.bd",
+    "initials": "AH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_azhar_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Mohammad Jahid Mustofa",
+    "designation": "Assistant Professor",
+    "email": "mjahid.mustofa@seu.edu.bd",
+    "initials": "JM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Mohammad Shohel Rana",
+    "designation": "Lecturer",
+    "email": "mohammad.rana@seu.edu.bd",
+    "initials": "SR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mohammad_shohel_rana.webp",
+    "departments": []
+  },
+  {
+    "name": "Monisha Hoq",
+    "designation": "Lecturer",
+    "email": "monisha.hoq@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/monisha_hoq.webp",
+    "departments": []
+  },
+  {
+    "name": "Mou Mahmood",
+    "designation": "Assistant Professor",
+    "email": "mou.mahmood@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mou_mahmood.webp",
+    "departments": []
+  },
+  {
+    "name": "Mst. Jesiara Khatun",
+    "designation": "Lecturer",
+    "email": "mst.jesiarakhatun@seu.edu.bd",
+    "initials": "MJK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mst__jesiara_khatun.webp",
+    "departments": []
+  },
+  {
+    "name": "Mst. Shamima Akter",
+    "designation": "Lecturer",
+    "email": "mst.shamima@seu.edu.bd",
+    "initials": "MSA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mst__shamima_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Muhaimen Khan",
+    "designation": "Lecturer",
+    "email": "muhaimen.khan@seu.edu.bd",
+    "initials": "MK",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Muhammad Tipu Sultan",
+    "designation": "Assistant Professor",
+    "email": "tipu.sultan@seu.edu.bd",
+    "initials": "TS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/muhammad_tipu_sultan.webp",
+    "departments": []
+  },
+  {
+    "name": "Munia Sarker",
+    "designation": "Lecturer",
+    "email": "munia.sarker@seu.edu.bd",
+    "initials": "MS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/munia_sarker.webp",
+    "departments": []
+  },
+  {
+    "name": "Muntasir Mansur",
+    "designation": "Lecturer",
+    "email": "muntasir.mansur@seu.edu.bd",
+    "initials": "MM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Mustofa Khalid Ovi",
+    "designation": "Lecturer",
+    "email": "mustofa.khalidovi@seu.edu.bd",
+    "initials": "MKO",
+    "room": null,
+    "photoUrl": "/faculty_extracted/mustofa_khalid_ovi.webp",
+    "departments": []
+  },
+  {
+    "name": "Muzahidur Rahman Chowdhury",
+    "designation": "Assistant Professor",
+    "email": "muzahid@seu.edu.bd",
+    "initials": "MRC",
+    "room": null,
+    "photoUrl": "/faculty_extracted/muzahidur_rahman_chowdhury.webp",
+    "departments": []
+  },
+  {
+    "name": "Nadia Mehjabeen Oyshi",
+    "designation": "Lecturer",
+    "email": "nadia.mehjabeenoyshi@seu.edu.bd",
+    "initials": "NMO",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nadia_mehjabeen_oyshi.webp",
+    "departments": []
+  },
+  {
+    "name": "Nafija Alam Omi",
+    "designation": "Lecturer",
+    "email": "nafija.alamomi@seu.edu.bd",
+    "initials": "NAO",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nafija_alam_omi.webp",
+    "departments": []
+  },
+  {
+    "name": "Nafisa Ahsan Nitu",
+    "designation": "Assistant Professor",
+    "email": "nafisa.ahsan@seu.edu.bd",
+    "initials": "NAN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nafisa_ahsan_nitu.webp",
+    "departments": []
+  },
+  {
+    "name": "Nahin Chowdhury",
+    "designation": "Lecturer",
+    "email": "nahin.chowdhury@seu.edu.bd",
+    "initials": "NC",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Naimur Rahman",
+    "designation": "Lecturer",
+    "email": "naimur.rahman@seu.edu.bd",
+    "initials": "NR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/naimur_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Najifa Tasneem Teesha",
+    "designation": "Lecturer",
+    "email": "najifa.tasneem@seu.edu.bd",
+    "initials": "NTT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/najifa_tasneem_teesha.webp",
+    "departments": []
+  },
+  {
+    "name": "Namirah Rasul",
+    "designation": "Lecturer",
+    "email": "namirah.rasul@seu.edu.bd",
+    "initials": "NR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/namirah_rasul.webp",
+    "departments": []
+  },
+  {
+    "name": "Nandita Rani Saha Nitu",
+    "designation": "Assistant Professor",
+    "email": "nandita.nitu@seu.edu.bd",
+    "initials": "NRS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nandita_rani_saha_nitu.webp",
+    "departments": []
+  },
+  {
+    "name": "Nishat Anjum Lea",
+    "designation": "Lecturer",
+    "email": "nishat.anjumlea@seu.edu.bd",
+    "initials": "NAL",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nishat_anjum_lea.webp",
+    "departments": []
+  },
+  {
+    "name": "Nodi Islam",
+    "designation": "Lecturer",
+    "email": "nodi.islam@seu.edu.bd",
+    "initials": "NI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nodi_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Noman Amin",
+    "designation": "Lecturer",
+    "email": "noman.amin@seu.edu.bd",
+    "initials": "NA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Nujhat Afrin",
+    "designation": "Lecturer",
+    "email": "nujhat.afrin@seu.edu.bd",
+    "initials": "NA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nujhat_afrin.webp",
+    "departments": []
+  },
+  {
+    "name": "Nusrat Jahan Jonaki",
+    "designation": "Lecturer",
+    "email": "nusrat.jahanjonaki@seu.edu.bd",
+    "initials": "NJJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nusrat_jahan_jonaki.webp",
+    "departments": []
+  },
+  {
+    "name": "Nusrat Jahan Puspa",
+    "designation": "Lecturer",
+    "email": "nusrat.puspa@seu.edu.bd",
+    "initials": "NJP",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Nusrat Jahan Shuchi",
+    "designation": "Lecturer",
+    "email": "nusrat.shuchi@seu.edu.bd",
+    "initials": "NJS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/nusrat_jahan_shuchi.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Dr. Abdul Kadar Muhammad Masum",
+    "designation": "Director, IQAC",
+    "email": "director.iqac@seu.edu.bd",
+    "initials": "AKM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof_dr_abdul_kadar_muhammad_masum.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Dr. Farhana Helal Mehtab",
+    "designation": "Dean, School of Law & Professor",
+    "email": "dean.law@seu.edu.bd",
+    "initials": "FHM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof__dr__farhana_helal_mehtab.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Dr. Md. Mofazzal Hossain",
+    "designation": "Pro Vice Chancellor",
+    "email": "provc@seu.edu.bd",
+    "initials": "MH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof__dr__md__mofazzal_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Dr. Md. Ruhul Amin",
+    "designation": "Chairman & Professor",
+    "email": "eee.chair@seu.edu.bd",
+    "initials": "RA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof_dr_md_ruhul_amin.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Dr. Md. Serajul Islam",
+    "designation": "Dean, School of Business Studies & Professor",
+    "email": "serajul.islam@seu.edu.bd",
+    "initials": "SI",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Prof. Engr. Mashud Ahmed",
+    "designation": "Chairman & Professor",
+    "email": "tex.chair@seu.edu.bd",
+    "initials": "MA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof_engr_mashud_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Prof. Yusuf Mahbubul Islam PhD",
+    "designation": "Vice Chancellor",
+    "email": "vc@seu.edu.bd",
+    "initials": "YMI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prof_yusuf_mahbubul_islam_phd.webp",
+    "departments": []
+  },
+  {
+    "name": "Prothoma Anmol",
+    "designation": "Lecturer",
+    "email": "prothoma.anmol@seu.edu.bd",
+    "initials": "PA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/prothoma_anmol.webp",
+    "departments": []
+  },
+  {
+    "name": "Puja Das",
+    "designation": "Lecturer",
+    "email": "puja.das@seu.edu.bd",
+    "initials": "PD",
+    "room": null,
+    "photoUrl": "/faculty_extracted/puja_das.webp",
+    "departments": []
+  },
+  {
+    "name": "Radiathun Tasnia",
+    "designation": "Lecturer",
+    "email": "radiathun.tasnia@seu.edu.bd",
+    "initials": "RT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/radiathun_tasnia.webp",
+    "departments": []
+  },
+  {
+    "name": "Rafid Rahman",
+    "designation": "Lecturer",
+    "email": "rafid.rahman@seu.edu.bd",
+    "initials": "RR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rafid_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Rajib Saha",
+    "designation": "Assistant Professor",
+    "email": "rajib.shaha@seu.edu.bd",
+    "initials": "RS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rajib_saha.webp",
+    "departments": []
+  },
+  {
+    "name": "Rajon Bardhan",
+    "designation": "Lecturer",
+    "email": "rajonbardhan@seu.edu.bd",
+    "initials": "RB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rajon_bardhan.webp",
+    "departments": []
+  },
+  {
+    "name": "Rakayet Rafi",
+    "designation": "Lecturer",
+    "email": "rakayet.rafi@seu.edu.bd",
+    "initials": "RR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rakayet_rafi.webp",
+    "departments": []
+  },
+  {
+    "name": "Rameza Rashed Rimthi",
+    "designation": "Lecturer",
+    "email": "rameza.rashedrimthi@seu.edu.bd",
+    "initials": "RRR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rameza_rashed_rimthi.webp",
+    "departments": []
+  },
+  {
+    "name": "Ramisha Binty Hasan",
+    "designation": "Lecturer",
+    "email": "ramisha.bintyhasan@seu.edu.bd",
+    "initials": "RBH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ramisha_binty_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Rasna Choudhury Liz",
+    "designation": "Lecturer",
+    "email": "rasna.choudhuryliz@seu.edu.bd",
+    "initials": "RCL",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rasna_choudhury_liz.webp",
+    "departments": []
+  },
+  {
+    "name": "Rassiq Aziz Kabir",
+    "designation": "Lecturer",
+    "email": "rassiq.azizkabir@seu.edu.bd",
+    "initials": "RAK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rassiq_aziz_kabir.webp",
+    "departments": []
+  },
+  {
+    "name": "Razia Sultana Rimu",
+    "designation": "Lecturer",
+    "email": "raziasultana.rimu@seu.edu.bd",
+    "initials": "RSR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/razia_sultana_rimu.webp",
+    "departments": []
+  },
+  {
+    "name": "Regan Ahmed",
+    "designation": "Coordinator & Assistant Professor",
+    "email": "regan.ahmed@seu.edu.bd",
+    "initials": "RA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/regan_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Rifah Tasfia Ishadi",
+    "designation": "Lecturer",
+    "email": "rifah.tasfiaishadi@seu.edu.bd",
+    "initials": "RTI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rifah_tasfia_ishadi.webp",
+    "departments": []
+  },
+  {
+    "name": "Rifat Ahommed",
+    "designation": "Lecturer",
+    "email": "rifat.ahommed@seu.edu.bd",
+    "initials": "RA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rifat_ahommed.webp",
+    "departments": []
+  },
+  {
+    "name": "Rifat Nowshera",
+    "designation": "Lecturer",
+    "email": "rifat.nowshera@seu.edu.bd",
+    "initials": "RN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rifat_nowshera.webp",
+    "departments": []
+  },
+  {
+    "name": "Roufat Nahin Priota",
+    "designation": "Lecturer",
+    "email": "roufat.priota@seu.edu.bd",
+    "initials": "RNP",
+    "room": null,
+    "photoUrl": "/faculty_extracted/roufat_nahin_priota.webp",
+    "departments": []
+  },
+  {
+    "name": "Ruba Rummana",
+    "designation": "Associate Professor",
+    "email": "ruba.rummana@seu.edu.bd",
+    "initials": "RR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ruba_rummana.webp",
+    "departments": []
+  },
+  {
+    "name": "Rubayed All Islam",
+    "designation": "Lecturer",
+    "email": "rubayed.allislam@seu.edu.bd",
+    "initials": "RAI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rubayed_all_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Rubia Anwar",
+    "designation": "Lecturer",
+    "email": "rubia.anwar@seu.edu.bd",
+    "initials": "RA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rubia_anwar.webp",
+    "departments": []
+  },
+  {
+    "name": "Rubina Arfin Somiya",
+    "designation": "Lecturer",
+    "email": "rubina.arfinsomiya@seu.edu.bd",
+    "initials": "RAS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rubina_arfin_somiya.webp",
+    "departments": []
+  },
+  {
+    "name": "Ruchira Tabassum",
+    "designation": "Lecturer",
+    "email": "ruchira.tabassum@seu.edu.bd",
+    "initials": "RT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/ruchira_tabassum.webp",
+    "departments": []
+  },
+  {
+    "name": "Rukhsana Islam",
+    "designation": "Lecturer",
+    "email": "rukhsana.islam@seu.edu.bd",
+    "initials": "RI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/rukhsana_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "S I M Adnan",
+    "designation": "Lecturer",
+    "email": "sim.adnan@seu.edu.bd",
+    "initials": "SIM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "S M Masum Alam",
+    "designation": "Assistant Professor",
+    "email": "s.masum@seu.edu.bd",
+    "initials": "SMM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/s_m_masum_alam.webp",
+    "departments": []
+  },
+  {
+    "name": "S M Tasnimul Alam",
+    "designation": "Lecturer",
+    "email": "sm.tasnimulalam@seu.edu.bd",
+    "initials": "SMT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/s_m_tasnimul_alam.webp",
+    "departments": []
+  },
+  {
+    "name": "S. Jubair Al Ahmed",
+    "designation": "Assistant Professor",
+    "email": "s.jubair@seu.edu.bd",
+    "initials": "SJA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/s_jubair_al_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "S.M. Raihan Uddin",
+    "designation": "Assistant Professor",
+    "email": "raihan.uddin@seu.edu.bd",
+    "initials": "SMR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/s_m__raihan_uddin.webp",
+    "departments": []
+  },
+  {
+    "name": "S.M. Razib Hassan",
+    "designation": "Assistant Professor",
+    "email": "s.m.razib@seu.edu.bd",
+    "initials": "SMR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/s_m__razib_hassan.webp",
+    "departments": []
+  },
+  {
+    "name": "Sababa Safura Ahmed",
+    "designation": "Lecturer",
+    "email": "sababa.safuraahmed@seu.edu.bd",
+    "initials": "SSA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sababa_safura_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Sabiha Anjum Koli",
+    "designation": "Lecturer",
+    "email": "sabihaanjum.koli@seu.edu.bd",
+    "initials": "SAK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sabiha_anjum_koli.webp",
+    "departments": []
+  },
+  {
+    "name": "Sadia Afroj Tithi",
+    "designation": "Lecturer",
+    "email": "sadia.afrojtithi@seu.edu.bd",
+    "initials": "SAT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sadia_afroj_tithi.webp",
+    "departments": []
+  },
+  {
+    "name": "Sadia Afroz Binte Siraj",
+    "designation": "Assistant Professor",
+    "email": "siraj.sadia@seu.edu.bd",
+    "initials": "SAB",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sadia_afroz_binte_siraj.webp",
+    "departments": []
+  },
+  {
+    "name": "Sadia Hossain",
+    "designation": "Lecturer",
+    "email": "sadia.hossain@seu.edu.bd",
+    "initials": "SH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sadia_hossain.webp",
+    "departments": []
+  },
+  {
+    "name": "Sadia Tasnuva Moume",
+    "designation": "Lecturer",
+    "email": "sadia.tasnuvamoume@seu.edu.bd",
+    "initials": "STM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Saikat Ranjan Paul",
+    "designation": "Assistant Professor",
+    "email": "saikat.ranjan@seu.edu.bd",
+    "initials": "SRP",
+    "room": null,
+    "photoUrl": "/faculty_extracted/saikat_ranjan_paul.webp",
+    "departments": []
+  },
+  {
+    "name": "Saima Ahmed Rafi",
+    "designation": "Lecturer",
+    "email": "saima.ahmedrafi@seu.edu.bd",
+    "initials": "SAR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/saima_ahmed_rafi.webp",
+    "departments": []
+  },
+  {
+    "name": "Saiyada Johra",
+    "designation": "Lecturer",
+    "email": "saiyada.johra@seu.edu.bd",
+    "initials": "SJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/saiyada_johra.webp",
+    "departments": []
+  },
+  {
+    "name": "Sakib Mahmud",
+    "designation": "Co-ordinator & Lecturer",
+    "email": "sakib.mahmud@seu.edu.bd",
+    "initials": "SM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Samia Jahan Tofa",
+    "designation": "Lecturer",
+    "email": "samia.tofa@seu.edu.bd",
+    "initials": "SJT",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Samin Shahriar Tokey",
+    "designation": "Lecturer",
+    "email": "samin.shahriar@seu.edu.bd",
+    "initials": "SST",
+    "room": null,
+    "photoUrl": "/faculty_extracted/samin_shahriar_tokey.webp",
+    "departments": []
+  },
+  {
+    "name": "Saminur Haque",
+    "designation": "Lecturer",
+    "email": "saminur.haque@seu.edu.bd",
+    "initials": "SH",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Sanjida Islam",
+    "designation": "Lecturer",
+    "email": "sanjida.islam@seu.edu.bd",
+    "initials": "SI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sanjida_islam.webp",
+    "departments": []
+  },
+  {
+    "name": "Sanjida Nourin",
+    "designation": "Lecturer",
+    "email": "sanjida.nourin@seu.edu.bd",
+    "initials": "SN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sanjida_nourin.webp",
+    "departments": []
+  },
+  {
+    "name": "Sayed Osman Goni Rafat",
+    "designation": "Lecturer",
+    "email": "osman.goni@seu.edu.bd",
+    "initials": "SOG",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Sazeda Akter",
+    "designation": "Lecturer",
+    "email": "sazeda.akter@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sazeda_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Shabnam Musarrat",
+    "designation": "Lecturer",
+    "email": "shabnam.musarrat@seu.edu.bd",
+    "initials": "SM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shabnam_musarrat.webp",
+    "departments": []
+  },
+  {
+    "name": "Shadman Sakib Zahin",
+    "designation": "Lecturer",
+    "email": "shadman.sakibzahin@seu.edu.bd",
+    "initials": "SSZ",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Shahida Shopnil Arshi",
+    "designation": "Lecturer",
+    "email": "shahida.shopnilarshi@seu.edu.bd",
+    "initials": "SSA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shahida_shopnil_arshi.webp",
+    "departments": []
+  },
+  {
+    "name": "Shahriar Manzoor",
+    "designation": "Chairman & Associate Professor",
+    "email": "cse.chair@seu.edu.bd",
+    "initials": "SM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shahriar_manzoor.webp",
+    "departments": []
+  },
+  {
+    "name": "Shamima Akter",
+    "designation": "Lecturer",
+    "email": "shamima.akter@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shamima_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Shariar Alam Santo",
+    "designation": "Lecturer",
+    "email": "shariaralam.santo@seu.edu.bd",
+    "initials": "SAS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shariar_alam_santo.webp",
+    "departments": []
+  },
+  {
+    "name": "Sheikh Fazle Rabbi",
+    "designation": "Lecturer",
+    "email": "sheikh.fazlerabbi@seu.edu.bd",
+    "initials": "SFR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sheikh_fazle_rabbi.webp",
+    "departments": []
+  },
+  {
+    "name": "Sheikh Mohammad Masud Selim",
+    "designation": "Lecturer",
+    "email": "sheikh.masud@seu.edu.bd",
+    "initials": "SMS",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Shejuti Haque",
+    "designation": "Assistant Professor",
+    "email": "shejuti.haque@seu.edu.bd",
+    "initials": "SH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shejuti_haque.webp",
+    "departments": []
+  },
+  {
+    "name": "Shifat Ahmed",
+    "designation": "Assistant Professor",
+    "email": "shifat.ahmed@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shifat_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Shimul Dey Katha",
+    "designation": "Co-ordinator & Lecturer",
+    "email": "shimul.katha@seu.edu.bd",
+    "initials": "SDK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shimul_dey_katha.webp",
+    "departments": []
+  },
+  {
+    "name": "Shirajum Munira",
+    "designation": "Assistant Professor",
+    "email": "shirajum.munira@seu.edu.bd",
+    "initials": "SM",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shirajum_munira.webp",
+    "departments": []
+  },
+  {
+    "name": "Shuddha M. Tousif",
+    "designation": "Lecturer",
+    "email": "shuddham.tousif@seu.edu.bd",
+    "initials": "SMT",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shuddha_m_tousif.webp",
+    "departments": []
+  },
+  {
+    "name": "Shuhrat Tishi",
+    "designation": "Lecturer",
+    "email": "shuhrat.tishi@seu.edu.bd",
+    "initials": "ST",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shuhrat_tishi.webp",
+    "departments": []
+  },
+  {
+    "name": "Shujoy Kundu",
+    "designation": "Lecturer",
+    "email": "shujoy.kundu@seu.edu.bd",
+    "initials": "SK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shujoy_kundu.webp",
+    "departments": []
+  },
+  {
+    "name": "Shuktara Khanom",
+    "designation": "Lecturer",
+    "email": "shuktara.khanom@seu.edu.bd",
+    "initials": "SK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shuktara_khanom.webp",
+    "departments": []
+  },
+  {
+    "name": "Shushmita Hossain Khan",
+    "designation": "Lecturer",
+    "email": "shushmita.khan@seu.edu.bd",
+    "initials": "SHK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/shushmita_hossain_khan.webp",
+    "departments": []
+  },
+  {
+    "name": "Sidratul Muntaha Iqra",
+    "designation": "Lecturer",
+    "email": "sidratul.muntahaiqra@seu.edu.bd",
+    "initials": "SMI",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sidratul_muntaha_iqra.webp",
+    "departments": []
+  },
+  {
+    "name": "Silvia Karim Dipty",
+    "designation": "Lecturer",
+    "email": "silviakarim.dipty@seu.edu.bd",
+    "initials": "SKD",
+    "room": null,
+    "photoUrl": "/faculty_extracted/silvia_karim_dipty.webp",
+    "departments": []
+  },
+  {
+    "name": "Snigdha Krishna Das",
+    "designation": "Lecturer",
+    "email": "snigdha.krishnadas@seu.edu.bd",
+    "initials": "SKD",
+    "room": null,
+    "photoUrl": "/faculty_extracted/snigdha_krishna_das.webp",
+    "departments": []
+  },
+  {
+    "name": "Snigdha Rahman",
+    "designation": "Lecturer",
+    "email": "snigdha.rahman@seu.edu.bd",
+    "initials": "SR",
+    "room": null,
+    "photoUrl": "/faculty_extracted/snigdha_rahman.webp",
+    "departments": []
+  },
+  {
+    "name": "Sofi Mahmud Parvez",
+    "designation": "Lecturer",
+    "email": "sofi.mahmud@seu.edu.bd",
+    "initials": "SMP",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sofi_mahmud_parvez.webp",
+    "departments": []
+  },
+  {
+    "name": "Somaiya Akter",
+    "designation": "Lecturer",
+    "email": "somaiya.akter@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Sonia Zaman",
+    "designation": "Assistant Professor",
+    "email": "sonia.zaman@seu.edu.bd",
+    "initials": "SZ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sonia_zaman.webp",
+    "departments": []
+  },
+  {
+    "name": "Subah Noshin",
+    "designation": "Lecturer",
+    "email": "subah.noshin@seu.edu.bd",
+    "initials": "SN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/subah_noshin.webp",
+    "departments": []
+  },
+  {
+    "name": "Sultana Yeasmin",
+    "designation": "Lecturer",
+    "email": "sultana.yeasmin@seu.edu.bd",
+    "initials": "SY",
+    "room": null,
+    "photoUrl": "/faculty_extracted/sultana_yeasmin.webp",
+    "departments": []
+  },
+  {
+    "name": "Sumaiya Islam",
+    "designation": "Lecturer",
+    "email": "sumaiya.islam@seu.edu.bd",
+    "initials": "SI",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Suraiya Afrin",
+    "designation": "Lecturer",
+    "email": "suraiya.afrin@seu.edu.bd",
+    "initials": "SA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/suraiya_afrin.webp",
+    "departments": []
+  },
+  {
+    "name": "Syed Iftakhar Ahmad",
+    "designation": "Lecturer",
+    "email": "syed.iftakhar@seu.edu.bd",
+    "initials": "SIA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/syed_iftakhar_ahmad.webp",
+    "departments": []
+  },
+  {
+    "name": "Syeda Khadiza Akter",
+    "designation": "Assistant Professor",
+    "email": "khadiza.akter@seu.edu.bd",
+    "initials": "SKA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/syeda_khadiza_akter.webp",
+    "departments": []
+  },
+  {
+    "name": "Syeda Tanjila Shahnewaz",
+    "designation": "Assistant Professor",
+    "email": "tanjila.shahnew@seu.edu.bd",
+    "initials": "STS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/syeda_tanjila_shahnewaz.webp",
+    "departments": []
+  },
+  {
+    "name": "Taharat Akram",
+    "designation": "Lecturer",
+    "email": "taharat.akram@seu.edu.bd",
+    "initials": "TA",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Tamanna Nusrat Meem",
+    "designation": "Lecturer",
+    "email": "tamanna.nusratmeem@seu.edu.bd",
+    "initials": "TNM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Tanjila Hossen",
+    "designation": "Lecturer",
+    "email": "tanjila.hossen@seu.edu.bd",
+    "initials": "TH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tanjila_hossen.webp",
+    "departments": []
+  },
+  {
+    "name": "Tanjina Oriana",
+    "designation": "Lecturer",
+    "email": "tanjina.oriana@seu.edu.bd",
+    "initials": "TO",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tanjina_oriana.webp",
+    "departments": []
+  },
+  {
+    "name": "Tanver Hossain Refat",
+    "designation": "Lecturer",
+    "email": "tanver.refat@seu.edu.bd",
+    "initials": "THR",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Tanzia Helal Niloy",
+    "designation": "Lecturer",
+    "email": "tanzia.helal@seu.edu.bd",
+    "initials": "THN",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tanzia_helal_niloy.webp",
+    "departments": []
+  },
+  {
+    "name": "Tanzila Mobarak Joty",
+    "designation": "Lecturer",
+    "email": "tanzila.joty@seu.edu.bd",
+    "initials": "TMJ",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tanzila_mobarak_joty.webp",
+    "departments": []
+  },
+  {
+    "name": "Taposh Ranjan Sarker",
+    "designation": "Lecturer",
+    "email": "taposh.ranjan@seu.edu.bd",
+    "initials": "TRS",
+    "room": null,
+    "photoUrl": "/faculty_extracted/taposh_ranjan_sarker.webp",
+    "departments": []
+  },
+  {
+    "name": "Tarafder Mehedi Al Masud",
+    "designation": "Assistant Professor",
+    "email": "mehedi.masud@seu.edu.bd",
+    "initials": "TMA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tarafder_mehedi_al_masud.webp",
+    "departments": []
+  },
+  {
+    "name": "Tashreef Muhammad",
+    "designation": "Lecturer",
+    "email": "tashreef.muhammad@seu.edu.bd",
+    "initials": "T",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tashreef_muhammad.webp",
+    "departments": []
+  },
+  {
+    "name": "Tasnim Amin",
+    "designation": "Assistant Professor",
+    "email": "tasnim.amin@seu.edu.bd",
+    "initials": "TA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tasnim_amin.webp",
+    "departments": []
+  },
+  {
+    "name": "Tasnim Binte Kabir",
+    "designation": "Lecturer",
+    "email": "tasnim.kabir@seu.edu.bd",
+    "initials": "TBK",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Tawfeeq Hasan",
+    "designation": "Lecturer",
+    "email": "tawfeeq.hasan@seu.edu.bd",
+    "initials": "TH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tawfeeq_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Tawsif Hossain Chowdhury",
+    "designation": "Assistant Professor",
+    "email": "thchowdhury@seu.edu.bd",
+    "initials": "THC",
+    "room": null,
+    "photoUrl": "/faculty_extracted/tawsif_hossain_chowdhury.webp",
+    "departments": []
+  },
+  {
+    "name": "Tripti Das",
+    "designation": "Lecturer",
+    "email": "tripti.das@seu.edu.bd",
+    "initials": "TD",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Umma Nusrat Urme",
+    "designation": "Assistant Professor",
+    "email": "umma.nusraturme@seu.edu.bd",
+    "initials": "UNU",
+    "room": null,
+    "photoUrl": "/faculty_extracted/umma_nusrat_urme.webp",
+    "departments": []
+  },
+  {
+    "name": "Yeaseen Arafat",
+    "designation": "Lecturer",
+    "email": "yeaseen.arafat@seu.edu.bd",
+    "initials": "YA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/yeaseen_arafat.webp",
+    "departments": []
+  },
+  {
+    "name": "Yesmin Begum",
+    "designation": "Assistant Professor",
+    "email": "yeasmin.begum@seu.edu.bd",
+    "initials": "YB",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Zafwat Nabah Mahmood",
+    "designation": "Lecturer",
+    "email": "zafwat.nabahmahmood@seu.edu.bd",
+    "initials": "ZNM",
+    "room": null,
+    "photoUrl": null,
+    "departments": []
+  },
+  {
+    "name": "Zahid Hasan",
+    "designation": "Lecturer",
+    "email": "zahid.hasan@seu.edu.bd",
+    "initials": "ZH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/zahid_hasan.webp",
+    "departments": []
+  },
+  {
+    "name": "Zarif Safwan Hoque",
+    "designation": "Lecturer",
+    "email": "zarif.safwanhoque@seu.edu.bd",
+    "initials": "ZSH",
+    "room": null,
+    "photoUrl": "/faculty_extracted/zarif_safwan_hoque.webp",
+    "departments": []
+  },
+  {
+    "name": "Zebunnesa Ahmed",
+    "designation": "Assistant Professor",
+    "email": "zebunnesa.ahmed@seu.edu.bd",
+    "initials": "ZA",
+    "room": null,
+    "photoUrl": "/faculty_extracted/zebunnesa_ahmed.webp",
+    "departments": []
+  },
+  {
+    "name": "Zubair Hassan Khan Abid",
+    "designation": "Lecturer",
+    "email": "zubair.hassankhanabid@seu.edu.bd",
+    "initials": "ZHK",
+    "room": null,
+    "photoUrl": "/faculty_extracted/zubair_hassan_khan_abid.webp",
+    "departments": []
+  }
+]

@@ -71,7 +71,6 @@ async function main() {
   // Load all departments for mapping
   const allDepts = await prisma.department.findMany()
   const deptByCode = Object.fromEntries(allDepts.map(d => [d.code, d]))
-  const defaultDept = allDepts[0]
 
   // 3. Seed Courses (with department mapping)
   const coursesPath = path.join(__dirname, '../records/courses.json')
@@ -79,8 +78,14 @@ async function main() {
     const coursesRaw = fs.readFileSync(coursesPath, 'utf8')
     const courses = JSON.parse(coursesRaw)
     
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const courseData = courses.map((course: any) => {
+    interface CourseSeedItem {
+      code: string;
+      title: string;
+      credits: number;
+      program: string;
+    }
+
+    const courseData = courses.map((course: CourseSeedItem) => {
       const deptCode = PROGRAM_TO_DEPT[course.program]
       const dept = deptCode ? deptByCode[deptCode] : undefined
       return {
@@ -105,49 +110,94 @@ async function main() {
   if (fs.existsSync(facultyPath)) {
     const facultyRaw = fs.readFileSync(facultyPath, 'utf8')
     const facultyList = JSON.parse(facultyRaw)
-    
+
+    interface FacultySeedItem {
+      name: string;
+      designation?: string;
+      email?: string;
+      initials?: string;
+      room?: string;
+      photoUrl?: string;
+      departments?: string[];
+    }
+
+    const deptByName = new Map(
+      allDepts.flatMap(d => [
+        [d.code.toLowerCase(), d] as const,
+        [d.name.toLowerCase(), d] as const,
+      ])
+    )
+
     if (facultyList.length > 0) {
-      const allDepts = await prisma.department.findMany()
       let seeded = 0
-      
-      const chunk = 5
-      for (let i = 0; i < facultyList.length; i += chunk) {
-        const slice = facultyList.slice(i, i + chunk)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await Promise.all(slice.map(async (fac: any) => {
-          const deptIds: string[] = []
-          
-          if (fac.departments && Array.isArray(fac.departments)) {
-            for (const dName of fac.departments) {
-              const matched = allDepts.find(d => 
-                d.code.toLowerCase() === dName.toLowerCase() ||
-                d.name.toLowerCase() === dName.toLowerCase()
-              )
-              if (matched) deptIds.push(matched.id)
-            }
+      const seenEmails = new Set<string>()
+      const duplicateEmails: string[] = []
+
+      for (const fac of facultyList as FacultySeedItem[]) {
+        const email = fac.email?.trim().toLowerCase() || null
+        if (email) {
+          if (seenEmails.has(email)) {
+            duplicateEmails.push(email)
+            continue
           }
-          
-          if (deptIds.length === 0) {
-            deptIds.push(defaultDept.id)
-          }
-          
+          seenEmails.add(email)
+        }
+
+        const deptIds: string[] = []
+        for (const dName of fac.departments ?? []) {
+          const matched = deptByName.get(dName.toLowerCase())
+          if (matched) deptIds.push(matched.id)
+        }
+
+        const existing = email
+          ? await prisma.faculty.findFirst({ where: { email } })
+          : await prisma.faculty.findFirst({
+              where: { name: { equals: fac.name, mode: 'insensitive' } },
+            })
+
+        const departmentWrite =
+          deptIds.length > 0
+            ? { set: deptIds.map(id => ({ id })) }
+            : { set: [] }
+
+        if (existing) {
+          await prisma.faculty.update({
+            where: { id: existing.id },
+            data: {
+              name: fac.name,
+              designation: fac.designation,
+              email,
+              initials: fac.initials,
+              photoUrl: fac.photoUrl,
+              room: fac.room || null,
+              departments: departmentWrite,
+            },
+          })
+        } else {
           await prisma.faculty.create({
             data: {
               name: fac.name,
               designation: fac.designation,
-              email: fac.email || null,
+              email,
+              initials: fac.initials,
               photoUrl: fac.photoUrl,
               room: fac.room || null,
-              departments: {
-                connect: deptIds.map(id => ({ id }))
-              }
-            }
+              ...(deptIds.length > 0
+                ? { departments: { connect: deptIds.map(id => ({ id })) } }
+                : {}),
+            },
           })
-          seeded++
-        }))
-        console.log(`Seeded ${seeded} / ${facultyList.length} faculty...`)
+        }
+
+        seeded++
+        if (seeded % 50 === 0) {
+          console.log(`Seeded ${seeded} / ${facultyList.length} faculty...`)
+        }
       }
-      
+
+      if (duplicateEmails.length > 0) {
+        console.warn(`Skipped ${duplicateEmails.length} duplicate faculty email(s):`, duplicateEmails)
+      }
       console.log(`Seeded ${seeded} faculty members.`)
     }
   }
