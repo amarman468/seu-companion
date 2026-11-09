@@ -1,7 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getAdminUsers, getModerationQueue, getAdminStats } from "./actions";
+import {
+  getAdminUsers,
+  getModerationQueue,
+  getAdminStats,
+  moderateItem,
+  toggleUserBan,
+  createAnnouncement,
+  getAnnouncements,
+} from "./actions";
 import { motion } from "framer-motion";
 import {
   ShieldAlert,
@@ -45,97 +53,6 @@ interface StudentUser {
   joinedDate: string;
 }
 
-const INITIAL_MODERATION: ModerationItem[] = [
-  {
-    id: "mod-1",
-    type: "review",
-    title: "Faculty Review on Dr. Tanvir Ahmed (CSE)",
-    author: "Anonymous Student",
-    authorId: "user_8923",
-    flagReason: "Contains potentially overly aggressive language",
-    date: "10 mins ago",
-    content:
-      "Gives tough midterms and doesn't explain the grading rubric properly. Very strict with attendance even if the student bus was late.",
-    status: "pending",
-  },
-  {
-    id: "mod-2",
-    type: "post",
-    title: "Forum: Midterm Question Paper Leak Claim",
-    author: "CSE_2022_Batch",
-    authorId: "user_4512",
-    flagReason: "Academic Integrity policy violation / unverified rumors",
-    date: "45 mins ago",
-    content:
-      "Anyone have the algorithm midterm question before tomorrow morning? Willing to pay via bKash.",
-    status: "pending",
-  },
-  {
-    id: "mod-3",
-    type: "resource",
-    title: "Resource: Microprocessor 8086 Lab Solutions Complete.pdf",
-    author: "Sabbir Hossain",
-    authorId: "user_3301",
-    flagReason: "Requires copyright & syllabus verification",
-    date: "2 hours ago",
-    content: "Handwritten lab experiments with assembly code and simulation outputs.",
-    status: "pending",
-  },
-];
-
-const INITIAL_USERS: StudentUser[] = [
-  {
-    id: "1",
-    studentId: "2021000000045",
-    name: "Tanvir Hasan",
-    department: "CSE",
-    batch: "52nd",
-    role: "STUDENT",
-    status: "ACTIVE",
-    joinedDate: "Jan 12, 2024",
-  },
-  {
-    id: "2",
-    studentId: "2020200000012",
-    name: "Nusrat Jahan",
-    department: "BBA",
-    batch: "49th",
-    role: "MODERATOR",
-    status: "ACTIVE",
-    joinedDate: "Feb 03, 2024",
-  },
-  {
-    id: "3",
-    studentId: "2022100000089",
-    name: "Rifat Chowdhury",
-    department: "EEE",
-    batch: "55th",
-    role: "STUDENT",
-    status: "SUSPENDED",
-    joinedDate: "Mar 19, 2024",
-  },
-  {
-    id: "4",
-    studentId: "2019300000001",
-    name: "Arman Sheikh",
-    department: "CSE",
-    batch: "48th",
-    role: "ADMIN",
-    status: "ACTIVE",
-    joinedDate: "Nov 15, 2023",
-  },
-  {
-    id: "5",
-    studentId: "2023100000104",
-    name: "Sadia Sultana",
-    department: "Pharmacy",
-    batch: "58th",
-    role: "STUDENT",
-    status: "ACTIVE",
-    joinedDate: "May 22, 2024",
-  },
-];
-
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<"overview" | "moderation" | "users" | "announcements" | "bus">(
     "overview"
@@ -149,24 +66,6 @@ export default function AdminDashboardPage() {
   // Real stats state
   const [stats, setStats] = useState({ totalUsers: 0, activePosts: 0, pendingReviews: 0 });
 
-  useEffect(() => {
-    async function loadData() {
-      setIsLoading(true);
-      const [usersRes, modRes, statsRes] = await Promise.all([
-        getAdminUsers(),
-        getModerationQueue(),
-        getAdminStats(),
-      ]);
-      
-      if (usersRes.success && usersRes.data) setUsers(usersRes.data as StudentUser[]);
-      if (modRes.success && modRes.data) setModerationItems(modRes.data as ModerationItem[]);
-      if (statsRes.success && statsRes.data) setStats(statsRes.data);
-      
-      setIsLoading(false);
-    }
-    loadData();
-  }, []);
-
   // Announcement form state
   const [announcementTitle, setAnnouncementTitle] = useState("");
   const [announcementContent, setAnnouncementContent] = useState("");
@@ -175,14 +74,14 @@ export default function AdminDashboardPage() {
     {
       id: "ann-1",
       title: "Spring 2025 Midterm Examination Schedule Published",
-      type: "URGENT",
+      type: "URGENT" as "GENERAL" | "EVENT" | "URGENT",
       date: "Yesterday",
       target: "All Departments",
     },
     {
       id: "ann-2",
       title: "SEU Tech Fest 2025 Registration Open for Hackathon",
-      type: "EVENT",
+      type: "EVENT" as "GENERAL" | "EVENT" | "URGENT",
       date: "3 days ago",
       target: "CSE & EEE",
     },
@@ -194,54 +93,90 @@ export default function AdminDashboardPage() {
   const [busAlertMsg, setBusAlertMsg] = useState("");
   const [busAlertSent, setBusAlertSent] = useState(false);
 
-  const handleModerationAction = (id: string, action: "approved" | "rejected") => {
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const [usersRes, modRes, statsRes, annRes] = await Promise.all([
+        getAdminUsers(),
+        getModerationQueue(),
+        getAdminStats(),
+        getAnnouncements(),
+      ]);
+      
+      if (usersRes.success && usersRes.data) setUsers(usersRes.data as StudentUser[]);
+      if (modRes.success && modRes.data) setModerationItems(modRes.data as ModerationItem[]);
+      if (statsRes.success && statsRes.data) setStats(statsRes.data);
+      if (annRes.success && annRes.data && annRes.data.length > 0) {
+        setAnnouncementsList(annRes.data as typeof announcementsList);
+      }
+      
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
+  const handleModerationAction = async (id: string, action: "approved" | "rejected") => {
     setModerationItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status: action } : item))
     );
+    await moderateItem(id, action);
   };
 
-  const handleToggleUserStatus = (id: string) => {
-    setUsers((prev) =>
-      prev.map((user) => {
-        if (user.id !== id) return user;
-        const nextStatus =
-          user.status === "ACTIVE"
-            ? "SUSPENDED"
-            : user.status === "SUSPENDED"
-            ? "BANNED"
-            : "ACTIVE";
-        return { ...user, status: nextStatus };
-      })
-    );
+  const handleToggleUserStatus = async (id: string) => {
+    const res = await toggleUserBan(id);
+    if (res.success) {
+      setUsers((prev) =>
+        prev.map((user) => {
+          if (user.id !== id) return user;
+          return { ...user, status: res.isBanned ? "BANNED" : "ACTIVE" };
+        })
+      );
+    }
   };
 
-  const handleCreateAnnouncement = (e: React.FormEvent) => {
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!announcementTitle.trim() || !announcementContent.trim()) return;
 
-    setAnnouncementsList((prev) => [
-      {
-        id: Date.now().toString(),
-        title: announcementTitle,
-        type: announcementType,
-        date: "Just now",
-        target: "All Departments",
-      },
-      ...prev,
-    ]);
+    const res = await createAnnouncement(announcementTitle, announcementContent, announcementType);
+    if (res.success && res.data) {
+      setAnnouncementsList((prev) => [
+        {
+          id: res.data.id,
+          title: res.data.title,
+          type: res.data.type,
+          date: "Just now",
+          target: "All Departments",
+        },
+        ...prev,
+      ]);
 
-    setAnnouncementTitle("");
-    setAnnouncementContent("");
-    setAnnouncementSuccess(true);
-    setTimeout(() => setAnnouncementSuccess(false), 3000);
+      setAnnouncementTitle("");
+      setAnnouncementContent("");
+      setAnnouncementSuccess(true);
+      setTimeout(() => setAnnouncementSuccess(false), 3000);
+    }
   };
 
-  const handleSendBusAlert = (e: React.FormEvent) => {
+  const handleSendBusAlert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!busAlertMsg.trim()) return;
-    setBusAlertSent(true);
-    setBusAlertMsg("");
-    setTimeout(() => setBusAlertSent(false), 3000);
+    const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
+    if (res.success && res.data) {
+      setAnnouncementsList((prev) => [
+        {
+          id: res.data.id,
+          title: res.data.title,
+          type: res.data.type,
+          date: "Just now",
+          target: "All Departments",
+        },
+        ...prev,
+      ]);
+      setBusAlertSent(true);
+      setBusAlertMsg("");
+      setTimeout(() => setBusAlertSent(false), 3000);
+    }
   };
 
   const filteredUsers = users.filter((u) => {
