@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimitResult = checkRateLimit(`extract-routine:${session.user.id}`, {
+      maxRequests: 10,
+      windowSeconds: 60,
+    });
+
+    if (!rateLimitResult.success) {
+      return NextResponse.json(
+        { error: `Too many requests. Try again in ${rateLimitResult.resetInSeconds} seconds.` },
+        { status: 429 }
+      );
     }
 
     const { imageBase64 } = await req.json();
@@ -19,9 +32,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "AI service not configured" }, { status: 500 });
     }
 
+    const geminiModel = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+    const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
+    const mimeMatch = imageBase64.match(/^data:(image\/\w+);base64,/);
+    const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+
     // Call Google Gemini API
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
       {
         method: "POST",
         headers: {
@@ -37,8 +55,8 @@ export async function POST(req: NextRequest) {
                 },
                 {
                   inlineData: {
-                    mimeType: "image/jpeg",
-                    data: imageBase64.replace(/^data:image\/\w+;base64,/, ""),
+                    mimeType,
+                    data: base64Data,
                   },
                 },
               ],

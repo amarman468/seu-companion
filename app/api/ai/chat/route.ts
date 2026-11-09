@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type, Content, Tool } from "@google/genai";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
@@ -28,11 +28,17 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { messages, provider = "gemini", fileBase64, fileType } = body;
 
+    interface IncomingMessage {
+      role?: string;
+      content?: string;
+    }
+
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json({ error: "Invalid messages format" }, { status: 400 });
     }
 
-    const lastMessage = messages[messages.length - 1];
+    const typedMessages = messages as IncomingMessage[];
+    const lastMessage = typedMessages[typedMessages.length - 1];
     const userPrompt = lastMessage?.content || "";
 
     const geminiKey = process.env.GEMINI_API_KEY;
@@ -82,9 +88,16 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
 
     try {
       if (provider === "groq" && groqKey) {
+        interface GroqMessage {
+          role: string;
+          content?: string | Array<{ type: string; text?: string; image_url?: { url: string } }>;
+          tool_call_id?: string;
+          [key: string]: unknown;
+        }
+
         const hasAttachment = !!fileBase64;
-        const groqMessages: any[] = messages.map((m: any) => {
-          if (m.role === "assistant") return { role: "assistant", content: m.content };
+        const groqMessages: GroqMessage[] = typedMessages.map((m) => {
+          if (m.role === "assistant") return { role: "assistant", content: m.content || "" };
           if (m === lastMessage && hasAttachment) {
             return {
               role: "user",
@@ -97,7 +110,7 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
               ]
             };
           }
-          return { role: "user", content: m.content };
+          return { role: "user", content: m.content || "" };
         });
 
         groqMessages.unshift({
@@ -128,6 +141,8 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
           }
         ];
 
+        const groqModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+
         let response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: {
@@ -135,7 +150,7 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
             "Authorization": `Bearer ${groqKey}`,
           },
           body: JSON.stringify({
-            model: "openai/gpt-oss-20b",
+            model: groqModel,
             messages: groqMessages,
             temperature: 0.7,
             max_tokens: 1500,
@@ -188,7 +203,7 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
           response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
-            body: JSON.stringify({ model: "openai/gpt-oss-20b", messages: groqMessages, temperature: 0.7 })
+            body: JSON.stringify({ model: groqModel, messages: groqMessages, temperature: 0.7 })
           });
           data = await response.json();
         }
@@ -198,44 +213,53 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
       } else if (provider === "gemini" && geminiKey) {
         const genAI = new GoogleGenAI({ apiKey: geminiKey });
         
-        const contents = messages.map((m: any) => {
+        const contents: Content[] = typedMessages.map((m) => {
           if (m === lastMessage && fileBase64) {
             const base64Data = fileBase64.split(",")[1] || fileBase64;
             return {
               role: m.role === "assistant" ? "model" : "user",
               parts: [
                 { text: m.content || "Analyze this document/media" },
-                { inlineData: { data: base64Data, mimeType: fileType } }
+                { inlineData: { data: base64Data, mimeType: fileType || "image/jpeg" } }
               ]
             };
           }
           return {
             role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }]
+            parts: [{ text: m.content || "" }]
           };
         });
 
-        const tools: any[] = [{
+        const tools: Tool[] = [{
           functionDeclarations: [
             {
               name: "search_seu_resources",
               description: "Search SEU Companion resources (notes, past papers) for the user",
-              parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] }
+              parameters: {
+                type: Type.OBJECT,
+                properties: { query: { type: Type.STRING } },
+                required: ["query"]
+              }
             },
             {
               name: "add_assignment",
               description: "Add a new assignment/task for the user",
               parameters: { 
-                type: "OBJECT", 
-                properties: { title: { type: "STRING" }, dueDate: { type: "STRING", description: "ISO 8601 date string" } }, 
+                type: Type.OBJECT, 
+                properties: {
+                  title: { type: Type.STRING },
+                  dueDate: { type: Type.STRING, description: "ISO 8601 date string" }
+                }, 
                 required: ["title", "dueDate"] 
               }
             }
           ]
         }];
 
+        const geminiModel = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+
         let response = await genAI.models.generateContent({
-          model: "gemini-3.6-flash",
+          model: geminiModel,
           contents: contents,
           config: {
             systemInstruction: systemInstruction,
@@ -245,12 +269,12 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
 
         if (response.functionCalls?.length) {
           const functionCall = response.functionCalls[0];
-          const args = functionCall.args as Record<string, any>;
+          const args = (functionCall.args || {}) as Record<string, string>;
           let toolResult = "";
 
           if (functionCall.name === "search_seu_resources") {
             const res = await prisma.resource.findMany({
-              where: { title: { contains: args.query, mode: "insensitive" } },
+              where: { title: { contains: args.query || "", mode: "insensitive" } },
               take: 3
             });
             toolResult = res.length ? JSON.stringify(res) : "No resources found.";
@@ -258,27 +282,30 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
             const newAssig = await prisma.assignment.create({
               data: {
                 userId: session.user.id,
-                title: args.title,
-                dueDate: new Date(args.dueDate),
+                title: args.title || "Untitled Assignment",
+                dueDate: args.dueDate ? new Date(args.dueDate) : new Date(),
                 status: "TODO"
               }
             });
             toolResult = `Successfully added assignment: ${newAssig.title}`;
           }
 
-          contents.push(response.candidates?.[0]?.content as any);
+          const candidateContent = response.candidates?.[0]?.content;
+          if (candidateContent) {
+            contents.push(candidateContent);
+          }
           contents.push({
-            role: "user", // The SDK requires role "user" or "model", but actually tool response is part of user turn or tool role.
+            role: "user",
             parts: [{
               functionResponse: {
                 name: functionCall.name,
                 response: { result: toolResult }
               }
-            } as any]
+            }]
           });
 
           response = await genAI.models.generateContent({
-            model: "gemini-3.6-flash",
+            model: geminiModel,
             contents: contents,
             config: { systemInstruction, tools }
           });
@@ -286,10 +313,9 @@ Pending Assignments: ${assignments.length ? assignments.map(a => `'${a.title}' d
 
         return NextResponse.json({ reply: response.text });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("AI API call failed, falling back to local assistant:", err);
-      // Return the error directly to the frontend for debugging
-      return NextResponse.json({ reply: `**Debug Error Detected:** ${err.message}` });
+      // Fall through to offline local assistant below
     }
 
     // Intelligent Built-in SEU Knowledge Assistant Fallback
