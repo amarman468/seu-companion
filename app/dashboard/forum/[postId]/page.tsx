@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, use } from "react";
+import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -16,10 +16,10 @@ import {
   Bookmark,
   Check,
   ShieldCheck,
-  
 } from "lucide-react";
+import { getPost, addComment, upvotePost, downvotePost } from "../actions";
 
-interface Comment {
+interface CommentItem {
   id: string;
   author: string;
   authorRole?: string;
@@ -30,91 +30,21 @@ interface Comment {
   userVoted?: "up" | "down";
 }
 
-const INITIAL_COMMENTS: Record<string, Comment[]> = {
-  "1": [
-    {
-      id: "c1",
-      author: "Farhan Kabir",
-      authorRole: "Batch 48th",
-      isAnonymous: false,
-      content:
-        "I took Dr. Rahman's DS course last semester. The final is 60% coding implementations (especially BST deletion and Graph BFS/DFS traversal) and 40% complexity theory. Make sure you practice tracing algorithms by hand!",
-      createdAt: "1 hour ago",
-      upvotes: 14,
-    },
-    {
-      id: "c2",
-      author: "Anonymous Student",
-      isAnonymous: true,
-      content:
-        "Also focus on heap operations and priority queues. There was a 10-mark question on building a min-heap from an unsorted array.",
-      createdAt: "35 mins ago",
-      upvotes: 8,
-    },
-    {
-      id: "c3",
-      author: "Tahmina Akter",
-      authorRole: "Teaching Assistant",
-      isAnonymous: false,
-      content:
-        "Official consultation hours are tomorrow 2 PM - 4 PM in Faculty Room 502 if anyone has doubts on balanced trees.",
-      createdAt: "10 mins ago",
-      upvotes: 19,
-    },
-  ],
-};
-
-const POSTS_DATA: Record<
-  string,
-  {
-    title: string;
-    content: string;
-    author: string;
-    department: string;
-    tags: string[];
-    createdAt: string;
-    upvotes: number;
-    downvotes: number;
-    isAnonymous: boolean;
-  }
-> = {
-  "1": {
-    title: "CSE 203 Data Structures — Final Exam Pattern Discussion",
-    content:
-      "Has anyone taken Dr. Rahman's DS final before? Is it mostly coding questions or theory-based? I want to plan my revision accordingly. Any tips, past question highlights, or high-yield topics appreciated!",
-    author: "Rahim Ahmed",
-    department: "CSE",
-    tags: ["exam", "tips", "datastructures"],
-    createdAt: "2 hours ago",
-    upvotes: 24,
-    downvotes: 2,
-    isAnonymous: false,
-  },
-  "2": {
-    title: "Looking for study group — Discrete Mathematics",
-    content:
-      "Anyone interested in forming a study group for CSE 201 Discrete Math? We can meet at the library 4th floor or coordinate over Discord. Covering proof techniques, recurrence relations, and graph coloring.",
-    author: "Anonymous",
-    department: "CSE",
-    tags: ["help", "discussion"],
-    createdAt: "4 hours ago",
-    upvotes: 15,
-    downvotes: 0,
-    isAnonymous: true,
-  },
-  "3": {
-    title: "Bus Route 2 (Mirpur) — Schedule Change",
-    content:
-      "Heads up everyone: Starting next Sunday, the morning Mirpur bus will leave 10 minutes earlier (7:10 AM instead of 7:20 AM) due to metro rail construction near Kazipara. Plan accordingly!",
-    author: "Transport Notice",
-    department: "All",
-    tags: ["transport", "urgent"],
-    createdAt: "Yesterday",
-    upvotes: 42,
-    downvotes: 1,
-    isAnonymous: false,
-  },
-};
+interface PostDetail {
+  id: string;
+  title: string;
+  content: string;
+  author: string;
+  authorRole?: string;
+  department: string;
+  tags: string[];
+  createdAt: string;
+  upvotes: number;
+  downvotes: number;
+  isAnonymous: boolean;
+  userVoted?: "up" | "down";
+  comments: CommentItem[];
+}
 
 export default function PostDetailPage({
   params,
@@ -124,50 +54,51 @@ export default function PostDetailPage({
   const resolvedParams = use(params);
   const postId = resolvedParams.postId;
 
-  const post = POSTS_DATA[postId] || {
-    title: `Discussion #${postId}`,
-    content:
-      "This is an active academic discussion thread created by an SEU community member.",
-    author: "SEU Student",
-    department: "General",
-    tags: ["discussion", "seu"],
-    createdAt: "Recently",
-    upvotes: 12,
-    downvotes: 0,
-    isAnonymous: false,
-  };
-
-  const [comments, setComments] = useState<Comment[]>(
-    INITIAL_COMMENTS[postId] || [
-      {
-        id: "c-default",
-        author: "Campus Peer",
-        isAnonymous: false,
-        content: "Great point! Let's continue coordinating on this thread.",
-        createdAt: "30 mins ago",
-        upvotes: 3,
-      },
-    ]
-  );
-
+  const [post, setPost] = useState<PostDetail | null>(null);
+  const [comments, setComments] = useState<CommentItem[]>([]);
   const [votes, setVotes] = useState({
-    upvotes: post.upvotes,
-    downvotes: post.downvotes,
+    upvotes: 0,
+    downvotes: 0,
     userVote: null as "up" | "down" | null,
   });
 
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
   const [newComment, setNewComment] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
 
-  const handleVote = (type: "up" | "down") => {
+  useEffect(() => {
+    async function loadPost() {
+      setIsLoading(true);
+      const res = await getPost(postId);
+      if (res.data) {
+        setPost(res.data);
+        setComments(res.data.comments || []);
+        setVotes({
+          upvotes: res.data.upvotes,
+          downvotes: res.data.downvotes,
+          userVote: res.data.userVoted || null,
+        });
+      } else {
+        setError(res.error || "Post not found");
+      }
+      setIsLoading(false);
+    }
+    loadPost();
+  }, [postId]);
+
+  const handleVote = async (type: "up" | "down") => {
+    if (!post) return;
+
+    // Optimistic UI update
     if (votes.userVote === type) {
       setVotes({
-        ...votes,
         userVote: null,
-        upvotes: type === "up" ? votes.upvotes - 1 : votes.upvotes,
-        downvotes: type === "down" ? votes.downvotes - 1 : votes.downvotes,
+        upvotes: type === "up" ? Math.max(0, votes.upvotes - 1) : votes.upvotes,
+        downvotes: type === "down" ? Math.max(0, votes.downvotes - 1) : votes.downvotes,
       });
     } else {
       setVotes({
@@ -176,56 +107,68 @@ export default function PostDetailPage({
           type === "up"
             ? votes.upvotes + (votes.userVote === "down" ? 2 : 1)
             : votes.userVote === "up"
-            ? votes.upvotes - 1
+            ? Math.max(0, votes.upvotes - 1)
             : votes.upvotes,
         downvotes:
           type === "down"
             ? votes.downvotes + (votes.userVote === "up" ? 2 : 1)
             : votes.userVote === "down"
-            ? votes.downvotes - 1
+            ? Math.max(0, votes.downvotes - 1)
             : votes.downvotes,
       });
     }
+
+    if (type === "up") {
+      await upvotePost(postId);
+    } else {
+      await downvotePost(postId);
+    }
   };
 
-  const handleCommentVote = (commentId: string) => {
-    setComments((prev) =>
-      prev.map((c) =>
-        c.id === commentId
-          ? {
-              ...c,
-              upvotes: c.userVoted === "up" ? c.upvotes - 1 : c.upvotes + 1,
-              userVoted: c.userVoted === "up" ? undefined : "up",
-            }
-          : c
-      )
-    );
-  };
-
-  const handleAddComment = (e: React.FormEvent) => {
+  const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
+    if (!newComment.trim() || isSubmitting) return;
 
-    const added: Comment = {
-      id: Date.now().toString(),
-      author: isAnonymous ? "Anonymous Student" : "Arman Sheikh",
-      authorRole: isAnonymous ? undefined : "CSE 52nd Batch",
-      isAnonymous,
-      content: newComment.trim(),
-      createdAt: "Just now",
-      upvotes: 1,
-      userVoted: "up",
-    };
-
-    setComments((prev) => [...prev, added]);
-    setNewComment("");
+    setIsSubmitting(true);
+    const res = await addComment(postId, newComment, isAnonymous);
+    if (res.success && res.data) {
+      setComments((prev) => [...prev, res.data as CommentItem]);
+      setNewComment("");
+    }
+    setIsSubmitting(false);
   };
 
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    if (typeof window !== "undefined") {
+      navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="max-w-4xl mx-auto py-20 text-center">
+        <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-text-muted text-sm">Loading discussion thread...</p>
+      </div>
+    );
+  }
+
+  if (error || !post) {
+    return (
+      <div className="max-w-4xl mx-auto py-20 text-center space-y-4">
+        <h2 className="text-xl font-bold text-error">{error || "Post not found"}</h2>
+        <Link
+          href="/dashboard/forum"
+          className="inline-flex items-center gap-2 text-sm text-accent hover:underline"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Discussions
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -285,13 +228,18 @@ export default function PostDetailPage({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white font-bold">
-              {post.isAnonymous ? "A" : post.author[0]}
+              {post.isAnonymous ? "A" : (post.author[0] || "S")}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-text-primary text-sm">
-                  {post.isAnonymous ? "Anonymous Student" : post.author}
+                  {post.author}
                 </span>
+                {post.authorRole && (
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-bg-card text-accent font-medium border border-border">
+                    {post.authorRole}
+                  </span>
+                )}
                 <span className="px-2 py-0.5 rounded bg-primary/20 text-accent text-[11px] font-medium">
                   {post.department}
                 </span>
@@ -320,16 +268,18 @@ export default function PostDetailPage({
         </div>
 
         {/* Tags */}
-        <div className="flex flex-wrap gap-2 pt-2">
-          {post.tags.map((tag) => (
-            <span
-              key={tag}
-              className="px-2.5 py-1 rounded-lg bg-bg-card border border-border text-xs text-text-muted"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
+        {post.tags && post.tags.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {post.tags.map((tag) => (
+              <span
+                key={tag}
+                className="px-2.5 py-1 rounded-lg bg-bg-card border border-border text-xs text-text-muted"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Voting Bar */}
         <div className="flex items-center gap-3 pt-4 border-t border-border/60">
@@ -419,10 +369,11 @@ export default function PostDetailPage({
           <div className="flex justify-end">
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-95 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition-all"
+              disabled={isSubmitting || !newComment.trim()}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-95 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              Post Reply
+              {isSubmitting ? "Posting..." : "Post Reply"}
             </button>
           </div>
         </form>
@@ -437,7 +388,7 @@ export default function PostDetailPage({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-7 h-7 rounded-full bg-primary/70 flex items-center justify-center text-xs font-bold text-white">
-                    {comment.isAnonymous ? "A" : comment.author[0]}
+                    {comment.isAnonymous ? "A" : (comment.author[0] || "S")}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -445,7 +396,7 @@ export default function PostDetailPage({
                         {comment.author}
                       </span>
                       {comment.authorRole && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-bg-card text-accent font-medium border border-border">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card text-accent font-medium border border-border">
                           {comment.authorRole}
                         </span>
                       )}
@@ -455,19 +406,6 @@ export default function PostDetailPage({
                     </div>
                   </div>
                 </div>
-
-                {/* Comment Upvote */}
-                <button
-                  onClick={() => handleCommentVote(comment.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
-                    comment.userVoted === "up"
-                      ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                      : "bg-bg-card border-border text-text-muted hover:text-text-primary"
-                  }`}
-                >
-                  <ThumbsUp className="w-3.5 h-3.5" />
-                  <span>{comment.upvotes}</span>
-                </button>
               </div>
 
               <p className="text-sm text-text-secondary pl-9 leading-relaxed">
