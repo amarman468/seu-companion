@@ -97,7 +97,7 @@ export function parseSEUData(rawText: string): ParsedCourse[] {
 
     if (slots.length > 0) {
       const newSection: ParsedSection = {
-        id: `${courseCode}.${section}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        id: `${courseCode}.${section}`,
         courseCode,
         section,
         facultyInitials,

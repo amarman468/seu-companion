@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { parseSEUData, checkSectionsConflict, generateAllConflictFreeRoutines, ParsedCourse, ParsedSection } from "@/lib/routine-parser";
-import { AlertCircle, RefreshCw, Save,   Sparkles, Folder, CalendarDays } from "lucide-react";
+import { AlertCircle, RefreshCw, Save, Lock, Sparkles, Folder, CalendarDays } from "lucide-react";
 import { importBulkClasses } from "../routine/actions";
 
 // Professional vibrant colors for the dark theme matrix
@@ -19,7 +19,7 @@ export default function AdvisingPlannerPage() {
   const [rawText, setRawText] = useState("");
   const [courses, setCourses] = useState<ParsedCourse[]>([]);
   const [selectedSections, setSelectedSections] = useState<ParsedSection[]>([]);
-  const [edSectionIds, setedSectionIds] = useState<Set<string>>(new Set());
+  const [lockedSectionIds, setLockedSectionIds] = useState<Set<string>>(new Set());
   const [allowedDays, setAllowedDays] = useState<Set<string>>(new Set(["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]));
   
   // States for all generated permutations
@@ -66,7 +66,7 @@ export default function AdvisingPlannerPage() {
 
   const currentSections = selectedSections.map(s => ({
     ...s,
-    ised: edSectionIds.has(s.id)
+    isLocked: lockedSectionIds.has(s.id)
   }));
 
   const conflicts = useMemo(() => {
@@ -94,9 +94,9 @@ export default function AdvisingPlannerPage() {
     });
   };
 
-  const toggle = (sectionId: string) => {
+  const toggleLock = (sectionId: string) => {
     setAllGeneratedRoutines([]); // Clear permutations on manual change
-    setedSectionIds(prev => {
+    setLockedSectionIds(prev => {
       const next = new Set(prev);
       if (next.has(sectionId)) next.delete(sectionId);
       else next.add(sectionId);
@@ -135,14 +135,14 @@ export default function AdvisingPlannerPage() {
   };
 
   const runAutoSolver = () => {
-    const coursesWiths = filteredCourses.map(c => ({
+    const coursesWithLocks = filteredCourses.map(c => ({
       ...c,
       sections: c.sections.map(s => ({
         ...s,
-        ised: edSectionIds.has(s.id)
+        isLocked: lockedSectionIds.has(s.id)
       }))
     }));
-    const results = generateAllConflictFreeRoutines(coursesWiths);
+    const results = generateAllConflictFreeRoutines(coursesWithLocks);
     if (results.length > 0) {
       setAllGeneratedRoutines(results);
       setCurrentRoutineIndex(0);
@@ -346,10 +346,15 @@ export default function AdvisingPlannerPage() {
                         </div>
                         {selectedSec && (
                           <button
-                            onClick={() => toggle(selectedSec.id)}
-                            className="bg-slate-800 text-gray-300 hover:text-white px-3 py-1 rounded-sm text-xs font-medium transition-colors border border-gray-700"
+                            onClick={() => toggleLock(selectedSec.id)}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors border ${
+                              lockedSectionIds.has(selectedSec.id)
+                                ? "bg-amber-500/20 text-amber-400 border-amber-500/50"
+                                : "bg-slate-800 text-gray-400 hover:text-white border-gray-700"
+                            }`}
                           >
-                            {edSectionIds.has(selectedSec.id) ? "ed" : ""}
+                            <Lock className="w-3 h-3" />
+                            {lockedSectionIds.has(selectedSec.id) ? "Locked" : "Lock"}
                           </button>
                         )}
                       </div>
