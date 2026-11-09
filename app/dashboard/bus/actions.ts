@@ -3,6 +3,16 @@
 import prisma from "@/lib/prisma";
 import { auth } from "@/auth";
 
+function formatRelativeTime(date: Date): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return `${Math.floor(diffHr / 24)}d ago`;
+}
+
 export async function getBusUpdates() {
   try {
     // Only fetch updates that haven't expired
@@ -24,7 +34,7 @@ export async function getBusUpdates() {
         route: u.routeName,
         location: u.location,
         reporter: u.user.name || "Student",
-        time: "Just now", // In real app, calculate "X mins ago"
+        time: formatRelativeTime(u.reportedAt),
         direction: u.direction || "Towards Campus",
         note: u.note || undefined
       }))
@@ -87,7 +97,7 @@ export async function getLiveBusLocations() {
       .map(s => {
         const loc = s.locations[0];
         return {
-          id: s.id,
+          id: s.routeId,
           routeId: s.routeId,
           latitude: loc.latitude,
           longitude: loc.longitude,

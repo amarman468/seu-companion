@@ -22,11 +22,11 @@ const busIcon = new L.Icon({
 
 interface MapProps {
   locations: {
-    id: string;
+    id?: string;
     routeId: string;
     latitude: number;
     longitude: number;
-    routeName: string;
+    routeName?: string;
     speed?: number | null;
   }[];
 }
@@ -61,12 +61,12 @@ export default function Map({ locations }: MapProps) {
         
         {locations.map((loc) => (
           <Marker 
-            key={loc.id} 
+            key={loc.id || loc.routeId} 
             position={[loc.latitude, loc.longitude]}
             icon={busIcon}
           >
             <Popup className="rounded-xl overflow-hidden">
-              <div className="font-semibold">{loc.routeName}</div>
+              <div className="font-semibold">{loc.routeName || loc.routeId}</div>
               <div className="text-xs text-gray-500 mt-1">Live Tracking Active</div>
               {loc.speed && <div className="text-xs mt-1">Speed: {Math.round(loc.speed * 3.6)} km/h</div>}
             </Popup>

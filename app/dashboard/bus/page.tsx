@@ -8,21 +8,21 @@ import dynamic from "next/dynamic";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
 
+interface LiveBusLocation {
+  id?: string;
+  routeId: string;
+  latitude: number;
+  longitude: number;
+  speed?: number | null;
+  heading?: number | null;
+  timestamp?: Date | string;
+}
+
 export default function BusPage() {
-  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">(() => {
-    if (typeof window !== "undefined") {
-      const currentHour = new Date().getHours();
-      // Default to tracker only during active driver portal hours (6 AM to 9 AM)
-      if (currentHour >= 6 && currentHour < 9) {
-        return "tracker";
-      }
-      return "schedules";
-    }
-    return "tracker"; // SSR fallback
-  });
+  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">("tracker");
   
   // Tracker State
-  const [updates, setUpdates] = useState<any[]>([]);
+  const [updates, setUpdates] = useState<LiveBusLocation[]>([]);
   const [, setIsLoading] = useState(true);
   const [trackerRouteId, setTrackerRouteId] = useState<string>("all");
 
@@ -30,11 +30,17 @@ export default function BusPage() {
   const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
 
   useEffect(() => {
-    const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
-    if (savedTrackerRoute) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTrackerRouteId(savedTrackerRoute);
-    }
+    queueMicrotask(() => {
+      const currentHour = new Date().getHours();
+      if (currentHour < 6 || currentHour >= 23) {
+        setActiveTab("schedules");
+      }
+
+      const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
+      if (savedTrackerRoute) {
+        setTrackerRouteId(savedTrackerRoute);
+      }
+    });
   }, []);
 
   const handleTrackerRouteSelect = (routeId: string) => {
@@ -59,7 +65,7 @@ export default function BusPage() {
   
   const filteredUpdates = trackerRouteId === "all" 
     ? updates 
-    : updates.filter((u: any) => u.routeId === trackerRouteId);
+    : updates.filter((u) => u.routeId === trackerRouteId);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
@@ -141,7 +147,7 @@ export default function BusPage() {
               {trackerRouteId === "all" ? (
                 <div className="grid md:grid-cols-2 gap-6">
                   {SEU_BUS_SCHEDULES.map(route => {
-                    const activeUpdate = updates.find((u: any) => u.routeId === route.id);
+                    const activeUpdate = updates.find((u) => u.routeId === route.id);
                     return (
                       <div key={route.id} className="relative overflow-hidden rounded-xl border border-border shadow-sm">
                         <div className="bg-bg-dark px-4 py-2.5 text-sm font-semibold border-b border-border text-accent flex items-center justify-between">

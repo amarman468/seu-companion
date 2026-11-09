@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Bus, Lock, UploadCloud, MapPin, CheckCircle, Navigation } from "lucide-react";
 import { createBusSession, uploadValidationPhoto, broadcastLocation, endBusSession, verifyBusSession } from "./actions";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
@@ -11,6 +11,7 @@ export default function DriverPortal() {
   const [pin, setPin] = useState("");
   const [routeId, setRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
   const [sessionId, setSessionId] = useState("");
+  const [driverToken, setDriverToken] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
 
   // Status State
@@ -20,35 +21,89 @@ export default function DriverPortal() {
 
   const watchId = useRef<number | null>(null);
 
+  const stopBroadcasting = useCallback(async () => {
+    if (watchId.current !== null) {
+      navigator.geolocation.clearWatch(watchId.current);
+      watchId.current = null;
+    }
+
+    if (sessionId && driverToken) {
+      setIsLoading(true);
+      await endBusSession(sessionId, driverToken);
+      setIsLoading(false);
+    }
+
+    localStorage.removeItem("seu_driver_session");
+    localStorage.removeItem("seu_driver_token");
+
+    setStep("pin");
+    setSessionId("");
+    setDriverToken("");
+    setPhoto(null);
+    setPin("");
+    setLastBroadcast(null);
+  }, [sessionId, driverToken]);
+
+  const startBroadcasting = useCallback((activeSessionId: string, activeToken: string) => {
+    if (!("geolocation" in navigator)) {
+      setError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    watchId.current = navigator.geolocation.watchPosition(
+      async (position) => {
+        const currentHour = new Date().getHours();
+        if (currentHour < 6 || currentHour >= 23) {
+          setError("Portal hours ended (6 AM - 11 PM). Trip automatically stopped.");
+          await stopBroadcasting();
+          return;
+        }
+
+        const { latitude, longitude, speed, heading } = position.coords;
+        await broadcastLocation(activeSessionId, activeToken, latitude, longitude, speed, heading);
+        setLastBroadcast(new Date());
+      },
+      (geoError) => {
+        setError(`Location Error: ${geoError.message}`);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  }, [stopBroadcasting]);
+
   // Step 1: Time Check & Session Resume
   useEffect(() => {
     const checkSession = async () => {
+      const currentHour = new Date().getHours();
+      if (currentHour < 6 || currentHour >= 23) {
+        setError("The Driver Portal is only accessible between 6:00 AM and 11:00 PM.");
+        return;
+      }
+
       const savedSession = localStorage.getItem("seu_driver_session");
-      if (savedSession) {
-        const res = await verifyBusSession(savedSession);
+      const savedToken = localStorage.getItem("seu_driver_token");
+      if (savedSession && savedToken) {
+        const res = await verifyBusSession(savedSession, savedToken);
         if (res.success && res.routeId) {
           setSessionId(savedSession);
+          setDriverToken(savedToken);
           setRouteId(res.routeId);
           setStep("broadcasting");
-          startBroadcasting(savedSession);
+          startBroadcasting(savedSession, savedToken);
           return;
         } else {
           localStorage.removeItem("seu_driver_session");
+          localStorage.removeItem("seu_driver_token");
         }
       }
       setStep("pin");
     };
 
-    const currentHour = new Date().getHours();
-    // Enforce 6 AM to 9 AM (i.e. >= 6 and < 9)
-    if (currentHour < 6 || currentHour >= 9) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError("The Driver Portal is only accessible between 6:00 AM and 9:00 AM.");
-    } else {
-      checkSession();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    checkSession();
+  }, [startBroadcasting]);
 
   // Cleanup watcher on unmount
   useEffect(() => {
@@ -65,8 +120,9 @@ export default function DriverPortal() {
 
     const res = await createBusSession(routeId, pin);
 
-    if (res.success && res.sessionId) {
+    if (res.success && res.sessionId && res.driverToken) {
       setSessionId(res.sessionId);
+      setDriverToken(res.driverToken);
       setStep("photo");
     } else {
       setError(res.error || "Invalid PIN");
@@ -92,65 +148,18 @@ export default function DriverPortal() {
     const formData = new FormData();
     formData.append("file", photo);
 
-    const res = await uploadValidationPhoto(sessionId, formData);
+    const res = await uploadValidationPhoto(sessionId, driverToken, formData);
 
     if (res.success) {
       localStorage.setItem("seu_driver_session", sessionId);
+      localStorage.setItem("seu_driver_token", driverToken);
       setStep("broadcasting");
-      startBroadcasting(sessionId);
+      startBroadcasting(sessionId, driverToken);
     } else {
       setError(res.error || "Photo upload failed");
     }
 
     setIsLoading(false);
-  };
-
-  function startBroadcasting(activeSessionId: string) {
-    if (!("geolocation" in navigator)) {
-      setError("Geolocation is not supported by your browser.");
-      return;
-    }
-
-    watchId.current = navigator.geolocation.watchPosition(
-      async (position) => {
-        const currentHour = new Date().getHours();
-        if (currentHour < 6 || currentHour >= 9) {
-          setError("Portal hours ended. Trip automatically stopped.");
-          await stopBroadcasting();
-          return;
-        }
-
-        const { latitude, longitude, speed, heading } = position.coords;
-        await broadcastLocation(activeSessionId, latitude, longitude, speed, heading);
-        setLastBroadcast(new Date());
-      },
-      (error) => {
-        setError(`Location Error: ${error.message}`);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0
-      }
-    );
-  };
-
-  async function stopBroadcasting() {
-    if (watchId.current !== null) {
-      navigator.geolocation.clearWatch(watchId.current);
-      watchId.current = null;
-    }
-
-    setIsLoading(true);
-    await endBusSession(sessionId);
-    localStorage.removeItem("seu_driver_session");
-    setIsLoading(false);
-
-    setStep("pin");
-    setSessionId("");
-    setPhoto(null);
-    setPin("");
-    setLastBroadcast(null);
   };
 
   if (step === "timeCheck") {

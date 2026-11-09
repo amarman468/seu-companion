@@ -1,12 +1,12 @@
 "use server";
 import prisma from "@/lib/prisma";
-import {  } from "next/cache";
+import { signDriverToken, verifyDriverToken } from "@/lib/driver-auth";
 
-const DRIVER_PIN = process.env.DRIVER_PIN || "1234";
+const DRIVER_PIN = process.env.DRIVER_PIN || (process.env.NODE_ENV === "development" ? "1234" : "");
 
 export async function createBusSession(routeId: string, pin: string) {
   try {
-    if (pin !== DRIVER_PIN) {
+    if (!DRIVER_PIN || pin !== DRIVER_PIN) {
       return { success: false, error: "Invalid PIN" };
     }
 
@@ -31,20 +31,33 @@ export async function createBusSession(routeId: string, pin: string) {
     const session = await prisma.busSession.create({
       data: {
         routeId,
-        driverPin: pin,
         isActive: true,
       }
     });
 
-    return { success: true, sessionId: session.id };
+    const driverToken = signDriverToken(session.id, routeId);
+
+    return { success: true, sessionId: session.id, driverToken };
   } catch (error) {
     console.error("Failed to create bus session:", error);
     return { success: false, error: "Database error" };
   }
 }
 
-export async function uploadValidationPhoto(sessionId: string, formData: FormData) {
+export async function uploadValidationPhoto(sessionId: string, driverToken: string, formData: FormData) {
   try {
+    const session = await prisma.busSession.findUnique({
+      where: { id: sessionId }
+    });
+
+    if (!session || !session.isActive) {
+      return { success: false, error: "Invalid or inactive session" };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+      return { success: false, error: "Unauthorized driver token" };
+    }
+
     const file = formData.get("file") as File;
     if (!file) return { success: false, error: "No file provided" };
 
@@ -53,8 +66,6 @@ export async function uploadValidationPhoto(sessionId: string, formData: FormDat
       return { success: false, error: "Photo must be less than 5MB" };
     }
 
-    // In a real app, upload to a storage bucket (AWS S3, Supabase Storage, Vercel Blob)
-    // For now, we simulate success and save a dummy URL since actual storage integration depends on the provider.
     const mockUrl = `/uploads/${file.name}`;
 
     await prisma.busSession.update({
@@ -69,8 +80,27 @@ export async function uploadValidationPhoto(sessionId: string, formData: FormDat
   }
 }
 
-export async function broadcastLocation(sessionId: string, latitude: number, longitude: number, speed?: number | null, heading?: number | null) {
+export async function broadcastLocation(
+  sessionId: string,
+  driverToken: string,
+  latitude: number,
+  longitude: number,
+  speed?: number | null,
+  heading?: number | null
+) {
   try {
+    const session = await prisma.busSession.findUnique({
+      where: { id: sessionId }
+    });
+
+    if (!session || !session.isActive) {
+      return { success: false, error: "Invalid or inactive session" };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+      return { success: false, error: "Unauthorized driver token" };
+    }
+
     await prisma.busLocation.create({
       data: {
         sessionId,
@@ -88,8 +118,20 @@ export async function broadcastLocation(sessionId: string, latitude: number, lon
   }
 }
 
-export async function endBusSession(sessionId: string) {
+export async function endBusSession(sessionId: string, driverToken: string) {
   try {
+    const session = await prisma.busSession.findUnique({
+      where: { id: sessionId }
+    });
+
+    if (!session) {
+      return { success: false, error: "Session not found" };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+      return { success: false, error: "Unauthorized driver token" };
+    }
+
     await prisma.busSession.delete({
       where: { id: sessionId }
     });
@@ -100,15 +142,20 @@ export async function endBusSession(sessionId: string) {
   }
 }
 
-export async function verifyBusSession(sessionId: string) {
+export async function verifyBusSession(sessionId: string, driverToken?: string) {
   try {
     const session = await prisma.busSession.findUnique({
       where: { id: sessionId }
     });
-    if (session && session.isActive) {
-      return { success: true, routeId: session.routeId };
+    if (!session || !session.isActive) {
+      return { success: false };
     }
-    return { success: false };
+
+    if (driverToken && !verifyDriverToken(session.id, session.routeId, driverToken)) {
+      return { success: false };
+    }
+
+    return { success: true, routeId: session.routeId };
   } catch {
     return { success: false };
   }
