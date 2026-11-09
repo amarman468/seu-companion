@@ -1,36 +1,104 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🎓 SEU Companion
 
-## Getting Started
+An all-in-one academic and campus companion portal built specifically for Southeast University (SEU) students and faculty in Dhaka, Bangladesh.
 
-First, run the development server:
+---
 
+## ✨ Features
+
+- **📅 Routine Planner & Advising Clash Solver:** Backtracking constraint satisfaction algorithm to generate 100% conflict-free class schedules with support for locking preferred sections and day-filtering.
+- **📊 CGPA Calculator & Academic History:** Full semester and course credit tracking with support for fractional lab credits (1.5, 0.75) and OCR transcript extraction via Google Gemini or OpenAI.
+- **🤖 Dual AI Academic Assistant:** Intelligent campus assistant equipped with SEU grading rules, syllabus policies, resource search, and automated task scheduling, plus offline fallback.
+- **🚌 Live GPS Bus Tracking:** Real-time university bus tracking with driver authentication (HMAC-signed session tokens), photo validation, and student live map tracking.
+- **💬 Community Forum & Discussions:** Student peer discussions with verified tags, anonymous posting, and atomic per-user upvoting/downvoting.
+- **⭐ Faculty Directory & Reviews:** Faculty ratings across teaching quality, grading fairness, and helpfulness with moderation.
+- **🛡️ Comprehensive Admin Portal:** Live user management, moderation queue, and campus-wide urgent/event announcement broadcasting.
+
+---
+
+## 🛠️ Tech Stack
+
+- **Framework:** [Next.js 16.4.5](https://nextjs.org/) (Turbopack, App Router, Proxy convention)
+- **UI Library:** [React 19](https://react.dev/), [Tailwind CSS v4](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion)
+- **Database & ORM:** [PostgreSQL](https://www.postgresql.org/), [Prisma ORM 5.22](https://www.prisma.io/)
+- **Authentication:** [Auth.js (NextAuth v5)](https://authjs.dev/) with Credentials & Google OAuth
+- **Testing:** [Vitest](https://vitest.dev/)
+- **Icons & Maps:** [Lucide React](https://lucide.dev/), [Leaflet](https://leafletjs.com/) with React-Leaflet
+
+---
+
+## 🚀 Getting Started
+
+### 1. Prerequisites
+- Node.js `v20.x` or later
+- npm `v10.x` or later
+- A running PostgreSQL database (local or hosted e.g. Neon, Supabase)
+
+### 2. Installation
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repository-url>
+cd seu-companion
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 3. Environment Variables
+Copy `.env.example` to `.env` and configure your credentials:
+```bash
+cp .env.example .env
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Description | Default / Example |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@localhost:5432/seu_companion` |
+| `DIRECT_URL` | Direct (non-pooled) PostgreSQL URL used by Prisma Migrate | Same as `DATABASE_URL` locally |
+| `NEXTAUTH_SECRET` | 32-character encryption key for Auth.js | Generated via `openssl rand -base64 32` |
+| `DRIVER_PIN` | Access PIN for bus driver portal (required) | Generated, never `1234` |
+| `DRIVER_TOKEN_SECRET` | HMAC secret for driver session tokens (required) | Generated via `openssl rand -base64 32` |
+| `STORAGE_DRIVER` | Upload backend (`local` or `vercel`) | `local` |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (when `STORAGE_DRIVER=vercel`) | `vercel_blob_rw_...` |
+| `GEMINI_API_KEY` | Google Gemini API key for AI & OCR | `AIzaSy...` |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.0-flash` |
+| `OPENAI_API_KEY` | OpenAI API key (optional fallback) | `sk-proj-...` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 4. Database Setup & Seeding
+```bash
+# Apply migrations (use `migrate deploy` in CI/production)
+npx prisma migrate dev
 
-## Learn More
+# Seed departments, programs, courses and faculty
+npx prisma db seed
+```
 
-To learn more about Next.js, take a look at the following resources:
+### 5. Running Development Server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) to view the application.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 🧪 Testing & Quality Assurance
 
-## Deploy on Vercel
+```bash
+# Run unit tests with Vitest
+npm run test
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# Run ESLint validation
+npm run lint
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Run TypeScript type check
+npx tsc --noEmit
+
+# Test production build
+npm run build
+```
+
+---
+
+## 🔒 Security Architecture
+
+- **Driver Portal:** Cryptographic HMAC SHA-256 session signatures prevent GPS spoofing and session hijacking. Internal database session IDs are never exposed to public endpoints.
+- **Session Tokens:** User avatars are streamed through `/api/avatar/[userId]` rather than packed into JWT cookies, keeping cookie payloads under 1KB and avoiding HTTP 431 / cookie overflow errors.
+- **Ban Enforcement:** Banned users are rejected immediately on token evaluation by returning `null` from the JWT callback, cleanly clearing browser session cookies.
+- **Rate Limiting:** In-memory sliding window rate limits protect AI chat and OCR extraction endpoints from abuse.
+- **Security Headers:** Frame guard (`X-Frame-Options: DENY`), content sniffing protection (`X-Content-Type-Options: nosniff`), and strict referrer policy.
