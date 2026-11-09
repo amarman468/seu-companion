@@ -66,26 +66,42 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     async session({ session, token }) {
-      if (session.user) {
+      if (session.user && token) {
         session.user.id = token.sub as string
-        session.user.role = token.role as string
+        session.user.role = (token.role as string) || "STUDENT"
+        session.user.image = (token.picture as string) || (token.sub ? `/api/avatar/${token.sub}` : null)
       }
       return session
     },
     async jwt({ token, user }) {
       if (user) {
-        // Initial sign-in
+        // Initial sign-in: verify ban status & role
         const dbUser = await prisma.user.findUnique({
           where: { id: user.id as string },
-          select: { role: true, image: true },
+          select: { role: true, image: true, isBanned: true },
         })
+
+        if (dbUser?.isBanned) {
+          return null // Return null to completely drop/reject the session cookie
+        }
+
         token.role = dbUser?.role ?? "STUDENT"
-        token.picture = dbUser?.image ?? token.picture
+        token.picture = dbUser?.image ? `/api/avatar/${user.id}` : null
       } else if (token.sub) {
-        // On subsequent requests, we can occasionally sync, but for MVP we just use token.picture.
-        // If they update profile, they can sign out/in, or we can use useSession({update}) in the client.
-        // We'll rely on useSession({ update }) in ProfileClient.tsx.
+        // Subsequent token evaluation: verify user still exists and is not banned
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.sub },
+          select: { role: true, image: true, isBanned: true },
+        })
+
+        if (!dbUser || dbUser.isBanned) {
+          return null // Immediately signs user out if banned
+        }
+
+        token.role = dbUser.role
+        token.picture = dbUser.image ? `/api/avatar/${token.sub}` : null
       }
+
       return token
     }
   },

@@ -5,14 +5,23 @@ import { motion } from "framer-motion";
 import { User, Mail, Hash, BookOpen, GraduationCap, Camera, Loader2 } from "lucide-react";
 import { updateProfileImage } from "./actions";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function ProfileClient({ user }: { user: any }) {
+interface ProfileUser {
+  id: string;
+  name?: string | null;
+  email?: string | null;
+  studentId?: string | null;
+  department?: { name: string; code: string } | null;
+  batch?: string | null;
+  image?: string | null;
+}
+
+export function ProfileClient({ user }: { user: ProfileUser }) {
   const { update } = useSession();
   const [isUploading, setIsUploading] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(user?.image || null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const initials = user?.name ? user.name.split(" ").map((n: string) => n[0]).join("").toUpperCase().substring(0, 2) : "U";
+  const initials = user?.name ? user.name.split(" ").map((n) => n[0]).join("").toUpperCase().substring(0, 2) : "U";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -51,7 +60,7 @@ export function ProfileClient({ user }: { user: any }) {
 
         // Upload to server
         await updateProfileImage(base64String);
-        await update({ image: base64String }); // Update NextAuth session cookie
+        await update({ image: `/api/avatar/${user.id}?t=${Date.now()}` });
         setIsUploading(false);
       };
       img.src = event.target?.result as string;
