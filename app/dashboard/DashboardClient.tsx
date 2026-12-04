@@ -84,7 +84,7 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Welcome Header */}
       <motion.div
-        initial={{ opacity: 0, y: -10 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
@@ -99,6 +99,7 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
         <div className="flex items-center gap-2 text-sm text-text-muted">
           <Calendar className="w-4 h-4" />
           {new Date().toLocaleDateString("en-US", {
+            timeZone: "Asia/Dhaka",
             weekday: "long",
             month: "long",
             day: "numeric",
@@ -111,9 +112,9 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
       <div>
         <p className="text-xs text-text-muted mb-3 uppercase tracking-wider">Overview</p>
         <motion.div
-          initial="hidden"
+          initial={false}
           animate="visible"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
         >
         {[
           {
@@ -149,25 +150,29 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
             href: "/dashboard/forum",
           },
         ].map((stat, i) => (
-          <Link href={stat.href} key={stat.label} className="block">
+          <Link href={stat.href} key={stat.label} className="block min-w-0">
             <motion.div
               variants={fadeIn}
               custom={i}
-              className="glass-card p-5 group hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer h-full"
+              className="glass-card p-3.5 sm:p-5 group hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer h-full"
             >
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs text-text-muted uppercase tracking-wider font-medium">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] sm:text-xs text-text-muted uppercase tracking-wider font-medium truncate">
                     {stat.label}
                   </p>
-                  <p className="text-2xl font-bold mt-1.5">{!stats ? "..." : stat.value}</p>
-                  <p className="text-xs text-text-secondary mt-1">{stat.sub}</p>
+                  <p className="text-xl sm:text-2xl font-bold mt-1 sm:mt-1.5 truncate">
+                    {!stats ? "..." : stat.value}
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-text-secondary mt-1 line-clamp-2">
+                    {stat.sub}
+                  </p>
                 </div>
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110"
                   style={{ backgroundColor: `${stat.color}15` }}
                 >
-                  <stat.icon className="w-5 h-5" style={{ color: stat.color }} />
+                  <stat.icon className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: stat.color }} />
                 </div>
               </div>
             </motion.div>
@@ -178,18 +183,18 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
 
       {/* Quick Actions */}
       <div>
-        <h2 className="text-lg font-semibold mb-4">Quick Actions</h2>
+        <h2 className="text-lg font-semibold mb-3 sm:mb-4">Quick Actions</h2>
         <motion.div
-          initial="hidden"
+          initial={false}
           animate="visible"
-          className="grid grid-cols-2 lg:grid-cols-3 gap-4"
+          className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
         >
           {quickActions.map((action, i) => (
-            <motion.div key={action.href} variants={fadeIn} custom={i + 4}>
-              <Link href={action.href} className="block glass-card p-5 group">
-                <div className="flex items-start justify-between mb-3">
+            <motion.div key={action.href} variants={fadeIn} custom={i + 4} className="min-w-0">
+              <Link href={action.href} className="block glass-card p-3.5 sm:p-5 group h-full">
+                <div className="flex items-start justify-between mb-2.5 sm:mb-3">
                   <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
+                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
                     style={{ backgroundColor: `${action.color}15` }}
                   >
                     <action.icon
@@ -197,10 +202,12 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
                       style={{ color: action.color }}
                     />
                   </div>
-                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-text-secondary group-hover:translate-x-1 transition-all" />
+                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-text-secondary group-hover:translate-x-1 transition-all flex-shrink-0" />
                 </div>
-                <h3 className="font-semibold text-sm">{action.label}</h3>
-                <p className="text-xs text-text-muted mt-0.5">{action.desc}</p>
+                <h3 className="font-semibold text-xs sm:text-sm leading-snug">{action.label}</h3>
+                <p className="text-[11px] sm:text-xs text-text-muted mt-0.5 line-clamp-1">
+                  {action.desc}
+                </p>
               </Link>
             </motion.div>
           ))}

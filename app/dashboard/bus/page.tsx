@@ -1,9 +1,20 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bus, MapPin, Clock, Navigation, CalendarClock, ArrowRight } from "lucide-react";
-import { getLiveBusLocations } from "./actions";
+import {
+  Bus,
+  MapPin,
+  Clock,
+  Navigation,
+  CalendarClock,
+  ArrowRight,
+  MessageSquarePlus,
+  X,
+  Send,
+} from "lucide-react";
+import { getLiveBusLocations, getBusUpdates, reportBusLocation } from "./actions";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+import { getDhakaNow } from "@/lib/timezone";
 import dynamic from "next/dynamic";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
@@ -11,67 +22,132 @@ const Map = dynamic(() => import("@/components/Map"), { ssr: false });
 interface LiveBusLocation {
   id?: string;
   routeId: string;
+  routeName?: string;
   latitude: number;
   longitude: number;
   speed?: number | null;
   heading?: number | null;
-  timestamp?: Date | string;
+  timestamp?: string;
+}
+
+interface CrowdBusUpdate {
+  id: string;
+  route: string;
+  location: string;
+  reporter: string;
+  time: string;
+  direction: string;
+  note?: string;
 }
 
 export default function BusPage() {
   const [activeTab, setActiveTab] = useState<"tracker" | "schedules">("tracker");
-  
-  // Tracker State
-  const [updates, setUpdates] = useState<LiveBusLocation[]>([]);
-  const [, setIsLoading] = useState(true);
-  const [trackerRouteId, setTrackerRouteId] = useState<string>("all");
 
-  // Schedules State
+  const [updates, setUpdates] = useState<LiveBusLocation[]>([]);
+  const [crowdUpdates, setCrowdUpdates] = useState<CrowdBusUpdate[]>([]);
+  const [trackerRouteId, setTrackerRouteId] = useState<string>("all");
   const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
+
+  // Crowdsourced update modal
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportForm, setReportForm] = useState({
+    route: SEU_BUS_SCHEDULES[0].name,
+    location: "",
+    direction: "Towards Campus",
+    note: "",
+  });
+  const [reportError, setReportError] = useState("");
+  const [isReporting, setIsReporting] = useState(false);
 
   useEffect(() => {
     queueMicrotask(() => {
-      const currentHour = new Date().getHours();
+      const { hour: currentHour } = getDhakaNow();
       if (currentHour < 6 || currentHour >= 23) {
         setActiveTab("schedules");
       }
 
-      const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
-      if (savedTrackerRoute) {
-        setTrackerRouteId(savedTrackerRoute);
+      try {
+        const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
+        if (savedTrackerRoute) setTrackerRouteId(savedTrackerRoute);
+      } catch {
+        // Storage may be unavailable in private browsing.
       }
     });
   }, []);
 
   const handleTrackerRouteSelect = (routeId: string) => {
     setTrackerRouteId(routeId);
-    localStorage.setItem("seu_tracker_route", routeId);
+    try {
+      localStorage.setItem("seu_tracker_route", routeId);
+    } catch {
+      // Keep the selection for this page session even when storage is disabled.
+    }
   };
 
-  const fetchUpdates = () => {
-    getLiveBusLocations().then((res) => {
-      if (res.data) setUpdates(res.data);
-      setIsLoading(false);
-    });
-  };
-
-  useEffect(() => {
-    fetchUpdates();
-    const interval = setInterval(fetchUpdates, 5000); // Poll every 5s for live effect
-    return () => clearInterval(interval);
+  const fetchUpdates = useCallback(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    void Promise.all([getLiveBusLocations(), getBusUpdates()])
+      .then(([live, crowd]) => {
+        if (live.data) setUpdates(live.data);
+        if (crowd.data) setCrowdUpdates(crowd.data);
+      })
+      .catch((err) => console.error("Failed to refresh bus updates:", err));
   }, []);
 
-  const activeRoute = SEU_BUS_SCHEDULES.find(r => r.id === activeRouteId);
-  
-  const filteredUpdates = trackerRouteId === "all" 
-    ? updates 
-    : updates.filter((u) => u.routeId === trackerRouteId);
+  useEffect(() => {
+    if (activeTab !== "tracker") return;
+    fetchUpdates();
+    const interval = setInterval(fetchUpdates, 8000);
+    return () => clearInterval(interval);
+  }, [activeTab, fetchUpdates]);
+
+  const handleReportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportForm.location.trim()) return;
+    setIsReporting(true);
+    setReportError("");
+    try {
+      const res = await reportBusLocation(reportForm);
+      if (res.success) {
+        setShowReportModal(false);
+        setReportForm((prev) => ({ ...prev, location: "", note: "" }));
+        fetchUpdates();
+      } else {
+        setReportError(res.error || "Failed to submit update");
+      }
+    } catch {
+      setReportError("Could not submit your update. Please try again.");
+    } finally {
+      setIsReporting(false);
+    }
+  };
+
+  const activeRoute = SEU_BUS_SCHEDULES.find((r) => r.id === activeRouteId);
+
+  const filteredUpdates =
+    trackerRouteId === "all"
+      ? updates
+      : updates.filter((u) => u.routeId === trackerRouteId);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-20">
-      <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2"><Bus className="w-6 h-6 text-info" />University Transport</h1>
-        <p className="text-text-secondary text-sm mt-1">Live bus tracking and official schedules</p>
+    <div className="max-w-4xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Bus className="w-6 h-6 text-info" />
+            University Transport
+          </h1>
+          <p className="text-text-secondary text-sm mt-1">
+            Live GPS bus tracking, student updates, and official schedules
+          </p>
+        </div>
+        <button
+          onClick={() => setShowReportModal(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all self-start sm:self-auto"
+        >
+          <MessageSquarePlus className="w-4 h-4" />
+          Report Bus Location
+        </button>
       </div>
 
       {/* Tabs */}
@@ -111,19 +187,31 @@ export default function BusPage() {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-6"
           >
-            {/* Interactive Routes Preview */}
+            {/* Interactive Route Filter Cards */}
             <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
               {SEU_BUS_SCHEDULES.map((route) => {
                 const isSelected = trackerRouteId === route.id;
+                const isLive = updates.some((u) => u.routeId === route.id);
                 return (
-                  <button 
-                    key={route.id} 
+                  <button
+                    key={route.id}
                     onClick={() => handleTrackerRouteSelect(isSelected ? "all" : route.id)}
                     className={`glass-card p-4 text-left text-sm transition-all hover:bg-bg-dark hover:border-accent/50 focus:outline-none ${
                       isSelected ? "ring-2 ring-accent bg-bg-dark border-accent" : ""
                     }`}
                   >
-                    <h3 className={`font-semibold mb-2 ${isSelected ? "text-accent" : ""}`}>{route.name}</h3>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className={`font-semibold truncate ${isSelected ? "text-accent" : ""}`}>
+                        {route.name}
+                      </h3>
+                      <span
+                        className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
+                          isLive ? "bg-success/20 text-success" : "bg-border text-text-muted"
+                        }`}
+                      >
+                        {isLive ? "Live" : "Offline"}
+                      </span>
+                    </div>
                     <div className="flex items-center gap-1 flex-wrap text-xs text-text-muted">
                       <MapPin className={`w-3 h-3 ${isSelected ? "text-accent" : ""}`} />
                       {route.stops[0].name} <ArrowRight className="w-3 h-3 mx-1" /> SEU
@@ -133,59 +221,94 @@ export default function BusPage() {
               })}
             </div>
 
-            {/* Live GPS Tracker Map(s) */}
-            <div className="glass-card p-5 border-l-4 border-l-success">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-semibold flex items-center gap-2"><Navigation className="w-4 h-4 text-success" />Live GPS Tracking</h2>
-                  <div className="flex items-center gap-2 text-xs font-medium text-success bg-success/10 px-2.5 py-1 rounded-full animate-pulse">
-                    <div className="w-2 h-2 rounded-full bg-success"></div> Live
-                  </div>
-                </div>
-              </div>
-              
-              {trackerRouteId === "all" ? (
-                <div className="grid md:grid-cols-2 gap-6">
-                  {SEU_BUS_SCHEDULES.map(route => {
-                    const activeUpdate = updates.find((u) => u.routeId === route.id);
-                    return (
-                      <div key={route.id} className="relative overflow-hidden rounded-xl border border-border shadow-sm">
-                        <div className="bg-bg-dark px-4 py-2.5 text-sm font-semibold border-b border-border text-accent flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Navigation className="w-4 h-4" />
-                            {route.name}
-                          </div>
-                          <span className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full ${activeUpdate ? 'bg-success/20 text-success' : 'bg-border text-text-muted'}`}>
-                            {activeUpdate ? 'Live' : 'Offline'}
-                          </span>
-                        </div>
-                        <div className="relative">
-                          <Map locations={activeUpdate ? [activeUpdate] : []} />
-                          {!activeUpdate && (
-                            <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-card/40 backdrop-blur-[2px]">
-                              <div className="text-center bg-bg-card/90 px-4 py-2 rounded-lg border border-border shadow-sm">
-                                <p className="text-xs font-medium text-text-secondary">No active bus</p>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="relative">
-                  <Map locations={filteredUpdates} />
-                  
-                  {filteredUpdates.length === 0 && (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-card/80 backdrop-blur-sm rounded-xl">
-                      <div className="text-center p-6">
-                        <Bus className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-50" />
-                        <p className="text-text-secondary font-medium">This route is not currently broadcasting.</p>
-                        <p className="text-xs text-text-muted mt-1">Schedules start from 6:00 AM.</p>
-                      </div>
+            {/* Unified Live GPS Map (single Leaflet instance for smooth performance) */}
+            <div className="glass-card p-4 sm:p-5 border-l-4 border-l-success">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <h2 className="font-semibold text-sm sm:text-base flex items-center gap-2">
+                    <Navigation className="w-4 h-4 text-success flex-shrink-0" />
+                    {trackerRouteId === "all"
+                      ? `All Routes (${updates.length} active)`
+                      : SEU_BUS_SCHEDULES.find((r) => r.id === trackerRouteId)?.name || "Route"}
+                  </h2>
+                  {filteredUpdates.length > 0 && (
+                    <div className="flex items-center gap-2 text-xs font-medium text-success bg-success/10 px-2.5 py-1 rounded-full animate-pulse">
+                      <div className="w-2 h-2 rounded-full bg-success" /> Live
                     </div>
                   )}
+                </div>
+                {trackerRouteId !== "all" && (
+                  <button
+                    onClick={() => handleTrackerRouteSelect("all")}
+                    className="text-xs text-accent hover:underline self-start sm:self-auto"
+                  >
+                    Show all routes
+                  </button>
+                )}
+              </div>
+
+              <div className="relative">
+                <Map locations={filteredUpdates} />
+
+                {filteredUpdates.length === 0 && (
+                  <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-card/80 backdrop-blur-sm rounded-xl">
+                    <div className="text-center p-4 sm:p-6">
+                      <Bus className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-50" />
+                      <p className="text-text-secondary text-sm sm:text-base font-medium">
+                        {trackerRouteId === "all"
+                          ? "No buses are currently broadcasting live GPS."
+                          : "This route is not currently broadcasting."}
+                      </p>
+                      <p className="text-xs text-text-muted mt-1">
+                        Schedules start from 6:00 AM BST. Check crowdsourced student updates below!
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Crowdsourced Student Updates Feed */}
+            <div className="glass-card p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-sm flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-accent flex-shrink-0" />
+                  <span>Crowdsourced Student Reports (Last 2 Hours)</span>
+                </h2>
+                <span className="text-xs text-text-muted">{crowdUpdates.length} active</span>
+              </div>
+
+              {crowdUpdates.length === 0 ? (
+                <p className="text-xs text-text-muted text-center py-4">
+                  No recent student sightings reported yet. Spotted a shuttle? Click &ldquo;Report Bus Location&rdquo;!
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {crowdUpdates.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-bg-card border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-accent">{item.route}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-primary/20 text-primary-light">
+                            {item.direction}
+                          </span>
+                        </div>
+                        <p className="text-sm font-medium text-text-primary mt-1">
+                          Spotted near <span className="text-accent">{item.location}</span>
+                        </p>
+                        {item.note && (
+                          <p className="text-xs text-text-secondary mt-0.5">{item.note}</p>
+                        )}
+                      </div>
+                      <div className="text-xs text-text-muted sm:text-right flex-shrink-0">
+                        <div>{item.time}</div>
+                        <div className="text-[11px]">by {item.reporter}</div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -198,8 +321,7 @@ export default function BusPage() {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-6"
           >
-            {/* Route Selector Scroll */}
-            <div className="flex overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 hide-scrollbar gap-2">
+            <div className="flex overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar gap-2">
               {SEU_BUS_SCHEDULES.map((route) => (
                 <button
                   key={route.id}
@@ -210,45 +332,56 @@ export default function BusPage() {
                       : "bg-bg-card border-border text-text-muted hover:border-accent/20 hover:text-text-primary"
                   }`}
                 >
-                  <span className="font-semibold text-sm whitespace-nowrap">{route.name.split(" ")[0]} {route.name.split(" ")[1]}</span>
+                  <span className="font-semibold text-sm whitespace-nowrap">
+                    {route.name.split(" ")[0]} {route.name.split(" ")[1]}
+                  </span>
                   <div className="text-[10px] opacity-80 mt-0.5">{route.stops.length} Stops</div>
                 </button>
               ))}
             </div>
 
-            {/* Schedule View */}
             {activeRoute && (
-              <div className="glass-card p-6 overflow-hidden relative">
+              <div className="glass-card p-4 sm:p-6 overflow-hidden relative">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-                
+
                 <div className="flex sm:items-center justify-between gap-4 mb-8 flex-col sm:flex-row border-b border-border/50 pb-6">
                   <div>
                     <h2 className="text-xl font-bold text-accent">{activeRoute.name}</h2>
                     <p className="text-text-muted text-sm mt-1">Official Bus Schedule</p>
                   </div>
                   <div className="flex items-center gap-3 bg-bg-card px-4 py-3 rounded-xl border border-border self-start sm:self-auto">
-                    <div className="w-8 h-8 rounded-full bg-error/15 flex items-center justify-center">
-                      <Bus className="w-4 h-4 text-error" />
+                    <div className="w-8 h-8 rounded-full bg-danger/15 flex items-center justify-center">
+                      <Bus className="w-4 h-4 text-danger" />
                     </div>
                     <div>
-                      <p className="text-[10px] text-text-muted font-medium uppercase tracking-wider">Return Bus</p>
-                      <p className="font-bold text-sm text-text-primary">{activeRoute.returnTime} <span className="text-text-secondary font-normal ml-1">from {activeRoute.returnLocation}</span></p>
+                      <p className="text-[10px] text-text-muted font-medium uppercase tracking-wider">
+                        Return Bus
+                      </p>
+                      <p className="font-bold text-sm text-text-primary">
+                        {activeRoute.returnTime}{" "}
+                        <span className="text-text-secondary font-normal ml-1">
+                          from {activeRoute.returnLocation}
+                        </span>
+                      </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="relative pl-6 space-y-6">
-                  {/* Timeline Line */}
                   <div className="absolute left-2.5 top-2 bottom-2 w-0.5 bg-border/50 rounded-full" />
-                  
+
                   {activeRoute.stops.map((stop, index) => (
-                    <div key={index} className="relative flex items-start gap-4 group">
-                      {/* Timeline Dot */}
-                      <div className={`absolute -left-[27px] w-5 h-5 rounded-full border-4 border-bg-dark flex items-center justify-center transition-colors ${
-                        index === 0 ? "bg-accent scale-110" : 
-                        index === activeRoute.stops.length - 1 ? "bg-primary scale-110" : "bg-border group-hover:bg-accent/50"
-                      }`} />
-                      
+                    <div key={`${stop.name}-${index}`} className="relative flex items-start gap-4 group">
+                      <div
+                        className={`absolute -left-[27px] w-5 h-5 rounded-full border-4 border-bg-dark flex items-center justify-center transition-colors ${
+                          index === 0
+                            ? "bg-accent scale-110"
+                            : index === activeRoute.stops.length - 1
+                              ? "bg-primary scale-110"
+                              : "bg-border group-hover:bg-accent/50"
+                        }`}
+                      />
+
                       <div className="flex-1 bg-bg-card border border-transparent group-hover:border-border/50 p-3 -mt-2 rounded-xl transition-all">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
@@ -268,6 +401,112 @@ export default function BusPage() {
                 </div>
               </div>
             )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Report Crowdsourced Bus Location Modal */}
+      <AnimatePresence>
+        {showReportModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            onClick={() => setShowReportModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold">Report Bus Sighting</h2>
+                <button
+                  onClick={() => setShowReportModal(false)}
+                  className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {reportError && (
+                <div className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
+                  {reportError}
+                </div>
+              )}
+
+              <form onSubmit={handleReportSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                    Route
+                  </label>
+                  <select
+                    value={reportForm.route}
+                    onChange={(e) => setReportForm({ ...reportForm, route: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                  >
+                    {SEU_BUS_SCHEDULES.map((r) => (
+                      <option key={r.id} value={r.name}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                    Current Landmark / Stop *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Crossing Farmgate Flyover"
+                    value={reportForm.location}
+                    onChange={(e) => setReportForm({ ...reportForm, location: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                    Direction
+                  </label>
+                  <select
+                    value={reportForm.direction}
+                    onChange={(e) => setReportForm({ ...reportForm, direction: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                  >
+                    <option value="Towards Campus">Towards Campus</option>
+                    <option value="Return Trip">Return Trip</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                    Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Heavy traffic, ~10m delay"
+                    value={reportForm.note}
+                    onChange={(e) => setReportForm({ ...reportForm, note: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isReporting}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" />
+                  {isReporting ? "Submitting..." : "Share Live Update"}
+                </button>
+              </form>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

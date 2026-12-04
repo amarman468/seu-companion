@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
+import { readJsonBody } from "@/lib/read-json-body";
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,8 +10,11 @@ export async function POST(req: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (session.user.role === "DRIVER") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    const rateLimitResult = checkRateLimit(`extract-routine:${session.user.id}`, {
+    const rateLimitResult = await checkPersistentRateLimit(`extract-routine:${session.user.id}`, {
       maxRequests: 10,
       windowSeconds: 60,
     });
@@ -21,27 +26,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { imageBase64 } = await req.json();
+    const body = await readJsonBody(req, 4_300_000);
+    if (!body.ok) {
+      return NextResponse.json({ error: body.status === 413 ? "Request body too large" : "Invalid JSON body" }, { status: body.status });
+    }
+    const imageBase64 = body.value && typeof body.value === "object" ? (body.value as { imageBase64?: unknown }).imageBase64 : undefined;
 
-    if (!imageBase64) {
+    if (typeof imageBase64 !== "string" || !imageBase64) {
       return NextResponse.json({ error: "No image provided" }, { status: 400 });
+    }
+
+    const parsedImage = parseDataUriImage(imageBase64, MAX_VALIDATION_PHOTO_BYTES);
+    if (!parsedImage) {
+      return NextResponse.json(
+        { error: "Invalid image. Please upload a JPEG, PNG, WebP, or GIF screenshot under 3MB." },
+        { status: 400 }
+      );
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: "AI service not configured" }, { status: 500 });
+      return NextResponse.json({ error: "AI OCR service is not configured" }, { status: 503 });
     }
 
-    const geminiModel = process.env.GEMINI_MODEL || "gemini-2.0-flash";
-    const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-    const mimeMatch = imageBase64.match(/^data:(image\/\w+);base64,/);
-    const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+    const geminiModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
-    // Call Google Gemini API
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(18_000),
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
@@ -55,8 +69,8 @@ export async function POST(req: NextRequest) {
                 },
                 {
                   inlineData: {
-                    mimeType,
-                    data: base64Data,
+                    mimeType: parsedImage.contentType,
+                    data: parsedImage.buffer.toString("base64"),
                   },
                 },
               ],
@@ -67,9 +81,9 @@ export async function POST(req: NextRequest) {
     );
 
     if (!response.ok) {
-      const errorData = await response.json();
+      const errorData = await response.json().catch(() => ({}));
       console.error("Gemini API error:", errorData);
-      return NextResponse.json({ error: "Failed to extract text from image" }, { status: 500 });
+      return NextResponse.json({ error: "Failed to extract text from image" }, { status: 502 });
     }
 
     const data = await response.json();

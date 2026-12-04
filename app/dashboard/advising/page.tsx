@@ -1,112 +1,324 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { parseSEUData, checkSectionsConflict, generateAllConflictFreeRoutines, ParsedCourse, ParsedSection } from "@/lib/routine-parser";
-import { AlertCircle, RefreshCw, Save, Lock, Sparkles, Folder, CalendarDays } from "lucide-react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import {
+  AlertCircle,
+  Bookmark,
+  CalendarDays,
+  Folder,
+  GitCompareArrows,
+  LayoutGrid,
+  RefreshCw,
+  Save,
+  Sparkles,
+} from "lucide-react";
+import {
+  parseSEUData,
+  checkSectionsConflict,
+  ParsedCourse,
+  ParsedSection,
+  ParsedSlot,
+} from "@/lib/routine-parser";
+import {
+  DEFAULT_PREFERENCES,
+  PlannerPreferences,
+  rankRoutines,
+  routineId,
+  WEEK_DAYS,
+} from "@/lib/routine-ranking";
+import { exportRoutinePng, MATRIX_PALETTE } from "@/lib/routine-export";
 import { importBulkClasses } from "../routine/actions";
+import { PreferencesPanel } from "./_components/PreferencesPanel";
+import { CourseList } from "./_components/CourseList";
+import { RoutineStats } from "./_components/RoutineStats";
+import { TimetableMatrix } from "./_components/TimetableMatrix";
+import { SavedRoutines, SavedRoutineRecord } from "./_components/SavedRoutines";
+import { CompareView, CompareOption } from "./_components/CompareView";
+import { SectionEditor } from "./_components/SectionEditor";
 
-// Professional vibrant colors for the dark theme matrix
-const MATRIX_COLORS = [
-  { bg: "#1e3a8a", border: "#3b82f6", text: "#93c5fd" }, // Blue
-  { bg: "#064e3b", border: "#10b981", text: "#6ee7b7" }, // Green
-  { bg: "#4c1d95", border: "#8b5cf6", text: "#c4b5fd" }, // Purple
-  { bg: "#7f1d1d", border: "#ef4444", text: "#fca5a5" }, // Red
-  { bg: "#78350f", border: "#f59e0b", text: "#fcd34d" }, // Amber/Orange
-  { bg: "#083344", border: "#06b6d4", text: "#67e8f9" }, // Cyan
-];
+const STORAGE_KEYS = {
+  catalog: "seu-advising:v1:catalog",
+  prefs: "seu-advising:v1:prefs",
+  saved: "seu-advising:v1:saved",
+  included: "seu-advising:v1:included",
+} as const;
+
+const SAMPLE_UMS_DATA = `Code\tTitle\tCredits\tFaculty\tAvailable\tDay # Time # Room\tAdvising Type\tNote
+CSE261.1\tNumerical Methods\t3\t[FUZ] Farhad Uz Zaman\t8\tSUN # 08:30 ~ 09:50 @ SEU333
+TUE # 08:30 ~ 09:50 @ SEU333\tREGULAR\t
+CSE261.2\tNumerical Methods\t3\t[NR] Namirah Rasul\t12\tMON # 10:00 ~ 11:20 @ SEU611
+WED # 10:00 ~ 11:20 @ SEU611\tREGULAR\t
+CSE383.1\tDatabase Design\t3\t[NR] Namirah Rasul\t5\tSUN # 10:00 ~ 11:20 @ SEU611
+TUE # 10:00 ~ 11:20 @ SEU611\tREGULAR\t
+CSE383.2\tDatabase Design\t3\t[SM] Sakib Mahmud\t9\tMON # 11:30 ~ 12:50 @ SEU412
+WED # 11:30 ~ 12:50 @ SEU412\tREGULAR\t
+CSE346.1\tAlgorithm Lab\t1.5\t[TJ] Md. Tanbeer Jubaer\t4\tSUN # 11:30 ~ 13:30 @ SEU804\tREGULAR\t
+CSE346.2\tAlgorithm Lab\t1.5\t[TJ] Md. Tanbeer Jubaer\t7\tWED # 13:30 ~ 15:30 @ SEU804\tREGULAR\t
+ENG101.5\tEnglish Composition\t3\t[FA] Farzana Akter\t10\tSUN # 13:40 ~ 15:00 @ SEU205
+TUE # 13:40 ~ 15:00 @ SEU205\tREGULAR\t
+ENG101.6\tEnglish Composition\t3\t[MK] Mahbubul Karim\t6\tMON # 08:30 ~ 09:50 @ SEU208
+WED # 08:30 ~ 09:50 @ SEU208\tREGULAR\t`;
+
+function mergeCatalogs(base: ParsedCourse[], incoming: ParsedCourse[]): ParsedCourse[] {
+  const map = new Map<string, ParsedCourse>();
+  for (const c of base) {
+    map.set(c.courseCode, { ...c, sections: [...c.sections] });
+  }
+  for (const c of incoming) {
+    const existing = map.get(c.courseCode);
+    if (!existing) {
+      map.set(c.courseCode, { ...c, sections: [...c.sections] });
+      continue;
+    }
+    existing.title ??= c.title;
+    existing.credits ??= c.credits;
+    for (const sec of c.sections) {
+      const idx = existing.sections.findIndex((s) => s.id === sec.id);
+      if (idx >= 0) existing.sections[idx] = sec;
+      else existing.sections.push(sec);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function defaultSelectionFor(courses: ParsedCourse[], prev: ParsedSection[]): ParsedSection[] {
+  const next: ParsedSection[] = [];
+  for (const course of courses) {
+    const kept = prev.find(
+      (s) => s.courseCode === course.courseCode && course.sections.some((cs) => cs.id === s.id)
+    );
+    if (kept) next.push(kept);
+    else if (course.sections.length > 0) next.push(course.sections[0]);
+  }
+  return next;
+}
 
 export default function AdvisingPlannerPage() {
   const [rawText, setRawText] = useState("");
   const [courses, setCourses] = useState<ParsedCourse[]>([]);
-  const [selectedSections, setSelectedSections] = useState<ParsedSection[]>([]);
+  const [includedCodes, setIncludedCodes] = useState<Set<string>>(new Set());
+  const [manualSections, setManualSections] = useState<ParsedSection[]>([]);
   const [lockedSectionIds, setLockedSectionIds] = useState<Set<string>>(new Set());
-  const [allowedDays, setAllowedDays] = useState<Set<string>>(new Set(["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]));
-  
-  // States for all generated permutations
-  const [allGeneratedRoutines, setAllGeneratedRoutines] = useState<ParsedSection[][]>([]);
-  const [currentRoutineIndex, setCurrentRoutineIndex] = useState(0);
+  const [preferences, setPreferences] = useState<PlannerPreferences>(DEFAULT_PREFERENCES);
+
+  const [hasBuilt, setHasBuilt] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const [savedRoutines, setSavedRoutines] = useState<SavedRoutineRecord[]>([]);
+  const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"planner" | "compare">("planner");
+  const [compareSlotA, setCompareSlotA] = useState<CompareOption | null>(null);
+  const [compareSlotB, setCompareSlotB] = useState<CompareOption | null>(null);
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingSection, setEditingSection] = useState<ParsedSection | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const hydratedRef = useRef(false);
+
+  const showToast = useCallback((msg: string, ms = 3500) => {
+    setSuccess(msg);
+    window.setTimeout(() => {
+      setSuccess((curr) => (curr === msg ? "" : curr));
+    }, ms);
+  }, []);
+
+  // Hydrate persisted state from localStorage on client mount
+  useEffect(() => {
+    const safeGet = (key: string) => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    };
+    try {
+      const savedCatalog = safeGet(STORAGE_KEYS.catalog);
+      const savedPrefs = safeGet(STORAGE_KEYS.prefs);
+      const savedBookmarks = safeGet(STORAGE_KEYS.saved);
+      const savedIncluded = safeGet(STORAGE_KEYS.included);
+
+      if (savedCatalog) {
+        try {
+          const parsedCatalog = JSON.parse(savedCatalog) as ParsedCourse[];
+          if (Array.isArray(parsedCatalog) && parsedCatalog.length > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setCourses(parsedCatalog);
+            setManualSections(defaultSelectionFor(parsedCatalog, []));
+            let included: string[] | null = null;
+            try {
+              included = savedIncluded ? JSON.parse(savedIncluded) : null;
+            } catch {
+              included = null;
+            }
+            setIncludedCodes(new Set(Array.isArray(included) ? included : parsedCatalog.map((c) => c.courseCode)));
+          }
+        } catch {
+          // Discard a corrupt catalog without losing other saved preferences.
+        }
+      }
+      if (savedPrefs) {
+        try {
+          const parsedPrefs = JSON.parse(savedPrefs) as Partial<PlannerPreferences>;
+          setPreferences({
+            ...DEFAULT_PREFERENCES,
+            ...parsedPrefs,
+            allowedDays:
+              Array.isArray(parsedPrefs.allowedDays) && parsedPrefs.allowedDays.length > 0
+                ? parsedPrefs.allowedDays
+                : [...WEEK_DAYS],
+            favouriteFaculty: parsedPrefs.favouriteFaculty ?? {},
+          });
+        } catch {
+          // Keep default preferences when this entry is corrupt.
+        }
+      }
+      if (savedBookmarks) {
+        try {
+          const parsedSaved = JSON.parse(savedBookmarks) as SavedRoutineRecord[];
+          if (Array.isArray(parsedSaved)) setSavedRoutines(parsedSaved);
+        } catch {
+          // Keep an empty bookmark list when this entry is corrupt.
+        }
+      }
+    } catch {
+      // Ignore corrupt localStorage entries
+    } finally {
+      hydratedRef.current = true;
+    }
+  }, []);
+
+  // Persist catalog, preferences, included courses, and bookmarks to localStorage
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.catalog, JSON.stringify(courses));
+      localStorage.setItem(STORAGE_KEYS.included, JSON.stringify(Array.from(includedCodes)));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [courses, includedCodes]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAllGeneratedRoutines([]); // Clear permutations when text changes
-    if (!rawText.trim()) {
-      setCourses([]);
-      return;
-    }
+    if (!hydratedRef.current) return;
     try {
-      const parsed = parseSEUData(rawText);
-      setCourses(parsed);
-      setSelectedSections(prev => {
-        const newSelected = [...prev];
-        parsed.forEach(course => {
-          if (!newSelected.find(s => s.courseCode === course.courseCode)) {
-            if (course.sections.length > 0) newSelected.push(course.sections[0]);
-          }
-        });
-        return newSelected.filter(s => parsed.find(c => c.courseCode === s.courseCode));
-      });
-    } catch (e) {
-      console.error("Failed to parse", e);
+      localStorage.setItem(STORAGE_KEYS.prefs, JSON.stringify(preferences));
+    } catch {
+      // Ignore quota errors
     }
-  }, [rawText]);
+  }, [preferences]);
 
-  const filteredCourses = useMemo(() => {
-    return courses.map(course => ({
-      ...course,
-      sections: course.sections.filter(sec => 
-        sec.slots.every(slot => allowedDays.has(slot.day.toUpperCase()))
-      )
-    })).filter(course => course.sections.length > 0);
-  }, [courses, allowedDays]);
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedRoutines));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [savedRoutines]);
 
-  const currentSections = selectedSections.map(s => ({
-    ...s,
-    isLocked: lockedSectionIds.has(s.id)
-  }));
+  const activeCourses = useMemo(
+    () => courses.filter((c) => includedCodes.has(c.courseCode)),
+    [courses, includedCodes]
+  );
+
+  const courseOrder = useMemo(() => courses.map((c) => c.courseCode), [courses]);
+
+  // Ranked combinations (auto-recomputes when preferences/locks change after building)
+  const rankResult = useMemo(() => {
+    if (!hasBuilt) return null;
+    return rankRoutines(activeCourses, preferences, { lockedSectionIds });
+  }, [hasBuilt, activeCourses, preferences, lockedSectionIds]);
+
+  const rankedRoutines = useMemo(() => rankResult?.routines ?? [], [rankResult]);
+  const safeIndex =
+    rankedRoutines.length > 0 ? Math.min(activeIndex, rankedRoutines.length - 1) : 0;
+  const activeRankedRoutine = rankedRoutines[safeIndex] ?? null;
+
+  const displayedSections = useMemo(() => {
+    if (activeRankedRoutine) return activeRankedRoutine.sections;
+    return manualSections.filter((s) => includedCodes.has(s.courseCode));
+  }, [activeRankedRoutine, manualSections, includedCodes]);
 
   const conflicts = useMemo(() => {
-    const overlapping: Array<{ secA: ParsedSection; secB: ParsedSection }> = [];
-    for (let i = 0; i < currentSections.length; i++) {
-      for (let j = i + 1; j < currentSections.length; j++) {
-        const res = checkSectionsConflict(currentSections[i], currentSections[j]);
-        if (res.conflict) {
-          overlapping.push({ secA: currentSections[i], secB: currentSections[j] });
+    const overlapping: Array<{ secA: ParsedSection; secB: ParsedSection; slotA: ParsedSlot; slotB: ParsedSlot }> = [];
+    for (let i = 0; i < displayedSections.length; i++) {
+      for (let j = i + 1; j < displayedSections.length; j++) {
+        const result = checkSectionsConflict(displayedSections[i], displayedSections[j]);
+        if (result.conflict && result.slotA && result.slotB) {
+          overlapping.push({ secA: displayedSections[i], secB: displayedSections[j], slotA: result.slotA, slotB: result.slotB });
         }
       }
     }
     return overlapping;
-  }, [currentSections]);
+  }, [displayedSections]);
 
-  const handleSectionSelect = (courseCode: string, sectionId: string) => {
-    setAllGeneratedRoutines([]); // Clear permutations on manual change
-    const course = courses.find(c => c.courseCode === courseCode);
-    if (!course) return;
-    const section = course.sections.find(s => s.id === sectionId);
-    if (!section) return;
-    setSelectedSections(prev => {
-      const filtered = prev.filter(s => s.courseCode !== courseCode);
-      return [...filtered, section];
-    });
+  const applyParsedText = (text: string, mode: "replace" | "merge") => {
+    setError("");
+    if (!text.trim()) {
+      if (mode === "replace") {
+        setCourses([]);
+        setIncludedCodes(new Set());
+        setManualSections([]);
+        setHasBuilt(false);
+      }
+      return;
+    }
+
+    try {
+      const parsed = parseSEUData(text);
+      if (parsed.length === 0) {
+        setError(
+          "No valid SEU advising lines found. Paste either the UMS advising table or lines like CSE383.3 [NR] Name MON # 10:00 ~ 11:20 @ SEU611."
+        );
+        return;
+      }
+
+      const nextCatalog = mode === "merge" ? mergeCatalogs(courses, parsed) : parsed;
+      const totalSections = parsed.reduce((sum, c) => sum + c.sections.length, 0);
+
+      setCourses(nextCatalog);
+      setIncludedCodes((prev) => {
+        if (mode === "replace") return new Set(nextCatalog.map((c) => c.courseCode));
+        const next = new Set(prev);
+        parsed.forEach((c) => next.add(c.courseCode));
+        return next;
+      });
+      setManualSections((prev) => defaultSelectionFor(nextCatalog, prev));
+      setHasBuilt(false);
+      setActiveIndex(0);
+      showToast(
+        `${mode === "merge" ? "Merged" : "Parsed"} ${parsed.length} course(s) (${totalSections} section${totalSections === 1 ? "" : "s"}).`
+      );
+    } catch {
+      setError("Failed to parse portal data.");
+    }
   };
 
-  const toggleLock = (sectionId: string) => {
-    setAllGeneratedRoutines([]); // Clear permutations on manual change
-    setLockedSectionIds(prev => {
-      const next = new Set(prev);
-      if (next.has(sectionId)) next.delete(sectionId);
-      else next.add(sectionId);
-      return next;
-    });
+  const handleLoadSample = () => {
+    setRawText(SAMPLE_UMS_DATA);
+    const parsed = parseSEUData(SAMPLE_UMS_DATA);
+    setCourses(parsed);
+    setIncludedCodes(new Set(parsed.map((c) => c.courseCode)));
+    setManualSections(defaultSelectionFor(parsed, []));
+    setLockedSectionIds(new Set());
+    setHasBuilt(true);
+    setActiveIndex(0);
+    setError("");
+    showToast("Loaded sample UMS advising catalog and ranked routines.");
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Image exceeds 3MB limit.");
+      e.target.value = "";
+      return;
+    }
     setIsExtracting(true);
     setError("");
     const reader = new FileReader();
@@ -116,416 +328,640 @@ export default function AdvisingPlannerPage() {
         const res = await fetch("/api/ai/extract-routine", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64: base64 })
+          body: JSON.stringify({ imageBase64: base64 }),
         });
         const data = await res.json();
-        if (data.text) {
-          setRawText(prev => prev ? prev + "\n" + data.text : data.text);
-          setSuccess("Extracted text from image!");
-          setTimeout(() => setSuccess(""), 3000);
+        if (res.ok && data.text) {
+          const combined = rawText ? `${rawText}\n${data.text}` : data.text;
+          setRawText(combined);
+          applyParsedText(data.text, "merge");
         } else {
-          setError(data.error || "Failed to extract.");
+          setError(data.error || "Failed to extract routine from image.");
         }
       } catch {
-        setError("Network error.");
+        setError("Network error while extracting image.");
       }
       setIsExtracting(false);
+      e.target.value = "";
+    };
+    reader.onerror = () => {
+      setError("Could not read the selected image.");
+      setIsExtracting(false);
+      e.target.value = "";
     };
     reader.readAsDataURL(file);
   };
 
-  const runAutoSolver = () => {
-    const coursesWithLocks = filteredCourses.map(c => ({
-      ...c,
-      sections: c.sections.map(s => ({
-        ...s,
-        isLocked: lockedSectionIds.has(s.id)
-      }))
-    }));
-    const results = generateAllConflictFreeRoutines(coursesWithLocks);
-    if (results.length > 0) {
-      setAllGeneratedRoutines(results);
-      setCurrentRoutineIndex(0);
-      setSelectedSections(results[0]);
-      setError("");
-    } else {
-      setAllGeneratedRoutines([]);
-      setError("No conflict-free schedule found.");
+  const handleBuildAndRank = () => {
+    setError("");
+    if (activeCourses.length === 0) {
+      setError("Paste portal data and enable at least one course first.");
+      return;
+    }
+    setHasBuilt(true);
+    setActiveIndex(0);
+    const res = rankRoutines(activeCourses, preferences, { lockedSectionIds });
+    if (res.routines.length > 0) {
+      setManualSections(res.routines[0].sections);
     }
   };
 
-  const nextCombination = () => {
-    if (allGeneratedRoutines.length === 0) return;
-    const nextIdx = (currentRoutineIndex + 1) % allGeneratedRoutines.length;
-    setCurrentRoutineIndex(nextIdx);
-    setSelectedSections(allGeneratedRoutines[nextIdx]);
+  const handleSectionSelect = (courseCode: string, sectionId: string) => {
+    const course = courses.find((c) => c.courseCode === courseCode);
+    const section = course?.sections.find((s) => s.id === sectionId);
+    if (!section) return;
+    const base = displayedSections.filter((s) => s.courseCode !== courseCode);
+    setManualSections([...base, section]);
+    setHasBuilt(false);
   };
 
+  const handleToggleCourseIncluded = (courseCode: string) => {
+    setIncludedCodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(courseCode)) next.delete(courseCode);
+      else next.add(courseCode);
+      return next;
+    });
+    setActiveIndex(0);
+  };
+
+  const handleToggleLock = (sectionId: string) => {
+    setLockedSectionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+    setActiveIndex(0);
+  };
+
+  const handleToggleFavouriteFaculty = (courseCode: string, initials: string) => {
+    setPreferences((prev) => {
+      const existing = prev.favouriteFaculty[courseCode] ?? [];
+      const updated = existing.includes(initials)
+        ? existing.filter((i) => i !== initials)
+        : [...existing, initials];
+      const nextFavs = { ...prev.favouriteFaculty };
+      if (updated.length === 0) delete nextFavs[courseCode];
+      else nextFavs[courseCode] = updated;
+      return { ...prev, favouriteFaculty: nextFavs };
+    });
+    setActiveIndex(0);
+  };
+
+  const handleResetFilters = () => {
+    setPreferences(DEFAULT_PREFERENCES);
+    setLockedSectionIds(new Set());
+    setActiveIndex(0);
+  };
+
+  // Manual section editor handlers
+  const handleSaveEditedSection = (section: ParsedSection, previousId?: string) => {
+    setCourses((prev) => {
+      // Remove previousId if renamed/moved
+      const cleaned = prev
+        .map((c) => ({
+          ...c,
+          sections: previousId ? c.sections.filter((s) => s.id !== previousId) : [...c.sections],
+        }))
+        .filter((c) => c.sections.length > 0);
+
+      const merged = mergeCatalogs(cleaned, [
+        {
+          courseCode: section.courseCode,
+          title: section.title,
+          credits: section.credits,
+          sections: [section],
+        },
+      ]);
+      return merged;
+    });
+
+    setIncludedCodes((prev) => {
+      const next = new Set(prev);
+      next.add(section.courseCode);
+      return next;
+    });
+    setManualSections((prev) => [
+      ...prev.filter((s) => s.courseCode !== section.courseCode && s.id !== previousId),
+      section,
+    ]);
+    if (previousId && previousId !== section.id) {
+      setLockedSectionIds((prev) => {
+        if (!prev.has(previousId)) return prev;
+        const next = new Set(prev);
+        next.delete(previousId);
+        if (section.isLocked) next.add(section.id);
+        return next;
+      });
+    }
+    setHasBuilt(false);
+    setEditorOpen(false);
+    setEditingSection(null);
+    showToast(`Saved section ${section.id}.`);
+  };
+
+  const handleDeleteSection = (sectionId: string) => {
+    const nextCourses = courses
+      .map((c) => ({ ...c, sections: c.sections.filter((s) => s.id !== sectionId) }))
+      .filter((c) => c.sections.length > 0);
+    setCourses(nextCourses);
+    setManualSections((curr) => defaultSelectionFor(nextCourses, curr.filter((s) => s.id !== sectionId)));
+    setLockedSectionIds((prev) => {
+      const next = new Set(prev);
+      next.delete(sectionId);
+      return next;
+    });
+    setActiveIndex(0);
+  };
+
+  // Bookmarks & compare
+  const currentId = routineId(displayedSections);
+  const isCurrentBookmarked =
+    currentId.length > 0 && savedRoutines.some((r) => r.id === currentId);
+
+  const handleToggleBookmark = () => {
+    if (displayedSections.length === 0) return;
+    if (isCurrentBookmarked) {
+      setSavedRoutines((prev) => prev.filter((r) => r.id !== currentId));
+      showToast("Removed from saved routines.");
+      return;
+    }
+    const label = activeRankedRoutine
+      ? `Routine #${safeIndex + 1} (${displayedSections.map((s) => s.courseCode).join(", ")})`
+      : `Custom (${displayedSections.map((s) => s.courseCode).join(", ")})`;
+    const record: SavedRoutineRecord = {
+      id: currentId,
+      label: label.slice(0, 64),
+      savedAt: new Date().toISOString(),
+      sections: displayedSections,
+    };
+    setSavedRoutines((prev) => [record, ...prev]);
+    showToast("Bookmarked routine on this device.");
+  };
+
+  const handleAssignCompareCurrent = (slot: "A" | "B") => {
+    if (displayedSections.length === 0) return;
+    const option: CompareOption = {
+      id: currentId,
+      label: activeRankedRoutine ? `Routine #${safeIndex + 1}` : "Current Selection",
+      sections: displayedSections,
+    };
+    if (slot === "A") setCompareSlotA(option);
+    else setCompareSlotB(option);
+    showToast(`Assigned to Compare Slot ${slot}.`);
+  };
+
+  const handleAssignCompareSaved = (slot: "A" | "B", record: SavedRoutineRecord) => {
+    const option: CompareOption = {
+      id: record.id,
+      label: record.label,
+      sections: record.sections,
+    };
+    if (slot === "A") setCompareSlotA(option);
+    else setCompareSlotB(option);
+    showToast(`Assigned "${record.label}" to Compare Slot ${slot}.`);
+  };
+
+  const handleLoadSections = (sections: ParsedSection[]) => {
+    const loadedCourses = sections.reduce<ParsedCourse[]>((acc, section) => {
+      const existing = acc.find((course) => course.courseCode === section.courseCode);
+      if (existing && !existing.sections.some((candidate) => candidate.id === section.id)) existing.sections.push(section);
+      else acc.push({ courseCode: section.courseCode, title: section.title, credits: section.credits, sections: [section] });
+      return acc;
+    }, []);
+    setCourses((prev) => mergeCatalogs(prev, loadedCourses));
+    setManualSections(sections);
+    setHasBuilt(false);
+    setIncludedCodes((prev) => {
+      const next = new Set(prev);
+      sections.forEach((s) => next.add(s.courseCode));
+      return next;
+    });
+    showToast("Loaded routine into timetable.");
+  };
+
+  // Save to database Class Routine (existing server action)
   const saveToRoutine = async () => {
-    if (conflicts.length > 0) return;
+    if (conflicts.length > 0 || displayedSections.length === 0) return;
     setIsSaving(true);
     setError("");
-    const formattedData = currentSections.flatMap((section, index) => {
-      // Use fallback tailwind colors for DB logic just in case
+    const formattedData = displayedSections.flatMap((section, index) => {
       const color = ["#ef4444", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4"][index % 6];
-      return section.slots.map(slot => {
-        const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-        const dayOfWeek = days.indexOf(slot.day.toUpperCase());
+      const courseName = (
+        section.title ? `${section.courseCode}.${section.section} - ${section.title}` : `${section.courseCode}.${section.section}`
+      ).slice(0, 100);
+      return section.slots.map((slot) => {
+        const dayOfWeek = WEEK_DAYS.indexOf(slot.day.toUpperCase() as (typeof WEEK_DAYS)[number]);
         return {
-          courseCode: section.courseCode,
-          courseName: `${section.courseCode}.${section.section}`,
-          teacher: section.facultyName,
-          room: slot.room,
+          courseCode: section.courseCode.slice(0, 20),
+          courseName,
+          teacher: section.facultyName.slice(0, 100),
+          room: slot.room.slice(0, 50),
           dayOfWeek: dayOfWeek >= 0 ? dayOfWeek : 0,
           startTime: slot.startTime,
           endTime: slot.endTime,
           color,
           alarmEnabled: true,
-          alarmMinutesBefore: 15
+          alarmMinutesBefore: 15,
         };
       });
     });
-    const res = await importBulkClasses(formattedData);
-    if (res.success) {
-      setSuccess("Successfully saved!");
-      setTimeout(() => setSuccess(""), 5000);
-    } else {
-      setError(res.error || "Failed to save.");
+
+    try {
+      const res = await importBulkClasses(formattedData);
+      if (res.success) {
+        showToast(
+          res.count === 0
+            ? "All selected classes are already in your Class Routine!"
+            : `Saved ${res.count} new class slot(s) to your Class Routine!`,
+          5000
+        );
+      } else {
+        setError(res.error || "Failed to save to Class Routine.");
+      }
+    } catch {
+      setError("Could not save the routine. Please try again.");
+    } finally {
+      setIsSaving(false);
     }
-    setIsSaving(false);
   };
 
-  const GRID_START = 8;
-  const GRID_END = 19;
-  const totalHours = GRID_END - GRID_START;
-  const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "SAT"];
+  const hasFridaySlots = courses.some((c) =>
+    c.sections.some((s) => s.slots.some((sl) => sl.day === "FRI"))
+  );
+
+  const displayedError = rankResult?.unsolvable || error;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#0a0f1c] text-gray-300 font-mono p-4 lg:p-8 relative overflow-hidden">
-      {/* Background Grid Pattern */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
+    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3.5 sm:p-5 lg:p-8 rounded-2xl border border-gray-800/70 relative overflow-hidden">
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
 
-      <div className="max-w-[1400px] mx-auto relative z-10 space-y-6">
-        
-        {/* Alerts */}
-        {allGeneratedRoutines.length > 0 && conflicts.length === 0 && (
-          <div className="border border-amber-500/30 bg-transparent text-amber-500 p-4 rounded-sm shadow-[0_0_10px_rgba(245,158,11,0.05)] mb-6 flex justify-between items-center">
-            <div className="text-xs">
-              Success! Combination #{currentRoutineIndex + 1} of {allGeneratedRoutines.length} conflict-free routines has been applied.
-            </div>
-            {allGeneratedRoutines.length > 1 && (
-              <button 
-                onClick={nextCombination}
-                className="text-xs border border-amber-500/30 hover:bg-amber-500/10 px-3 py-1.5 rounded-sm transition-colors"
-              >
-                Next Combination ({currentRoutineIndex + 1}/{allGeneratedRoutines.length}) &rarr;
-              </button>
-            )}
+      <div className="max-w-[1440px] mx-auto relative z-10 space-y-5">
+        {/* Top bar: View switch + Saved drawer button */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800/80 pb-4 no-print">
+          <div>
+            <h1 className="text-base sm:text-lg font-bold text-amber-400 tracking-wider uppercase">
+              Advising Routine Planner
+            </h1>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              Paste UMS advising tables, rank by time/gap/faculty preferences, compare options, and
+              save to Class Routine.
+            </p>
           </div>
-        )}
-        {conflicts.length > 0 && (
-          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-4 rounded-md shadow-[0_0_15px_rgba(239,68,68,0.2)] mb-6">
-            <div className="font-bold flex items-center gap-2">
-              <AlertCircle className="w-5 h-5" /> TIME CONFLICT DETECTED! ({conflicts.length} overlapping classes)
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex border border-gray-800 rounded-sm overflow-hidden bg-[#0d1323]">
+              <button
+                type="button"
+                onClick={() => setViewMode("planner")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors ${
+                  viewMode === "planner"
+                    ? "bg-amber-500 text-black"
+                    : "text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" /> Planner
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("compare")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors ${
+                  viewMode === "compare"
+                    ? "bg-amber-500 text-black"
+                    : "text-gray-400 hover:text-gray-200"
+                }`}
+              >
+                <GitCompareArrows className="w-3.5 h-3.5" /> Compare
+                {(compareSlotA || compareSlotB) && (
+                  <span className="text-[10px] px-1 rounded-sm bg-black/25">
+                    {(compareSlotA ? 1 : 0) + (compareSlotB ? 1 : 0)}/2
+                  </span>
+                )}
+              </button>
             </div>
-            <ul className="mt-2 text-sm ml-7 list-disc">
+
+            <button
+              type="button"
+              onClick={() => setSavedDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-gray-700 bg-[#0d1323] text-gray-300 hover:border-amber-500/60 hover:text-amber-400 rounded-sm transition-colors"
+            >
+              <Bookmark className="w-3.5 h-3.5" /> Saved ({savedRoutines.length})
+            </button>
+          </div>
+        </div>
+
+        {/* Alerts */}
+        {conflicts.length > 0 && (
+          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-4 rounded-md shadow-[0_0_15px_rgba(239,68,68,0.2)] no-print">
+            <div className="font-bold flex items-center gap-2 text-xs sm:text-sm">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" /> TIME CONFLICT DETECTED (
+              {conflicts.length} overlapping pair{conflicts.length === 1 ? "" : "s"})
+            </div>
+            <ul className="mt-2 text-xs ml-6 list-disc space-y-0.5">
               {conflicts.map((c, i) => (
-                <li key={i}>{c.secA.courseCode} (Sec {c.secA.section}) & {c.secB.courseCode} (Sec {c.secB.section}) overlap on {c.secA.slots.find(s => c.secB.slots.some(sb => sb.day === s.day))?.day}.</li>
+                <li key={i}>
+                  {c.secA.courseCode} (Sec {c.secA.section}) &amp; {c.secB.courseCode} (Sec{" "}
+                  {c.secB.section}) overlap on{" "}
+                  {c.slotA.day} {c.slotA.startTime}–{c.slotA.endTime} overlaps {c.slotB.startTime}–{c.slotB.endTime}.
+                </li>
               ))}
             </ul>
           </div>
         )}
-        {error && conflicts.length === 0 && (
-          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-4 rounded-md shadow-[0_0_15px_rgba(239,68,68,0.2)] mb-6">
-            <div className="font-bold flex items-center gap-2"><AlertCircle className="w-5 h-5" /> ERROR</div>
-            <div className="mt-1 text-sm ml-7">{error}</div>
+
+        {displayedError && conflicts.length === 0 && (
+          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-3.5 rounded-md no-print">
+            <div className="font-bold flex items-center gap-2 text-xs">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" /> {displayedError}
+            </div>
           </div>
         )}
+
         {success && (
-          <div className="border border-green-500/50 bg-green-950/40 text-green-400 p-4 rounded-md shadow-[0_0_15px_rgba(16,185,129,0.2)] mb-6">
-            <div className="font-bold">{success}</div>
+          <div className="border border-green-500/50 bg-green-950/40 text-green-400 p-3.5 rounded-md text-xs font-bold no-print">
+            {success}
           </div>
         )}
 
-        <div className="grid lg:grid-cols-12 gap-6">
-          
-          {/* LEFT COLUMN */}
-          <div className="lg:col-span-4 xl:col-span-3 space-y-6">
-            
-            {/* Panel 1: Input */}
-            <div className="border border-gray-800 bg-[#0d1323] p-5 rounded-md shadow-lg">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
-                  <Folder className="w-4 h-4" /> 1. PASTE PORTAL DATA
-                </h2>
-                <button 
-                  onClick={() => setRawText("CSE383.3 [MNAR] Namirah Rasul 0 MON # 10:00 ~ 11:20 @ SEU611 WED # 10:00 ~ 11:20 @ SEU611\nCSE346.20 [TAJU] Md. Taju 1 SUN # 08:00 ~ 10:00 @ SEU804\nCSE415.1 [SMK] 2 MON # 10:00 ~ 11:20 @ SEU412 WED # 10:00 ~ 11:20 @ SEU412\nENG101.5 [FAB] 3 SUN # 13:00 ~ 14:20 @ SEU205 TUE # 13:00 ~ 14:20 @ SEU205")}
-                  className="text-[10px] text-gray-400 hover:text-amber-500 transition-colors uppercase tracking-widest"
-                >
-                  Load Sample
-                </button>
+        {viewMode === "compare" ? (
+          <CompareView
+            slotA={compareSlotA}
+            slotB={compareSlotB}
+            rankedRoutines={rankedRoutines}
+            savedRoutines={savedRoutines}
+            courseOrder={courseOrder}
+            favouriteFaculty={preferences.favouriteFaculty}
+            onSelectSlot={(slot, opt) => {
+              if (slot === "A") setCompareSlotA(opt);
+              else setCompareSlotB(opt);
+            }}
+            onApply={handleLoadSections}
+            onBack={() => setViewMode("planner")}
+          />
+        ) : (
+          <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+            {/* Left column: Import + Preferences + Courses */}
+            <div className="lg:col-span-4 xl:col-span-3 min-w-0 space-y-5 no-print">
+              {/* 1. Paste UMS Data or AI Image */}
+              <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
+                    <Folder className="w-4 h-4" /> 1. IMPORT UMS DATA
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={handleLoadSample}
+                    className="text-[10px] text-gray-400 hover:text-amber-400 transition-colors uppercase tracking-widest"
+                  >
+                    Load Sample
+                  </button>
+                </div>
+                <textarea
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  placeholder="Paste the UMS advising table (Code, Title, Credits, Faculty, Day # Time ~ Time @ Room) or compact lines..."
+                  className="w-full h-32 bg-[#0a0f1c] border border-amber-500/30 rounded-sm p-2.5 text-xs text-amber-400 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition-colors resize-y"
+                  spellCheck={false}
+                />
+                <div className="flex gap-1.5 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => applyParsedText(rawText, "replace")}
+                    className="flex-1 border border-amber-500/50 text-amber-400 hover:bg-amber-500/10 font-bold py-2 rounded-sm text-[11px] transition-colors uppercase tracking-wider"
+                  >
+                    Parse
+                  </button>
+                  {courses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => applyParsedText(rawText, "merge")}
+                      className="border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 font-bold px-3 py-2 rounded-sm text-[11px] transition-colors uppercase tracking-wider"
+                      title="Add pasted sections without removing existing courses"
+                    >
+                      Merge
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRawText("")}
+                    className="border border-gray-700 text-gray-400 hover:text-gray-200 hover:border-gray-500 px-3 py-2 rounded-sm text-[11px] transition-colors"
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-gray-800">
+                  <label
+                    className={`w-full flex items-center justify-center gap-2 border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 font-bold py-2 rounded-sm text-xs transition-colors cursor-pointer uppercase tracking-widest ${
+                      isExtracting ? "opacity-50 pointer-events-none" : ""
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {isExtracting ? "EXTRACTING..." : "AI EXTRACT IMAGE"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      className="hidden"
+                      onChange={handleImageUpload}
+                      disabled={isExtracting}
+                    />
+                  </label>
+                </div>
               </div>
-              <textarea
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                className="w-full h-40 bg-[#0a0f1c] border border-amber-500/30 rounded-sm p-3 text-xs text-amber-500 focus:outline-none focus:border-amber-500 transition-colors resize-none scrollbar-thin scrollbar-thumb-gray-800"
-                spellCheck={false}
+
+              {/* 2. Preferences & Ranking */}
+              <PreferencesPanel
+                preferences={preferences}
+                onChange={(updater) => {
+                  setPreferences(updater);
+                  setActiveIndex(0);
+                }}
+                onReset={handleResetFilters}
+                lockedCount={lockedSectionIds.size}
               />
-              <div className="flex gap-2 mt-3">
-                <button 
-                  className="flex-1 border border-amber-500/50 text-amber-500 hover:bg-amber-500/10 font-bold py-2 rounded-sm text-xs transition-colors uppercase tracking-widest"
+
+              {/* 3. Courses & Favourite Faculty */}
+              <CourseList
+                courses={courses}
+                allowedDays={preferences.allowedDays}
+                includedCourseCodes={includedCodes}
+                selectedSections={displayedSections}
+                lockedSectionIds={lockedSectionIds}
+                favouriteFaculty={preferences.favouriteFaculty}
+                onToggleCourseIncluded={handleToggleCourseIncluded}
+                onSelectSection={handleSectionSelect}
+                onToggleLock={handleToggleLock}
+                onToggleFavouriteFaculty={handleToggleFavouriteFaculty}
+                onAddSection={() => {
+                  setEditingSection(null);
+                  setEditorOpen(true);
+                }}
+                onEditSection={(sec) => {
+                  setEditingSection(sec);
+                  setEditorOpen(true);
+                }}
+                onDeleteSection={handleDeleteSection}
+              />
+            </div>
+
+            {/* Right column: Stats + Timetable Matrix + Actions + Legend */}
+            <div className="lg:col-span-8 xl:col-span-9 min-w-0 flex flex-col space-y-4 advising-print-area">
+              <RoutineStats
+                activeRoutine={activeRankedRoutine}
+                currentSections={displayedSections}
+                rankedCount={rankedRoutines.length}
+                totalFound={rankResult?.totalFound ?? 0}
+                activeIndex={safeIndex}
+                sortMode={preferences.sortMode}
+                notices={rankResult?.notices ?? []}
+                onPrev={() =>
+                  setActiveIndex((prev) =>
+                    rankedRoutines.length > 0
+                      ? (prev - 1 + rankedRoutines.length) % rankedRoutines.length
+                      : 0
+                  )
+                }
+                onNext={() =>
+                  setActiveIndex((prev) =>
+                    rankedRoutines.length > 0 ? (prev + 1) % rankedRoutines.length : 0
+                  )
+                }
+                isBookmarked={isCurrentBookmarked}
+                onToggleBookmark={handleToggleBookmark}
+                onExportPng={() => exportRoutinePng(displayedSections, courseOrder)}
+                onPrint={() => window.print()}
+                compareSlotAId={compareSlotA?.id ?? null}
+                compareSlotBId={compareSlotB?.id ?? null}
+                onAssignCompare={handleAssignCompareCurrent}
+              />
+
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-gray-300 font-bold flex items-center gap-2 text-xs sm:text-sm tracking-wider min-w-0">
+                    <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 flex-shrink-0" />
+                    <span className="truncate">TIMETABLE MATRIX (08:00 ~ 20:00)</span>
+                  </h2>
+                  <span className="text-[11px] text-amber-500/80 lg:hidden flex-shrink-0 no-print">
+                    Swipe &rarr;
+                  </span>
+                </div>
+
+                <TimetableMatrix
+                  sections={displayedSections}
+                  courseOrder={courseOrder}
+                  conflicts={conflicts}
+                  showFriday={hasFridaySlots}
+                />
+              </div>
+
+              {/* Primary CTA row */}
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 no-print">
+                <button
+                  type="button"
+                  onClick={handleBuildAndRank}
+                  className="flex-1 bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 px-4 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm shadow-[0_0_15px_rgba(245,158,11,0.3)]"
                 >
-                  PARSE & FILTER
+                  <RefreshCw className="w-4 h-4 flex-shrink-0" /> BUILD &amp; RANK ROUTINES
                 </button>
-                <button 
-                  onClick={() => setRawText("")}
-                  className="border border-gray-700 text-gray-400 hover:text-gray-200 hover:border-gray-500 px-4 py-2 rounded-sm text-xs transition-colors"
+                <button
+                  type="button"
+                  onClick={saveToRoutine}
+                  disabled={isSaving || displayedSections.length === 0 || conflicts.length > 0}
+                  className="bg-green-600 hover:bg-green-500 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold px-7 py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-widest text-xs sm:text-sm"
                 >
-                  Clear
+                  <Save className="w-4 h-4 flex-shrink-0" />
+                  {isSaving ? "SAVING..." : "SAVE TO CLASS ROUTINE"}
                 </button>
               </div>
-              
-              <div className="mt-4 pt-4 border-t border-gray-800">
-                <label className={`w-full flex items-center justify-center gap-2 border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 font-bold py-2 rounded-sm text-xs transition-colors cursor-pointer uppercase tracking-widest ${isExtracting ? "opacity-50 pointer-events-none" : ""}`}>
-                  <Sparkles className="w-4 h-4" /> {isExtracting ? "EXTRACTING..." : "AI EXTRACT IMAGE"}
-                  <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={isExtracting} />
-                </label>
-              </div>
-            </div>
 
-            {/* Panel 2: Select Courses */}
-            <div className="border border-gray-800 bg-[#0d1323] p-5 rounded-md shadow-lg">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
-                  <span className="text-amber-500">☑</span> 2. SELECT & PIN COURSES
-                </h2>
-                <span className="text-xs text-amber-500">{currentSections.length} Selected</span>
-              </div>
-
-              {courses.length > 0 && (
-                <div className="mb-4">
-                  <div className="flex flex-wrap gap-1">
-                    {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map(day => (
-                      <button
-                        key={day}
-                        onClick={() => {
-                          setAllGeneratedRoutines([]);
-                          setAllowedDays(prev => {
-                            const next = new Set(prev);
-                            if (next.has(day)) next.delete(day); else next.add(day);
-                            return next;
-                          });
-                        }}
-                        className={`px-2 py-1 text-[10px] font-bold transition-all border rounded-sm ${
-                          allowedDays.has(day)
-                            ? "bg-amber-500/20 text-amber-500 border-amber-500/50"
-                            : "bg-[#0a0f1c] text-gray-500 border-gray-800 hover:border-gray-600"
-                        }`}
-                      >
-                        {day}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-800">
-                {filteredCourses.length === 0 && courses.length > 0 && (
-                  <div className="text-center text-xs text-gray-500 py-4">No sections match selected days.</div>
-                )}
-                {filteredCourses.map(course => {
-                  const selectedSec = currentSections.find(s => s.courseCode === course.courseCode);
-                  return (
-                    <div key={course.courseCode} className="border border-gray-800 rounded-sm overflow-hidden bg-[#0a0f1c]">
-                      <div className="p-3 border-b border-gray-800 flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-4 h-4 rounded-sm bg-amber-500 flex items-center justify-center">
-                            <span className="text-black text-[10px] font-bold">✓</span>
-                          </div>
-                          <span className="font-bold text-gray-200 text-sm">{course.courseCode} <span className="text-gray-500 font-normal">({course.sections.length} Sec)</span></span>
+              {/* Legend */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs bg-[#0d1323] p-3 border border-gray-800 rounded-sm">
+                <span className="font-bold text-gray-500 tracking-widest">LEGEND:</span>
+                <div className="flex flex-wrap gap-3 sm:gap-4">
+                  {displayedSections.length === 0 ? (
+                    <span className="text-gray-600">No sections selected.</span>
+                  ) : (
+                    displayedSections.map((sec) => {
+                      const idx = Math.max(0, courseOrder.indexOf(sec.courseCode));
+                      const scheme = MATRIX_PALETTE[idx % MATRIX_PALETTE.length];
+                      return (
+                        <div key={sec.id} className="flex items-center gap-2">
+                          <div
+                            className="w-3 h-3 border flex-shrink-0"
+                            style={{ backgroundColor: scheme.bg, borderColor: scheme.border }}
+                          />
+                          <span className="text-gray-300 font-bold">
+                            {sec.courseCode}
+                            <span className="text-gray-500 font-normal">
+                              .{sec.section} [{sec.facultyInitials}]
+                            </span>
+                          </span>
                         </div>
-                        {selectedSec && (
-                          <button
-                            onClick={() => toggleLock(selectedSec.id)}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium transition-colors border ${
-                              lockedSectionIds.has(selectedSec.id)
-                                ? "bg-amber-500/20 text-amber-400 border-amber-500/50"
-                                : "bg-slate-800 text-gray-400 hover:text-white border-gray-700"
-                            }`}
-                          >
-                            <Lock className="w-3 h-3" />
-                            {lockedSectionIds.has(selectedSec.id) ? "Locked" : "Lock"}
-                          </button>
-                        )}
-                      </div>
-                      <div className="p-3 bg-[#0d1323] flex items-center justify-between">
-                        <span className="text-xs text-gray-500">Section:</span>
-                        <select
-                          className="bg-[#0a0f1c] text-amber-500 text-xs border border-gray-700 rounded-sm px-2 py-1 focus:outline-none focus:border-amber-500 max-w-[150px] truncate"
-                          value={selectedSec?.id || ""}
-                          onChange={(e) => handleSectionSelect(course.courseCode, e.target.value)}
-                        >
-                          <option value="" disabled>Select...</option>
-                          {course.sections.map(s => (
-                            <option key={s.id} value={s.id}>
-                              Sec {s.section} ({s.facultyInitials})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
-
           </div>
+        )}
 
-          {/* RIGHT COLUMN */}
-          <div className="lg:col-span-8 xl:col-span-9 flex flex-col h-full">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-gray-300 font-bold flex items-center gap-2 text-sm tracking-wider">
-                <CalendarDays className="w-5 h-5 text-amber-500" /> TIMETABLE MATRIX GRID (08:00 AM ~ 18:30 PM)
-              </h2>
-            </div>
-            <p className="text-xs text-gray-500 mb-4">Classes are dynamically positioned in time slots. Click &quot;Swap Routine&quot; below to explore conflict-free options.</p>
-
-            {/* Grid Container */}
-            <div className="flex-1 bg-[#0a0f1c] border border-gray-800 rounded-sm overflow-x-auto shadow-2xl relative flex flex-col">
-              <div className="min-w-[800px] flex-1 flex flex-col">
-                
-                {/* Grid Header */}
-                <div className="flex border-b border-gray-800 text-xs font-bold text-gray-400 bg-[#0d1323]">
-                  <div className="w-20 flex-shrink-0 border-r border-gray-800 p-3 flex items-center justify-center tracking-widest">DAY/TIME</div>
-                  {Array.from({ length: totalHours }).map((_, i) => (
-                    <div key={i} className="flex-1 text-center py-3 border-r border-gray-800/50 last:border-0 relative">
-                      <span className="bg-[#0d1323] px-1 z-10 relative">{(GRID_START + i).toString().padStart(2, '0')}:00</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Grid Body */}
-                <div className="flex-1 flex flex-col relative min-h-[500px]">
-                  {/* Vertical hour lines */}
-                  <div className="absolute inset-0 flex pointer-events-none pl-20">
-                    {Array.from({ length: totalHours }).map((_, i) => (
-                      <div key={i} className="flex-1 border-r border-gray-800/30 h-full" />
-                    ))}
-                  </div>
-
-                  {DAYS.map(day => {
-                    const daySlots = currentSections.flatMap(section =>
-                      section.slots.filter(s => s.day.toUpperCase() === day).map(s => ({ ...s, section }))
-                    );
-                    return (
-                      <div key={day} className="flex-1 border-b border-gray-800 last:border-0 flex relative min-h-[80px]">
-                        {/* Day Label */}
-                        <div className="w-20 flex-shrink-0 border-r border-gray-800 bg-[#0d1323] flex flex-col items-center justify-center py-2">
-                          <span className="font-bold text-gray-200">{day}</span>
-                          <span className="text-[10px] text-gray-500 mt-1">{daySlots.length} Classes</span>
-                        </div>
-                        
-                        {/* Timeline Area for the day */}
-                        <div className="flex-1 relative">
-                          {daySlots.length === 0 ? (
-                            <div className="absolute inset-0 flex items-center justify-center text-gray-700 italic text-sm font-mono opacity-50">
-                              No Classes Scheduled
-                            </div>
-                          ) : (
-                            daySlots.map((slot, i) => {
-                              const startMinFrom8 = slot.startMin - (GRID_START * 60);
-                              const endMinFrom8 = slot.endMin - (GRID_START * 60);
-                              const leftPerc = (startMinFrom8 / (totalHours * 60)) * 100;
-                              const widthPerc = ((endMinFrom8 - startMinFrom8) / (totalHours * 60)) * 100;
-                              
-                              const courseIndex = courses.findIndex(c => c.courseCode === slot.section.courseCode);
-                              const scheme = MATRIX_COLORS[courseIndex % MATRIX_COLORS.length];
-
-                              // Conflicting visually
-                              const isConflicting = conflicts.some(c => 
-                                (c.secA.id === slot.section.id || c.secB.id === slot.section.id) &&
-                                c.secA.slots.some(sa => sa.day === day && c.secB.slots.some(sb => sb.day === day && Math.max(sa.startMin, sb.startMin) < Math.min(sa.endMin, sb.endMin)))
-                              );
-
-                              return (
-                                <div
-                                  key={i}
-                                  className={`absolute top-2 bottom-2 border px-2 py-1.5 flex flex-col justify-center overflow-hidden transition-all shadow-lg ${isConflicting ? 'border-red-500 bg-red-900/50 z-20 animate-pulse' : ''}`}
-                                  style={{
-                                    left: `${leftPerc}%`,
-                                    width: `${widthPerc}%`,
-                                    backgroundColor: isConflicting ? undefined : scheme.bg + 'cc',
-                                    borderColor: isConflicting ? undefined : scheme.border,
-                                  }}
-                                >
-                                  <div className="flex justify-between items-start w-full">
-                                    <span className="font-bold text-xs truncate" style={{ color: isConflicting ? '#fca5a5' : scheme.text }}>
-                                      {slot.section.courseCode}.{slot.section.section}
-                                    </span>
-                                  </div>
-                                  <div className="text-[10px] mt-1 flex justify-between text-gray-400">
-                                    <span className="truncate">@{slot.room}</span>
-                                    <span className="truncate ml-1">{slot.section.facultyInitials}</span>
-                                  </div>
-                                  <div className="text-[9px] text-gray-500 mt-0.5">
-                                    {slot.startTime}-{slot.endTime}
-                                  </div>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="mt-4 flex gap-4">
-              <button 
-                onClick={runAutoSolver}
-                className="flex-1 bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-widest text-sm shadow-[0_0_15px_rgba(245,158,11,0.3)]"
-              >
-                <RefreshCw className="w-4 h-4" /> SWAP ROUTINE (CONFLICT-FREE)
-              </button>
-              <button 
-                onClick={saveToRoutine}
-                disabled={isSaving || currentSections.length === 0 || conflicts.length > 0}
-                className="bg-green-600 hover:bg-green-500 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold px-8 py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-widest text-sm"
-              >
-                <Save className="w-4 h-4" /> SAVE
-              </button>
-            </div>
-
-            {/* Legend */}
-            <div className="mt-4 flex items-center gap-3 text-xs bg-[#0d1323] p-3 border border-gray-800 rounded-sm">
-              <span className="font-bold text-gray-500 tracking-widest">LEGEND:</span>
-              <div className="flex flex-wrap gap-4">
-                {currentSections.map((sec) => {
-                  const scheme = MATRIX_COLORS[courses.findIndex(c => c.courseCode === sec.courseCode) % MATRIX_COLORS.length];
-                  return (
-                    <div key={sec.id} className="flex items-center gap-2">
-                      <div className="w-3 h-3 border" style={{ backgroundColor: scheme.bg, borderColor: scheme.border }}></div>
-                      <span className="text-gray-300 font-bold">{sec.courseCode} <span className="text-gray-500 font-normal">(Sec {sec.section})</span></span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        {/* Footer Credit */}
-        <footer className="mt-12 pt-6 border-t border-gray-800/50 text-center text-[10px] text-gray-500 font-mono pb-8 uppercase tracking-widest">
+        {/* Credits Footer */}
+        <footer className="mt-10 pt-6 border-t border-gray-800/50 text-center text-[10px] text-gray-500 font-mono pb-6 uppercase tracking-widest space-y-1.5 no-print">
           <p>
-            Inspired by the <a href="https://seuroutineplan.netlify.app/" target="_blank" rel="noopener noreferrer" className="text-amber-500/60 hover:text-amber-500 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold">SEU Course Routine Generator</a> created by Imtiaj Ahmed
+            Inspired by the{" "}
+            <a
+              href="https://seuroutineplan.netlify.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-500/70 hover:text-amber-400 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
+            >
+              SEU Course Routine Generator
+            </a>{" "}
+            created by Imtiaj Ahmed
+          </p>
+          <p>
+            Preference ranking, routine comparison &amp; UMS table import inspired by{" "}
+            <a
+              href="https://seu-routine-builder.ai.studio/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-500/70 hover:text-amber-400 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
+            >
+              SEU Routine Builder
+            </a>
           </p>
         </footer>
-
       </div>
+
+      {/* Saved routines drawer */}
+      <SavedRoutines
+        open={savedDrawerOpen}
+        onClose={() => setSavedDrawerOpen(false)}
+        savedRoutines={savedRoutines}
+        compareSlotAId={compareSlotA?.id ?? null}
+        compareSlotBId={compareSlotB?.id ?? null}
+        onLoad={(rec) => handleLoadSections(rec.sections)}
+        onDelete={(id) => {
+          setSavedRoutines((prev) => prev.filter((r) => r.id !== id));
+          if (compareSlotA?.id === id) setCompareSlotA(null);
+          if (compareSlotB?.id === id) setCompareSlotB(null);
+        }}
+        onAssignCompare={handleAssignCompareSaved}
+      />
+
+      {/* Manual section add/edit modal */}
+      {editorOpen && (
+        <SectionEditor
+          initialSection={editingSection}
+          onSave={handleSaveEditedSection}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingSection(null);
+          }}
+        />
+      )}
     </div>
   );
 }

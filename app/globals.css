@@ -23,6 +23,7 @@
   /* Status */
   --color-success: #22c55e;
   --color-danger: #ef4444;
+  --color-error: #ef4444;
   --color-warning: #f59e0b;
   --color-info: #3b82f6;
 
@@ -86,17 +87,48 @@
 /* Base styles */
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   background-color: var(--color-bg-dark);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Prevent mobile browser auto-zoom when focusing form fields (< 640px) */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Safe-area helpers for notched phones and gesture bars */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Hide scrollbars on horizontal touch strips while keeping scroll functionality */
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: var(--color-bg-dark);
@@ -123,14 +155,16 @@ body {
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  transition: all 0.3s ease;
+  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
-.glass-card:hover {
-  border-color: var(--color-border-hover);
-  background: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
-  transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+@media (hover: hover) and (pointer: fine) {
+  .glass-card:hover {
+    border-color: var(--color-border-hover);
+    background: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
 }
 
 /* Gradient text */
@@ -168,4 +202,67 @@ body {
   );
   background-size: 200% 100%;
   animation: var(--animate-shimmer);
+}
+
+/* Print / Save as PDF rules for Advising Planner */
+@media print {
+  @page { margin: 10mm; }
+
+  @page :left { margin: 10mm; }
+
+  @page :right { margin: 10mm; }
+
+  @page advising { size: landscape; margin: 10mm; }
+
+  body {
+    background: #0a0f1c !important;
+    color: #e2e8f0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .advising-print-area {
+    page: advising;
+    display: block !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .cgpa-transcript-overlay {
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    background: white !important;
+    backdrop-filter: none !important;
+  }
+
+  .cgpa-transcript-modal {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .cgpa-transcript-content {
+    overflow: visible !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
 }

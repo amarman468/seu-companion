@@ -10,11 +10,22 @@ export default async function ProfilePage() {
     redirect("/login");
   }
 
-  // Fetch full user data from DB
+  // Fetch safe user profile fields from DB (never serialize passwordHash to client)
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    include: {
-      department: true,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      studentId: true,
+      batch: true,
+      image: true,
+      department: {
+        select: {
+          name: true,
+          code: true,
+        },
+      },
     },
   });
 

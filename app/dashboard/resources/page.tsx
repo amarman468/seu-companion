@@ -1,16 +1,28 @@
 "use client";
 
-import { motion } from "framer-motion";
-import {  Upload, Download, Search, Star, FileText, File, Image } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Upload,
+  Download,
+  Search,
+  Star,
+  FileText,
+  File,
+  Image,
+  X,
+  Send,
+  CheckCircle2,
+} from "lucide-react";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
-import { useState, useEffect } from "react";
-import { getResources, downloadResource } from "./actions";
+import { useState, useEffect, useCallback } from "react";
+import { getResources, downloadResource, createResource } from "./actions";
 
 interface Resource {
   id: string;
   title: string;
   description: string;
   course: string;
+  department: string;
   type: string;
   url: string;
   size: string;
@@ -24,8 +36,20 @@ function getFileIcon(type: string) {
   const t = type.toLowerCase();
   if (t.includes("pdf")) return <FileText className="w-5 h-5 text-danger" />;
   if (t.includes("ppt") || t.includes("doc")) return <File className="w-5 h-5 text-warning" />;
-  if (t.includes("image") || t.includes("png") || t.includes("jpg")) return <Image aria-label="Resource Thumbnail" className="w-5 h-5 text-info" />;
+  if (t.includes("image") || t.includes("png") || t.includes("jpg")) {
+    return <Image aria-label="Resource Thumbnail" className="w-5 h-5 text-info" />;
+  }
   return <File className="w-5 h-5 text-text-muted" />;
+}
+
+function isSafeOpenUrl(rawUrl: string): boolean {
+  if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) return true;
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 export default function ResourcesPage() {
@@ -33,29 +57,73 @@ export default function ResourcesPage() {
   const [dept, setDept] = useState("all");
   const [resources, setResources] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [shareError, setShareError] = useState("");
+  const [shareNotice, setShareNotice] = useState("");
+  const [form, setForm] = useState({
+    title: "",
+    description: "",
+    courseCode: "",
+    departmentCode: "all",
+    fileType: "pdf" as "pdf" | "doc" | "video" | "link",
+    fileUrl: "",
+  });
 
-  const fetchResources = () => {
-    getResources().then((res) => {
+  const fetchResources = useCallback((deptFilter: string) => {
+    getResources(deptFilter).then((res) => {
       if (res.data) setResources(res.data);
       setIsLoading(false);
     });
-  };
-
-  useEffect(() => {
-    fetchResources();
   }, []);
 
+  useEffect(() => {
+    fetchResources(dept);
+  }, [dept, fetchResources]);
+
   const handleDownload = async (id: string, url: string) => {
-    window.open(url, "_blank");
-    // Increment download count in background
+    if (!isSafeOpenUrl(url)) return;
+    window.open(url, "_blank", "noopener,noreferrer");
     await downloadResource(id);
-    fetchResources();
+    fetchResources(dept);
+  };
+
+  const handleShareSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setShareError("");
+    setIsSubmitting(true);
+    const res = await createResource(form);
+    setIsSubmitting(false);
+    if (res.success) {
+      setShowShareModal(false);
+      setForm({
+        title: "",
+        description: "",
+        courseCode: "",
+        departmentCode: "all",
+        fileType: "pdf",
+        fileUrl: "",
+      });
+      setShareNotice(
+        res.pendingModeration
+          ? "Resource submitted! It will appear once approved by moderators."
+          : "Resource published successfully!"
+      );
+      setTimeout(() => setShareNotice(""), 5000);
+      fetchResources(dept);
+    } else {
+      setShareError(res.error || "Failed to share resource");
+    }
   };
 
   const filtered = resources.filter((r) => {
-    const matchSearch = search === "" || r.title.toLowerCase().includes(search.toLowerCase());
-    // Since we don't return department currently, skip dept filter for now or implement client side
-    return matchSearch;
+    const q = search.toLowerCase().trim();
+    const matchSearch =
+      q === "" ||
+      r.title.toLowerCase().includes(q) ||
+      r.course.toLowerCase().includes(q);
+    const matchDept = dept === "all" || r.department.toLowerCase() === dept.toLowerCase();
+    return matchSearch && matchDept;
   });
 
   return (
@@ -63,61 +131,250 @@ export default function ResourcesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Resource Library</h1>
-          <p className="text-text-secondary text-sm mt-1">Notes, past papers, slides shared by students</p>
+          <p className="text-text-secondary text-sm mt-1">
+            Notes, past papers, slides shared by students
+          </p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5" onClick={() => alert("File uploading is coming soon!")}>
+        <button
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
+          onClick={() => {
+            setShareError("");
+            setShowShareModal(true);
+          }}
+        >
           <Upload className="w-4 h-4" />
-          Upload
+          Share Resource
         </button>
       </div>
+
+      {shareNotice && (
+        <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+          <span>{shareNotice}</span>
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search resources..." className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search resources by title or course..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+          />
         </div>
-        <select value={dept} onChange={(e) => setDept(e.target.value)} className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all">
+        <select
+          value={dept}
+          onChange={(e) => setDept(e.target.value)}
+          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+        >
           <option value="all">All Departments</option>
-          {SEU_DEPARTMENTS.map((d) => <option key={d.code} value={d.code}>{d.code}</option>)}
+          {SEU_DEPARTMENTS.map((d) => (
+            <option key={d.code} value={d.code}>
+              {d.code}
+            </option>
+          ))}
         </select>
       </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
         </div>
       ) : (
-      <div className="space-y-3">
-        {filtered.map((resource, i) => (
-          <motion.div key={resource.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-card p-4 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
-              {getFileIcon(resource.type)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm truncate">{resource.title}</h3>
-              <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
-                <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">{resource.course}</span>
-                <span className="uppercase">{resource.type}</span>
-                <span className="flex items-center gap-0.5"><Star className="w-3 h-3 fill-accent text-accent" />{resource.rating.toFixed(1)}</span>
-                <span className="flex items-center gap-0.5"><Download className="w-3 h-3" />{resource.downloads}</span>
-              </div>
-            </div>
-            <button 
-              onClick={() => handleDownload(resource.id, resource.url)}
-              className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-primary/10 text-text-muted hover:text-primary-light transition-all flex-shrink-0"
+        <div className="space-y-3">
+          {filtered.map((resource, i) => (
+            <motion.div
+              key={resource.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="glass-card p-3.5 sm:p-4 flex items-center gap-3 sm:gap-4"
             >
-              <Download className="w-4 h-4" />
-            </button>
-          </motion.div>
-        ))}
-        {filtered.length === 0 && (
-          <div className="text-center p-8 text-text-muted text-sm">
-            No resources found.
-          </div>
-        )}
-      </div>
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
+                {getFileIcon(resource.type)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-sm truncate">{resource.title}</h3>
+                {resource.description && (
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    {resource.description}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-text-muted">
+                  <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">
+                    {resource.course}
+                  </span>
+                  <span className="uppercase">{resource.type}</span>
+                  <span className="flex items-center gap-0.5">
+                    <Star className="w-3 h-3 fill-accent text-accent" />
+                    {resource.rating.toFixed(1)}
+                  </span>
+                  <span className="flex items-center gap-0.5">
+                    <Download className="w-3 h-3" />
+                    {resource.downloads}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => handleDownload(resource.id, resource.url)}
+                className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-primary/10 text-text-muted hover:text-primary-light transition-all flex-shrink-0"
+                title="Open resource"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            </motion.div>
+          ))}
+          {filtered.length === 0 && (
+            <div className="text-center p-8 text-text-muted text-sm">No resources found.</div>
+          )}
+        </div>
       )}
+
+      {/* Share Resource Modal */}
+      <AnimatePresence>
+        {showShareModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            onClick={() => setShowShareModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold">Share Study Resource</h2>
+                <button
+                  onClick={() => setShowShareModal(false)}
+                  className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {shareError && (
+                <div className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
+                  {shareError}
+                </div>
+              )}
+
+              <form onSubmit={handleShareSubmit} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1">
+                    Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    placeholder="e.g. CSE 203 Midterm Past Papers (2023-2025)"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Course Code
+                    </label>
+                    <input
+                      type="text"
+                      value={form.courseCode}
+                      onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
+                      placeholder="CSE 203"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Department
+                    </label>
+                    <select
+                      value={form.departmentCode}
+                      onChange={(e) => setForm({ ...form, departmentCode: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    >
+                      <option value="all">General</option>
+                      {SEU_DEPARTMENTS.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {d.code}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Type
+                    </label>
+                    <select
+                      value={form.fileType}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          fileType: e.target.value as "pdf" | "doc" | "video" | "link",
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    >
+                      <option value="pdf">PDF</option>
+                      <option value="doc">Slides/Doc</option>
+                      <option value="video">Video</option>
+                      <option value="link">Link</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Resource Link (Drive / GitHub / URL) *
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={form.fileUrl}
+                      onChange={(e) => setForm({ ...form, fileUrl: e.target.value })}
+                      placeholder="https://drive.google.com/..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1">
+                    Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder="Brief summary of topics covered..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" />
+                  {isSubmitting ? "Submitting..." : "Submit Resource"}
+                </button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
-

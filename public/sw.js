@@ -51,7 +51,16 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const targetUrl = event.notification.data?.url || "/dashboard/routine";
+  const requestedUrl = event.notification.data?.url || "/dashboard/routine";
+  let targetUrl = "/dashboard/routine";
+  try {
+    const resolved = new URL(requestedUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    }
+  } catch {
+    // Keep the safe same-origin fallback.
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
@@ -15,16 +15,23 @@ import {
   Hash,
   ArrowRight,
   BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import { SEU_PROGRAMS } from "@/lib/constants";
-import { registerUser } from "./actions";
+import { registerUser, getAuthProviders } from "./actions";
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
 
+  useEffect(() => {
+    getAuthProviders()
+      .then((res) => setGoogleEnabled(res.google))
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -32,7 +39,7 @@ export default function RegisterPage() {
     setError("");
 
     const formData = new FormData(e.currentTarget);
-    const email = formData.get("email") as string;
+    const email = (formData.get("email") as string)?.trim().toLowerCase();
     const password = formData.get("password") as string;
 
     try {
@@ -44,7 +51,6 @@ export default function RegisterPage() {
         return;
       }
 
-      // If registration is successful, sign them in
       const res = await signIn("credentials", {
         email,
         password,
@@ -52,9 +58,11 @@ export default function RegisterPage() {
       });
 
       if (res?.error) {
-        setError("Failed to sign in after registration");
+        setError("Account created, please sign in.");
+        router.push("/login");
       } else {
         router.push("/dashboard");
+        router.refresh();
       }
     } catch {
       setError("An unexpected error occurred");
@@ -64,9 +72,8 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative px-4 py-12">
-      {/* Background */}
-      <div className="fixed inset-0 -z-10">
+    <div className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+      <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -right-[10%] w-[500px] h-[500px] rounded-full bg-accent/8 blur-[128px]" />
         <div className="absolute -bottom-[20%] -left-[10%] w-[400px] h-[400px] rounded-full bg-primary/10 blur-[128px]" />
       </div>
@@ -77,8 +84,7 @@ export default function RegisterPage() {
         transition={{ duration: 0.5 }}
         className="w-full max-w-md"
       >
-        {/* Logo */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Link href="/" className="inline-flex items-center gap-2">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
               <GraduationCap className="w-6 h-6 text-white" />
@@ -92,20 +98,31 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        {/* Register Card */}
-        <div className="glass-card p-8">
-          {/* Regular Email Sign Up */}
-
-          {/* Error Message */}
+        <div className="glass-card p-5 sm:p-8">
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-sm text-center">
+            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center">
               {error}
             </div>
           )}
 
-          {/* Registration Form */}
+          {googleEnabled && (
+            <>
+              <button
+                type="button"
+                onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+                className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-primary text-sm font-medium transition-all mb-4"
+              >
+                Sign up with Google
+              </button>
+              <div className="relative my-4 flex items-center justify-center">
+                <div className="border-t border-border w-full" />
+                <span className="px-3 text-xs text-text-muted bg-bg-card">or</span>
+                <div className="border-t border-border w-full" />
+              </div>
+            </>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Name */}
             <div>
               <label
                 htmlFor="name"
@@ -126,7 +143,6 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Email */}
             <div>
               <label
                 htmlFor="email"
@@ -147,7 +163,6 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Student ID */}
             <div>
               <label
                 htmlFor="studentId"
@@ -161,6 +176,7 @@ export default function RegisterPage() {
                   id="studentId"
                   name="studentId"
                   type="text"
+                  inputMode="numeric"
                   required
                   placeholder="e.g. 2021110000123"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -168,14 +184,13 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Department + Batch Row */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-3">
+              <div className="sm:col-span-2">
                 <label
                   htmlFor="department"
                   className="block text-sm font-medium text-text-secondary mb-1.5"
                 >
-                  Department
+                  Program
                 </label>
                 <div className="relative">
                   <BookOpen className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
@@ -183,15 +198,16 @@ export default function RegisterPage() {
                     id="department"
                     name="department"
                     required
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all appearance-none cursor-pointer"
+                    className="w-full pl-10 pr-9 py-3 rounded-xl bg-bg-card border border-border text-text-primary text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all appearance-none cursor-pointer truncate"
                   >
-                    <option value="">Select</option>
+                    <option value="">Select Program</option>
                     {SEU_PROGRAMS.map((prog) => (
-                      <option key={prog.id} value={prog.departmentCode}>
+                      <option key={prog.id} value={prog.id}>
                         {prog.name}
                       </option>
                     ))}
                   </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
                 </div>
               </div>
               <div>
@@ -205,6 +221,7 @@ export default function RegisterPage() {
                   id="batch"
                   name="batch"
                   type="text"
+                  inputMode="numeric"
                   required
                   placeholder="e.g. 52"
                   className="w-full px-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -212,7 +229,6 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <label
                 htmlFor="password"
@@ -234,7 +250,8 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-secondary transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -262,7 +279,6 @@ export default function RegisterPage() {
           </form>
         </div>
 
-        {/* Login Link */}
         <p className="text-center text-sm text-text-secondary mt-6">
           Already have an account?{" "}
           <Link

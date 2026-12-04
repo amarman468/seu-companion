@@ -1,5 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { parseDataUriImage, MAX_AVATAR_BYTES } from "@/lib/image";
+import { readPrivateFile } from "@/lib/storage";
+
+const ALLOWED_AVATAR_HOSTS = new Set(["lh3.googleusercontent.com"]);
+
+function isAllowedRemoteAvatar(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    if (ALLOWED_AVATAR_HOSTS.has(parsed.hostname)) return true;
+    if (parsed.hostname.endsWith(".public.blob.vercel-storage.com")) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export async function GET(
   req: NextRequest,
@@ -13,31 +29,50 @@ export async function GET(
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { image: true, name: true }
+      select: { image: true, updatedAt: true },
     });
 
     if (!user || !user.image) {
       return new NextResponse("Not Found", { status: 404 });
     }
 
-    // Check if the image is a base64 data URI
-    if (user.image.startsWith("data:image/")) {
-      const match = user.image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-      if (match) {
-        const contentType = match[1];
-        const buffer = Buffer.from(match[2], "base64");
-        return new NextResponse(buffer, {
-          headers: {
-            "Content-Type": contentType,
-            "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
-          },
-        });
-      }
+    if (user.image.startsWith("private:avatars/")) {
+      const stored = await readPrivateFile(user.image.slice("private:".length));
+      if (!stored) return new NextResponse("Not Found", { status: 404 });
+      return new NextResponse(stored.stream, {
+        headers: {
+          "Content-Type": stored.contentType,
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+        },
+      });
     }
 
-    // If it's a regular remote URL (e.g. OAuth provider avatar)
-    if (user.image.startsWith("http://") || user.image.startsWith("https://")) {
+    // Validate base64 data URIs with magic-byte check (blocks SVG/XSS)
+    if (user.image.startsWith("data:image/")) {
+      const parsed = parseDataUriImage(user.image, MAX_AVATAR_BYTES);
+      if (!parsed) {
+        return new NextResponse("Invalid image format", { status: 400 });
+      }
+      return new NextResponse(new Uint8Array(parsed.buffer), {
+        headers: {
+          "Content-Type": parsed.contentType,
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=3600",
+        },
+      });
+    }
+
+    // Allow only trusted HTTPS avatar hosts (OAuth / Vercel Blob)
+    if (user.image.startsWith("https://") && isAllowedRemoteAvatar(user.image)) {
       return NextResponse.redirect(user.image);
+    }
+
+    // Strict same-origin relative path under /uploads/ (prevents //evil.com open redirect)
+    if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(user.image) && !user.image.includes("..")) {
+      return NextResponse.redirect(new URL(user.image, req.nextUrl.origin));
     }
 
     return new NextResponse("Invalid image format", { status: 400 });
@@ -46,4 +81,3 @@ export async function GET(
     return new NextResponse("Internal Server Error", { status: 500 });
   }
 }
-

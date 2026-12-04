@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { motion,  } from "framer-motion";
+import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -18,7 +18,7 @@ import {
   HelpCircle,
   Zap,
   X,
-  Image as ImageIcon
+  Image as ImageIcon,
 } from "lucide-react";
 
 interface Message {
@@ -26,6 +26,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  isError?: boolean;
   attachment?: { base64: string; type: string; name: string };
 }
 
@@ -52,45 +53,23 @@ const SUGGESTIONS = [
   },
 ];
 
-const DEMO_RESPONSE = `## Binary Trees — Key Concepts
-
-A **Binary Tree** is a hierarchical data structure where each node has at most **two children**: left and right.
-
-### Types of Binary Trees:
-
-1. **Full Binary Tree** — Every node has 0 or 2 children
-2. **Complete Binary Tree** — All levels filled except possibly the last
-3. **Perfect Binary Tree** — All internal nodes have 2 children, all leaves at same level
-4. **Balanced Binary Tree** — Height difference between subtrees is ≤ 1
-
-### Common Operations:
-| Operation | Time Complexity |
-|-----------|----------------|
-| Search | O(n) / O(log n) |
-| Insert | O(n) / O(log n) |
-| Delete | O(n) / O(log n) |
-
-### Traversal Methods:
-- **Inorder** (Left → Root → Right)
-- **Preorder** (Root → Left → Right)
-- **Postorder** (Left → Right → Root)
-- **Level Order** (BFS)
-
-Would you like me to generate flashcards or quiz questions on this topic? 📚`;
+const MAX_CLIENT_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 
 export default function AIAssistantPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  
-  const [provider, setProvider] = useState<"groq" | "gemini">("groq");
-  const [attachment, setAttachment] = useState<{ base64: string, type: string, name: string } | null>(null);
+  const [attachError, setAttachError] = useState("");
+  const [attachment, setAttachment] = useState<{ base64: string; type: string; name: string } | null>(
+    null
+  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageIdRef = useRef(0);
+  const isLoadingRef = useRef(false);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -99,10 +78,17 @@ export default function AIAssistantPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setAttachError("");
 
-    if (provider === "groq" && !file.type.startsWith("image/")) {
-      alert("Groq currently only supports image attachments. Please switch to Gemini for documents/videos.");
-      e.target.value = '';
+    if (file.size > MAX_CLIENT_ATTACHMENT_BYTES) {
+      setAttachError("File exceeds the 3MB limit. Please choose a smaller image or PDF.");
+      e.target.value = "";
+      return;
+    }
+
+    if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+      setAttachError("Allowed attachment types: JPEG, PNG, WebP, GIF, or PDF.");
+      e.target.value = "";
       return;
     }
 
@@ -111,16 +97,23 @@ export default function AIAssistantPage() {
       setAttachment({
         base64: event.target?.result as string,
         type: file.type,
-        name: file.name
+        name: file.name,
       });
     };
+    reader.onerror = () => {
+      setAttachError("Could not read the selected file. Please try another file.");
+      e.target.value = "";
+    };
     reader.readAsDataURL(file);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleSend = async (text?: string) => {
+    if (isLoadingRef.current) return;
     const messageText = text || input.trim();
     if (!messageText && !attachment) return;
+
+    setAttachError("");
 
     const userMessage: Message = {
       id: `msg-${messageIdRef.current++}`,
@@ -130,49 +123,59 @@ export default function AIAssistantPage() {
       attachment: attachment || undefined,
     };
 
+    const nextHistory = [...messages.filter((m) => !m.isError), userMessage].slice(-40);
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setAttachment(null);
+    isLoadingRef.current = true;
     setIsLoading(true);
 
     try {
-      const allMessages = [...messages, userMessage];
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider,
+          provider: "gemini",
           fileBase64: userMessage.attachment?.base64,
           fileType: userMessage.attachment?.type,
-          messages: allMessages.map((m) => ({
+          messages: nextHistory.map((m) => ({
             role: m.role,
             content: m.content,
           })),
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         const aiMessage: Message = {
           id: `msg-${messageIdRef.current++}`,
           role: "assistant",
-          content: data.reply || DEMO_RESPONSE,
+          content: data.reply || "No response received.",
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, aiMessage]);
       } else {
-        throw new Error("Failed to get response");
+        const errMessage: Message = {
+          id: `msg-${messageIdRef.current++}`,
+          role: "assistant",
+          isError: true,
+          content: data.error || `Request failed (HTTP ${res.status}). Please try again.`,
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, errMessage]);
       }
     } catch (err) {
       console.error("AI error:", err);
-      const aiMessage: Message = {
+      const errMessage: Message = {
         id: `msg-${messageIdRef.current++}`,
         role: "assistant",
-        content: DEMO_RESPONSE,
+        isError: true,
+        content: "Network error while contacting the AI assistant. Please check your connection.",
         timestamp: new Date(),
       };
-      setMessages((prev) => [...prev, aiMessage]);
+      setMessages((prev) => [...prev, errMessage]);
     } finally {
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -185,9 +188,13 @@ export default function AIAssistantPage() {
   };
 
   const copyToClipboard = async (text: string, id: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setAttachError("Clipboard access is unavailable in this browser.");
+    }
   };
 
   const clearChat = () => {
@@ -195,19 +202,19 @@ export default function AIAssistantPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto h-[calc(100vh-7rem)] flex flex-col">
+    <div className="max-w-4xl mx-auto h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-7rem)] min-h-[380px] flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bot className="w-6 h-6 text-accent" />
-            AI Study Assistant
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+            <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
+            <span className="truncate">AI Study Assistant</span>
           </h1>
-          <p className="text-text-secondary text-sm mt-0.5">
-            Powered by AI • 20 messages/hour free
+          <p className="text-text-secondary text-xs sm:text-sm mt-0.5">
+            Powered by AI • Up to 20 messages/minute
           </p>
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-2">
           {messages.length > 0 && (
             <button
               onClick={clearChat}
@@ -217,110 +224,111 @@ export default function AIAssistantPage() {
               Clear Chat
             </button>
           )}
-          <div className="flex bg-bg-dark rounded-lg p-1 border border-border">
-            <button
-              onClick={() => setProvider("groq")}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                provider === "groq" ? "bg-accent text-bg-dark shadow-sm" : "text-text-muted hover:text-text-primary"
-              }`}
-            >
-              ⚡ Groq
-            </button>
-            <button
-              onClick={() => setProvider("gemini")}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                provider === "gemini" ? "bg-accent text-bg-dark shadow-sm" : "text-text-muted hover:text-text-primary"
-              }`}
-            >
-              🧠 Gemini
-            </button>
+          <div className="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-accent text-bg-dark shadow-sm">
+            🧠 Gemini
           </div>
         </div>
       </div>
 
       {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto rounded-2xl glass-card p-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl glass-card p-3 sm:p-4 space-y-4">
         {messages.length === 0 ? (
-          /* Empty State */
-          <div className="h-full flex flex-col items-center justify-center text-center">
-            <div className="w-16 h-16 rounded-2xl bg-accent/15 flex items-center justify-center mb-4">
-              <Sparkles className="w-8 h-8 text-accent" />
+          <div className="min-h-full py-4 flex flex-col items-center justify-center text-center">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-accent/15 flex items-center justify-center mb-3 sm:mb-4">
+              <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 text-accent" />
             </div>
-            <h2 className="text-lg font-semibold mb-1">
-              How can I help you study?
-            </h2>
-            <p className="text-sm text-text-secondary max-w-md mb-6">
-              Ask any academic question, summarize notes, generate flashcards,
-              or create practice quizzes.
+            <h2 className="text-base sm:text-lg font-semibold mb-1">How can I help you study?</h2>
+            <p className="text-xs sm:text-sm text-text-secondary max-w-md mb-5 sm:mb-6">
+              Ask any academic question, summarize notes, generate flashcards, or create practice quizzes.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-lg">
               {SUGGESTIONS.map((suggestion) => (
                 <button
                   key={suggestion.label}
                   onClick={() => handleSend(suggestion.prompt)}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-border-hover hover:bg-bg-card-hover/50 text-left transition-all group"
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-border-hover hover:bg-bg-card-hover/50 text-left transition-all group min-w-0"
                 >
                   <suggestion.icon className="w-5 h-5 text-text-muted group-hover:text-accent transition-colors flex-shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium text-text-primary">
-                      {suggestion.label}
-                    </p>
-                    <p className="text-xs text-text-muted line-clamp-1">
-                      {suggestion.prompt}
-                    </p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-text-primary">{suggestion.label}</p>
+                    <p className="text-xs text-text-muted line-clamp-1">{suggestion.prompt}</p>
                   </div>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          /* Messages */
           <>
             {messages.map((message) => (
               <motion.div
                 key={message.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"
-                  }`}
+                className={`flex gap-2 sm:gap-3 ${
+                  message.role === "user" ? "justify-end" : "justify-start"
+                }`}
               >
                 {message.role === "assistant" && (
-                  <div className="w-8 h-8 rounded-xl bg-accent/15 flex items-center justify-center flex-shrink-0 mt-1">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-accent/15 flex items-center justify-center flex-shrink-0 mt-1">
                     <Bot className="w-4 h-4 text-accent" />
                   </div>
                 )}
                 <div
-                  className={`max-w-[80%] rounded-2xl p-4 flex flex-col gap-2 ${message.role === "user"
+                  className={`max-w-[88%] sm:max-w-[80%] min-w-0 rounded-2xl p-3 sm:p-4 flex flex-col gap-2 ${
+                    message.role === "user"
                       ? "bg-primary/20 border border-primary/20"
-                      : "bg-bg-card border border-border"
-                    }`}
+                      : message.isError
+                        ? "bg-danger/10 border border-danger/30 text-danger"
+                        : "bg-bg-card border border-border"
+                  }`}
                 >
                   {message.attachment && (
-                    <div className="max-w-xs rounded-xl overflow-hidden border border-white/10 relative">
-                      {message.attachment.type.startsWith('image/') ? (
+                    <div className="max-w-full sm:max-w-xs rounded-xl overflow-hidden border border-white/10 relative">
+                      {message.attachment.type.startsWith("image/") ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={message.attachment.base64} alt="Attachment" className="w-full h-auto object-cover" />
+                        <img
+                          src={message.attachment.base64}
+                          alt="Attachment"
+                          className="w-full h-auto object-cover"
+                        />
                       ) : (
-                        <div className="p-4 bg-bg-dark flex items-center gap-3">
-                          <FileText className="w-6 h-6 text-accent" />
-                          <span className="text-sm truncate">{message.attachment.name}</span>
+                        <div className="p-3 sm:p-4 bg-bg-dark flex items-center gap-3 min-w-0">
+                          <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
+                          <span className="text-xs sm:text-sm truncate">{message.attachment.name}</span>
                         </div>
                       )}
                     </div>
                   )}
                   {message.content && (
-                    <div className="text-sm text-text-primary whitespace-pre-wrap leading-relaxed prose prose-invert prose-sm max-w-none">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <div
+                      className={`text-sm whitespace-pre-wrap break-words overflow-x-auto leading-relaxed prose prose-invert prose-sm max-w-none ${
+                        message.isError ? "text-danger" : "text-text-primary"
+                      }`}
+                    >
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                          a: ({ href, children }) => (
+                            <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">
+                              {children}
+                            </a>
+                          ),
+                          p: ({ children }) => <p className="my-2 leading-6">{children}</p>,
+                          ul: ({ children }) => <ul className="my-2 list-disc pl-5">{children}</ul>,
+                          ol: ({ children }) => <ol className="my-2 list-decimal pl-5">{children}</ol>,
+                          li: ({ children }) => <li className="my-1">{children}</li>,
+                          code: ({ children }) => <code className="rounded bg-bg-dark px-1 py-0.5 font-mono text-xs">{children}</code>,
+                          pre: ({ children }) => <pre className="my-3 overflow-x-auto rounded-xl bg-bg-dark p-3">{children}</pre>,
+                        }}
+                      >
                         {message.content}
                       </ReactMarkdown>
                     </div>
                   )}
-                  {message.role === "assistant" && (
-                    <div className="mt-2 flex items-center gap-2">
+                  {message.role === "assistant" && !message.isError && (
+                    <div className="mt-1 sm:mt-2 flex items-center gap-2">
                       <button
-                        onClick={() =>
-                          copyToClipboard(message.content, message.id)
-                        }
+                        onClick={() => copyToClipboard(message.content, message.id)}
                         className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
                       >
                         {copiedId === message.id ? (
@@ -339,14 +347,13 @@ export default function AIAssistantPage() {
                   )}
                 </div>
                 {message.role === "user" && (
-                  <div className="w-8 h-8 rounded-xl bg-primary/20 flex items-center justify-center flex-shrink-0 mt-1">
+                  <div className="hidden sm:flex w-8 h-8 rounded-xl bg-primary/20 items-center justify-center flex-shrink-0 mt-1">
                     <User className="w-4 h-4 text-primary-light" />
                   </div>
                 )}
               </motion.div>
             ))}
 
-            {/* Loading indicator */}
             {isLoading && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
@@ -358,9 +365,18 @@ export default function AIAssistantPage() {
                 </div>
                 <div className="bg-bg-card border border-border rounded-2xl p-4">
                   <div className="flex gap-1.5">
-                    <div className="w-2 h-2 rounded-full bg-text-muted animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <div className="w-2 h-2 rounded-full bg-text-muted animate-bounce" style={{ animationDelay: "150ms" }} />
-                    <div className="w-2 h-2 rounded-full bg-text-muted animate-bounce" style={{ animationDelay: "300ms" }} />
+                    <div
+                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
+                      style={{ animationDelay: "0ms" }}
+                    />
+                    <div
+                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
+                      style={{ animationDelay: "150ms" }}
+                    />
+                    <div
+                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
+                      style={{ animationDelay: "300ms" }}
+                    />
                   </div>
                 </div>
               </motion.div>
@@ -372,36 +388,42 @@ export default function AIAssistantPage() {
       </div>
 
       {/* Input Area */}
-      <div className="mt-4 glass-card p-3 flex flex-col gap-2">
+      <div className="mt-3 sm:mt-4 glass-card p-2.5 sm:p-3 flex flex-col gap-2">
+        {attachError && (
+          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded-lg px-3 py-1.5">
+            {attachError}
+          </div>
+        )}
+
         {attachment && (
-          <div className="relative self-start inline-flex items-center gap-2 bg-bg-dark border border-border rounded-lg px-3 py-2 max-w-xs">
-            {attachment.type.startsWith('image/') ? (
-              <ImageIcon className="w-4 h-4 text-accent" />
+          <div className="relative self-start inline-flex items-center gap-2 bg-bg-dark border border-border rounded-lg px-3 py-2 max-w-full sm:max-w-xs">
+            {attachment.type.startsWith("image/") ? (
+              <ImageIcon className="w-4 h-4 text-accent flex-shrink-0" />
             ) : (
-              <FileText className="w-4 h-4 text-accent" />
+              <FileText className="w-4 h-4 text-accent flex-shrink-0" />
             )}
             <span className="text-xs truncate text-text-primary">{attachment.name}</span>
-            <button 
+            <button
               onClick={() => setAttachment(null)}
-              className="p-1 hover:bg-white/10 rounded-full transition-colors ml-2 text-text-muted hover:text-error"
+              className="p-1 hover:bg-white/10 rounded-full transition-colors ml-1 text-text-muted hover:text-danger flex-shrink-0"
             >
               <X className="w-3 h-3" />
             </button>
           </div>
         )}
-        
-        <div className="flex items-end gap-3">
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            onChange={handleFileChange} 
-            className="hidden" 
-            accept={provider === "groq" ? "image/*" : "image/*,video/*,application/pdf"} 
+
+        <div className="flex items-end gap-2 sm:gap-3">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden"
+            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
           />
           <button
             onClick={() => fileInputRef.current?.click()}
             className="p-2.5 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all flex-shrink-0"
-            title="Attach file"
+            title="Attach image or PDF (max 3MB)"
           >
             <Paperclip className="w-5 h-5" />
           </button>

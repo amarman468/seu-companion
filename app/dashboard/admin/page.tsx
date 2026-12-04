@@ -7,27 +7,28 @@ import {
   getAdminStats,
   moderateItem,
   toggleUserBan,
+  createDriverAccount,
+  setUserRole,
   createAnnouncement,
   getAnnouncements,
+  forceEndBusSession,
 } from "./actions";
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { motion } from "framer-motion";
 import {
   ShieldAlert,
   Users,
   AlertTriangle,
-  
   Megaphone,
   Bus,
   Search,
   CheckCircle2,
   XCircle,
-  
-  
   BarChart3,
-  
-  
   Send,
-  
+  UserPlus,
+  X,
 } from "lucide-react";
 
 interface ModerationItem {
@@ -48,50 +49,75 @@ interface StudentUser {
   name: string;
   department: string;
   batch: string;
-  role: "STUDENT" | "MODERATOR" | "ADMIN";
-  status: "ACTIVE" | "SUSPENDED" | "BANNED";
+  role: "STUDENT" | "DRIVER" | "ADMIN";
+  status: "ACTIVE" | "BANNED";
   joinedDate: string;
 }
 
+interface DeptShare {
+  code: string;
+  name: string;
+  count: number;
+  percent: number;
+}
+
+interface ActiveFleetItem {
+  sessionId: string;
+  routeId: string;
+  routeName: string;
+  startedAt: string;
+  lastPing: string;
+}
+
+const BAR_COLORS = ["bg-blue-500", "bg-amber-500", "bg-emerald-500", "bg-purple-500", "bg-cyan-500"];
+
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<"overview" | "moderation" | "users" | "announcements" | "bus">(
-    "overview"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "moderation" | "users" | "announcements" | "bus"
+  >("overview");
   const [moderationItems, setModerationItems] = useState<ModerationItem[]>([]);
   const [users, setUsers] = useState<StudentUser[]>([]);
+  const [currentAdminId, setCurrentAdminId] = useState<string | undefined>();
   const [userSearch, setUserSearch] = useState("");
   const [selectedDept, setSelectedDept] = useState("ALL");
   const [isLoading, setIsLoading] = useState(true);
-  
-  // Real stats state
-  const [stats, setStats] = useState({ totalUsers: 0, activePosts: 0, pendingReviews: 0 });
+  const [actionError, setActionError] = useState("");
 
-  // Announcement form state
+  const [stats, setStats] = useState({
+    totalUsers: 0,
+    activePosts: 0,
+    pendingReviews: 0,
+    activeDrivers: 0,
+  });
+  const [deptShares, setDeptShares] = useState<DeptShare[]>([]);
+  const [activeFleet, setActiveFleet] = useState<ActiveFleetItem[]>([]);
+
   const [announcementTitle, setAnnouncementTitle] = useState("");
   const [announcementContent, setAnnouncementContent] = useState("");
-  const [announcementType, setAnnouncementType] = useState<"GENERAL" | "EVENT" | "URGENT">("GENERAL");
-  const [announcementsList, setAnnouncementsList] = useState([
-    {
-      id: "ann-1",
-      title: "Spring 2025 Midterm Examination Schedule Published",
-      type: "URGENT" as "GENERAL" | "EVENT" | "URGENT",
-      date: "Yesterday",
-      target: "All Departments",
-    },
-    {
-      id: "ann-2",
-      title: "SEU Tech Fest 2025 Registration Open for Hackathon",
-      type: "EVENT" as "GENERAL" | "EVENT" | "URGENT",
-      date: "3 days ago",
-      target: "CSE & EEE",
-    },
-  ]);
+  const [announcementType, setAnnouncementType] = useState<"GENERAL" | "EVENT" | "URGENT">(
+    "GENERAL"
+  );
+  const [announcementsList, setAnnouncementsList] = useState<
+    Array<{
+      id: string;
+      title: string;
+      type: "GENERAL" | "EVENT" | "URGENT";
+      date: string;
+      target: string;
+    }>
+  >([]);
   const [announcementSuccess, setAnnouncementSuccess] = useState(false);
 
-  // Bus alert state
-  const [busRoute, setBusRoute] = useState("Route 1 (Uttara)");
+  const [busRoute, setBusRoute] = useState(SEU_BUS_SCHEDULES[0].name);
   const [busAlertMsg, setBusAlertMsg] = useState("");
   const [busAlertSent, setBusAlertSent] = useState(false);
+
+  const [createDriverOpen, setCreateDriverOpen] = useState(false);
+  const [driverName, setDriverName] = useState("");
+  const [driverEmail, setDriverEmail] = useState("");
+  const [driverPassword, setDriverPassword] = useState("");
+  const [isCreatingDriver, setIsCreatingDriver] = useState(false);
+  const [driverCreatedMsg, setDriverCreatedMsg] = useState("");
 
   useEffect(() => {
     async function loadData() {
@@ -102,28 +128,49 @@ export default function AdminDashboardPage() {
         getAdminStats(),
         getAnnouncements(),
       ]);
-      
-      if (usersRes.success && usersRes.data) setUsers(usersRes.data as StudentUser[]);
-      if (modRes.success && modRes.data) setModerationItems(modRes.data as ModerationItem[]);
-      if (statsRes.success && statsRes.data) setStats(statsRes.data);
-      if (annRes.success && annRes.data && annRes.data.length > 0) {
-        setAnnouncementsList(annRes.data as typeof announcementsList);
+
+      if (usersRes.success && usersRes.data) {
+        setUsers(usersRes.data as StudentUser[]);
+        setCurrentAdminId(usersRes.currentAdminId);
       }
-      
+      if (modRes.success && modRes.data) setModerationItems(modRes.data as ModerationItem[]);
+      if (statsRes.success && statsRes.data) {
+        setStats({
+          totalUsers: statsRes.data.totalUsers,
+          activePosts: statsRes.data.activePosts,
+          pendingReviews: statsRes.data.pendingReviews,
+          activeDrivers: statsRes.data.activeDrivers,
+        });
+        setDeptShares(statsRes.data.departmentShares);
+        setActiveFleet(statsRes.data.activeFleet);
+      }
+      if (annRes.success && annRes.data) {
+        setAnnouncementsList(annRes.data);
+      }
+
       setIsLoading(false);
     }
     loadData();
   }, []);
 
   const handleModerationAction = async (id: string, action: "approved" | "rejected") => {
+    setActionError("");
     setModerationItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status: action } : item))
     );
-    await moderateItem(id, action);
+    const res = await moderateItem(id, action);
+    if (!res.success) {
+      setActionError(res.error || "Failed to moderate item");
+      setModerationItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, status: "pending" } : item))
+      );
+    }
   };
 
   const handleToggleUserStatus = async (id: string) => {
-    const res = await toggleUserBan(id);
+    setActionError("");
+    const targetBanned = users.find((user) => user.id === id)?.status !== "BANNED";
+    const res = await toggleUserBan(id, targetBanned);
     if (res.success) {
       setUsers((prev) =>
         prev.map((user) => {
@@ -131,14 +178,75 @@ export default function AdminDashboardPage() {
           return { ...user, status: res.isBanned ? "BANNED" : "ACTIVE" };
         })
       );
+    } else {
+      setActionError(res.error || "Failed to update user status");
+    }
+  };
+
+  const handleToggleUserRole = async (id: string, currentRole: "STUDENT" | "DRIVER" | "ADMIN") => {
+    if (currentRole === "ADMIN") return;
+    const nextRole = currentRole === "DRIVER" ? "STUDENT" : "DRIVER";
+    setActionError("");
+    const res = await setUserRole(id, nextRole);
+    if (res.success && res.role) {
+      setUsers((prev) =>
+        prev.map((user) => (user.id === id ? { ...user, role: res.role as StudentUser["role"] } : user))
+      );
+    } else {
+      setActionError(res.error || "Failed to update user role");
+    }
+  };
+
+  const handleCreateDriver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError("");
+    setDriverCreatedMsg("");
+    setIsCreatingDriver(true);
+    try {
+      const res = await createDriverAccount({
+        name: driverName,
+        email: driverEmail,
+        password: driverPassword,
+      });
+      if (res.success && res.data) {
+        setUsers((prev) => [res.data as StudentUser, ...prev]);
+        setStats((prev) => ({ ...prev, totalUsers: prev.totalUsers + 1 }));
+        setDriverName("");
+        setDriverEmail("");
+        setDriverPassword("");
+        setCreateDriverOpen(false);
+        setDriverCreatedMsg(`Driver account "${res.data.name}" created. They can sign in on /login.`);
+        setTimeout(() => setDriverCreatedMsg(""), 5000);
+      } else {
+        setActionError(res.error || "Failed to create driver account");
+      }
+    } catch {
+      setActionError("Network error while creating driver account");
+    } finally {
+      setIsCreatingDriver(false);
+    }
+  };
+
+  const handleForceStopBus = async (sessionId: string) => {
+    const res = await forceEndBusSession(sessionId);
+    if (res.success) {
+      setActiveFleet((prev) => prev.filter((f) => f.sessionId !== sessionId));
+      setStats((prev) => ({ ...prev, activeDrivers: Math.max(0, prev.activeDrivers - 1) }));
+    } else {
+      setActionError(res.error || "Failed to stop session");
     }
   };
 
   const handleCreateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!announcementTitle.trim() || !announcementContent.trim()) return;
+    setActionError("");
 
-    const res = await createAnnouncement(announcementTitle, announcementContent, announcementType);
+    const res = await createAnnouncement(
+      announcementTitle,
+      announcementContent,
+      announcementType
+    );
     if (res.success && res.data) {
       setAnnouncementsList((prev) => [
         {
@@ -155,12 +263,15 @@ export default function AdminDashboardPage() {
       setAnnouncementContent("");
       setAnnouncementSuccess(true);
       setTimeout(() => setAnnouncementSuccess(false), 3000);
+    } else {
+      setActionError(res.error || "Failed to publish announcement");
     }
   };
 
   const handleSendBusAlert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!busAlertMsg.trim()) return;
+    setActionError("");
     const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
     if (res.success && res.data) {
       setAnnouncementsList((prev) => [
@@ -176,13 +287,15 @@ export default function AdminDashboardPage() {
       setBusAlertSent(true);
       setBusAlertMsg("");
       setTimeout(() => setBusAlertSent(false), 3000);
+    } else {
+      setActionError(res.error || "Failed to broadcast transit alert");
     }
   };
 
   const filteredUsers = users.filter((u) => {
     const matchSearch =
       u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.studentId.includes(userSearch);
+      u.studentId.toLowerCase().includes(userSearch.toLowerCase());
     const matchDept = selectedDept === "ALL" || u.department === selectedDept;
     return matchSearch && matchDept;
   });
@@ -191,28 +304,32 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-gradient-to-r from-primary/30 via-bg-card to-accent/10 border border-primary/30 backdrop-blur-md">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-primary/30 via-bg-card to-accent/10 border border-primary/30 backdrop-blur-md">
         <div>
-          <div className="flex items-center gap-2 text-accent text-sm font-semibold mb-1">
-            <ShieldAlert className="w-5 h-5 text-accent" />
+          <div className="flex items-center gap-2 text-accent text-xs sm:text-sm font-semibold mb-1">
+            <ShieldAlert className="w-5 h-5 text-accent flex-shrink-0" />
             <span>SEU System Administration</span>
           </div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-text-primary">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-text-primary">
             Admin Management Console
           </h1>
-          <p className="text-sm text-text-muted mt-1">
-            Supervise campus life, moderate reviews and forum posts, broadcast urgent university notices.
+          <p className="text-xs sm:text-sm text-text-muted mt-1">
+            Supervise campus life, moderate reviews, posts, and resources, and broadcast notices.
           </p>
         </div>
         <div className="flex items-center gap-2 self-start md:self-auto bg-bg-card/80 px-4 py-2 rounded-xl border border-border">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-medium text-text-secondary">System Online • v1.0.4</span>
+          <span className="text-xs font-medium text-text-secondary">System Online</span>
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-border">
+      {actionError && (
+        <div className="p-3.5 rounded-xl bg-danger/10 border border-danger/30 text-danger text-sm">
+          {actionError}
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar border-b border-border">
         {[
           { id: "overview", label: "Overview", icon: BarChart3 },
           {
@@ -228,7 +345,9 @@ export default function AdminDashboardPage() {
           <button
             key={tab.id}
             onClick={() =>
-              setActiveTab(tab.id as "overview" | "moderation" | "users" | "announcements" | "bus")
+              setActiveTab(
+                tab.id as "overview" | "moderation" | "users" | "announcements" | "bus"
+              )
             }
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
               activeTab === tab.id
@@ -254,48 +373,53 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="space-y-6"
         >
-          {/* Stat Cards */}
           {isLoading ? (
-            <div className="text-center py-10 text-text-muted animate-pulse">Loading overview data...</div>
+            <div className="text-center py-10 text-text-muted animate-pulse">
+              Loading overview data...
+            </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="glass-card p-5 space-y-2">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="glass-card p-4 sm:p-5 space-y-2">
                 <div className="flex items-center justify-between text-text-muted">
-                  <span className="text-xs font-medium uppercase tracking-wider">Total Users</span>
-                  <Users className="w-4 h-4 text-blue-400" />
+                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider">Total Users</span>
+                  <Users className="w-4 h-4 text-blue-400 flex-shrink-0" />
                 </div>
-                <div className="text-3xl font-bold text-text-primary">{stats.totalUsers}</div>
+                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.totalUsers}</div>
               </div>
 
-              <div className="glass-card p-5 space-y-2">
+              <div className="glass-card p-4 sm:p-5 space-y-2">
                 <div className="flex items-center justify-between text-text-muted">
-                  <span className="text-xs font-medium uppercase tracking-wider">Active Forum Posts</span>
-                  <CheckCircle2 className="w-4 h-4 text-purple-400" />
+                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+                    Active Posts
+                  </span>
+                  <CheckCircle2 className="w-4 h-4 text-purple-400 flex-shrink-0" />
                 </div>
-                <div className="text-3xl font-bold text-text-primary">{stats.activePosts}</div>
+                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.activePosts}</div>
               </div>
 
-              <div className="glass-card p-5 space-y-2">
+              <div className="glass-card p-4 sm:p-5 space-y-2">
                 <div className="flex items-center justify-between text-text-muted">
-                  <span className="text-xs font-medium uppercase tracking-wider">Pending Moderation</span>
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
+                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+                    Moderation
+                  </span>
+                  <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
                 </div>
-                <div className="text-3xl font-bold text-text-primary">{stats.pendingReviews}</div>
+                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{pendingCount}</div>
               </div>
 
-              <div className="glass-card p-5 space-y-2">
+              <div className="glass-card p-4 sm:p-5 space-y-2">
                 <div className="flex items-center justify-between text-text-muted">
-                  <span className="text-xs font-medium uppercase tracking-wider">Active Drivers</span>
-                  <Bus className="w-4 h-4 text-green-400" />
+                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+                    Active Drivers
+                  </span>
+                  <Bus className="w-4 h-4 text-green-400 flex-shrink-0" />
                 </div>
-                <div className="text-3xl font-bold text-text-primary">0</div>
+                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.activeDrivers}</div>
               </div>
             </div>
           )}
 
-          {/* Activity Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Urgent Moderation Snapshot */}
             <div className="glass-card p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
@@ -311,70 +435,80 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="space-y-3">
-                {moderationItems
-                  .filter((i) => i.status === "pending")
-                  .slice(0, 3)
-                  .map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-3.5 rounded-xl bg-bg-card-hover/50 border border-border/70 flex items-start justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300">
-                          {item.type}
-                        </span>
-                        <h4 className="text-sm font-medium text-text-primary">{item.title}</h4>
-                        <p className="text-xs text-text-muted line-clamp-1">{item.content}</p>
+                {moderationItems.filter((i) => i.status === "pending").length === 0 ? (
+                  <p className="text-xs text-text-muted py-4 text-center">
+                    No pending items in the moderation queue.
+                  </p>
+                ) : (
+                  moderationItems
+                    .filter((i) => i.status === "pending")
+                    .slice(0, 3)
+                    .map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 rounded-xl bg-bg-card-hover/50 border border-border/70 flex items-start justify-between gap-3"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300">
+                            {item.type}
+                          </span>
+                          <h4 className="text-sm font-medium text-text-primary truncate">
+                            {item.title}
+                          </h4>
+                          <p className="text-xs text-text-muted line-clamp-1">{item.content}</p>
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <button
+                            onClick={() => handleModerationAction(item.id, "approved")}
+                            title="Approve"
+                            className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-all"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleModerationAction(item.id, "rejected")}
+                            title="Reject"
+                            className="p-1.5 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all"
+                          >
+                            <XCircle className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleModerationAction(item.id, "approved")}
-                          title="Approve"
-                          className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-all"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleModerationAction(item.id, "rejected")}
-                          title="Reject"
-                          className="p-1.5 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all"
-                        >
-                          <XCircle className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    ))
+                )}
               </div>
             </div>
 
-            {/* Department Activity Distribution */}
             <div className="glass-card p-6 space-y-4">
               <h3 className="font-semibold text-text-primary flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-accent" />
-                Department Activity Share
+                Registered Students by Department
               </h3>
 
-              <div className="space-y-3">
-                {[
-                  { name: "Computer Science & Engineering (CSE)", percent: 54, color: "bg-blue-500" },
-                  { name: "Business Administration (BBA)", percent: 22, color: "bg-amber-500" },
-                  { name: "Electrical & Electronic (EEE)", percent: 12, color: "bg-emerald-500" },
-                  { name: "Pharmacy & Law", percent: 12, color: "bg-purple-500" },
-                ].map((d) => (
-                  <div key={d.name} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-text-secondary">{d.name}</span>
-                      <span className="font-bold text-text-primary">{d.percent}%</span>
+              {deptShares.length === 0 || deptShares.every((d) => d.count === 0) ? (
+                <p className="text-xs text-text-muted py-4 text-center">
+                  Department distribution will appear as students register.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {deptShares.map((d, idx) => (
+                    <div key={d.code} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-text-secondary">{d.name}</span>
+                        <span className="font-bold text-text-primary">
+                          {d.count} ({d.percent}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full bg-bg-dark rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${BAR_COLORS[idx % BAR_COLORS.length]} rounded-full transition-all duration-500`}
+                          style={{ width: `${d.percent}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full bg-bg-dark rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${d.color} rounded-full transition-all duration-500`}
-                        style={{ width: `${d.percent}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </motion.div>
@@ -387,89 +521,96 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="space-y-4"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
             <h2 className="text-lg font-bold text-text-primary">
               Content Moderation Queue ({moderationItems.length})
             </h2>
             <div className="text-xs text-text-muted">
-              Auto-scanned by toxicity & integrity filter
+              Flagged faculty reviews, pending posts, and student-submitted resources
             </div>
           </div>
 
-          <div className="space-y-3">
-            {moderationItems.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card p-5 space-y-3 border border-border/80"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider rounded-full ${
-                        item.type === "review"
-                          ? "bg-purple-500/20 text-purple-300"
-                          : item.type === "post"
-                          ? "bg-blue-500/20 text-blue-300"
-                          : "bg-emerald-500/20 text-emerald-300"
-                      }`}
-                    >
-                      {item.type}
-                    </span>
-                    <h3 className="font-semibold text-text-primary text-base">{item.title}</h3>
-                  </div>
+          {moderationItems.length === 0 ? (
+            <div className="glass-card p-8 text-center text-text-muted text-sm">
+              Moderation queue is clear.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {moderationItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="glass-card p-4 sm:p-5 space-y-3 border border-border/80"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span
+                        className={`px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider rounded-full flex-shrink-0 ${
+                          item.type === "review"
+                            ? "bg-purple-500/20 text-purple-300"
+                            : item.type === "post"
+                              ? "bg-blue-500/20 text-blue-300"
+                              : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        {item.type}
+                      </span>
+                      <h3 className="font-semibold text-text-primary text-sm sm:text-base break-words">
+                        {item.title}
+                      </h3>
+                    </div>
 
-                  <div className="flex items-center gap-2">
                     <span
-                      className={`px-2 py-0.5 text-xs font-medium rounded ${
+                      className={`px-2 py-0.5 text-xs font-medium rounded w-fit flex-shrink-0 ${
                         item.status === "pending"
                           ? "bg-amber-500/20 text-amber-300"
                           : item.status === "approved"
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-danger/20 text-danger"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-danger/20 text-danger"
                       }`}
                     >
                       Status: {item.status.toUpperCase()}
                     </span>
                   </div>
-                </div>
 
-                <div className="bg-bg-dark/50 p-3 rounded-xl border border-border/40 text-sm text-text-secondary leading-relaxed">
-                  &ldquo;{item.content}&rdquo;
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-text-muted">
-                  <div className="flex items-center gap-3">
-                    <span>
-                      Author: <strong className="text-text-primary">{item.author}</strong> ({item.authorId})
-                    </span>
-                    <span>•</span>
-                    <span className="text-amber-400">Flag: {item.flagReason}</span>
-                    <span>•</span>
-                    <span>{item.date}</span>
+                  <div className="bg-bg-dark/50 p-3 rounded-xl border border-border/40 text-sm text-text-secondary leading-relaxed break-words">
+                    &ldquo;{item.content}&rdquo;
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleModerationAction(item.id, "approved")}
-                      disabled={item.status === "approved"}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Approve & Keep
-                    </button>
-                    <button
-                      onClick={() => handleModerationAction(item.id, "rejected")}
-                      disabled={item.status === "rejected"}
-                      className="px-3 py-1.5 rounded-lg bg-danger/80 hover:bg-danger text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Remove Content
-                    </button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-text-muted">
+                    <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+                      <span>
+                        Author: <strong className="text-text-primary">{item.author}</strong> (
+                        {item.authorId})
+                      </span>
+                      <span>•</span>
+                      <span className="text-amber-400">Flag: {item.flagReason}</span>
+                      <span>•</span>
+                      <span>{item.date}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <button
+                        onClick={() => handleModerationAction(item.id, "approved")}
+                        disabled={item.status === "approved"}
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => handleModerationAction(item.id, "rejected")}
+                        disabled={item.status === "rejected"}
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-danger/80 hover:bg-danger text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </motion.div>
       )}
 
@@ -480,7 +621,6 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="space-y-4"
         >
-          {/* Search and Filters */}
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
@@ -498,15 +638,175 @@ export default function AdminDashboardPage() {
               className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
             >
               <option value="ALL">All Departments</option>
-              <option value="CSE">CSE</option>
-              <option value="EEE">EEE</option>
-              <option value="BBA">BBA</option>
-              <option value="Pharmacy">Pharmacy</option>
+              {SEU_DEPARTMENTS.map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.code} — {d.name}
+                </option>
+              ))}
             </select>
+            <button
+              type="button"
+              onClick={() => setCreateDriverOpen((v) => !v)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-bg-dark text-sm font-semibold hover:bg-accent-glow transition-all flex-shrink-0"
+            >
+              <UserPlus className="w-4 h-4" />
+              Create Driver
+            </button>
           </div>
 
-          {/* User Table */}
-          <div className="glass-card overflow-hidden border border-border">
+          {driverCreatedMsg && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+              {driverCreatedMsg}
+            </div>
+          )}
+
+          {createDriverOpen && (
+            <form
+              onSubmit={handleCreateDriver}
+              className="glass-card p-4 sm:p-5 border border-accent/30 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+                  <Bus className="w-4 h-4 text-accent" />
+                  Create Bus Driver Account (Driver Portal Only)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCreateDriverOpen(false)}
+                  aria-label="Close create driver form"
+                  className="p-1 text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  placeholder="Driver full name"
+                  value={driverName}
+                  onChange={(e) => setDriverName(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl bg-bg-dark border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                />
+                <input
+                  type="email"
+                  required
+                  placeholder="Driver login email"
+                  value={driverEmail}
+                  onChange={(e) => setDriverEmail(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl bg-bg-dark border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="Password (min 8 chars)"
+                  value={driverPassword}
+                  onChange={(e) => setDriverPassword(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl bg-bg-dark border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateDriverOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary hover:text-text-primary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingDriver}
+                  className="px-4 py-2 rounded-xl bg-accent text-bg-dark text-xs font-bold hover:bg-accent-glow disabled:opacity-50"
+                >
+                  {isCreatingDriver ? "Creating..." : "Create Driver Account"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Mobile Card View (< md) */}
+          <div className="md:hidden space-y-3">
+            {filteredUsers.length === 0 ? (
+              <div className="glass-card p-6 text-center text-sm text-text-muted">
+                No matching users found.
+              </div>
+            ) : (
+              filteredUsers.map((user) => {
+                const isProtected = user.id === currentAdminId || user.role === "ADMIN";
+                return (
+                  <div key={user.id} className="glass-card p-4 space-y-3 border border-border">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+                          {user.name[0] || "U"}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-text-primary truncate">
+                            {user.name}
+                          </div>
+                          <div className="text-xs font-mono text-accent truncate">
+                            {user.studentId}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold flex-shrink-0 ${
+                          user.status === "ACTIVE"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-danger/20 text-danger"
+                        }`}
+                      >
+                        {user.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+                      <div className="flex items-center gap-2 text-text-secondary">
+                        <span>
+                          {user.department} • {user.batch}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            user.role === "ADMIN"
+                              ? "bg-accent/20 text-accent"
+                              : user.role === "DRIVER"
+                                ? "bg-cyan-500/20 text-cyan-300"
+                                : "bg-slate-700/50 text-slate-300"
+                          }`}
+                        >
+                          {user.role}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {!isProtected && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserRole(user.id, user.role)}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                          >
+                            {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
+                          </button>
+                        )}
+                        <button
+                          disabled={isProtected}
+                          title={isProtected ? "Admin accounts cannot be suspended" : undefined}
+                          onClick={() => handleToggleUserStatus(user.id)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {user.status === "BANNED" ? "Unban" : "Suspend"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table View (md+) */}
+          <div className="hidden md:block glass-card overflow-hidden border border-border">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-bg-dark/60 text-text-muted border-b border-border text-xs uppercase tracking-wider">
@@ -520,57 +820,71 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {filteredUsers.map((user) => (
-                    <tr key={user.id} className="hover:bg-bg-card-hover/40 transition-colors">
-                      <td className="p-4 font-medium text-text-primary flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-white">
-                          {user.name[0]}
-                        </div>
-                        <div>
-                          <div>{user.name}</div>
-                          <div className="text-xs text-text-muted">Joined {user.joinedDate}</div>
-                        </div>
-                      </td>
-                      <td className="p-4 font-mono text-xs text-accent">{user.studentId}</td>
-                      <td className="p-4 text-text-secondary">
-                        {user.department} • {user.batch}
-                      </td>
-                      <td className="p-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                            user.role === "ADMIN"
-                              ? "bg-accent/20 text-accent"
-                              : user.role === "MODERATOR"
-                              ? "bg-blue-500/20 text-blue-300"
-                              : "bg-slate-700/50 text-slate-300"
-                          }`}
-                        >
-                          {user.role}
-                        </span>
-                      </td>
-                      <td className="p-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                            user.status === "ACTIVE"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : user.status === "SUSPENDED"
-                              ? "bg-amber-500/20 text-amber-300"
-                              : "bg-danger/20 text-danger"
-                          }`}
-                        >
-                          {user.status}
-                        </span>
-                      </td>
-                      <td className="p-4 text-right">
-                        <button
-                          onClick={() => handleToggleUserStatus(user.id)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all"
-                        >
-                          Toggle Status
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredUsers.map((user) => {
+                    const isProtected = user.id === currentAdminId || user.role === "ADMIN";
+                    return (
+                      <tr key={user.id} className="hover:bg-bg-card-hover/40 transition-colors">
+                        <td className="p-4 font-medium text-text-primary flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-white">
+                            {user.name[0] || "U"}
+                          </div>
+                          <div>
+                            <div>{user.name}</div>
+                            <div className="text-xs text-text-muted">Joined {user.joinedDate}</div>
+                          </div>
+                        </td>
+                        <td className="p-4 font-mono text-xs text-accent">{user.studentId}</td>
+                        <td className="p-4 text-text-secondary">
+                          {user.department} • {user.batch}
+                        </td>
+                        <td className="p-4">
+                          <span
+                            className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                              user.role === "ADMIN"
+                                ? "bg-accent/20 text-accent"
+                                : user.role === "DRIVER"
+                                  ? "bg-cyan-500/20 text-cyan-300"
+                                  : "bg-slate-700/50 text-slate-300"
+                            }`}
+                          >
+                            {user.role}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          <span
+                            className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                              user.status === "ACTIVE"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "bg-danger/20 text-danger"
+                            }`}
+                          >
+                            {user.status}
+                          </span>
+                        </td>
+                        <td className="p-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {!isProtected && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserRole(user.id, user.role)}
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                              >
+                                {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
+                              </button>
+                            )}
+                            <button
+                              disabled={isProtected}
+                              title={isProtected ? "Admin accounts cannot be suspended" : undefined}
+                              onClick={() => handleToggleUserStatus(user.id)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              {user.status === "BANNED" ? "Unban" : "Suspend"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -585,20 +899,19 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
-          {/* Create Form */}
           <div className="lg:col-span-2 glass-card p-6 space-y-4">
             <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
               <Megaphone className="w-5 h-5 text-accent" />
               Publish Campus-Wide Announcement
             </h2>
             <p className="text-xs text-text-muted">
-              Broadcasts immediate alerts across student dashboards with push notifications.
+              Publishes notices immediately to the Campus Events &amp; Announcements feed.
             </p>
 
             {announcementSuccess && (
               <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-300 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
-                Announcement broadcasted successfully to all students!
+                Announcement published successfully!
               </div>
             )}
 
@@ -610,7 +923,7 @@ export default function AdminDashboardPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g., Final Term Exam Routine Spring 2025"
+                  placeholder="e.g., Final Term Exam Routine Published"
                   value={announcementTitle}
                   onChange={(e) => setAnnouncementTitle(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
@@ -632,8 +945,8 @@ export default function AdminDashboardPage() {
                           ? type === "URGENT"
                             ? "bg-danger/20 border-danger text-danger"
                             : type === "EVENT"
-                            ? "bg-purple-500/20 border-purple-500 text-purple-300"
-                            : "bg-accent/20 border-accent text-accent"
+                              ? "bg-purple-500/20 border-purple-500 text-purple-300"
+                              : "bg-accent/20 border-accent text-accent"
                           : "border-border text-text-muted hover:bg-bg-card"
                       }`}
                     >
@@ -645,7 +958,7 @@ export default function AdminDashboardPage() {
 
               <div>
                 <label className="block text-xs font-medium text-text-secondary mb-1">
-                  Details & Instructions
+                  Details &amp; Instructions
                 </label>
                 <textarea
                   required
@@ -662,37 +975,42 @@ export default function AdminDashboardPage() {
                 className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
               >
                 <Send className="w-4 h-4" />
-                Publish & Trigger Web Push Alert
+                Publish Announcement
               </button>
             </form>
           </div>
 
-          {/* Published History */}
           <div className="glass-card p-6 space-y-4">
             <h3 className="font-semibold text-text-primary text-sm">Recent Announcements</h3>
-            <div className="space-y-3">
-              {announcementsList.map((ann) => (
-                <div
-                  key={ann.id}
-                  className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 space-y-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        ann.type === "URGENT"
-                          ? "bg-danger/20 text-danger"
-                          : "bg-blue-500/20 text-blue-300"
-                      }`}
-                    >
-                      {ann.type}
-                    </span>
-                    <span className="text-[10px] text-text-muted">{ann.date}</span>
+            {announcementsList.length === 0 ? (
+              <p className="text-xs text-text-muted py-4 text-center">
+                No announcements published yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {announcementsList.map((ann) => (
+                  <div
+                    key={ann.id}
+                    className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                          ann.type === "URGENT"
+                            ? "bg-danger/20 text-danger"
+                            : "bg-blue-500/20 text-blue-300"
+                        }`}
+                      >
+                        {ann.type}
+                      </span>
+                      <span className="text-[10px] text-text-muted">{ann.date}</span>
+                    </div>
+                    <h4 className="text-xs font-semibold text-text-primary">{ann.title}</h4>
+                    <div className="text-[10px] text-text-muted">{ann.target}</div>
                   </div>
-                  <h4 className="text-xs font-semibold text-text-primary">{ann.title}</h4>
-                  <div className="text-[10px] text-text-muted">{ann.target}</div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </motion.div>
       )}
@@ -710,7 +1028,7 @@ export default function AdminDashboardPage() {
               Broadcast Student Bus Delay / Transit Alert
             </h2>
             <p className="text-xs text-text-muted">
-              Sends an instant live banner update on the Bus Tracker page and student dashboard.
+              Publishes an urgent transit notice across Campus Announcements.
             </p>
 
             {busAlertSent && (
@@ -730,9 +1048,11 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setBusRoute(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                 >
-                  <option>Route 1 (Uttara ➔ Mohakhali ➔ SEU)</option>
-                  <option>Route 2 (Mirpur 10 ➔ Farmgate ➔ SEU)</option>
-                  <option>Route 3 (Jatrabari ➔ Moghbazar ➔ SEU)</option>
+                  {SEU_BUS_SCHEDULES.map((r) => (
+                    <option key={r.id} value={r.name}>
+                      {r.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -743,7 +1063,7 @@ export default function AdminDashboardPage() {
                 <textarea
                   required
                   rows={3}
-                  placeholder="e.g. Bus is currently passing Airport Road, running 10 mins late due to rain traffic."
+                  placeholder="e.g. Bus is passing Farmgate, running ~10 mins late due to rain traffic."
                   value={busAlertMsg}
                   onChange={(e) => setBusAlertMsg(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
@@ -761,22 +1081,38 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="glass-card p-6 space-y-4">
-            <h3 className="font-semibold text-text-primary text-sm">Active Fleet Status</h3>
-            <div className="space-y-3">
-              {[
-                { name: "Bus 1 (Uttara)", driver: "Rafiqul Islam", status: "On Route", time: "Arriving 8:15 AM" },
-                { name: "Bus 2 (Mirpur)", driver: "Abul Kalam", status: "Departed Mirpur 10", time: "Arriving 8:20 AM" },
-                { name: "Bus 3 (Jatrabari)", driver: "Md. Harun", status: "Approaching Malibagh", time: "Arriving 8:30 AM" },
-              ].map((b) => (
-                <div key={b.name} className="p-3.5 rounded-xl bg-bg-dark/60 border border-border/70 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-semibold text-text-primary">{b.name}</h4>
-                    <p className="text-xs text-text-muted">Driver: {b.driver} • {b.status}</p>
+            <h3 className="font-semibold text-text-primary text-sm">
+              Live Active Driver Sessions ({activeFleet.length})
+            </h3>
+            {activeFleet.length === 0 ? (
+              <p className="text-xs text-text-muted py-6 text-center">
+                No active driver GPS sessions at the moment.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {activeFleet.map((b) => (
+                  <div
+                    key={b.sessionId}
+                    className="p-3.5 rounded-xl bg-bg-dark/60 border border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-text-primary break-words">
+                        {b.routeName}
+                      </h4>
+                      <p className="text-xs text-text-muted">
+                        Started {b.startedAt} • Last GPS: {b.lastPing}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleForceStopBus(b.sessionId)}
+                      className="self-start sm:self-auto px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-danger/15 hover:bg-danger text-danger hover:text-white text-xs font-semibold border border-danger/30 transition-all flex-shrink-0"
+                    >
+                      End Session
+                    </button>
                   </div>
-                  <span className="text-xs font-mono font-semibold text-accent">{b.time}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </motion.div>
       )}

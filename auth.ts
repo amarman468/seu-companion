@@ -1,108 +1,155 @@
-import NextAuth from "next-auth"
-import Google from "next-auth/providers/google"
-import Credentials from "next-auth/providers/credentials"
-import { PrismaAdapter } from "@auth/prisma-adapter"
-import bcrypt from "bcryptjs"
-import prisma from "@/lib/prisma"
+import NextAuth, { CredentialsSignin } from "next-auth";
+import type { Provider } from "next-auth/providers";
+import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
+import { PrismaAdapter } from "@auth/prisma-adapter";
+import bcrypt from "bcryptjs";
+import prisma from "@/lib/prisma";
+import { headers } from "next/headers";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+
+class BannedAccountError extends CredentialsSignin {
+  code = "account_suspended";
+}
 
 // Extend NextAuth types to include the role field on session.user
 declare module "next-auth" {
   interface Session {
     user: {
-      id: string
-      name?: string | null
-      email?: string | null
-      image?: string | null
-      role: string
-    }
+      id: string;
+      name?: string | null;
+      email?: string | null;
+      image?: string | null;
+      role: string;
+    };
   }
 }
+
+export const isGoogleOAuthConfigured = Boolean(
+  process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+);
+
+const providers: Provider[] = [
+  ...(isGoogleOAuthConfigured
+    ? [
+        Google({
+          clientId: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        }),
+      ]
+    : []),
+  Credentials({
+    credentials: {
+      email: { label: "Email", type: "email" },
+      password: { label: "Password", type: "password" },
+    },
+    async authorize(credentials) {
+      if (
+        typeof credentials?.email !== "string" ||
+        typeof credentials?.password !== "string" ||
+        !credentials.email.trim() ||
+        !credentials.password
+      ) {
+        return null;
+      }
+
+      const normalizedEmail = credentials.email.trim().toLowerCase();
+      if (credentials.password.length > 128) return null;
+
+      const requestHeaders = await headers();
+      const clientIp =
+        (process.env.VERCEL
+          ? requestHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim()
+          : null) || null;
+      const ipLimit = clientIp
+        ? await checkPersistentRateLimit(`login-ip:${clientIp}`, {
+            maxRequests: 30,
+            windowSeconds: 15 * 60,
+          })
+        : { success: true };
+      const emailLimit = await checkPersistentRateLimit(`login-email:${normalizedEmail}`, {
+        maxRequests: 10,
+        windowSeconds: 15 * 60,
+      });
+      if (!ipLimit.success || !emailLimit.success) return null;
+
+      const user = await prisma.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+      });
+
+      if (!user || !user.passwordHash) {
+        return null;
+      }
+
+      const isValidPassword = await bcrypt.compare(
+        credentials.password,
+        user.passwordHash
+      );
+
+      if (!isValidPassword) {
+        return null;
+      }
+
+      if (user.isBanned) {
+        throw new BannedAccountError();
+      }
+
+      return user;
+    },
+  }),
+];
+
+const RECHECK_INTERVAL_MS = 30_000;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
   trustHost: true,
-  providers: [
-    Google({
-      clientId: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    }),
-    Credentials({
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          return null
-        }
-
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
-        })
-
-        if (!user || !user.passwordHash) {
-          return null
-        }
-
-        // Check if user is banned before allowing login
-        if (user.isBanned) {
-          throw new Error("Your account has been suspended. Contact support for help.")
-        }
-
-        const isValidPassword = await bcrypt.compare(
-          credentials.password as string,
-          user.passwordHash
-        )
-
-        if (!isValidPassword) {
-          return null
-        }
-
-        return user
-      },
-    }),
-  ],
+  pages: { signIn: "/login", error: "/login" },
+  providers,
   callbacks: {
     async session({ session, token }) {
       if (session.user && token) {
-        session.user.id = token.sub as string
-        session.user.role = (token.role as string) || "STUDENT"
-        session.user.image = (token.picture as string) || (token.sub ? `/api/avatar/${token.sub}` : null)
+        session.user.id = token.sub as string;
+        session.user.role = (token.role as string) || "STUDENT";
+        session.user.image = (token.picture as string | null) ?? null;
       }
-      return session
+      return session;
     },
-    async jwt({ token, user }) {
-      if (user) {
-        // Initial sign-in: verify ban status & role
-        const dbUser = await prisma.user.findUnique({
-          where: { id: user.id as string },
-          select: { role: true, image: true, isBanned: true },
-        })
+    async jwt({ token, user, trigger }) {
+      const now = Date.now();
+      const shouldQueryDb =
+        Boolean(user) ||
+        trigger === "update" ||
+        typeof token.checkedAt !== "number" ||
+        now - (token.checkedAt as number) > RECHECK_INTERVAL_MS;
 
-        if (dbUser?.isBanned) {
-          return null // Return null to completely drop/reject the session cookie
+      const userId = (user?.id as string | undefined) || token.sub;
+      if (userId && shouldQueryDb) {
+        let dbUser;
+        try {
+          dbUser = await prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true, image: true, isBanned: true, updatedAt: true },
+          });
+        } catch (error) {
+          console.error("Session user refresh failed:", error);
+          return token;
         }
-
-        token.role = dbUser?.role ?? "STUDENT"
-        token.picture = dbUser?.image ? `/api/avatar/${user.id}` : null
-      } else if (token.sub) {
-        // Subsequent token evaluation: verify user still exists and is not banned
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: { role: true, image: true, isBanned: true },
-        })
 
         if (!dbUser || dbUser.isBanned) {
-          return null // Immediately signs user out if banned
+          return null;
         }
 
-        token.role = dbUser.role
-        token.picture = dbUser.image ? `/api/avatar/${token.sub}` : null
+        token.role = dbUser.role;
+        token.picture = dbUser.image
+          ? `/api/avatar/${userId}?v=${dbUser.updatedAt.getTime()}`
+          : null;
+        token.checkedAt = now;
       }
 
-      return token
-    }
+      return token;
+    },
   },
-})
+});

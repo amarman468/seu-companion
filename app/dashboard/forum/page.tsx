@@ -17,6 +17,7 @@ import {
   Send,
 } from "lucide-react";
 import { SEU_DEPARTMENTS, FORUM_TAGS } from "@/lib/constants";
+import { getPosts, createPost, upvotePost, downvotePost } from "./actions";
 
 interface ForumPost {
   id: string;
@@ -27,17 +28,57 @@ interface ForumPost {
   tags: string[];
   upvotes: number;
   downvotes: number;
+  userVoted?: "up" | "down" | null;
   commentCount: number;
   isAnonymous: boolean;
   createdAt: string;
 }
 
-
-import { getPosts, createPost, upvotePost, downvotePost } from "./actions";
+function computeOptimisticVote(
+  post: ForumPost,
+  target: "up" | "down"
+): Pick<ForumPost, "upvotes" | "downvotes" | "userVoted"> {
+  const cur = post.userVoted ?? null;
+  if (cur === target) {
+    return {
+      userVoted: null,
+      upvotes: target === "up" ? Math.max(0, post.upvotes - 1) : post.upvotes,
+      downvotes: target === "down" ? Math.max(0, post.downvotes - 1) : post.downvotes,
+    };
+  }
+  return {
+    userVoted: target,
+    upvotes:
+      target === "up"
+        ? post.upvotes + 1
+        : cur === "up"
+          ? Math.max(0, post.upvotes - 1)
+          : post.upvotes,
+    downvotes:
+      target === "down"
+        ? post.downvotes + 1
+        : cur === "down"
+          ? Math.max(0, post.downvotes - 1)
+          : post.downvotes,
+  };
+}
 
 export default function ForumPage() {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDept, setSelectedDept] = useState<string>("all");
+  const [selectedTag, setSelectedTag] = useState<string>("all");
+  const [showNewPost, setShowNewPost] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newPost, setNewPost] = useState({
+    title: "",
+    content: "",
+    departmentCode: "all",
+    tags: [] as string[],
+    isAnonymous: false,
+  });
 
   const fetchPosts = () => {
     getPosts().then((res) => {
@@ -49,45 +90,38 @@ export default function ForumPage() {
   useEffect(() => {
     fetchPosts();
   }, []);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDept, setSelectedDept] = useState<string>("all");
-  const [selectedTag, setSelectedTag] = useState<string>("all");
-  const [showNewPost, setShowNewPost] = useState(false);
-  const [newPost, setNewPost] = useState({
-    title: "",
-    content: "",
-    tags: [] as string[],
-    isAnonymous: false,
-  });
 
   const filteredPosts = posts.filter((post) => {
     const matchesSearch =
       searchQuery === "" ||
       post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       post.content.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDept =
-      selectedDept === "all" || post.department === selectedDept;
-    const matchesTag =
-      selectedTag === "all" || post.tags.includes(selectedTag);
+    const matchesDept = selectedDept === "all" || post.department === selectedDept;
+    const matchesTag = selectedTag === "all" || post.tags.includes(selectedTag);
     return matchesSearch && matchesDept && matchesTag;
   });
 
-  const handleUpvote = (id: string) => {
-    // Optimistic update
+  const handleVote = async (id: string, type: "up" | "down") => {
     setPosts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, upvotes: p.upvotes + 1 } : p))
+      prev.map((p) => (p.id === id ? { ...p, ...computeOptimisticVote(p, type) } : p))
     );
-    upvotePost(id).then(res => { if (!res.success) fetchPosts(); });
-  };
-
-  const handleDownvote = (id: string) => {
-    // Optimistic update
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === id ? { ...p, downvotes: p.downvotes + 1 } : p
-      )
-    );
-    downvotePost(id).then(res => { if (!res.success) fetchPosts(); });
+    const res = type === "up" ? await upvotePost(id) : await downvotePost(id);
+    if ("success" in res && res.success) {
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                upvotes: res.upvotes,
+                downvotes: res.downvotes,
+                userVoted: res.userVote,
+              }
+            : p
+        )
+      );
+    } else {
+      fetchPosts();
+    }
   };
 
   const toggleTag = (tag: string) => {
@@ -95,38 +129,43 @@ export default function ForumPage() {
       ...prev,
       tags: prev.tags.includes(tag)
         ? prev.tags.filter((t) => t !== tag)
-        : [...prev.tags, tag],
+        : prev.tags.length < 3
+          ? [...prev.tags, tag]
+          : prev.tags,
     }));
   };
 
-  const [, setIsSubmitting] = useState(false);
-
   const handleSubmitPost = async () => {
     if (!newPost.title.trim() || !newPost.content.trim()) return;
-    
+    setFormError("");
     setIsSubmitting(true);
     const res = await createPost({
       title: newPost.title,
       content: newPost.content,
       tags: newPost.tags,
       isAnonymous: newPost.isAnonymous,
-      departmentCode: "all", // You can update UI to allow selecting department
+      departmentCode: newPost.departmentCode,
     });
-    
+
     setIsSubmitting(false);
-    
+
     if (res.success) {
-      setNewPost({ title: "", content: "", tags: [], isAnonymous: false });
+      setNewPost({
+        title: "",
+        content: "",
+        departmentCode: "all",
+        tags: [],
+        isAnonymous: false,
+      });
       setShowNewPost(false);
       fetchPosts();
     } else {
-      alert(res.error || "Failed to create post");
+      setFormError(res.error || "Failed to create post");
     }
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Community Forum</h1>
@@ -135,16 +174,18 @@ export default function ForumPage() {
           </p>
         </div>
         <button
-          onClick={() => setShowNewPost(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all hover:-translate-y-0.5"
+          onClick={() => {
+            setFormError("");
+            setShowNewPost(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           New Post
         </button>
       </div>
 
-      {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
@@ -155,137 +196,139 @@ export default function ForumPage() {
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
           />
         </div>
-        <select
-          value={selectedDept}
-          onChange={(e) => setSelectedDept(e.target.value)}
-          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
-        >
-          <option value="all">All Departments</option>
-          {SEU_DEPARTMENTS.map((dept) => (
-            <option key={dept.code} value={dept.code}>
-              {dept.code}
-            </option>
-          ))}
-        </select>
-        <select
-          value={selectedTag}
-          onChange={(e) => setSelectedTag(e.target.value)}
-          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
-        >
-          <option value="all">All Tags</option>
-          {FORUM_TAGS.map((tag) => (
-            <option key={tag} value={tag}>
-              #{tag}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-2 sm:flex gap-2.5 sm:gap-3">
+          <select
+            value={selectedDept}
+            onChange={(e) => setSelectedDept(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+          >
+            <option value="all">All Depts</option>
+            {SEU_DEPARTMENTS.map((dept) => (
+              <option key={dept.code} value={dept.code}>
+                {dept.code}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedTag}
+            onChange={(e) => setSelectedTag(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+          >
+            <option value="all">All Tags</option>
+            {FORUM_TAGS.map((tag) => (
+              <option key={tag} value={tag}>
+                #{tag}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* Posts List */}
       {isLoading ? (
         <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
         </div>
       ) : (
-      <div className="space-y-4">
-        {filteredPosts.map((post, i) => (
-          <motion.div
-            key={post.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.05 }}
-            className="glass-card p-5 cursor-pointer"
-          >
-            {/* Post Header */}
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={`/dashboard/forum/${post.id}`}
-                  className="font-semibold text-text-primary line-clamp-2 hover:text-accent transition-colors"
-                >
-                  {post.title}
-                </Link>
-                <p className="text-sm text-text-secondary mt-1.5 line-clamp-2">
-                  {post.content}
-                </p>
+        <div className="space-y-4">
+          {filteredPosts.map((post, i) => (
+            <motion.div
+              key={post.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="glass-card p-4 sm:p-5"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/dashboard/forum/${post.id}`}
+                    className="font-semibold text-text-primary line-clamp-2 break-words hover:text-accent transition-colors"
+                  >
+                    {post.title}
+                  </Link>
+                  <p className="text-sm text-text-secondary mt-1.5 line-clamp-2 break-words">
+                    {post.content}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {/* Tags */}
-            <div className="flex flex-wrap gap-2 mt-3">
-              <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium">
-                {post.department}
-              </span>
-              {post.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-0.5 rounded-lg bg-bg-card border border-border text-text-muted text-xs"
-                >
-                  #{tag}
+              <div className="flex flex-wrap gap-2 mt-3">
+                <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium">
+                  {post.department}
                 </span>
-              ))}
-            </div>
-
-            {/* Footer */}
-            <div className="flex items-center justify-between mt-4 pt-3 border-t border-border">
-              <div className="flex items-center gap-4">
-                {/* Votes */}
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => handleUpvote(post.id)}
-                    className="p-1 rounded-lg hover:bg-success/15 text-text-muted hover:text-success transition-all"
+                {post.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-0.5 rounded-lg bg-bg-card border border-border text-text-muted text-xs"
                   >
-                    <ThumbsUp className="w-4 h-4" />
-                  </button>
-                  <span className="text-sm font-medium text-text-secondary min-w-[20px] text-center">
-                    {post.upvotes - post.downvotes}
+                    #{tag}
                   </span>
-                  <button
-                    onClick={() => handleDownvote(post.id)}
-                    className="p-1 rounded-lg hover:bg-danger/15 text-text-muted hover:text-danger transition-all"
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-border">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleVote(post.id, "up")}
+                      className={`p-1.5 rounded-lg transition-all ${
+                        post.userVoted === "up"
+                          ? "bg-success/20 text-success"
+                          : "hover:bg-success/15 text-text-muted hover:text-success"
+                      }`}
+                    >
+                      <ThumbsUp className="w-4 h-4" />
+                    </button>
+                    <span className="text-sm font-medium text-text-secondary min-w-[20px] text-center">
+                      {post.upvotes - post.downvotes}
+                    </span>
+                    <button
+                      onClick={() => handleVote(post.id, "down")}
+                      className={`p-1.5 rounded-lg transition-all ${
+                        post.userVoted === "down"
+                          ? "bg-danger/20 text-danger"
+                          : "hover:bg-danger/15 text-text-muted hover:text-danger"
+                      }`}
+                    >
+                      <ThumbsDown className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <Link
+                    href={`/dashboard/forum/${post.id}`}
+                    className="flex items-center gap-1.5 text-text-muted hover:text-accent transition-colors py-1"
                   >
-                    <ThumbsDown className="w-4 h-4" />
-                  </button>
+                    <MessageCircle className="w-4 h-4" />
+                    <span className="text-sm">{post.commentCount}</span>
+                  </Link>
                 </div>
 
-                {/* Comments */}
-                <Link
-                  href={`/dashboard/forum/${post.id}`}
-                  className="flex items-center gap-1.5 text-text-muted hover:text-accent transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span className="text-sm">{post.commentCount}</span>
-                </Link>
+                <div className="flex items-center gap-2 text-xs text-text-muted min-w-0">
+                  <span className="truncate max-w-[120px] sm:max-w-[180px]">
+                    {post.isAnonymous ? "Anonymous" : post.author}
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1 flex-shrink-0">
+                    <Clock className="w-3 h-3" />
+                    {post.createdAt}
+                  </span>
+                </div>
               </div>
+            </motion.div>
+          ))}
 
-              {/* Author & Time */}
-              <div className="flex items-center gap-2 text-xs text-text-muted">
-                <span>
-                  {post.isAnonymous ? "Anonymous" : post.author}
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {post.createdAt}
-                </span>
-              </div>
+          {filteredPosts.length === 0 && (
+            <div className="glass-card p-8 text-center">
+              <MessageSquare className="w-10 h-10 text-text-muted mx-auto mb-2" />
+              <p className="text-text-secondary text-sm">No posts found</p>
+              <p className="text-text-muted text-xs mt-1">
+                Try adjusting your filters or create a new post
+              </p>
             </div>
-          </motion.div>
-        ))}
-
-        {filteredPosts.length === 0 && (
-          <div className="glass-card p-8 text-center">
-            <MessageSquare className="w-10 h-10 text-text-muted mx-auto mb-2" />
-            <p className="text-text-secondary text-sm">No posts found</p>
-            <p className="text-text-muted text-xs mt-1">
-              Try adjusting your filters or create a new post
-            </p>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
       )}
 
-      {/* New Post Modal */}
       {showNewPost && (
         <motion.div
           initial={{ opacity: 0 }}
@@ -297,7 +340,7 @@ export default function ForumPage() {
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-card p-6 w-full max-w-lg"
+            className="glass-card p-4 sm:p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold">Create New Post</h2>
@@ -309,6 +352,12 @@ export default function ForumPage() {
               </button>
             </div>
 
+            {formError && (
+              <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
+                {formError}
+              </div>
+            )}
+
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-text-secondary mb-1.5">
@@ -317,12 +366,28 @@ export default function ForumPage() {
                 <input
                   type="text"
                   value={newPost.title}
-                  onChange={(e) =>
-                    setNewPost({ ...newPost, title: e.target.value })
-                  }
+                  onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
                   placeholder="What's on your mind?"
                   className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-text-secondary mb-1.5">
+                  Department
+                </label>
+                <select
+                  value={newPost.departmentCode}
+                  onChange={(e) => setNewPost({ ...newPost, departmentCode: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+                >
+                  <option value="all">General (All Departments)</option>
+                  {SEU_DEPARTMENTS.map((dept) => (
+                    <option key={dept.code} value={dept.code}>
+                      {dept.code} — {dept.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -331,23 +396,21 @@ export default function ForumPage() {
                 </label>
                 <textarea
                   value={newPost.content}
-                  onChange={(e) =>
-                    setNewPost({ ...newPost, content: e.target.value })
-                  }
+                  onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
                   placeholder="Describe your question, idea, or discussion topic..."
                   rows={4}
                   className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
                 />
               </div>
 
-              {/* Tags */}
               <div>
                 <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                  Tags
+                  Tags (up to 3)
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {FORUM_TAGS.map((tag) => (
                     <button
+                      type="button"
                       key={tag}
                       onClick={() => toggleTag(tag)}
                       className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
@@ -362,7 +425,6 @@ export default function ForumPage() {
                 </div>
               </div>
 
-              {/* Anonymous Toggle */}
               <div className="flex items-center justify-between p-3 rounded-xl bg-bg-card border border-border">
                 <div className="flex items-center gap-2">
                   {newPost.isAnonymous ? (
@@ -373,6 +435,7 @@ export default function ForumPage() {
                   <span className="text-sm font-medium">Post Anonymously</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() =>
                     setNewPost({ ...newPost, isAnonymous: !newPost.isAnonymous })
                   }
@@ -388,20 +451,22 @@ export default function ForumPage() {
                 </button>
               </div>
 
-              {/* Actions */}
               <div className="flex gap-3 pt-2">
                 <button
+                  type="button"
                   onClick={() => setShowNewPost(false)}
                   className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
+                  disabled={isSubmitting}
                   onClick={handleSubmitPost}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
-                  Post
+                  {isSubmitting ? "Posting..." : "Post"}
                 </button>
               </div>
             </div>

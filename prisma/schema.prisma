@@ -40,6 +40,7 @@ model User {
   resources         Resource[]
   busUpdates        BusUpdate[]
   assignments       Assignment[]
+  announcements     Announcement[]
   facultyReviews    FacultyReview[]
   pushSubscriptions PushSubscription[]
 }
@@ -61,6 +62,7 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
@@ -70,6 +72,8 @@ model Session {
   expires      DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model VerificationToken {
@@ -84,6 +88,7 @@ model VerificationToken {
 
 enum Role {
   STUDENT
+  DRIVER
   ADMIN
 }
 
@@ -102,30 +107,34 @@ model Department {
 }
 
 model Program {
-  id             String @id @default(cuid())
-  name           String
-  code           String @unique
-  departmentId   String
-  totalCredits   Int?
+  id           String @id @default(cuid())
+  name         String
+  code         String @unique
+  departmentId String
+  totalCredits Int?
 
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([departmentId])
 }
 
 model Course {
-  id           String @id @default(cuid())
-  code         String @unique
+  id           String  @id @default(cuid())
+  code         String  @unique
   title        String
   credits      Float
   departmentId String?
 
   department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([departmentId])
 }
 
 model ClassSchedule {
   id                 String  @id @default(cuid())
   userId             String
   courseName         String
-  courseCode          String?
+  courseCode         String?
   teacher            String?
   room               String?
   dayOfWeek          Int // 0=Sunday, 1=Monday, etc.
@@ -137,7 +146,7 @@ model ClassSchedule {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, dayOfWeek, startTime])
 }
 
 model SemesterRecord {
@@ -151,16 +160,16 @@ model SemesterRecord {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   courseGrades CourseGrade[]
 
-  @@index([userId])
+  @@index([userId, semesterNumber])
 }
 
 model CourseGrade {
-  id           String @id @default(cuid())
-  semesterId   String
-  courseName   String
-  credits      Float
-  grade        String
-  gradePoint   Float
+  id         String @id @default(cuid())
+  semesterId String
+  courseName String
+  credits    Float
+  grade      String
+  gradePoint Float
 
   semester SemesterRecord @relation(fields: [semesterId], references: [id], onDelete: Cascade)
 
@@ -188,6 +197,7 @@ model Post {
 
   @@index([userId])
   @@index([departmentId])
+  @@index([isApproved, createdAt])
 }
 
 enum VoteType {
@@ -226,17 +236,17 @@ model Comment {
 }
 
 model Resource {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
   userId        String
   title         String
-  description   String? @db.Text
-  courseCode     String?
+  description   String?  @db.Text
+  courseCode    String?
   departmentId  String?
   fileUrl       String
   fileType      String
-  downloadCount Int     @default(0)
-  rating        Float   @default(0)
-  isApproved    Boolean @default(true)
+  downloadCount Int      @default(0)
+  rating        Float    @default(0)
+  isApproved    Boolean  @default(true)
   createdAt     DateTime @default(now())
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -244,32 +254,44 @@ model Resource {
 
   @@index([userId])
   @@index([departmentId])
+  @@index([isApproved, createdAt])
 }
 
 model BusUpdate {
-  id        String   @id @default(cuid())
-  userId    String
-  routeName String
-  location  String
-  direction String?
-  note      String?  @db.Text
+  id         String   @id @default(cuid())
+  userId     String
+  routeName  String
+  location   String
+  direction  String?
+  note       String?  @db.Text
   reportedAt DateTime @default(now())
   expiresAt  DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
 }
 
 model BusSession {
   id                 String   @id @default(cuid())
   routeId            String
-  driverPin          String?
   validationPhotoUrl String?
-  isActive           Boolean  @default(true)
+  isActive           Boolean  @default(false)
   createdAt          DateTime @default(now())
-  
-  locations          BusLocation[]
+
+  locations BusLocation[]
+
+  @@index([routeId, isActive])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int
+  resetAt   DateTime @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([resetAt])
 }
 
 model BusLocation {
@@ -283,7 +305,7 @@ model BusLocation {
 
   session BusSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
-  @@index([sessionId])
+  @@index([sessionId, timestamp])
 }
 
 model Assignment {
@@ -291,7 +313,7 @@ model Assignment {
   userId       String
   title        String
   description  String?          @db.Text
-  courseCode    String?
+  courseCode   String?
   status       AssignmentStatus @default(TODO)
   dueDate      DateTime
   reminderSent Boolean          @default(false)
@@ -299,7 +321,7 @@ model Assignment {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, status, dueDate])
 }
 
 enum AssignmentStatus {
@@ -310,12 +332,17 @@ enum AssignmentStatus {
 
 model Announcement {
   id        String           @id @default(cuid())
-  adminId   String
+  adminId   String?
   title     String
   content   String           @db.Text
   type      AnnouncementType @default(GENERAL)
   eventDate DateTime?
   createdAt DateTime         @default(now())
+
+  admin User? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([adminId])
+  @@index([createdAt])
 }
 
 enum AnnouncementType {
@@ -328,7 +355,7 @@ model Faculty {
   id                 String  @id @default(cuid())
   name               String
   designation        String?
-  email              String?
+  email              String? @unique
   photoUrl           String?
   initials           String?
   room               String?
@@ -340,6 +367,8 @@ model Faculty {
 
   departments Department[]
   reviews     FacultyReview[]
+
+  @@index([overallRating])
 }
 
 model FacultyReview {
@@ -358,18 +387,20 @@ model FacultyReview {
   faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([facultyId, userId]) // One review per student per faculty
+  @@unique([facultyId, userId])
   @@index([userId])
-  @@index([facultyId])
+  @@index([facultyId, isApproved])
 }
 
 model PushSubscription {
   id        String   @id @default(cuid())
   userId    String
-  endpoint  String   @db.Text
+  endpoint  String   @unique @db.Text
   p256dhKey String
   authKey   String
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

@@ -1,0 +1,87 @@
+import { describe, it, expect } from "vitest";
+import {
+  DASHBOARD_HOME_PATH,
+  DRIVER_PORTAL_PATH,
+  getHomePathForRole,
+  LOGIN_PATH,
+  matchesRoutePrefix,
+  resolveRouteRedirect,
+} from "@/lib/role-access";
+
+describe("Role-Based Route Access Matrix", () => {
+  it("matches route prefixes with strict path boundaries", () => {
+    expect(matchesRoutePrefix("/dashboard/bus/driver", "/dashboard/bus/driver")).toBe(true);
+    expect(matchesRoutePrefix("/dashboard/bus/driver/session", "/dashboard/bus/driver")).toBe(true);
+    expect(matchesRoutePrefix("/dashboard/bus/driver-other", "/dashboard/bus/driver")).toBe(false);
+    expect(matchesRoutePrefix("/dashboard/bus", "/dashboard/bus/driver")).toBe(false);
+  });
+
+  it("blocks unauthenticated visitors from all dashboard routes including Driver Portal", () => {
+    expect(resolveRouteRedirect("/", false, null)).toBeNull();
+    expect(resolveRouteRedirect("/login", false, null)).toBeNull();
+    expect(resolveRouteRedirect("/register", false, null)).toBeNull();
+
+    expect(resolveRouteRedirect("/dashboard", false, null)).toBe(LOGIN_PATH);
+    expect(resolveRouteRedirect("/dashboard/bus", false, null)).toBe(LOGIN_PATH);
+    expect(resolveRouteRedirect("/dashboard/bus/driver", false, null)).toBe(LOGIN_PATH);
+    expect(resolveRouteRedirect("/dashboard/admin", false, null)).toBe(LOGIN_PATH);
+  });
+
+  it("locks DRIVER accounts strictly to /dashboard/bus/driver and blocks every other page", () => {
+    expect(getHomePathForRole("DRIVER")).toBe(DRIVER_PORTAL_PATH);
+    expect(resolveRouteRedirect("/dashboard/bus/driver", true, "DRIVER")).toBeNull();
+
+    for (const blockedPath of [
+      "/",
+      "/login",
+      "/register",
+      "/dashboard",
+      "/dashboard/routine",
+      "/dashboard/advising",
+      "/dashboard/cgpa",
+      "/dashboard/ai",
+      "/dashboard/forum",
+      "/dashboard/resources",
+      "/dashboard/events",
+      "/dashboard/bus",
+      "/dashboard/assignments",
+      "/dashboard/faculty",
+      "/dashboard/profile",
+      "/dashboard/admin",
+    ]) {
+      expect(resolveRouteRedirect(blockedPath, true, "DRIVER")).toBe(DRIVER_PORTAL_PATH);
+    }
+  });
+
+  it("blocks STUDENT accounts from Driver Portal and Admin Panel while allowing student pages", () => {
+    expect(getHomePathForRole("STUDENT")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/dashboard/bus/driver", true, "STUDENT")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/dashboard/admin", true, "STUDENT")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/login", true, "STUDENT")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/register", true, "STUDENT")).toBe(DASHBOARD_HOME_PATH);
+
+    expect(resolveRouteRedirect("/", true, "STUDENT")).toBeNull();
+    expect(resolveRouteRedirect("/dashboard", true, "STUDENT")).toBeNull();
+    expect(resolveRouteRedirect("/dashboard/bus", true, "STUDENT")).toBeNull();
+    expect(resolveRouteRedirect("/dashboard/ai", true, "STUDENT")).toBeNull();
+    expect(resolveRouteRedirect("/dashboard/profile", true, "STUDENT")).toBeNull();
+  });
+
+  it("allows ADMIN accounts full access including Driver Portal and Admin Panel", () => {
+    expect(getHomePathForRole("ADMIN")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/login", true, "ADMIN")).toBe(DASHBOARD_HOME_PATH);
+    expect(resolveRouteRedirect("/register", true, "ADMIN")).toBe(DASHBOARD_HOME_PATH);
+
+    for (const allowedPath of [
+      "/",
+      "/dashboard",
+      "/dashboard/bus",
+      "/dashboard/bus/driver",
+      "/dashboard/admin",
+      "/dashboard/ai",
+      "/dashboard/profile",
+    ]) {
+      expect(resolveRouteRedirect(allowedPath, true, "ADMIN")).toBeNull();
+    }
+  });
+});

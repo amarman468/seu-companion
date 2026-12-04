@@ -5,17 +5,16 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Star,
   Search,
-  
   User,
   X,
   Send,
-  
   BookOpen,
   Award,
   Heart,
-  
+  Flag,
 } from "lucide-react";
-
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
 
 interface FacultyMember {
   id: string;
@@ -37,9 +36,9 @@ interface Review {
   gradingFairness: number;
   helpfulness: number;
   reviewText: string;
+  isFlagged?: boolean;
   createdAt: string;
 }
-
 
 function StarRating({
   value,
@@ -82,40 +81,16 @@ function StarRating({
   );
 }
 
-import { getFacultyList, getFacultyReviews, submitReview } from "./actions";
-
 export default function FacultyPage() {
   const [faculty, setFaculty] = useState<FacultyMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    getFacultyList().then((res) => {
-      if (res.data) setFaculty(res.data);
-      setIsLoading(false);
-    });
-  }, []);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDept, setSelectedDept] = useState("ALL");
   const [selectedFaculty, setSelectedFaculty] = useState<FacultyMember | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
-  const [, setIsSubmitting] = useState(false);
-
-  // Fetch reviews when a faculty is selected
-  useEffect(() => {
-    if (selectedFaculty) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsLoadingReviews(true);
-      getFacultyReviews(selectedFaculty.id).then((res) => {
-        if (res.data) {
-          setReviews(res.data.map(r => ({
-            ...r,
-            createdAt: r.createdAt.toLocaleDateString()
-          })));
-        }
-        setIsLoadingReviews(false);
-      });
-    }
-  }, [selectedFaculty]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewForm, setReviewForm] = useState({
     teachingQuality: 0,
@@ -124,12 +99,44 @@ export default function FacultyPage() {
     reviewText: "",
   });
 
+  useEffect(() => {
+    getFacultyList().then((res) => {
+      if (res.data) setFaculty(res.data);
+      setIsLoading(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (selectedFaculty) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsLoadingReviews(true);
+      getFacultyReviews(selectedFaculty.id).then((res) => {
+        if (res.data) {
+          setReviews(
+            res.data.map((r) => ({
+              ...r,
+              createdAt: r.createdAt.toLocaleDateString(),
+            }))
+          );
+        }
+        setIsLoadingReviews(false);
+      });
+    }
+  }, [selectedFaculty]);
+
   const filteredFaculty = faculty.filter((f) => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return true;
-    const matchesName = f.name.toLowerCase().includes(q);
-    const matchesInitials = f.initials ? f.initials.toLowerCase().includes(q) : false;
-    return matchesName || matchesInitials;
+    const matchesSearch =
+      !q ||
+      f.name.toLowerCase().includes(q) ||
+      (f.initials ? f.initials.toLowerCase().includes(q) : false);
+    const matchesDept =
+      selectedDept === "ALL" ||
+      f.department
+        .split(",")
+        .map((d) => d.trim())
+        .includes(selectedDept);
+    return matchesSearch && matchesDept;
   });
 
   const getRatingColor = (rating: number) => {
@@ -140,18 +147,23 @@ export default function FacultyPage() {
   };
 
   const handleSubmitReview = async () => {
-    if (reviewForm.teachingQuality === 0 || reviewForm.gradingFairness === 0 || reviewForm.helpfulness === 0) {
-      alert("Please rate all categories (Teaching, Grading, and Helpfulness).");
+    if (
+      reviewForm.teachingQuality === 0 ||
+      reviewForm.gradingFairness === 0 ||
+      reviewForm.helpfulness === 0
+    ) {
+      setReviewError("Please rate all categories (Teaching, Grading, and Helpfulness).");
       return;
     }
 
     if (reviewForm.reviewText.trim().length < 20) {
-      alert("Your review must be at least 20 characters long. Please add more details.");
+      setReviewError("Your review must be at least 20 characters long.");
       return;
     }
 
     if (!selectedFaculty) return;
-    
+
+    setReviewError("");
     setIsSubmitting(true);
     const res = await submitReview({
       facultyId: selectedFaculty.id,
@@ -160,7 +172,7 @@ export default function FacultyPage() {
       helpfulness: reviewForm.helpfulness,
       reviewText: reviewForm.reviewText,
     });
-    
+
     setIsSubmitting(false);
 
     if (res.success) {
@@ -171,21 +183,34 @@ export default function FacultyPage() {
         helpfulness: 0,
         reviewText: "",
       });
-      // Refresh reviews list and faculty list
-      getFacultyReviews(selectedFaculty.id).then((r) => {
-        if (r.data) setReviews(r.data.map(x => ({...x, createdAt: x.createdAt.toLocaleDateString()})));
-      });
-      getFacultyList().then((res) => {
-        if (res.data) setFaculty(res.data);
-      });
+      const [revRes, facRes] = await Promise.all([
+        getFacultyReviews(selectedFaculty.id),
+        getFacultyList(),
+      ]);
+      if (revRes.data) {
+        setReviews(revRes.data.map((x) => ({ ...x, createdAt: x.createdAt.toLocaleDateString() })));
+      }
+      if (facRes.data) {
+        setFaculty(facRes.data);
+        const updatedMember = facRes.data.find((m) => m.id === selectedFaculty.id);
+        if (updatedMember) setSelectedFaculty(updatedMember);
+      }
     } else {
-      alert(res.error || "Failed to submit review");
+      setReviewError(res.error || "Failed to submit review");
+    }
+  };
+
+  const handleFlagReview = async (reviewId: string) => {
+    const res = await flagFacultyReview(reviewId);
+    if (res.success) {
+      setReviews((prev) =>
+        prev.map((r) => (r.id === reviewId ? { ...r, isFlagged: true } : r))
+      );
     }
   };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold">Faculty Reviews</h1>
         <p className="text-text-secondary text-sm mt-1">
@@ -193,22 +218,35 @@ export default function FacultyPage() {
         </p>
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search faculty by name or initials..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
-        />
+      {/* Search & Department Filter */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search faculty by name or initials..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+          />
+        </div>
+        <select
+          value={selectedDept}
+          onChange={(e) => setSelectedDept(e.target.value)}
+          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+        >
+          <option value="ALL">All Departments</option>
+          {SEU_DEPARTMENTS.map((d) => (
+            <option key={d.code} value={d.code}>
+              {d.code}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Faculty Grid */}
       {isLoading ? (
         <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mx-auto" />
         </div>
       ) : filteredFaculty.length === 0 ? (
         <div className="glass-card p-8 text-center">
@@ -222,16 +260,23 @@ export default function FacultyPage() {
               key={member.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.02 }}
-              onClick={() => setSelectedFaculty(member)}
+              transition={{ delay: Math.min(i * 0.015, 0.3) }}
+              onClick={() => {
+                setReviewError("");
+                setSelectedFaculty(member);
+              }}
               className="glass-card p-5 cursor-pointer group"
             >
-              {/* Avatar & Info */}
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white font-bold flex-shrink-0 overflow-hidden shadow-sm">
                   {member.photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                  <img src={member.photoUrl} alt={member.name} className="w-full h-full object-cover" />
+                    <img
+                      src={member.photoUrl}
+                      alt={member.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <span className="text-sm font-bold tracking-wider">
                       {member.initials ||
@@ -244,9 +289,7 @@ export default function FacultyPage() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-sm truncate">
-                    {member.name}
-                  </h3>
+                  <h3 className="font-semibold text-sm truncate">{member.name}</h3>
                   <p className="text-xs text-text-muted truncate">
                     {member.designation}
                     {member.initials && (
@@ -255,13 +298,14 @@ export default function FacultyPage() {
                       </span>
                     )}
                   </p>
-                  <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium mt-0.5">
-                    {member.department}
-                  </span>
+                  {member.department && (
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium mt-0.5">
+                      {member.department}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Rating */}
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <span
@@ -272,35 +316,18 @@ export default function FacultyPage() {
                   </span>
                   <StarRating value={Math.round(member.overallRating)} readonly />
                 </div>
-                <span className="text-xs text-text-muted">
-                  {member.totalReviews} reviews
-                </span>
+                <span className="text-xs text-text-muted">{member.totalReviews} reviews</span>
               </div>
 
-              {/* Breakdown bars */}
               <div className="space-y-2">
                 {[
-                  {
-                    label: "Teaching",
-                    value: member.avgTeachingQuality,
-                    icon: BookOpen,
-                  },
-                  {
-                    label: "Grading",
-                    value: member.avgGradingFairness,
-                    icon: Award,
-                  },
-                  {
-                    label: "Helpful",
-                    value: member.avgHelpfulness,
-                    icon: Heart,
-                  },
+                  { label: "Teaching", value: member.avgTeachingQuality, icon: BookOpen },
+                  { label: "Grading", value: member.avgGradingFairness, icon: Award },
+                  { label: "Helpful", value: member.avgHelpfulness, icon: Heart },
                 ].map((item) => (
                   <div key={item.label} className="flex items-center gap-2">
                     <item.icon className="w-3 h-3 text-text-muted flex-shrink-0" />
-                    <span className="text-[11px] text-text-muted w-14">
-                      {item.label}
-                    </span>
+                    <span className="text-[11px] text-text-muted w-14">{item.label}</span>
                     <div className="flex-1 h-1.5 rounded-full bg-bg-card overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
@@ -321,7 +348,6 @@ export default function FacultyPage() {
         </div>
       )}
 
-      {/* Faculty Detail Modal */}
       <AnimatePresence>
         {selectedFaculty && (
           <motion.div
@@ -339,27 +365,32 @@ export default function FacultyPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto"
+              className="glass-card p-4 sm:p-6 w-full max-w-lg max-h-[88dvh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between mb-5">
-                <h2 className="text-lg font-bold">{selectedFaculty.name}</h2>
+              <div className="flex items-start justify-between gap-3 mb-5">
+                <h2 className="text-base sm:text-lg font-bold break-words">
+                  {selectedFaculty.name}
+                </h2>
                 <button
                   onClick={() => {
                     setSelectedFaculty(null);
                     setShowReviewForm(false);
                   }}
-                  className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                  className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted flex-shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* Faculty Info */}
-              <div className="flex items-center gap-4 mb-5">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white text-xl font-bold overflow-hidden flex-shrink-0 shadow-md">
+              <div className="flex items-center gap-3.5 sm:gap-4 mb-5">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white text-lg sm:text-xl font-bold overflow-hidden flex-shrink-0 shadow-md">
                   {selectedFaculty.photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                  <img src={selectedFaculty.photoUrl} alt={selectedFaculty.name} className="w-full h-full object-cover" />
+                    <img
+                      src={selectedFaculty.photoUrl}
+                      alt={selectedFaculty.name}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <span className="tracking-wider">
                       {selectedFaculty.initials ||
@@ -371,8 +402,8 @@ export default function FacultyPage() {
                     </span>
                   )}
                 </div>
-                <div>
-                  <p className="text-sm text-text-muted">
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm text-text-muted break-words">
                     {selectedFaculty.designation}
                     {selectedFaculty.initials && (
                       <span className="text-primary-light font-medium ml-1">
@@ -380,15 +411,15 @@ export default function FacultyPage() {
                       </span>
                     )}
                   </p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1">
-                    {selectedFaculty.department}
-                  </span>
-                  <div className="flex items-center gap-2 mt-1">
+                  {selectedFaculty.department && (
+                    <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1">
+                      {selectedFaculty.department}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
                     <span
-                      className="text-xl font-bold"
-                      style={{
-                        color: getRatingColor(selectedFaculty.overallRating),
-                      }}
+                      className="text-lg sm:text-xl font-bold"
+                      style={{ color: getRatingColor(selectedFaculty.overallRating) }}
                     >
                       {selectedFaculty.overallRating.toFixed(1)}
                     </span>
@@ -404,10 +435,12 @@ export default function FacultyPage() {
                 </div>
               </div>
 
-              {/* Write Review Button */}
               {!showReviewForm && (
                 <button
-                  onClick={() => setShowReviewForm(true)}
+                  onClick={() => {
+                    setReviewError("");
+                    setShowReviewForm(true);
+                  }}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all mb-5"
                 >
                   <Star className="w-4 h-4" />
@@ -415,7 +448,6 @@ export default function FacultyPage() {
                 </button>
               )}
 
-              {/* Review Form */}
               <AnimatePresence>
                 {showReviewForm && (
                   <motion.div
@@ -429,6 +461,12 @@ export default function FacultyPage() {
                         Your Review (Anonymous)
                       </h3>
 
+                      {reviewError && (
+                        <div className="p-2.5 rounded-lg bg-danger/10 border border-danger/20 text-danger text-xs">
+                          {reviewError}
+                        </div>
+                      )}
+
                       {[
                         { key: "teachingQuality", label: "Teaching Quality" },
                         { key: "gradingFairness", label: "Grading Fairness" },
@@ -436,7 +474,7 @@ export default function FacultyPage() {
                       ].map((criterion) => (
                         <div
                           key={criterion.key}
-                          className="flex items-center justify-between"
+                          className="flex flex-wrap items-center justify-between gap-2"
                         >
                           <span className="text-sm text-text-secondary">
                             {criterion.label}
@@ -473,17 +511,20 @@ export default function FacultyPage() {
 
                       <div className="flex gap-3">
                         <button
+                          type="button"
                           onClick={() => setShowReviewForm(false)}
                           className="flex-1 px-4 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
                         >
                           Cancel
                         </button>
                         <button
+                          type="button"
+                          disabled={isSubmitting}
                           onClick={handleSubmitReview}
-                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold transition-all"
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold transition-all disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          Submit
+                          {isSubmitting ? "Submitting..." : "Submit"}
                         </button>
                       </div>
                     </div>
@@ -491,47 +532,61 @@ export default function FacultyPage() {
                 )}
               </AnimatePresence>
 
-              {/* Reviews List */}
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold text-text-secondary">
                   Reviews ({selectedFaculty.totalReviews})
                 </h3>
                 {isLoadingReviews ? (
-                  <div className="flex justify-center p-4"><div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin"></div></div>
+                  <div className="flex justify-center p-4">
+                    <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                  </div>
                 ) : reviews.length === 0 ? (
-                  <p className="text-sm text-text-muted text-center p-4">No reviews yet. Be the first!</p>
+                  <p className="text-sm text-text-muted text-center p-4">
+                    No reviews yet. Be the first!
+                  </p>
                 ) : (
                   reviews.map((review) => (
-                  <div
-                    key={review.id}
-                    className="p-4 rounded-xl bg-bg-card border border-border"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-3">
-                        <StarRating
-                          value={Math.round(
-                            (review.teachingQuality +
-                              review.gradingFairness +
-                              review.helpfulness) /
-                              3
-                          )}
-                          readonly
-                        />
-                        <span className="text-xs text-text-muted">
-                          {review.createdAt}
-                        </span>
+                    <div
+                      key={review.id}
+                      className="p-4 rounded-xl bg-bg-card border border-border"
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-3">
+                          <StarRating
+                            value={Math.round(
+                              (review.teachingQuality +
+                                review.gradingFairness +
+                                review.helpfulness) /
+                                3
+                            )}
+                            readonly
+                          />
+                          <span className="text-xs text-text-muted">
+                            {review.createdAt}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={review.isFlagged}
+                          onClick={() => handleFlagReview(review.id)}
+                          title="Report inappropriate review"
+                          className="text-xs text-text-muted hover:text-danger disabled:opacity-40 flex items-center gap-1 transition-colors"
+                        >
+                          <Flag className="w-3 h-3" />
+                          <span>{review.isFlagged ? "Reported" : "Report"}</span>
+                        </button>
+                      </div>
+                      <p className="text-sm text-text-secondary leading-relaxed break-words">
+                        {review.reviewText}
+                      </p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-text-muted">
+                        <span>Teaching: {review.teachingQuality}/5</span>
+                        <span>Grading: {review.gradingFairness}/5</span>
+                        <span>Helpful: {review.helpfulness}/5</span>
                       </div>
                     </div>
-                    <p className="text-sm text-text-secondary leading-relaxed">
-                      {review.reviewText}
-                    </p>
-                    <div className="flex gap-4 mt-2 text-[11px] text-text-muted">
-                      <span>Teaching: {review.teachingQuality}/5</span>
-                      <span>Grading: {review.gradingFairness}/5</span>
-                      <span>Helpful: {review.helpfulness}/5</span>
-                    </div>
-                  </div>
-                )))}
+                  ))
+                )}
               </div>
             </motion.div>
           </motion.div>

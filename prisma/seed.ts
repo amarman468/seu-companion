@@ -149,33 +149,23 @@ async function main() {
           if (matched) deptIds.push(matched.id)
         }
 
-        const existing = email
-          ? await prisma.faculty.findFirst({ where: { email } })
-          : await prisma.faculty.findFirst({
-              where: { name: { equals: fac.name, mode: 'insensitive' } },
-            })
-
         const departmentWrite =
           deptIds.length > 0
             ? { set: deptIds.map(id => ({ id })) }
             : { set: [] }
 
-        if (existing) {
-          await prisma.faculty.update({
-            where: { id: existing.id },
-            data: {
+        if (email) {
+          await prisma.faculty.upsert({
+            where: { email },
+            update: {
               name: fac.name,
               designation: fac.designation,
-              email,
               initials: fac.initials,
               photoUrl: fac.photoUrl,
               room: fac.room || null,
               departments: departmentWrite,
             },
-          })
-        } else {
-          await prisma.faculty.create({
-            data: {
+            create: {
               name: fac.name,
               designation: fac.designation,
               email,
@@ -187,6 +177,36 @@ async function main() {
                 : {}),
             },
           })
+        } else {
+          const existing = await prisma.faculty.findFirst({
+            where: { name: { equals: fac.name, mode: 'insensitive' } },
+          })
+          if (existing) {
+            await prisma.faculty.update({
+              where: { id: existing.id },
+              data: {
+                name: fac.name,
+                designation: fac.designation,
+                initials: fac.initials,
+                photoUrl: fac.photoUrl,
+                room: fac.room || null,
+                departments: departmentWrite,
+              },
+            })
+          } else {
+            await prisma.faculty.create({
+              data: {
+                name: fac.name,
+                designation: fac.designation,
+                initials: fac.initials,
+                photoUrl: fac.photoUrl,
+                room: fac.room || null,
+                ...(deptIds.length > 0
+                  ? { departments: { connect: deptIds.map(id => ({ id })) } }
+                  : {}),
+              },
+            })
+          }
         }
 
         seeded++

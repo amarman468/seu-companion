@@ -18,50 +18,82 @@ interface ProfileUser {
 export function ProfileClient({ user }: { user: ProfileUser }) {
   const { update } = useSession();
   const [isUploading, setIsUploading] = useState(false);
-  const [previewImage, setPreviewImage] = useState<string | null>(user?.image || null);
+  const [error, setError] = useState("");
+  const [previewImage, setPreviewImage] = useState<string | null>(
+    user?.image ? `/api/avatar/${user.id}` : null
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const initials = user?.name ? user.name.split(" ").map((n) => n[0]).join("").toUpperCase().substring(0, 2) : "U";
+  const initials = user?.name
+    ? user.name
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .substring(0, 2)
+    : "U";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file (JPEG, PNG, or WebP).");
+      e.target.value = "";
+      return;
+    }
+
+    setError("");
     setIsUploading(true);
 
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = async () => {
-        const canvas = document.createElement("canvas");
-        const MAX_SIZE = 200;
-        let width = img.width;
-        let height = img.height;
+        try {
+          const canvas = document.createElement("canvas");
+          const MAX_SIZE = 200;
+          let width = img.width;
+          let height = img.height;
 
-        if (width > height) {
-          if (width > MAX_SIZE) {
-            height *= MAX_SIZE / width;
-            width = MAX_SIZE;
-          }
-        } else {
-          if (height > MAX_SIZE) {
+          if (width > height) {
+            if (width > MAX_SIZE) {
+              height *= MAX_SIZE / width;
+              width = MAX_SIZE;
+            }
+          } else if (height > MAX_SIZE) {
             width *= MAX_SIZE / height;
             height = MAX_SIZE;
           }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx?.drawImage(img, 0, 0, width, height);
+
+          const base64String = canvas.toDataURL("image/jpeg", 0.82);
+          const previousPreview = previewImage;
+          setPreviewImage(base64String);
+
+          const res = await updateProfileImage(base64String);
+          if (res.error || !res.success) {
+            setPreviewImage(previousPreview);
+            setError(res.error || "Failed to update profile photo.");
+          } else {
+            if (res.url) setPreviewImage(res.url);
+            await update({});
+          }
+        } catch {
+          setError("Failed to upload profile photo.");
+        } finally {
+          setIsUploading(false);
+          e.target.value = "";
         }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx?.drawImage(img, 0, 0, width, height);
-
-        const base64String = canvas.toDataURL("image/jpeg", 0.8);
-        setPreviewImage(base64String);
-
-        // Upload to server
-        await updateProfileImage(base64String);
-        await update({ image: `/api/avatar/${user.id}?t=${Date.now()}` });
+      };
+      img.onerror = () => {
+        setError("Could not decode the selected image.");
         setIsUploading(false);
+        e.target.value = "";
       };
       img.src = event.target?.result as string;
     };
@@ -72,49 +104,71 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
     <div className="max-w-2xl mx-auto space-y-6">
       <h1 className="text-2xl font-bold">Profile</h1>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass-card p-6">
-        <div className="flex items-center gap-4 mb-6">
-          <div 
-            className="relative w-20 h-20 rounded-2xl flex items-center justify-center text-white text-2xl font-bold overflow-hidden cursor-pointer group"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {previewImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewImage} alt="Profile" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
-                {initials}
-              </div>
-            )}
-            
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-sm">
-              {isUploading ? (
-                <Loader2 className="w-6 h-6 text-white animate-spin" />
-              ) : (
-                <Camera className="w-6 h-6 text-white" />
-              )}
-            </div>
-            
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleFileChange} 
-              accept="image/*" 
-              className="hidden" 
-            />
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass-card p-4 sm:p-6">
+        {error && (
+          <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm">
+            {error}
           </div>
-          <div>
-            <h2 className="text-lg font-bold">{user?.name || "Student"}</h2>
-            <p className="text-sm text-text-secondary">{user?.email}</p>
+        )}
+
+        <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-4 mb-6">
+          <div className="relative flex-shrink-0">
+            <button
+              type="button"
+              aria-label="Change profile photo"
+              className="relative w-20 h-20 rounded-2xl flex items-center justify-center text-white text-2xl font-bold overflow-hidden cursor-pointer group"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {previewImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={previewImage} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
+                  {initials}
+                </div>
+              )}
+
+              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-sm">
+                {isUploading ? (
+                  <Loader2 className="w-6 h-6 text-white animate-spin" />
+                ) : (
+                  <Camera className="w-6 h-6 text-white" />
+                )}
+              </div>
+
+            </button>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="hidden"
+            />
+            <button
+              type="button"
+              aria-label="Upload new photo"
+              onClick={() => fileInputRef.current?.click()}
+              className="sm:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-bg-dark shadow-md flex items-center justify-center border-2 border-bg-dark"
+            >
+              {isUploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Camera className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold break-words">{user?.name || "Student"}</h2>
+            <p className="text-sm text-text-secondary break-all">{user?.email}</p>
             {(user?.department || user?.batch) && (
-              <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1.5">
                 {user?.department?.code || "Unknown Dept"} — Batch {user?.batch || "N/A"}
               </span>
             )}
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           {[
             { icon: User, label: "Full Name", value: user?.name || "Not provided" },
             { icon: Mail, label: "Email", value: user?.email || "Not provided" },
@@ -124,9 +178,9 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
           ].map((field) => (
             <div key={field.label} className="flex items-center gap-3 p-3 rounded-xl bg-bg-card border border-border">
               <field.icon className="w-4 h-4 text-text-muted flex-shrink-0" />
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <p className="text-xs text-text-muted">{field.label}</p>
-                <p className="text-sm font-medium">{field.value}</p>
+                <p className="text-sm font-medium break-words">{field.value}</p>
               </div>
             </div>
           ))}

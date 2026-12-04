@@ -1,28 +1,10 @@
+﻿import "server-only";
+import prisma from "@/lib/prisma";
+
 /**
- * Simple in-memory rate limiter for API routes.
- * In production, replace with Redis-based rate limiting (e.g., @upstash/ratelimit).
+ * Shared rate limiter for authenticated and public server operations.
+ * Persistent PostgreSQL buckets are atomic and shared across app instances.
  */
-
-interface RateLimitEntry {
-  count: number
-  resetTime: number
-}
-
-const rateLimitStore = new Map<string, RateLimitEntry>()
-
-// Clean up expired entries every 5 minutes
-const cleanupTimer = setInterval(() => {
-  const now = Date.now()
-  for (const [key, entry] of rateLimitStore) {
-    if (now > entry.resetTime) {
-      rateLimitStore.delete(key)
-    }
-  }
-}, 5 * 60 * 1000)
-
-if (typeof cleanupTimer === "object" && "unref" in cleanupTimer && typeof cleanupTimer.unref === "function") {
-  cleanupTimer.unref();
-}
 
 interface RateLimitOptions {
   /** Maximum number of requests allowed in the window */
@@ -37,40 +19,42 @@ interface RateLimitResult {
   resetInSeconds: number
 }
 
-export function checkRateLimit(
+/** Atomic database-backed limiter shared across serverless instances. Fail closed on DB errors. */
+export async function checkPersistentRateLimit(
   identifier: string,
   options: RateLimitOptions
-): RateLimitResult {
-  const now = Date.now()
-  const entry = rateLimitStore.get(identifier)
+): Promise<RateLimitResult> {
+  const key = identifier.slice(0, 240);
+  try {
+    const [bucket] = await prisma.$queryRaw<Array<{ count: number; resetInSeconds: number }>>`
+      INSERT INTO "RateLimitBucket" ("key", "count", "resetAt", "updatedAt")
+      VALUES (${key}, 1, NOW() + (${options.windowSeconds} * INTERVAL '1 second'), NOW())
+      ON CONFLICT ("key") DO UPDATE SET
+        "count" = CASE
+          WHEN "RateLimitBucket"."resetAt" <= NOW() THEN 1
+          ELSE "RateLimitBucket"."count" + 1
+        END,
+        "resetAt" = CASE
+          WHEN "RateLimitBucket"."resetAt" <= NOW()
+            THEN NOW() + (${options.windowSeconds} * INTERVAL '1 second')
+          ELSE "RateLimitBucket"."resetAt"
+        END,
+        "updatedAt" = NOW()
+      RETURNING "count", GREATEST(0, CEIL(EXTRACT(EPOCH FROM ("resetAt" - NOW()))))::int AS "resetInSeconds"
+    `;
 
-  // If no entry or expired, create a new window
-  if (!entry || now > entry.resetTime) {
-    rateLimitStore.set(identifier, {
-      count: 1,
-      resetTime: now + options.windowSeconds * 1000,
-    })
-    return {
-      success: true,
-      remaining: options.maxRequests - 1,
-      resetInSeconds: options.windowSeconds,
+    // Opportunistically prune expired rows without adding a cleanup request to every call.
+    if (Math.random() < 0.01) {
+      await prisma.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "resetAt" < NOW()`;
     }
-  }
 
-  // Increment count
-  entry.count++
-
-  if (entry.count > options.maxRequests) {
     return {
-      success: false,
-      remaining: 0,
-      resetInSeconds: Math.ceil((entry.resetTime - now) / 1000),
-    }
-  }
-
-  return {
-    success: true,
-    remaining: options.maxRequests - entry.count,
-    resetInSeconds: Math.ceil((entry.resetTime - now) / 1000),
+      success: bucket.count <= options.maxRequests,
+      remaining: Math.max(0, options.maxRequests - bucket.count),
+      resetInSeconds: bucket.resetInSeconds,
+    };
+  } catch (error) {
+    console.error("Distributed rate limiter unavailable:", error);
+    return { success: false, remaining: 0, resetInSeconds: options.windowSeconds };
   }
 }

@@ -74,6 +74,12 @@ export default function PostDetailPage({
     async function loadPost() {
       setIsLoading(true);
       const res = await getPost(postId);
+      try {
+        const saved = JSON.parse(localStorage.getItem("seu_saved_posts") || "[]") as string[];
+        setIsBookmarked(saved.includes(postId));
+      } catch {
+        // ignore storage errors
+      }
       if (res.data) {
         setPost(res.data);
         setComments(res.data.comments || []);
@@ -90,10 +96,27 @@ export default function PostDetailPage({
     loadPost();
   }, [postId]);
 
+  const toggleBookmark = () => {
+    setIsBookmarked((prev) => {
+      const next = !prev;
+      try {
+        const saved = new Set<string>(
+          JSON.parse(localStorage.getItem("seu_saved_posts") || "[]") as string[]
+        );
+        if (next) saved.add(postId);
+        else saved.delete(postId);
+        localStorage.setItem("seu_saved_posts", JSON.stringify([...saved]));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const handleVote = async (type: "up" | "down") => {
     if (!post) return;
 
-    // Optimistic UI update
+    // Accurate optimistic UI update (+1/-1 per counter, never +2 on single counter)
     if (votes.userVote === type) {
       setVotes({
         userVote: null,
@@ -105,23 +128,26 @@ export default function PostDetailPage({
         userVote: type,
         upvotes:
           type === "up"
-            ? votes.upvotes + (votes.userVote === "down" ? 2 : 1)
+            ? votes.upvotes + 1
             : votes.userVote === "up"
-            ? Math.max(0, votes.upvotes - 1)
-            : votes.upvotes,
+              ? Math.max(0, votes.upvotes - 1)
+              : votes.upvotes,
         downvotes:
           type === "down"
-            ? votes.downvotes + (votes.userVote === "up" ? 2 : 1)
+            ? votes.downvotes + 1
             : votes.userVote === "down"
-            ? Math.max(0, votes.downvotes - 1)
-            : votes.downvotes,
+              ? Math.max(0, votes.downvotes - 1)
+              : votes.downvotes,
       });
     }
 
-    if (type === "up") {
-      await upvotePost(postId);
-    } else {
-      await downvotePost(postId);
+    const res = type === "up" ? await upvotePost(postId) : await downvotePost(postId);
+    if ("success" in res && res.success) {
+      setVotes({
+        upvotes: res.upvotes,
+        downvotes: res.downvotes,
+        userVote: res.userVote,
+      });
     }
   };
 
@@ -158,7 +184,7 @@ export default function PostDetailPage({
   if (error || !post) {
     return (
       <div className="max-w-4xl mx-auto py-20 text-center space-y-4">
-        <h2 className="text-xl font-bold text-error">{error || "Post not found"}</h2>
+        <h2 className="text-xl font-bold text-danger">{error || "Post not found"}</h2>
         <Link
           href="/dashboard/forum"
           className="inline-flex items-center gap-2 text-sm text-accent hover:underline"
@@ -172,7 +198,6 @@ export default function PostDetailPage({
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Back Button */}
       <div className="flex items-center justify-between">
         <Link
           href="/dashboard/forum"
@@ -184,7 +209,7 @@ export default function PostDetailPage({
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setIsBookmarked(!isBookmarked)}
+            onClick={toggleBookmark}
             className={`p-2 rounded-xl border text-sm flex items-center gap-1.5 transition-all ${
               isBookmarked
                 ? "bg-accent/20 border-accent text-accent"
@@ -218,21 +243,19 @@ export default function PostDetailPage({
         </div>
       </div>
 
-      {/* Main Post Card */}
       <motion.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-6 lg:p-8 space-y-6"
+        className="glass-card p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6"
       >
-        {/* Post Metadata Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white font-bold">
-              {post.isAnonymous ? "A" : (post.author[0] || "S")}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white font-bold flex-shrink-0">
+              {post.isAnonymous ? "A" : post.author[0] || "S"}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-text-primary text-sm">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="font-semibold text-text-primary text-sm break-words">
                   {post.author}
                 </span>
                 {post.authorRole && (
@@ -244,7 +267,7 @@ export default function PostDetailPage({
                   {post.department}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-text-muted mt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted mt-0.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>{post.createdAt}</span>
                 <span>•</span>
@@ -257,17 +280,15 @@ export default function PostDetailPage({
           </div>
         </div>
 
-        {/* Post Body */}
         <div className="space-y-4">
-          <h1 className="text-xl lg:text-2xl font-bold text-text-primary leading-snug">
+          <h1 className="text-lg sm:text-xl lg:text-2xl font-bold text-text-primary leading-snug break-words">
             {post.title}
           </h1>
-          <p className="text-text-secondary text-sm lg:text-base leading-relaxed whitespace-pre-line">
+          <p className="text-text-secondary text-sm lg:text-base leading-relaxed whitespace-pre-line break-words">
             {post.content}
           </p>
         </div>
 
-        {/* Tags */}
         {post.tags && post.tags.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-2">
             {post.tags.map((tag) => (
@@ -281,7 +302,6 @@ export default function PostDetailPage({
           </div>
         )}
 
-        {/* Voting Bar */}
         <div className="flex items-center gap-3 pt-4 border-t border-border/60">
           <div className="flex items-center gap-1 bg-bg-card border border-border rounded-xl p-1">
             <button
@@ -316,28 +336,25 @@ export default function PostDetailPage({
         </div>
       </motion.div>
 
-      {/* Discussion & Comments Section */}
       <div className="space-y-4">
         <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
           <MessageSquare className="w-5 h-5 text-accent" />
           Discussion Thread ({comments.length})
         </h2>
 
-        {/* Write Comment Box */}
         <form
           onSubmit={handleAddComment}
-          className="glass-card p-5 space-y-3 border border-border"
+          className="glass-card p-4 sm:p-5 space-y-3 border border-border"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
               Add Your Perspective
             </label>
 
-            {/* Anonymous Toggle */}
             <button
               type="button"
               onClick={() => setIsAnonymous(!isAnonymous)}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                 isAnonymous
                   ? "bg-purple-500/20 border-purple-500/40 text-purple-300"
                   : "bg-bg-card border-border text-text-muted hover:text-text-primary"
@@ -370,7 +387,7 @@ export default function PostDetailPage({
             <button
               type="submit"
               disabled={isSubmitting || !newComment.trim()}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-95 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
+              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-95 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
               {isSubmitting ? "Posting..." : "Post Reply"}
@@ -378,7 +395,6 @@ export default function PostDetailPage({
           </div>
         </form>
 
-        {/* Comments List */}
         <div className="space-y-3">
           {comments.map((comment) => (
             <div
@@ -386,13 +402,13 @@ export default function PostDetailPage({
               className="glass-card p-4 lg:p-5 space-y-2.5 border border-border/70 hover:border-border transition-all"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-primary/70 flex items-center justify-center text-xs font-bold text-white">
-                    {comment.isAnonymous ? "A" : (comment.author[0] || "S")}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-full bg-primary/70 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+                    {comment.isAnonymous ? "A" : comment.author[0] || "S"}
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-text-primary">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-text-primary break-words">
                         {comment.author}
                       </span>
                       {comment.authorRole && (
@@ -401,14 +417,12 @@ export default function PostDetailPage({
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] text-text-muted">
-                      {comment.createdAt}
-                    </div>
+                    <div className="text-[10px] text-text-muted">{comment.createdAt}</div>
                   </div>
                 </div>
               </div>
 
-              <p className="text-sm text-text-secondary pl-9 leading-relaxed">
+              <p className="text-sm text-text-secondary sm:pl-9 leading-relaxed break-words">
                 {comment.content}
               </p>
             </div>

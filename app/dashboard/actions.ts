@@ -2,78 +2,77 @@
 
 import prisma from "@/lib/prisma";
 import { auth } from "@/auth";
+import { getDhakaNow } from "@/lib/timezone";
 
 export async function getDashboardStats() {
   try {
     const session = await auth();
-    if (!session?.user?.id) return { error: "Unauthorized" };
+    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
     const userId = session.user.id;
 
-    // 1. Next Class
-    const today = new Date().getDay();
-    const nowHour = new Date().getHours();
-    const nowMin = new Date().getMinutes();
-    const nowTimeStr = `${nowHour.toString().padStart(2, "0")}:${nowMin.toString().padStart(2, "0")}`;
+    // 1. Next Class (evaluated in Dhaka campus time, UTC+6)
+    const { dayOfWeek: today, timeStr: nowTimeStr } = getDhakaNow();
 
-    const nextClass = await prisma.classSchedule.findFirst({
-      where: {
-        userId,
-        dayOfWeek: today,
-        startTime: { gt: nowTimeStr }
-      },
-      orderBy: { startTime: "asc" }
-    });
+    const [nextClass, semesters, pendingTasks, forumPosts] = await Promise.all([
+      prisma.classSchedule.findFirst({
+        where: {
+          userId,
+          dayOfWeek: today,
+          startTime: { gt: nowTimeStr },
+        },
+        orderBy: { startTime: "asc" },
+      }),
+      prisma.semesterRecord.findMany({
+        where: { userId },
+        include: { courseGrades: true },
+      }),
+      prisma.assignment.count({
+        where: { userId, status: { not: "DONE" } },
+      }),
+      prisma.post.count({
+        where: { userId },
+      }),
+    ]);
 
-    let nextClassData = null;
-    if (nextClass) {
-      nextClassData = {
-        course: nextClass.courseName || nextClass.courseCode || "Class",
-        room: nextClass.room || "TBA",
-        time: nextClass.startTime
-      };
-    }
+    const nextClassData = nextClass
+      ? {
+          course: nextClass.courseName || nextClass.courseCode || "Class",
+          room: nextClass.room || "TBA",
+          time: nextClass.startTime,
+        }
+      : null;
 
-    // 2. Current CGPA
-    const semesters = await prisma.semesterRecord.findMany({
-      where: { userId }
-    });
-    
+    // 2. Current CGPA (exact course-weighted sum; handles 0.00 GPA semesters accurately)
     let cgpaData = null;
     if (semesters.length > 0) {
       let totalPoints = 0;
       let totalCredits = 0;
-      semesters.forEach(s => {
-        if (s.gpa && s.totalCredits) {
-          totalPoints += (s.gpa * s.totalCredits);
+      for (const s of semesters) {
+        if (s.courseGrades.length > 0) {
+          for (const c of s.courseGrades) {
+            totalPoints += c.credits * c.gradePoint;
+            totalCredits += c.credits;
+          }
+        } else if (s.gpa !== null && s.totalCredits > 0) {
+          totalPoints += s.gpa * s.totalCredits;
           totalCredits += s.totalCredits;
         }
-      });
+      }
       const cgpa = totalCredits > 0 ? (totalPoints / totalCredits).toFixed(2) : "0.00";
       cgpaData = {
         value: cgpa,
-        credits: totalCredits
+        credits: totalCredits,
       };
     }
-
-    // 3. Pending Tasks
-    const pendingTasks = await prisma.assignment.count({
-      where: { userId, status: { not: "DONE" } }
-    });
-
-    // 4. Forum Posts
-    const forumPosts = await prisma.post.count({
-      where: { userId }
-    });
 
     return {
       data: {
         nextClass: nextClassData,
         cgpa: cgpaData,
         pendingTasks,
-        forumPosts
-      }
+        forumPosts,
+      },
     };
-
   } catch (err) {
     console.error("Failed to fetch dashboard stats", err);
     return { error: "Failed to fetch stats" };

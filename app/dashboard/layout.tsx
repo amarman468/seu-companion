@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
+import { DRIVER_PORTAL_PATH, isDriverPortalPath } from "@/lib/role-access";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -28,6 +29,9 @@ import {
   Navigation,
   CalendarClock,
 } from "lucide-react";
+import { getDashboardStats } from "./actions";
+import { getClasses } from "./routine/actions";
+import { evaluateDueClassAlarms, registerServiceWorker } from "@/lib/alarm";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -45,20 +49,127 @@ const navItems = [
   { href: "/dashboard/admin", label: "Admin Panel", icon: ShieldAlert },
 ];
 
+const mobileQuickTabs = [
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+  { href: "/dashboard/routine", label: "Routine", icon: Clock },
+  { href: "/dashboard/cgpa", label: "CGPA", icon: Calculator },
+  { href: "/dashboard/ai", label: "AI", icon: Bot },
+];
+
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { data: session } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const userRole = (session?.user as { role?: string })?.role;
+  const [pendingTasks, setPendingTasks] = useState(0);
+  const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const isDriverRole = userRole === "DRIVER";
+  const isDriverPortal = isDriverPortalPath(pathname);
+
+  // Client-side safety net: keep DRIVER accounts strictly on the Driver Portal
+  useEffect(() => {
+    if (isDriverRole && !isDriverPortal) {
+      router.replace(DRIVER_PORTAL_PATH);
+    }
+  }, [isDriverRole, isDriverPortal, router]);
+
+  // Lock background page scroll when mobile navigation drawer is open
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [sidebarOpen]);
+
+  // Keep notification indicator accurate & run class alarm checks across all dashboard pages
+  useEffect(() => {
+    if (isDriverPortal || isDriverRole || !session?.user?.id) return;
+    let cancelled = false;
+
+    registerServiceWorker();
+
+    getDashboardStats()
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setPendingTasks(res.data.pendingTasks ?? 0);
+        }
+      })
+      .catch(() => {});
+
+    let alarmTimer: ReturnType<typeof setInterval> | null = null;
+    getClasses()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data && res.data.length > 0) {
+          evaluateDueClassAlarms(res.data);
+          alarmTimer = setInterval(() => {
+            if (!cancelled && res.data) evaluateDueClassAlarms(res.data);
+          }, 30_000);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (alarmTimer) clearInterval(alarmTimer);
+    };
+  }, [session?.user?.id, isDriverPortal, isDriverRole]);
+
+  // Locked-down minimal shell for DRIVER accounts (no student nav, no links to other pages)
+  if (isDriverRole) {
+    return (
+      <div className="min-h-dvh flex flex-col bg-bg-dark">
+        <header className="h-14 pt-safe flex items-center justify-between gap-3 px-4 border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
+              <Bus className="w-4 h-4 text-white" />
+            </div>
+            <span className="text-sm font-bold text-text-primary truncate">
+              SEU <span className="gradient-text">Driver Portal</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            {session?.user?.name && (
+              <span className="hidden sm:inline text-xs text-text-secondary truncate max-w-[160px]">
+                {session.user.name}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut({ redirect: false });
+                router.replace("/login");
+                router.refresh();
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-danger hover:bg-danger/10 px-3 py-1.5 rounded-lg border border-border transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 min-w-0 p-4 sm:p-6 pb-safe">
+          {isDriverPortal ? children : null}
+        </main>
+      </div>
+    );
+  }
+
+  const activeNavItem = navItems.find((item) =>
+    item.href === "/dashboard" || item.href === "/dashboard/bus"
+      ? pathname === item.href
+      : pathname === item.href || pathname.startsWith(item.href + "/")
+  );
 
   return (
-    <div className="min-h-screen flex">
-      {/* Mobile Overlay */}
+    <div className="min-h-dvh flex max-w-full">
       <AnimatePresence>
         {sidebarOpen && (
           <motion.div
@@ -66,100 +177,111 @@ export default function DashboardLayout({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden"
           />
         )}
       </AnimatePresence>
 
-      {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-screen z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 ${
-          collapsed ? "w-[72px]" : "w-64"
+        className={`fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe ${
+          collapsed ? "lg:w-[72px]" : "lg:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-border">
-          {!collapsed && (
-            <Link href="/dashboard" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
-                <GraduationCap className="w-4.5 h-4.5 text-white" />
-              </div>
-              <span className="text-sm font-bold text-text-primary whitespace-nowrap">
-                SEU <span className="gradient-text">Companion</span>
-              </span>
-            </Link>
-          )}
-          {collapsed && (
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center mx-auto">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-border flex-shrink-0">
+          <Link
+            href="/dashboard"
+            onClick={() => setSidebarOpen(false)}
+            className={`flex items-center gap-2 ${collapsed ? "lg:mx-auto" : ""}`}
+          >
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-4.5 h-4.5 text-white" />
             </div>
-          )}
+            <span
+              className={`text-sm font-bold text-text-primary whitespace-nowrap ${
+                collapsed ? "lg:hidden" : ""
+              }`}
+            >
+              SEU <span className="gradient-text">Companion</span>
+            </span>
+          </Link>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden text-text-muted hover:text-text-primary"
+            aria-label="Close sidebar"
+            className="lg:hidden p-2 -mr-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Nav Items */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
+        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
           {navItems
             .filter((item) => {
-              // Only show Admin Panel to users with ADMIN role
               if (item.href === "/dashboard/admin") {
+                return userRole === "ADMIN";
+              }
+              if (item.href === "/dashboard/bus/driver") {
                 return userRole === "ADMIN";
               }
               return true;
             })
             .map((item) => {
-            const isActive =
-              item.href === "/dashboard" || item.href === "/dashboard/bus"
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setSidebarOpen(false)}
-                title={collapsed ? item.label : undefined}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
-                  isActive
-                    ? "bg-primary/15 text-accent border border-primary/20"
-                    : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
-                }`}
-              >
-                <item.icon
-                  className={`w-5 h-5 flex-shrink-0 ${
+              const isActive =
+                item.href === "/dashboard" || item.href === "/dashboard/bus"
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setSidebarOpen(false)}
+                  title={collapsed ? item.label : undefined}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
                     isActive
-                      ? "text-accent"
-                      : "text-text-muted group-hover:text-text-secondary"
+                      ? "bg-primary/15 text-accent border border-primary/20"
+                      : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
                   }`}
-                />
-                {!collapsed && <span className="whitespace-nowrap">{item.label}</span>}
-              </Link>
-            );
-          })}
+                >
+                  <item.icon
+                    className={`w-5 h-5 flex-shrink-0 ${
+                      isActive
+                        ? "text-accent"
+                        : "text-text-muted group-hover:text-text-secondary"
+                    }`}
+                  />
+                  <span className={`whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`}>
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
         </nav>
 
-        {/* Bottom section */}
-        <div className="border-t border-border p-2 space-y-1">
+        <div className="border-t border-border p-2 space-y-1 flex-shrink-0">
           <Link
             href="/dashboard/profile"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-secondary hover:bg-bg-card-hover hover:text-text-primary transition-all"
+            onClick={() => setSidebarOpen(false)}
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all ${
+              pathname === "/dashboard/profile"
+                ? "bg-primary/15 text-accent border border-primary/20"
+                : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            }`}
           >
             <User className="w-5 h-5 text-text-muted flex-shrink-0" />
-            {!collapsed && <span>Profile</span>}
+            <span className={collapsed ? "lg:hidden" : ""}>Profile</span>
           </Link>
           <button
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={async () => {
+              setSidebarOpen(false);
+              await signOut({ redirect: false });
+              router.replace("/login");
+              router.refresh();
+            }}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-secondary hover:bg-danger/10 hover:text-danger transition-all"
           >
             <LogOut className="w-5 h-5 text-text-muted flex-shrink-0" />
-            {!collapsed && <span>Sign Out</span>}
+            <span className={collapsed ? "lg:hidden" : ""}>Sign Out</span>
           </button>
 
-          {/* Collapse toggle (desktop only) */}
           <button
             onClick={() => setCollapsed(!collapsed)}
             className="hidden lg:flex w-full items-center justify-center gap-3 px-3 py-2 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
@@ -169,40 +291,57 @@ export default function DashboardLayout({
                 collapsed ? "rotate-180" : ""
               }`}
             />
-            {!collapsed && (
-              <span className="text-xs">Collapse</span>
-            )}
+            {!collapsed && <span className="text-xs">Collapse</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-h-screen">
-        {/* Top Bar */}
-        <header className="h-16 flex items-center justify-between px-4 lg:px-6 border-b border-border bg-bg-dark/80 backdrop-blur-sm sticky top-0 z-30">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="lg:hidden text-text-muted hover:text-text-primary p-1"
-          >
-            <Menu className="w-6 h-6" />
-          </button>
+      <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
+        <header className="h-14 sm:h-16 pt-safe flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden text-text-muted hover:text-text-primary p-2 -ml-1 rounded-xl hover:bg-bg-card-hover transition-colors flex-shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
 
-          <div className="flex-1" />
+            <span className="lg:hidden text-sm font-semibold text-text-primary truncate">
+              {pathname === "/dashboard/profile"
+                ? "Profile"
+                : activeNavItem?.label || "SEU Companion"}
+            </span>
+          </div>
 
-          <div className="flex items-center gap-3">
-            {/* Notification Bell */}
-            <Link href="/dashboard/assignments">
-              <button className="relative p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-all">
-                <Bell className="w-5 h-5" />
+          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+            <Link
+              href="/dashboard/assignments"
+              aria-label="Assignments and deadlines"
+              title={
+                pendingTasks > 0
+                  ? `${pendingTasks} pending assignment${pendingTasks === 1 ? "" : "s"}`
+                  : "No pending assignments"
+              }
+              className="relative p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-all"
+            >
+              <Bell className="w-5 h-5" />
+              {pendingTasks > 0 && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-accent rounded-full" />
-              </button>
+              )}
             </Link>
 
-            {/* User Avatar */}
-            <Link href="/dashboard/profile">
+            <Link href="/dashboard/profile" aria-label="User profile" className="p-0.5">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:shadow-lg hover:shadow-accent/20 transition-all overflow-hidden">
                 {session?.user?.image ? (
-                  <Image src={session.user.image} alt="Avatar" width={32} height={32} className="w-full h-full object-cover" />
+                  <Image
+                    src={session.user.image}
+                    alt="Avatar"
+                    width={32}
+                    height={32}
+                    unoptimized
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   session?.user?.name?.charAt(0)?.toUpperCase() || "U"
                 )}
@@ -211,8 +350,52 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+        <main
+          className={`flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 ${
+            isDriverPortal ? "pb-6" : "pb-24 lg:pb-6"
+          }`}
+        >
+          {children}
+        </main>
+
+        {/* Native-style mobile bottom quick tab bar */}
+        {!isDriverPortal && (
+          <nav
+            aria-label="Mobile primary navigation"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe"
+          >
+            <div className="grid grid-cols-5 h-16 px-1">
+              {mobileQuickTabs.map((tab) => {
+                const isActive =
+                  tab.href === "/dashboard"
+                    ? pathname === "/dashboard"
+                    : pathname === tab.href || pathname.startsWith(tab.href + "/");
+                return (
+                  <Link
+                    key={tab.href}
+                    href={tab.href}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                      isActive ? "text-accent" : "text-text-muted hover:text-text-secondary"
+                    }`}
+                  >
+                    <tab.icon className="w-5 h-5" />
+                    <span className="text-[10px] font-medium leading-none">{tab.label}</span>
+                  </Link>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                  sidebarOpen ? "text-accent" : "text-text-muted hover:text-text-secondary"
+                }`}
+              >
+                <Menu className="w-5 h-5" />
+                <span className="text-[10px] font-medium leading-none">More</span>
+              </button>
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );

@@ -1,59 +1,85 @@
 "use server";
 
-import prisma from "@/lib/prisma"
-import bcrypt from "bcryptjs"
-import { z } from "zod"
+import { headers } from "next/headers";
+import prisma from "@/lib/prisma";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { SEU_PROGRAMS, SEU_DEPARTMENTS } from "@/lib/constants";
+import { isGoogleOAuthConfigured } from "@/auth";
 
-// Server-side validation schema using Zod
 const registerSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
-  email: z.string().email("Invalid email address"),
-  studentId: z.string().min(1, "Student ID is required"),
-  department: z.string().min(1, "Department is required"),
-  batch: z.string().min(1, "Batch is required"),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
+  email: z.string().trim().toLowerCase().email("Invalid email address").max(254),
+  studentId: z.string().trim().min(1, "Student ID is required").max(40, "Student ID is too long"),
+  department: z.string().trim().min(1, "Program / Department is required"),
+  batch: z.string().trim().min(1, "Batch is required").max(20, "Batch is too long"),
   password: z.string().min(8, "Password must be at least 8 characters").max(128, "Password is too long"),
-})
+});
+
+export async function getAuthProviders() {
+  return { google: isGoogleOAuthConfigured };
+}
 
 export async function registerUser(formData: FormData) {
   try {
+    const reqHeaders = await headers();
+    const clientIp = process.env.VERCEL
+      ? reqHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim()
+      : undefined;
+
+    const rateLimit = clientIp
+      ? await checkPersistentRateLimit(`register:${clientIp}`, { maxRequests: 5, windowSeconds: 300 })
+      : { success: true, resetInSeconds: 0 };
+    if (!rateLimit.success) {
+      return { error: `Too many registration attempts. Try again in ${rateLimit.resetInSeconds}s.` };
+    }
+
     const rawData = {
-      name: formData.get("name") as string,
-      email: formData.get("email") as string,
-      studentId: formData.get("studentId") as string,
-      department: formData.get("department") as string,
-      batch: formData.get("batch") as string,
-      password: formData.get("password") as string,
-    }
+      name: String(formData.get("name") ?? ""),
+      email: String(formData.get("email") ?? ""),
+      studentId: String(formData.get("studentId") ?? ""),
+      department: String(formData.get("department") ?? ""),
+      batch: String(formData.get("batch") ?? ""),
+      password: String(formData.get("password") ?? ""),
+    };
 
-    // Validate with Zod
-    const parsed = registerSchema.safeParse(rawData)
+    const parsed = registerSchema.safeParse(rawData);
     if (!parsed.success) {
-      const firstError = parsed.error.issues[0]
-      return { error: firstError.message }
+      return { error: parsed.error.issues[0].message };
     }
 
-    const { name, email, studentId, department, batch, password } = parsed.data
+    const { name, email, studentId, department, batch, password } = parsed.data;
 
-    // Check if user exists
+    // Resolve program ID or department code to departmentCode
+    const matchedProgram = SEU_PROGRAMS.find((p) => p.id === department);
+    const resolvedDeptCode =
+      matchedProgram?.departmentCode ||
+      SEU_DEPARTMENTS.find((d) => d.code === department)?.code;
+
+    if (!resolvedDeptCode) {
+      return { error: "Please select a valid SEU program" };
+    }
+
     const existingUser = await prisma.user.findFirst({
       where: {
-        OR: [{ email }, { studentId }]
-      }
-    })
+        OR: [
+          { email: { equals: email, mode: "insensitive" } },
+          { studentId },
+        ],
+      },
+    });
 
     if (existingUser) {
-      return { error: "User with this email or Student ID already exists" }
+      return { error: "User with this email or Student ID already exists" };
     }
 
-    // Find or create the department
     const dept = await prisma.department.findUnique({
-      where: { code: department }
-    })
+      where: { code: resolvedDeptCode },
+    });
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 12)
+    const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Create user with all fields including department and batch
     await prisma.user.create({
       data: {
         name,
@@ -62,12 +88,15 @@ export async function registerUser(formData: FormData) {
         passwordHash: hashedPassword,
         batch: batch || null,
         departmentId: dept?.id ?? null,
-      }
-    })
+      },
+    });
 
-    return { success: true }
+    return { success: true };
   } catch (error: unknown) {
-    console.error("Registration error:", error)
-    return { error: "Something went wrong" }
+    console.error("Registration error:", error);
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return { error: "User with this email or Student ID already exists" };
+    }
+    return { error: "Something went wrong" };
   }
 }

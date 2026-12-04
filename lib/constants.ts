@@ -95,14 +95,11 @@ export const CLASS_COLORS = [
   "#6366f1", // indigo
 ] as const;
 
-export const ALARM_SOUNDS = [
-  { id: "chime", name: "Gentle Chime", file: "/alarm-sounds/chime.mp3" },
-  { id: "bell", name: "School Bell", file: "/alarm-sounds/bell.mp3" },
-  { id: "alert", name: "Alert Tone", file: "/alarm-sounds/alert.mp3" },
-] as const;
+export const CREDIT_OPTIONS = [0.75, 1, 1.5, 2, 3, 4, 4.5, 6] as const;
 
 export function getGradePoint(grade: string): number {
-  const found = GRADING_SCALE.find((g) => g.grade === grade);
+  const normalized = grade.trim().toUpperCase();
+  const found = GRADING_SCALE.find((g) => g.grade === normalized);
   return found ? found.point : 0;
 }
 
@@ -128,4 +125,14 @@ export function calculateCGPA(
     0
   );
   return Number((weightedSum / totalCredits).toFixed(2));
+}
+
+/**
+ * Exact cumulative GPA directly from individual courses across all semesters
+ * (avoids intermediate per-semester rounding drift).
+ */
+export function calculateExactCGPA(
+  semesters: { courses: { credits: number; gradePoint: number }[] }[]
+): number {
+  return calculateGPA(semesters.flatMap((s) => s.courses));
 }

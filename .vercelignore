@@ -1,2 +1,15 @@
 android/
 .idea/
+.env
+.env.*
+!.env.example
+.uploads/
+public/uploads/
+*.har
+Southeast University.html
+Southeast University_files/
+UMS - Southeast University.html
+UMS - Southeast University_files/
+__tests__/
+*.tsbuildinfo
+scratch/

@@ -99,14 +99,14 @@ export default function LandingPage() {
       </div>
 
       {/* Navbar */}
-      <nav className="fixed top-0 left-0 right-0 z-50 glass">
+      <nav className="fixed top-0 left-0 right-0 z-50 glass pt-safe">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-white" />
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
+                <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
               </div>
-              <span className="text-lg font-bold text-text-primary">
+              <span className="text-base sm:text-lg font-bold text-text-primary truncate">
                 SEU <span className="gradient-text">Companion</span>
               </span>
             </div>
@@ -136,20 +136,28 @@ export default function LandingPage() {
                 Get Started
               </Link>
             </div>
-            {/* Mobile menu button */}
-            <Link
-              href="/register"
-              className="md:hidden px-4 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-sm font-medium text-white"
-            >
-              Get Started
-            </Link>
+            {/* Mobile actions: both Login and Get Started accessible in 1 tap */}
+            <div className="flex md:hidden items-center gap-2 flex-shrink-0">
+              <Link
+                href="/login"
+                className="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
+              >
+                Login
+              </Link>
+              <Link
+                href="/register"
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white"
+              >
+                Get Started
+              </Link>
+            </div>
           </div>
         </div>
       </nav>
 
       {/* Hero Section */}
-      <section className="relative min-h-screen flex items-center justify-center pt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+      <section className="relative min-h-dvh flex items-center justify-center pt-16 pb-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
           <motion.div
             initial="hidden"
             animate="visible"
@@ -157,9 +165,9 @@ export default function LandingPage() {
             className="text-center max-w-4xl mx-auto"
           >
             {/* Badge */}
-            <motion.div variants={fadeIn} custom={0} className="mb-6">
-              <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass text-sm text-text-secondary">
-                <Sparkles className="w-4 h-4 text-accent" />
+            <motion.div variants={fadeIn} custom={0} className="mb-5 sm:mb-6">
+              <span className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full glass text-xs sm:text-sm text-text-secondary">
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent flex-shrink-0" />
                 Built for Southeast University Students
               </span>
             </motion.div>
@@ -168,7 +176,7 @@ export default function LandingPage() {
             <motion.h1
               variants={fadeIn}
               custom={1}
-              className="text-4xl sm:text-5xl lg:text-7xl font-bold leading-tight tracking-tight"
+              className="text-3xl sm:text-5xl lg:text-7xl font-bold leading-tight tracking-tight"
             >
               Your All-in-One{" "}
               <span className="gradient-text">Student Hub</span>
@@ -178,7 +186,7 @@ export default function LandingPage() {
             <motion.p
               variants={fadeIn}
               custom={2}
-              className="mt-6 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto leading-relaxed"
+              className="mt-4 sm:mt-6 text-base sm:text-xl text-text-secondary max-w-2xl mx-auto leading-relaxed"
             >
               Class routines with smart alarms, CGPA calculator, AI study
               assistant, faculty reviews, and a community forum — everything you
@@ -189,18 +197,18 @@ export default function LandingPage() {
             <motion.div
               variants={fadeIn}
               custom={3}
-              className="mt-10 flex flex-col sm:flex-row gap-4 justify-center"
+              className="mt-8 sm:mt-10 flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center"
             >
               <Link
                 href="/register"
-                className="group inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-base hover:shadow-xl hover:shadow-accent/25 transition-all duration-300 hover:-translate-y-0.5"
+                className="group inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm sm:text-base hover:shadow-xl hover:shadow-accent/25 transition-all duration-300 hover:-translate-y-0.5"
               >
                 Get Started — It&apos;s Free
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
               <a
                 href="#features"
-                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl glass text-text-primary font-medium text-base hover:border-border-hover transition-all duration-300"
+                className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded-2xl glass text-text-primary font-medium text-sm sm:text-base hover:border-border-hover transition-all duration-300"
               >
                 Explore Features
                 <ChevronDown className="w-4 h-4" />
@@ -211,14 +219,14 @@ export default function LandingPage() {
             <motion.div
               variants={fadeIn}
               custom={4}
-              className="mt-16 grid grid-cols-2 sm:grid-cols-4 gap-6 max-w-2xl mx-auto"
+              className="mt-12 sm:mt-16 grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 max-w-2xl mx-auto"
             >
               {stats.map((stat) => (
-                <div key={stat.label} className="text-center">
+                <div key={stat.label} className="text-center p-2">
                   <div className="text-2xl sm:text-3xl font-bold gradient-text">
                     {stat.value}
                   </div>
-                  <div className="text-sm text-text-muted mt-1">
+                  <div className="text-xs sm:text-sm text-text-muted mt-1">
                     {stat.label}
                   </div>
                 </div>
@@ -232,7 +240,7 @@ export default function LandingPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.5 }}
-          className="absolute bottom-8 left-1/2 -translate-x-1/2"
+          className="hidden sm:block absolute bottom-6 left-1/2 -translate-x-1/2"
         >
           <motion.div
             animate={{ y: [0, 8, 0] }}
@@ -410,9 +418,9 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="py-8 border-t border-border">
+      <footer className="py-8 pb-safe border-t border-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
                 <GraduationCap className="w-4 h-4 text-white" />

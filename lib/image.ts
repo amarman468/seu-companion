@@ -11,7 +11,9 @@ export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "im
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
 export const MAX_AVATAR_BYTES = 300 * 1024;
-export const MAX_VALIDATION_PHOTO_BYTES = 5 * 1024 * 1024;
+// Keep JSON/base64 request bodies under common serverless platform limits.
+// Base64 adds roughly 33% before JSON framing is counted.
+export const MAX_VALIDATION_PHOTO_BYTES = 3 * 1024 * 1024;
 
 export function detectImageType(buffer: Buffer): AllowedImageType | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -61,9 +63,12 @@ export function parseDataUriImage(input: string, maxBytes: number): ParsedImage 
   const declaredType = match[1].toLowerCase();
   if (!ALLOWED_IMAGE_TYPES.includes(declaredType as AllowedImageType)) return null;
 
+  const encoded = match[2].replace(/\s/g, "");
+  if (encoded.length > Math.ceil(maxBytes / 3) * 4 + 4) return null;
+
   let buffer: Buffer;
   try {
-    buffer = Buffer.from(match[2].replace(/\s/g, ""), "base64");
+    buffer = Buffer.from(encoded, "base64");
   } catch {
     return null;
   }

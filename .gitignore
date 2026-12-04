@@ -53,5 +53,4 @@ text.txt
 # runtime uploads (local storage driver)
 /public/uploads/
 /.uploads/
-
-.vercel
+/scratch/

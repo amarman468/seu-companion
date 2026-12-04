@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -20,8 +20,18 @@ import {
   registerServiceWorker,
   requestNotificationPermission,
   triggerAlarmDemo,
+  evaluateDueClassAlarms,
 } from "@/lib/alarm";
-import { getClasses, addClass, updateClass, deleteClass, getCourses, getFacultyList } from "./actions";
+import { getDhakaNow } from "@/lib/timezone";
+import {
+  getClasses,
+  addClass,
+  updateClass,
+  toggleClassAlarm,
+  deleteClass,
+  getCourses,
+  getFacultyList,
+} from "./actions";
 
 interface ClassItem {
   id: string;
@@ -37,33 +47,44 @@ interface ClassItem {
   alarmMinutesBefore: number;
 }
 
-
-
 const TIME_SLOTS = [
-  "08:00", "09:00", "10:00", "11:00", "12:00",
-  "13:00", "14:00", "15:00", "16:00", "17:00",
+  "08:00",
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "13:00",
+  "14:00",
+  "15:00",
+  "16:00",
+  "17:00",
+  "18:00",
+  "19:00",
+  "20:00",
 ];
 
 function getSlotPosition(time: string): number {
   const [h, m] = time.split(":").map(Number);
-  return (h - 8) * 60 + m;
+  return Math.max(0, (h - 8) * 60 + m);
 }
 
 function getSlotHeight(start: string, end: string): number {
-  return getSlotPosition(end) - getSlotPosition(start);
+  return Math.max(28, getSlotPosition(end) - getSlotPosition(start));
 }
 
 export default function RoutinePage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [courses, setCourses] = useState<{code: string, title: string, credits: number}[]>([]);
-  const [faculty, setFaculty] = useState<{id: string, name: string, designation: string | null, photoUrl: string|null}[]>([]);
+  const [courses, setCourses] = useState<{ code: string; title: string; credits: number }[]>([]);
+  const [faculty, setFaculty] = useState<
+    { id: string; name: string; designation: string | null; photoUrl: string | null }[]
+  >([]);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
-  const [selectedDay, setSelectedDay] = useState(new Date().getDay());
+  const [selectedDay, setSelectedDay] = useState(() => getDhakaNow().dayOfWeek);
   const [notifPermission, setNotifPermission] = useState<string>("default");
   const [alarmTested, setAlarmTested] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [, setIsLoading] = useState(false);
+  const [modalError, setModalError] = useState("");
 
   useEffect(() => {
     registerServiceWorker();
@@ -71,15 +92,32 @@ export default function RoutinePage() {
       const permission = Notification.permission;
       queueMicrotask(() => setNotifPermission(permission));
     }
-    
-    // Load data from server actions
-    Promise.all([getClasses(), getCourses(), getFacultyList()]).then(([clsRes, crsRes, facRes]) => {
-      if (clsRes.data) setClasses(clsRes.data as ClassItem[]);
-      if (crsRes.data) setCourses(crsRes.data);
-      if (facRes.data) setFaculty(facRes.data);
-      setIsLoading(false);
-    });
+
+    Promise.all([getClasses(), getCourses(), getFacultyList()]).then(
+      ([clsRes, crsRes, facRes]) => {
+        if (clsRes.data) {
+          setClasses(
+            clsRes.data.map((c) => ({
+              ...c,
+              courseCode: c.courseCode || "",
+              teacher: c.teacher || "",
+              room: c.room || "",
+            }))
+          );
+        }
+        if (crsRes.data) setCourses(crsRes.data);
+        if (facRes.data) setFaculty(facRes.data);
+      }
+    );
   }, []);
+
+  // Periodic alarm scheduler while Routine page is open
+  useEffect(() => {
+    if (classes.length === 0) return;
+    evaluateDueClassAlarms(classes);
+    const interval = setInterval(() => evaluateDueClassAlarms(classes), 30_000);
+    return () => clearInterval(interval);
+  }, [classes]);
 
   const [form, setForm] = useState<Omit<ClassItem, "id">>({
     courseName: "",
@@ -96,6 +134,7 @@ export default function RoutinePage() {
 
   const openAddModal = () => {
     setEditingClass(null);
+    setModalError("");
     setForm({
       courseName: "",
       courseCode: "",
@@ -113,11 +152,12 @@ export default function RoutinePage() {
 
   const openEditModal = (cls: ClassItem) => {
     setEditingClass(cls);
+    setModalError("");
     setForm({
       courseName: cls.courseName,
-      courseCode: cls.courseCode,
-      teacher: cls.teacher,
-      room: cls.room,
+      courseCode: cls.courseCode || "",
+      teacher: cls.teacher || "",
+      room: cls.room || "",
       dayOfWeek: cls.dayOfWeek,
       startTime: cls.startTime,
       endTime: cls.endTime,
@@ -129,23 +169,55 @@ export default function RoutinePage() {
   };
 
   const handleSave = async () => {
-    if (!form.courseName.trim()) return;
+    if (!form.courseCode.trim() || !form.courseName.trim()) {
+      setModalError("Both Course Code and Course Name are required.");
+      return;
+    }
+    if (form.endTime <= form.startTime) {
+      setModalError("End time must be later than start time.");
+      return;
+    }
+
+    setModalError("");
     setIsSaving(true);
 
     try {
       if (editingClass) {
         const res = await updateClass(editingClass.id, form);
         if (res.success && res.data) {
+          const d = res.data;
           setClasses((prev) =>
-            prev.map((c) => (c.id === editingClass.id ? (res.data as ClassItem) : c))
+            prev.map((c) =>
+              c.id === editingClass.id
+                ? {
+                    ...d,
+                    courseCode: d.courseCode || "",
+                    teacher: d.teacher || "",
+                    room: d.room || "",
+                  }
+                : c
+            )
           );
           setShowModal(false);
+        } else {
+          setModalError(res.error || "Failed to update class");
         }
       } else {
         const res = await addClass(form);
         if (res.success && res.data) {
-          setClasses((prev) => [...prev, res.data as ClassItem]);
+          const d = res.data;
+          setClasses((prev) => [
+            ...prev,
+            {
+              ...d,
+              courseCode: d.courseCode || "",
+              teacher: d.teacher || "",
+              room: d.room || "",
+            },
+          ]);
           setShowModal(false);
+        } else {
+          setModalError(res.error || "Failed to add class");
         }
       }
     } finally {
@@ -160,19 +232,22 @@ export default function RoutinePage() {
     }
   };
 
-  const toggleAlarm = (id: string) => {
+  const toggleAlarm = async (id: string) => {
+    const target = classes.find((c) => c.id === id);
+    if (!target) return;
+    const willEnable = !target.alarmEnabled;
+    if (willEnable) {
+      playAlarmSound();
+    }
     setClasses((prev) =>
-      prev.map((c) => {
-        if (c.id === id) {
-          const willEnable = !c.alarmEnabled;
-          if (willEnable) {
-            playAlarmSound();
-          }
-          return { ...c, alarmEnabled: willEnable };
-        }
-        return c;
-      })
+      prev.map((c) => (c.id === id ? { ...c, alarmEnabled: willEnable } : c))
     );
+    const res = await toggleClassAlarm(id, willEnable);
+    if (!res.success) {
+      setClasses((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, alarmEnabled: !willEnable } : c))
+      );
+    }
   };
 
   const handleTestAlarm = () => {
@@ -189,8 +264,47 @@ export default function RoutinePage() {
     }
   };
 
-  // Show 7 days for the routine
-  const workingDays = [0, 1, 2, 3, 4, 5, 6]; // Sun-Sat
+  const workingDays = [0, 1, 2, 3, 4, 5, 6];
+
+  // Side-by-side column positioning for overlapping classes on the selected day
+  const positionedDayClasses = useMemo(() => {
+    const dayItems = classes
+      .filter((c) => c.dayOfWeek === selectedDay)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+    const columns: ClassItem[][] = [];
+    const placement = new Map<string, { col: number; totalCols: number }>();
+
+    for (const item of dayItems) {
+      let placedCol = -1;
+      for (let colIdx = 0; colIdx < columns.length; colIdx++) {
+        const lastInCol = columns[colIdx][columns[colIdx].length - 1];
+        if (lastInCol.endTime <= item.startTime) {
+          columns[colIdx].push(item);
+          placedCol = colIdx;
+          break;
+        }
+      }
+      if (placedCol === -1) {
+        columns.push([item]);
+        placedCol = columns.length - 1;
+      }
+      placement.set(item.id, { col: placedCol, totalCols: 1 });
+    }
+
+    for (const item of dayItems) {
+      const p = placement.get(item.id)!;
+      const overlappingCount = dayItems.filter(
+        (other) => other.startTime < item.endTime && other.endTime > item.startTime
+      ).length;
+      p.totalCols = Math.max(1, Math.min(columns.length, overlappingCount));
+    }
+
+    return dayItems.map((item) => ({
+      cls: item,
+      ...(placement.get(item.id) || { col: 0, totalCols: 1 }),
+    }));
+  }, [classes, selectedDay]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -199,15 +313,14 @@ export default function RoutinePage() {
         <div>
           <h1 className="text-2xl font-bold">Class Routine</h1>
           <p className="text-text-secondary text-sm mt-1">
-            Manage your weekly class schedule with smart audio alarms and push alerts
+            Manage your weekly class schedule with smart audio alarms and browser alerts
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* Audio Chime Test */}
           <button
             onClick={handleTestAlarm}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-bg-card border border-border text-text-secondary hover:text-text-primary hover:border-accent/40 transition-all"
-            title="Test dual-tone alarm chime"
+            title="Test alarm chime"
           >
             {alarmTested ? (
               <>
@@ -222,7 +335,6 @@ export default function RoutinePage() {
             )}
           </button>
 
-          {/* Notification Permission Toggle */}
           <button
             onClick={handleEnableNotifications}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${
@@ -233,7 +345,7 @@ export default function RoutinePage() {
           >
             <Bell className="w-3.5 h-3.5 text-accent" />
             <span>
-              {notifPermission === "granted" ? "Alarms Active" : "Enable Push Alerts"}
+              {notifPermission === "granted" ? "Alarms Active" : "Enable Browser Alerts"}
             </span>
           </button>
 
@@ -248,14 +360,14 @@ export default function RoutinePage() {
       </div>
 
       {/* Day Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-2">
+      <div className="flex gap-2 overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar">
         {workingDays.map((day) => {
           const dayClasses = classes.filter((c) => c.dayOfWeek === day);
           return (
             <button
               key={day}
               onClick={() => setSelectedDay(day)}
-              className={`flex-shrink-0 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+              className={`flex-shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
                 selectedDay === day
                   ? "bg-primary/20 text-accent border border-primary/30"
                   : "glass text-text-secondary hover:text-text-primary"
@@ -263,9 +375,7 @@ export default function RoutinePage() {
             >
               {DAYS_OF_WEEK[day].slice(0, 3)}
               {dayClasses.length > 0 && (
-                <span className="ml-1.5 text-xs opacity-70">
-                  ({dayClasses.length})
-                </span>
+                <span className="ml-1.5 text-xs opacity-70">({dayClasses.length})</span>
               )}
             </button>
           );
@@ -273,79 +383,79 @@ export default function RoutinePage() {
       </div>
 
       {/* Schedule Grid */}
-      <div className="glass-card p-4 sm:p-6 overflow-x-auto">
-        <div className="relative min-h-[540px]" style={{ minWidth: "300px" }}>
-          {/* Time labels */}
+      <div className="glass-card p-3 sm:p-6 overflow-x-auto">
+        <div className="relative min-h-[750px]" style={{ minWidth: "280px" }}>
           {TIME_SLOTS.map((time) => (
             <div
               key={time}
-              className="absolute left-0 w-14 text-xs text-text-muted flex items-center"
+              className="absolute left-0 w-12 sm:w-14 text-[11px] sm:text-xs text-text-muted flex items-center"
               style={{ top: `${getSlotPosition(time)}px` }}
             >
               {time}
             </div>
           ))}
 
-          {/* Grid lines */}
           {TIME_SLOTS.map((time) => (
             <div
               key={`line-${time}`}
-              className="absolute left-16 right-0 border-t border-border/50"
+              className="absolute left-13 sm:left-16 right-0 border-t border-border/50"
               style={{ top: `${getSlotPosition(time)}px` }}
             />
           ))}
 
-          {/* Class blocks */}
-          <div className="absolute left-16 right-0 top-0">
+          <div className="absolute left-13 sm:left-16 right-0 top-0">
             <AnimatePresence>
-              {classes
-                .filter((c) => c.dayOfWeek === selectedDay)
-                .map((cls) => (
+              {positionedDayClasses.map(({ cls, col, totalCols }) => {
+                const widthPct = 100 / totalCols;
+                const leftPct = col * widthPct;
+                return (
                   <motion.div
                     key={cls.id}
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.9 }}
-                    className="absolute left-0 right-0 rounded-xl p-3 cursor-pointer group"
+                    className="absolute rounded-xl p-2.5 sm:p-3 cursor-pointer group overflow-hidden"
                     style={{
                       top: `${getSlotPosition(cls.startTime)}px`,
                       height: `${getSlotHeight(cls.startTime, cls.endTime)}px`,
+                      left: `${leftPct}%`,
+                      width: `calc(${widthPct}% - 4px)`,
                       backgroundColor: `${cls.color}20`,
                       borderLeft: `3px solid ${cls.color}`,
                     }}
                     onClick={() => openEditModal(cls)}
                   >
-                    <div className="flex items-start justify-between h-full">
+                    <div className="flex items-start justify-between gap-1.5 h-full">
                       <div className="min-w-0 flex-1">
-                        <p
-                          className="font-semibold text-sm truncate"
-                          style={{ color: cls.color }}
-                        >
+                        <p className="font-semibold text-xs sm:text-sm truncate" style={{ color: cls.color }}>
                           {cls.courseName}
                         </p>
-                        <p className="text-xs text-text-secondary mt-0.5">
+                        <p className="text-[11px] sm:text-xs text-text-secondary mt-0.5 truncate">
                           {cls.courseCode}
                         </p>
-                        <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
-                          <span className="flex items-center gap-1">
-                            <MapPin className="w-3 h-3" />
-                            {cls.room}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <User className="w-3 h-3" />
-                            {cls.teacher}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] sm:text-xs text-text-muted">
+                          {cls.room && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3 h-3 flex-shrink-0" />
+                              <span className="truncate">{cls.room}</span>
+                            </span>
+                          )}
+                          {cls.teacher && (
+                            <span className="flex items-center gap-1 min-w-0">
+                              <User className="w-3 h-3 flex-shrink-0" />
+                              <span className="truncate">{cls.teacher}</span>
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {/* Actions (visible on hover) */}
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-0.5 sm:gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleAlarm(cls.id);
+                            void toggleAlarm(cls.id);
                           }}
-                          className="p-1 rounded-lg hover:bg-white/10 transition"
+                          className="p-1.5 rounded-lg hover:bg-white/10 transition"
                           title={cls.alarmEnabled ? "Disable alarm" : "Enable alarm"}
                         >
                           {cls.alarmEnabled ? (
@@ -357,21 +467,22 @@ export default function RoutinePage() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDelete(cls.id);
+                            void handleDelete(cls.id);
                           }}
-                          className="p-1 rounded-lg hover:bg-danger/20 transition"
+                          className="p-1.5 rounded-lg hover:bg-danger/20 transition"
+                          title="Delete class"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-danger" />
                         </button>
                       </div>
                     </div>
                   </motion.div>
-                ))}
+                );
+              })}
             </AnimatePresence>
           </div>
 
-          {/* Empty state */}
-          {classes.filter((c) => c.dayOfWeek === selectedDay).length === 0 && (
+          {positionedDayClasses.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="text-center">
                 <Clock className="w-10 h-10 text-text-muted mx-auto mb-2" />
@@ -405,7 +516,7 @@ export default function RoutinePage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-6 w-full max-w-md max-h-[90vh] overflow-y-auto"
+              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold">
@@ -413,24 +524,29 @@ export default function RoutinePage() {
                 </h2>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                  className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
+              {modalError && (
+                <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
+                  {modalError}
+                </div>
+              )}
+
               <div className="space-y-4">
-                {/* Course Search & Auto-fill */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="col-span-1 sm:col-span-2">
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                      Select Course (Auto-fills Code & Name)
+                      Select Course (Auto-fills Code &amp; Name)
                     </label>
                     <select
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                       onChange={(e) => {
                         const code = e.target.value;
-                        const c = courses.find(c => c.code === code);
+                        const c = courses.find((x) => x.code === code);
                         if (c) {
                           setForm({ ...form, courseCode: c.code, courseName: c.title });
                         }
@@ -438,21 +554,21 @@ export default function RoutinePage() {
                       value={form.courseCode}
                     >
                       <option value="">-- Choose from Curriculum --</option>
-                      {courses.map(c => (
-                        <option key={c.code} value={c.code}>{c.code} - {c.title}</option>
+                      {courses.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} - {c.title}
+                        </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                      Course Code
+                      Course Code *
                     </label>
                     <input
                       type="text"
                       value={form.courseCode}
-                      onChange={(e) =>
-                        setForm({ ...form, courseCode: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
                       placeholder="CSE 203"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
@@ -464,17 +580,14 @@ export default function RoutinePage() {
                     <input
                       type="text"
                       value={form.courseName}
-                      onChange={(e) =>
-                        setForm({ ...form, courseName: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, courseName: e.target.value })}
                       placeholder="e.g. Data Structures"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
                 </div>
 
-                {/* Teacher & Room */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
                       Teacher
@@ -482,15 +595,13 @@ export default function RoutinePage() {
                     <input
                       type="text"
                       value={form.teacher}
-                      onChange={(e) =>
-                        setForm({ ...form, teacher: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, teacher: e.target.value })}
                       placeholder="Dr. Rahman"
                       list="faculty-list"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
                     <datalist id="faculty-list">
-                      {faculty.map(f => (
+                      {faculty.map((f) => (
                         <option key={f.id} value={f.name} />
                       ))}
                     </datalist>
@@ -502,25 +613,20 @@ export default function RoutinePage() {
                     <input
                       type="text"
                       value={form.room}
-                      onChange={(e) =>
-                        setForm({ ...form, room: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, room: e.target.value })}
                       placeholder="Room 401"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
                 </div>
 
-                {/* Day */}
                 <div>
                   <label className="block text-sm font-medium text-text-secondary mb-1.5">
                     Day
                   </label>
                   <select
                     value={form.dayOfWeek}
-                    onChange={(e) =>
-                      setForm({ ...form, dayOfWeek: Number(e.target.value) })
-                    }
+                    onChange={(e) => setForm({ ...form, dayOfWeek: Number(e.target.value) })}
                     className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                   >
                     {workingDays.map((day) => (
@@ -531,7 +637,6 @@ export default function RoutinePage() {
                   </select>
                 </div>
 
-                {/* Time */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
@@ -540,9 +645,7 @@ export default function RoutinePage() {
                     <input
                       type="time"
                       value={form.startTime}
-                      onChange={(e) =>
-                        setForm({ ...form, startTime: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, startTime: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
@@ -553,15 +656,12 @@ export default function RoutinePage() {
                     <input
                       type="time"
                       value={form.endTime}
-                      onChange={(e) =>
-                        setForm({ ...form, endTime: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, endTime: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
                 </div>
 
-                {/* Color Picker */}
                 <div>
                   <label className="block text-sm font-medium text-text-secondary mb-1.5">
                     Color
@@ -570,6 +670,7 @@ export default function RoutinePage() {
                     {CLASS_COLORS.map((color) => (
                       <button
                         key={color}
+                        type="button"
                         onClick={() => setForm({ ...form, color })}
                         className={`w-8 h-8 rounded-lg transition-all ${
                           form.color === color
@@ -582,8 +683,7 @@ export default function RoutinePage() {
                   </div>
                 </div>
 
-                {/* Alarm Settings */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-bg-card border border-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-bg-card border border-border">
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-accent" />
                     <span className="text-sm font-medium">Alarm</span>
@@ -597,7 +697,7 @@ export default function RoutinePage() {
                           alarmMinutesBefore: Number(e.target.value),
                         })
                       }
-                      className="px-2 py-1 rounded-lg bg-bg-dark border border-border text-xs text-text-primary focus:outline-none"
+                      className="px-2.5 py-1.5 rounded-lg bg-bg-dark border border-border text-xs text-text-primary focus:outline-none"
                     >
                       <option value={5}>5 min</option>
                       <option value={10}>10 min</option>
@@ -605,6 +705,7 @@ export default function RoutinePage() {
                       <option value={30}>30 min</option>
                     </select>
                     <button
+                      type="button"
                       onClick={() =>
                         setForm({
                           ...form,
@@ -624,15 +725,29 @@ export default function RoutinePage() {
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div className="flex gap-3 pt-2">
+                <div className="flex flex-wrap gap-2.5 pt-2">
+                  {editingClass && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleDelete(editingClass.id);
+                        setShowModal(false);
+                      }}
+                      className="px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Delete
+                    </button>
+                  )}
                   <button
+                    type="button"
                     onClick={() => setShowModal(false)}
                     className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
                   >
                     Cancel
                   </button>
                   <button
+                    type="button"
                     onClick={handleSave}
                     disabled={isSaving}
                     className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50"

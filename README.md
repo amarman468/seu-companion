@@ -6,7 +6,7 @@ An all-in-one academic and campus companion portal built specifically for Southe
 
 ## ✨ Features
 
-- **📅 Routine Planner & Advising Clash Solver:** Backtracking constraint satisfaction algorithm to generate 100% conflict-free class schedules with support for locking preferred sections and day-filtering.
+- **📅 Routine Planner & Advising Clash Solver:** Direct UMS advising table and compact text parsing, AI screenshot extraction, preference-based ranking (time window, gap limit, preferred days, favourite faculty, and sort modes), device-local routine bookmarks, side-by-side A/B comparison, PNG/PDF export, and one-click save to Class Routine with alarms.
 - **📊 CGPA Calculator & Academic History:** Full semester and course credit tracking with support for fractional lab credits (1.5, 0.75) and OCR transcript extraction via Google Gemini or OpenAI.
 - **🤖 Dual AI Academic Assistant:** Intelligent campus assistant equipped with SEU grading rules, syllabus policies, resource search, and automated task scheduling, plus offline fallback.
 - **🚌 Live GPS Bus Tracking:** Real-time university bus tracking with driver authentication (HMAC-signed session tokens), photo validation, and student live map tracking.
@@ -75,6 +75,14 @@ npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) to view the application.
 
+### 6. Deploying to Vercel
+1. Import this GitHub repository in Vercel, select `master` as the production branch, and keep the detected Next.js build settings. Pushes to `master` will then create production deployments.
+2. Create a PostgreSQL database with Neon or Supabase. Set `DATABASE_URL` to its pooled connection URL and `DIRECT_URL` to its direct connection URL in the Vercel production environment.
+3. Configure the production secrets from `.env.example` in Vercel. At minimum, set `NEXTAUTH_SECRET` (or `AUTH_SECRET`), `DRIVER_PIN`, and `DRIVER_TOKEN_SECRET`. AI and Google OAuth credentials are optional.
+4. Add a Vercel Blob store and configure its `BLOB_READ_WRITE_TOKEN`. Do not set `STORAGE_DRIVER=local` in Vercel; uploads need persistent Blob storage.
+
+Vercel runs `prisma migrate deploy` before production builds through the `vercel-build` script. Preview builds skip migrations; configure a separate preview database if previews need database access.
+
 ---
 
 ## 🧪 Testing & Quality Assurance
@@ -102,3 +110,10 @@ npm run build
 - **Ban Enforcement:** Banned users are rejected immediately on token evaluation by returning `null` from the JWT callback, cleanly clearing browser session cookies.
 - **Rate Limiting:** In-memory sliding window rate limits protect AI chat and OCR extraction endpoints from abuse.
 - **Security Headers:** Frame guard (`X-Frame-Options: DENY`), content sniffing protection (`X-Content-Type-Options: nosniff`), and strict referrer policy.
+
+---
+
+## 🙏 Acknowledgements
+
+- **[SEU Course Routine Generator](https://seuroutineplan.netlify.app/)** by Imtiaj Ahmed — inspiration for the advising clash solver and timetable matrix.
+- **[SEU Routine Builder](https://seu-routine-builder.ai.studio/)** — inspiration for UMS advising table import, preference-based routine ranking, saved routine bookmarks, and side-by-side routine comparison.

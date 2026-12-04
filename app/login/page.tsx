@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { signIn, getSession } from "next-auth/react";
+import { getHomePathForRole } from "@/lib/role-access";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -13,13 +14,20 @@ import {
   EyeOff,
   ArrowRight,
 } from "lucide-react";
+import { getAuthProviders } from "@/app/register/actions";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
 
+  useEffect(() => {
+    getAuthProviders()
+      .then((res) => setGoogleEnabled(res.google))
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -27,7 +35,7 @@ export default function LoginPage() {
     setError("");
 
     const formData = new FormData(e.currentTarget);
-    const email = formData.get("email") as string;
+    const email = (formData.get("email") as string)?.trim().toLowerCase();
     const password = formData.get("password") as string;
 
     try {
@@ -38,9 +46,15 @@ export default function LoginPage() {
       });
 
       if (res?.error) {
-        setError("Invalid email or password");
+        if (res.code === "account_suspended") {
+          setError("Your account has been suspended. Please contact SEU Companion administration.");
+        } else {
+          setError("Invalid email or password");
+        }
       } else {
-        router.push("/dashboard");
+        const session = await getSession();
+        router.push(getHomePathForRole(session?.user?.role));
+        router.refresh();
       }
     } catch {
       setError("An unexpected error occurred");
@@ -50,9 +64,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative px-4">
-      {/* Background */}
-      <div className="fixed inset-0 -z-10">
+    <div className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+      <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -left-[10%] w-[500px] h-[500px] rounded-full bg-primary/10 blur-[128px]" />
         <div className="absolute -bottom-[20%] -right-[10%] w-[400px] h-[400px] rounded-full bg-accent/8 blur-[128px]" />
       </div>
@@ -63,8 +76,7 @@ export default function LoginPage() {
         transition={{ duration: 0.5 }}
         className="w-full max-w-md"
       >
-        {/* Logo */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Link href="/" className="inline-flex items-center gap-2">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
               <GraduationCap className="w-6 h-6 text-white" />
@@ -78,18 +90,30 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Login Card */}
-        <div className="glass-card p-8">
-          {/* Regular Email Login */}
-
-          {/* Error Message */}
+        <div className="glass-card p-5 sm:p-8">
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-sm text-center">
+            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center">
               {error}
             </div>
           )}
 
-          {/* Email Login Form */}
+          {googleEnabled && (
+            <>
+              <button
+                type="button"
+                onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+                className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-primary text-sm font-medium transition-all mb-4"
+              >
+                Continue with Google
+              </button>
+              <div className="relative my-4 flex items-center justify-center">
+                <div className="border-t border-border w-full" />
+                <span className="px-3 text-xs text-text-muted bg-bg-card">or</span>
+                <div className="border-t border-border w-full" />
+              </div>
+            </>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
@@ -131,7 +155,8 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-secondary transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -159,7 +184,6 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* Sign Up Link */}
         <p className="text-center text-sm text-text-secondary mt-6">
           Don&apos;t have an account?{" "}
           <Link

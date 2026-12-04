@@ -64,7 +64,7 @@ export default function AssignmentsPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Assignments</h1>
           <p className="text-text-secondary text-sm mt-1">Track your deadlines</p>
@@ -82,7 +82,7 @@ export default function AssignmentsPage() {
           const config = statusConfig[col];
           const items = assignments.filter((a) => a.status === col);
           return (
-            <div key={col}>
+            <div key={col} className="min-w-0">
               <div className="flex items-center gap-2 mb-3">
                 <config.icon className="w-4 h-4" style={{ color: config.color }} />
                 <span className="text-sm font-semibold">{config.label}</span>
@@ -91,12 +91,18 @@ export default function AssignmentsPage() {
               <div className="space-y-3">
                 {items.map((item, i) => (
                   <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-card p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
-                    <h3 className="font-medium text-sm mb-1 pr-6">{item.title}</h3>
-                    <div className="flex items-center gap-2 text-xs text-text-muted">
-                      <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">{item.course}</span>
+                    <h3 className="font-medium text-sm mb-1.5 pr-8 break-words">{item.title}</h3>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                      {item.course && (
+                        <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">{item.course}</span>
+                      )}
                       <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{item.dueDate}</span>
                     </div>
-                    <button onClick={(e) => handleDelete(e, item.id)} className="absolute top-3 right-3 p-1 rounded hover:bg-danger/10 text-text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => handleDelete(e, item.id)}
+                      aria-label="Delete assignment"
+                      className="absolute top-2.5 right-2.5 p-1.5 rounded-lg hover:bg-danger/10 text-text-muted hover:text-danger opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                    >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </motion.div>
@@ -114,10 +120,10 @@ export default function AssignmentsPage() {
       {/* Add Task Modal */}
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg-dark/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card w-full max-w-md p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold">New Assignment</h2>
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-bg-dark/80 backdrop-blur-sm">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6">
+              <div className="flex items-center justify-between mb-5 sm:mb-6">
+                <h2 className="text-lg sm:text-xl font-bold">New Assignment</h2>
                 <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-bg-card-hover rounded-xl transition-all">
                   <X className="w-5 h-5 text-text-muted" />
                 </button>
@@ -127,7 +133,7 @@ export default function AssignmentsPage() {
                   <label className="block text-xs font-medium text-text-secondary mb-1.5">Title</label>
                   <input type="text" value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. Lab Report 1" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Course Code</label>
                     <input type="text" value={newTask.course} onChange={(e) => setNewTask({ ...newTask, course: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. CSE 101" />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect,  } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -14,8 +14,16 @@ import {
   Lightbulb,
   Wand2,
   Loader2,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
-import { GRADING_SCALE, getGradePoint, calculateGPA } from "@/lib/constants";
+import {
+  GRADING_SCALE,
+  CREDIT_OPTIONS,
+  getGradePoint,
+  calculateGPA,
+  calculateExactCGPA,
+} from "@/lib/constants";
 import { getSemesters, syncSemesters } from "./actions";
 import { getCourses } from "../routine/actions";
 
@@ -34,16 +42,22 @@ interface Semester {
   isOpen: boolean;
 }
 
-
-
-
 export default function CGPAPage() {
   const [semesters, setSemesters] = useState<Semester[]>([]);
-  const [courses, setCourses] = useState<{code: string, title: string, credits: number}[]>([]);
+  const [whatIfSnapshot, setWhatIfSnapshot] = useState<Semester[] | null>(null);
+  const [studentInfo, setStudentInfo] = useState({
+    name: "Student",
+    studentId: "N/A",
+    department: "General Academic",
+  });
+  const [courses, setCourses] = useState<{ code: string; title: string; credits: number }[]>([]);
   const [whatIfMode, setWhatIfMode] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -51,16 +65,68 @@ export default function CGPAPage() {
       if (semRes.data && semRes.data.length > 0) {
         setSemesters(semRes.data as Semester[]);
       } else {
-        setSemesters([{ id: Date.now().toString(), name: "Semester 1", isOpen: true, courses: [] }]);
+        setSemesters([
+          { id: Date.now().toString(), name: "Semester 1", isOpen: true, courses: [] },
+        ]);
+      }
+      if (semRes.student) {
+        setStudentInfo(semRes.student);
       }
       if (crsRes.data) setCourses(crsRes.data);
     });
   }, []);
 
+  const toggleWhatIfMode = () => {
+    if (!whatIfMode) {
+      // Deep snapshot real semesters so hypothetical edits can be discarded cleanly
+      setWhatIfSnapshot(JSON.parse(JSON.stringify(semesters)) as Semester[]);
+      setWhatIfMode(true);
+    } else {
+      if (whatIfSnapshot) {
+        setSemesters(whatIfSnapshot);
+      }
+      setWhatIfSnapshot(null);
+      setWhatIfMode(false);
+    }
+  };
+
   const handleSave = async () => {
+    if (whatIfMode) {
+      setStatusBanner({
+        type: "error",
+        text: "Exit What-If Mode before saving real transcript grades.",
+      });
+      return;
+    }
+
+    // Filter out untouched blank rows or surface clear validation feedback
+    const cleaned = semesters.map((s) => ({
+      ...s,
+      name: s.name.trim() || "Untitled Semester",
+      courses: s.courses.filter((c) => c.courseName.trim().length > 0),
+    }));
+
+    const hadEmptyCourse = semesters.some((s) =>
+      s.courses.some((c) => c.courseName.trim().length === 0)
+    );
+    if (hadEmptyCourse) {
+      setStatusBanner({
+        type: "error",
+        text: "Please enter a course name for every added course (or remove blank rows) before saving.",
+      });
+      return;
+    }
+
     setIsSaving(true);
+    setStatusBanner(null);
     try {
-      await syncSemesters(semesters);
+      const res = await syncSemesters(cleaned);
+      if (res.error) {
+        setStatusBanner({ type: "error", text: res.error });
+      } else {
+        setStatusBanner({ type: "success", text: "Grades saved successfully!" });
+        setTimeout(() => setStatusBanner(null), 3500);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -70,7 +136,17 @@ export default function CGPAPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.size > 3 * 1024 * 1024) {
+      setStatusBanner({
+        type: "error",
+        text: "Screenshot exceeds 3MB. Please upload a smaller image.",
+      });
+      e.target.value = "";
+      return;
+    }
+
     setIsExtracting(true);
+    setStatusBanner(null);
     const reader = new FileReader();
     reader.onload = async (event) => {
       const base64String = event.target?.result as string;
@@ -83,28 +159,54 @@ export default function CGPAPage() {
         });
 
         const result = await res.json();
-        if (result.data && Array.isArray(result.data)) {
-          // Map extracted data to Semester state format
-          const newSemesters = result.data.map((sem: any, index: number) => ({
-            id: Date.now().toString() + index,
+        if (res.ok && result.data && Array.isArray(result.data)) {
+          interface ExtractedCourse {
+            courseName?: string;
+            credits?: number;
+            grade?: string;
+            gradePoint?: number;
+          }
+          interface ExtractedSemester {
+            name?: string;
+            courses?: ExtractedCourse[];
+          }
+
+          const nowId = Date.now();
+          const newSemesters = (result.data as ExtractedSemester[]).map((sem, index) => ({
+            id: `${nowId}-${index}`,
             name: sem.name || `Semester ${semesters.length + index + 1}`,
             isOpen: true,
-            courses: (sem.courses || []).map((c: any, cIndex: number) => ({
-              id: Date.now().toString() + index + cIndex,
-              courseName: c.courseName || "Unknown Course",
-              credits: c.credits || 3,
-              grade: c.grade || "A",
-              gradePoint: c.gradePoint || getGradePoint(c.grade || "A"),
-            })),
+            courses: (sem.courses || []).map((c, cIndex) => {
+              const resolvedGrade = (c.grade || "A").trim().toUpperCase();
+              const resolvedPoint =
+                typeof c.gradePoint === "number" ? c.gradePoint : getGradePoint(resolvedGrade);
+              return {
+                id: `${nowId}-${index}-${cIndex}`,
+                courseName: c.courseName || "Unknown Course",
+                credits: typeof c.credits === "number" && c.credits > 0 ? c.credits : 3,
+                grade: resolvedGrade,
+                gradePoint: resolvedPoint,
+              };
+            }),
           }));
-          
-          setSemesters((prev) => [...newSemesters, ...prev]);
+
+          setSemesters((prev) => [...prev, ...newSemesters]);
+          setStatusBanner({
+            type: "success",
+            text: `Extracted ${newSemesters.length} semester(s) from UMS screenshot. Review and click Save Grades.`,
+          });
         } else {
-          alert(`Extraction failed: ${result.error || "Could not parse JSON. The AI might have struggled to read this image."}`);
+          setStatusBanner({
+            type: "error",
+            text: result.error || "Could not extract grades from this image.",
+          });
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error("Extraction error:", error);
-        alert(`Extraction failed: ${error.message || "An unexpected error occurred."}`);
+        setStatusBanner({
+          type: "error",
+          text: "Network error while extracting transcript grades.",
+        });
       } finally {
         setIsExtracting(false);
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -115,12 +217,12 @@ export default function CGPAPage() {
 
   const addSemester = () => {
     const newSemester: Semester = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: `Semester ${semesters.length + 1}`,
       courses: [],
       isOpen: true,
     };
-    setSemesters([newSemester, ...semesters]);
+    setSemesters((prev) => [...prev, newSemester]);
   };
 
   const addCourse = (semesterId: string) => {
@@ -132,7 +234,7 @@ export default function CGPAPage() {
               courses: [
                 ...s.courses,
                 {
-                  id: Date.now().toString(),
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                   courseName: "",
                   credits: 3,
                   grade: "A",
@@ -143,6 +245,10 @@ export default function CGPAPage() {
           : s
       )
     );
+  };
+
+  const updateSemesterName = (semesterId: string, name: string) => {
+    setSemesters((prev) => prev.map((s) => (s.id === semesterId ? { ...s, name } : s)));
   };
 
   const updateCourse = (
@@ -186,45 +292,25 @@ export default function CGPAPage() {
 
   const toggleSemester = (semesterId: string) => {
     setSemesters((prev) =>
-      prev.map((s) =>
-        s.id === semesterId ? { ...s, isOpen: !s.isOpen } : s
-      )
+      prev.map((s) => (s.id === semesterId ? { ...s, isOpen: !s.isOpen } : s))
     );
   };
 
-  const getSemesterGPA = (courses: CourseGrade[]) => {
-    if (courses.length === 0) return 0;
+  const getSemesterGPA = (semCourses: CourseGrade[]) => {
+    if (semCourses.length === 0) return 0;
     return calculateGPA(
-      courses.map((c) => ({ credits: c.credits, gradePoint: c.gradePoint }))
+      semCourses.map((c) => ({ credits: c.credits, gradePoint: c.gradePoint }))
     );
   };
 
-  const getTotalCredits = () => {
-    return semesters.reduce(
+  const getTotalCredits = () =>
+    semesters.reduce(
       (sum, s) => sum + s.courses.reduce((cs, c) => cs + c.credits, 0),
       0
     );
-  };
 
-  const getCGPA = () => {
-    const allSemesters = semesters
-      .filter((s) => s.courses.length > 0)
-      .map((s) => ({
-        gpa: getSemesterGPA(s.courses),
-        totalCredits: s.courses.reduce((sum, c) => sum + c.credits, 0),
-      }));
-    if (allSemesters.length === 0) return 0;
-    const totalCredits = allSemesters.reduce((s, sem) => s + sem.totalCredits, 0);
-    const weightedSum = allSemesters.reduce(
-      (s, sem) => s + sem.gpa * sem.totalCredits,
-      0
-    );
-    return totalCredits > 0
-      ? Number((weightedSum / totalCredits).toFixed(2))
-      : 0;
-  };
-
-  const cgpa = getCGPA();
+  // Exact course-weighted CGPA across all semesters (no double-rounding drift)
+  const cgpa = calculateExactCGPA(semesters);
   const totalCredits = getTotalCredits();
 
   const getGPAColor = (gpa: number) => {
@@ -247,8 +333,9 @@ export default function CGPAPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSave}
-            disabled={isSaving}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-medium hover:shadow-lg hover:shadow-emerald-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50"
+            disabled={isSaving || whatIfMode}
+            title={whatIfMode ? "Exit What-If Mode to save real grades" : "Save grades to account"}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-medium hover:shadow-lg hover:shadow-emerald-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSaving ? "Saving..." : "Save Grades"}
           </button>
@@ -260,7 +347,7 @@ export default function CGPAPage() {
             Export PDF
           </button>
           <button
-            onClick={() => setWhatIfMode(!whatIfMode)}
+            onClick={toggleWhatIfMode}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
               whatIfMode
                 ? "bg-accent/20 text-accent border border-accent/30"
@@ -268,14 +355,14 @@ export default function CGPAPage() {
             }`}
           >
             <Lightbulb className="w-4 h-4" />
-            What-If Mode
+            {whatIfMode ? "Exit What-If" : "What-If Mode"}
           </button>
-          
+
           <input
             type="file"
             ref={fileInputRef}
             onChange={handleFileUpload}
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/gif"
             className="hidden"
           />
           <button
@@ -295,7 +382,7 @@ export default function CGPAPage() {
               </>
             )}
           </button>
-          
+
           <button
             onClick={addSemester}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5"
@@ -306,35 +393,48 @@ export default function CGPAPage() {
         </div>
       </div>
 
+      {statusBanner && (
+        <div
+          className={`p-3.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+            statusBanner.type === "success"
+              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+              : "bg-danger/10 border-danger/30 text-danger"
+          }`}
+        >
+          {statusBanner.type === "success" ? (
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          )}
+          <span>{statusBanner.text}</span>
+        </div>
+      )}
+
       {/* CGPA Summary Card */}
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-6"
+        className="glass-card p-4 sm:p-6"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-text-muted uppercase tracking-wider font-medium">
-              Cumulative GPA
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm text-text-muted uppercase tracking-wider font-medium">
+              {whatIfMode ? "Simulated Cumulative GPA" : "Cumulative GPA"}
             </p>
             <div className="flex items-baseline gap-2 mt-1">
-              <span
-                className="text-5xl font-bold"
-                style={{ color: getGPAColor(cgpa) }}
-              >
+              <span className="text-4xl sm:text-5xl font-bold" style={{ color: getGPAColor(cgpa) }}>
                 {cgpa.toFixed(2)}
               </span>
               <span className="text-text-muted text-sm">/ 4.00</span>
             </div>
-            <p className="text-text-secondary text-sm mt-2">
+            <p className="text-text-secondary text-xs sm:text-sm mt-2">
               {totalCredits} credits completed • {semesters.length} semester
               {semesters.length !== 1 ? "s" : ""}
             </p>
           </div>
 
-          {/* GPA Ring */}
-          <div className="relative w-24 h-24 flex-shrink-0">
-            <svg className="w-full h-full -rotate-90">
+          <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0">
+            <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
               <circle
                 cx="48"
                 cy="48"
@@ -357,7 +457,7 @@ export default function CGPAPage() {
               />
             </svg>
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-lg font-bold" style={{ color: getGPAColor(cgpa) }}>
+              <span className="text-base sm:text-lg font-bold" style={{ color: getGPAColor(cgpa) }}>
                 {Math.round((cgpa / 4) * 100)}%
               </span>
             </div>
@@ -370,13 +470,20 @@ export default function CGPAPage() {
             animate={{ height: "auto", opacity: 1 }}
             className="mt-4 p-3 rounded-xl bg-accent/10 border border-accent/20"
           >
-            <div className="flex items-center gap-2 text-accent text-sm">
-              <Lightbulb className="w-4 h-4" />
-              <span className="font-medium">What-If Mode Active</span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-accent text-sm">
+              <div className="flex items-center gap-2">
+                <Lightbulb className="w-4 h-4 flex-shrink-0" />
+                <span className="font-medium">What-If Sandbox Active</span>
+              </div>
+              <button
+                onClick={toggleWhatIfMode}
+                className="text-xs underline hover:text-accent-glow self-start sm:self-auto"
+              >
+                Discard &amp; Restore Saved Grades
+              </button>
             </div>
             <p className="text-xs text-text-secondary mt-1">
-              Add a new semester and experiment with different grades to see how
-              they affect your CGPA.
+              Experiment freely with hypothetical semesters and grades. Your saved transcript will be restored when you exit What-If Mode.
             </p>
           </motion.div>
         )}
@@ -386,10 +493,7 @@ export default function CGPAPage() {
       <div className="space-y-4">
         {semesters.map((semester, si) => {
           const semGPA = getSemesterGPA(semester.courses);
-          const semCredits = semester.courses.reduce(
-            (sum, c) => sum + c.credits,
-            0
-          );
+          const semCredits = semester.courses.reduce((sum, c) => sum + c.credits, 0);
 
           return (
             <motion.div
@@ -399,33 +503,34 @@ export default function CGPAPage() {
               transition={{ delay: si * 0.05 }}
               className="glass-card overflow-hidden"
             >
-              {/* Semester Header */}
-              <button
-                onClick={() => toggleSemester(semester.id)}
-                className="w-full flex items-center justify-between p-4 hover:bg-bg-card-hover/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center"
+              <div className="w-full flex items-center justify-between p-3.5 sm:p-4 hover:bg-bg-card-hover/50 transition-colors gap-2">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleSemester(semester.id)}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                     style={{ backgroundColor: `${getGPAColor(semGPA)}15` }}
                   >
-                    <TrendingUp
-                      className="w-5 h-5"
-                      style={{ color: getGPAColor(semGPA) }}
+                    <TrendingUp className="w-5 h-5" style={{ color: getGPAColor(semGPA) }} />
+                  </button>
+                  <div className="text-left min-w-0 flex-1">
+                    <input
+                      type="text"
+                      value={semester.name}
+                      onChange={(e) => updateSemesterName(semester.id, e.target.value)}
+                      className="w-full min-w-0 font-semibold text-sm bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none text-text-primary truncate"
                     />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-semibold text-sm">{semester.name}</p>
                     <p className="text-xs text-text-muted">
                       {semester.courses.length} courses • {semCredits} credits
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span
-                    className="text-lg font-bold"
-                    style={{ color: getGPAColor(semGPA) }}
-                  >
+                <button
+                  type="button"
+                  onClick={() => toggleSemester(semester.id)}
+                  className="flex items-center gap-2 sm:gap-3 pl-2 flex-shrink-0"
+                >
+                  <span className="text-base sm:text-lg font-bold" style={{ color: getGPAColor(semGPA) }}>
                     {semGPA.toFixed(2)}
                   </span>
                   {semester.isOpen ? (
@@ -433,10 +538,9 @@ export default function CGPAPage() {
                   ) : (
                     <ChevronDown className="w-4 h-4 text-text-muted" />
                   )}
-                </div>
-              </button>
+                </button>
+              </div>
 
-              {/* Courses */}
               <AnimatePresence>
                 {semester.isOpen && (
                   <motion.div
@@ -445,9 +549,8 @@ export default function CGPAPage() {
                     exit={{ height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="px-4 pb-4 space-y-2">
-                      {/* Header Row */}
-                      <div className="grid grid-cols-12 gap-2 text-xs text-text-muted font-medium px-1">
+                    <div className="px-3.5 sm:px-4 pb-4 space-y-2.5 sm:space-y-2">
+                      <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-text-muted font-medium px-1">
                         <span className="col-span-5">Course</span>
                         <span className="col-span-2 text-center">Credits</span>
                         <span className="col-span-2 text-center">Grade</span>
@@ -455,97 +558,113 @@ export default function CGPAPage() {
                         <span className="col-span-1" />
                       </div>
 
-                      {semester.courses.map((course) => (
-                        <div
-                          key={course.id}
-                          className="grid grid-cols-12 gap-2 items-center"
-                        >
-                          <div className="col-span-5">
-                            <input
-                              type="text"
-                              list="course-list"
-                              value={course.courseName}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                updateCourse(semester.id, course.id, "courseName", val);
-                                const matched = courses.find(c => `${c.code} - ${c.title}` === val);
-                                if (matched) {
-                                  updateCourse(semester.id, course.id, "credits", matched.credits);
-                                }
-                              }}
-                              placeholder="Course name"
-                              className="w-full px-3 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
-                            />
-                            <datalist id="course-list">
-                              {courses.map(c => (
-                                <option key={c.code} value={`${c.code} - ${c.title}`} />
-                              ))}
-                            </datalist>
-                          </div>
-                          <div className="col-span-2">
-                            <select
-                              value={course.credits}
-                              onChange={(e) =>
-                                updateCourse(
-                                  semester.id,
-                                  course.id,
-                                  "credits",
-                                  Number(e.target.value)
-                                )
-                              }
-                              className="w-full px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-center focus:outline-none focus:border-primary-light transition-all"
-                            >
-                              {[1, 1.5, 2, 3, 4].map((c) => (
-                                <option key={c} value={c}>
-                                  {c}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="col-span-2">
-                            <select
-                              value={course.grade}
-                              onChange={(e) =>
-                                updateCourse(
-                                  semester.id,
-                                  course.id,
-                                  "grade",
-                                  e.target.value
-                                )
-                              }
-                              className="w-full px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-center focus:outline-none focus:border-primary-light transition-all"
-                            >
-                              {GRADING_SCALE.map((g) => (
-                                <option key={g.grade} value={g.grade}>
-                                  {g.grade}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="col-span-2 text-center">
-                            <span
-                              className="text-sm font-medium"
-                              style={{
-                                color: getGPAColor(course.gradePoint),
-                              }}
-                            >
-                              {course.gradePoint.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="col-span-1 text-center">
-                            <button
-                              onClick={() =>
-                                deleteCourse(semester.id, course.id)
-                              }
-                              className="p-1 rounded-lg hover:bg-danger/20 text-text-muted hover:text-danger transition-all"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                      {semester.courses.map((course) => {
+                        const creditList = CREDIT_OPTIONS.includes(
+                          course.credits as (typeof CREDIT_OPTIONS)[number]
+                        )
+                          ? [...CREDIT_OPTIONS]
+                          : [...CREDIT_OPTIONS, course.credits].sort((a, b) => a - b);
 
-                      {/* Add Course + Delete Semester */}
+                        return (
+                          <div
+                            key={course.id}
+                            className="p-3 sm:p-0 rounded-xl sm:rounded-none bg-bg-card/40 sm:bg-transparent border border-border/60 sm:border-0 space-y-2.5 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center"
+                          >
+                            <div className="flex items-center gap-2 sm:col-span-5">
+                              <input
+                                type="text"
+                                list="course-list"
+                                value={course.courseName}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  updateCourse(semester.id, course.id, "courseName", val);
+                                  const matched = courses.find(
+                                    (c) => `${c.code} - ${c.title}` === val
+                                  );
+                                  if (matched) {
+                                    updateCourse(semester.id, course.id, "credits", matched.credits);
+                                  }
+                                }}
+                                placeholder="Course code or name"
+                                className="flex-1 min-w-0 w-full px-3 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => deleteCourse(semester.id, course.id)}
+                                aria-label="Remove course"
+                                className="sm:hidden p-2 rounded-lg bg-bg-card border border-border text-text-muted hover:text-danger hover:border-danger/40 transition-all flex-shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 items-center sm:contents">
+                              <div className="sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                  Credits
+                                </span>
+                                <select
+                                  value={course.credits}
+                                  onChange={(e) =>
+                                    updateCourse(
+                                      semester.id,
+                                      course.id,
+                                      "credits",
+                                      Number(e.target.value)
+                                    )
+                                  }
+                                  className="w-full px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-center focus:outline-none focus:border-primary-light transition-all"
+                                >
+                                  {creditList.map((c) => (
+                                    <option key={c} value={c}>
+                                      {c}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                  Grade
+                                </span>
+                                <select
+                                  value={course.grade}
+                                  onChange={(e) =>
+                                    updateCourse(semester.id, course.id, "grade", e.target.value)
+                                  }
+                                  className="w-full px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-center focus:outline-none focus:border-primary-light transition-all"
+                                >
+                                  {GRADING_SCALE.map((g) => (
+                                    <option key={g.grade} value={g.grade}>
+                                      {g.grade}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="sm:col-span-2 text-center">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                  Points
+                                </span>
+                                <span
+                                  className="inline-block py-2 sm:py-0 text-sm font-semibold"
+                                  style={{ color: getGPAColor(course.gradePoint) }}
+                                >
+                                  {course.gradePoint.toFixed(2)}
+                                </span>
+                              </div>
+                              <div className="hidden sm:block sm:col-span-1 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => deleteCourse(semester.id, course.id)}
+                                  aria-label="Remove course"
+                                  className="p-1.5 rounded-lg hover:bg-danger/20 text-text-muted hover:text-danger transition-all"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                       <div className="flex items-center justify-between pt-2">
                         <button
                           onClick={() => addCourse(semester.id)}
@@ -569,6 +688,11 @@ export default function CGPAPage() {
             </motion.div>
           );
         })}
+        <datalist id="course-list">
+          {courses.map((c) => (
+            <option key={c.code} value={`${c.code} - ${c.title}`} />
+          ))}
+        </datalist>
       </div>
 
       {/* Grading Scale Reference */}
@@ -586,9 +710,7 @@ export default function CGPAPage() {
               <span className="text-sm font-bold" style={{ color: getGPAColor(g.point) }}>
                 {g.grade}
               </span>
-              <span className="block text-xs text-text-muted">
-                {g.point.toFixed(2)}
-              </span>
+              <span className="block text-xs text-text-muted">{g.point.toFixed(2)}</span>
             </div>
           ))}
         </div>
@@ -596,13 +718,12 @@ export default function CGPAPage() {
 
       {/* Export / Transcript Modal */}
       {showExportModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-6 shadow-2xl"
+            className="cgpa-transcript-modal bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-2xl"
           >
-            {/* Header */}
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
                 <h2 className="text-lg font-bold text-text-primary">Academic Grade Report</h2>
@@ -610,87 +731,83 @@ export default function CGPAPage() {
               </div>
               <button
                 onClick={() => setShowExportModal(false)}
-                className="p-1 rounded-lg hover:bg-bg-card text-text-muted hover:text-text-primary"
+                className="p-1.5 rounded-lg hover:bg-bg-card text-text-muted hover:text-text-primary"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Printable Transcript Card */}
-            <div className="bg-bg-card p-6 rounded-xl border border-border space-y-5 print:border-none">
+            <div className="cgpa-transcript-content bg-bg-card p-4 sm:p-6 rounded-xl border border-border space-y-5 print:border-none">
               <div className="text-center border-b border-border/80 pb-4 space-y-1">
-                <h3 className="text-xl font-bold tracking-wide text-text-primary">
+                <h3 className="text-lg sm:text-xl font-bold tracking-wide text-text-primary">
                   SOUTHEAST UNIVERSITY
                 </h3>
                 <p className="text-xs text-text-muted">
-                  251/A & 252, Tejgaon I/A, Dhaka-1208, Bangladesh
+                  251/A &amp; 252, Tejgaon I/A, Dhaka-1208, Bangladesh
                 </p>
                 <div className="inline-block mt-2 px-3 py-1 rounded bg-primary/20 text-accent text-xs font-semibold uppercase tracking-wider">
                   Unofficial Grade Sheet
                 </div>
               </div>
 
-              {/* Student Details */}
-              <div className="grid grid-cols-2 gap-3 text-xs bg-bg-dark/50 p-3 rounded-lg border border-border/50">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs bg-bg-dark/50 p-3 rounded-lg border border-border/50">
                 <div>
                   <span className="text-text-muted">Student Name: </span>
-                  <strong className="text-text-primary">Arman Sheikh</strong>
+                  <strong className="text-text-primary break-words">{studentInfo.name}</strong>
                 </div>
                 <div>
                   <span className="text-text-muted">Student ID: </span>
-                  <strong className="text-accent font-mono">2021000000045</strong>
+                  <strong className="text-accent font-mono">{studentInfo.studentId}</strong>
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <span className="text-text-muted">Department: </span>
-                  <strong className="text-text-primary">Computer Science & Engineering</strong>
-                </div>
-                <div>
-                  <span className="text-text-muted">Degree: </span>
-                  <strong className="text-text-primary">B.Sc. in CSE</strong>
+                  <strong className="text-text-primary break-words">{studentInfo.department}</strong>
                 </div>
               </div>
 
-              {/* Semesters and Courses */}
               <div className="space-y-4">
                 {semesters.map((sem) => (
                   <div key={sem.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-text-primary border-b border-border/40 pb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-text-primary border-b border-border/40 pb-1">
                       <span>{sem.name}</span>
                       <span className="text-accent">
                         Semester GPA: {getSemesterGPA(sem.courses).toFixed(2)}
                       </span>
                     </div>
 
-                    <table className="w-full text-xs text-left">
-                      <thead>
-                        <tr className="text-text-muted border-b border-border/30">
-                          <th className="py-1">Course Title</th>
-                          <th className="py-1 text-center">Credits</th>
-                          <th className="py-1 text-center">Grade</th>
-                          <th className="py-1 text-right">Points</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/20">
-                        {sem.courses.map((c) => (
-                          <tr key={c.id}>
-                            <td className="py-1.5 text-text-secondary">{c.courseName}</td>
-                            <td className="py-1.5 text-center text-text-muted">{c.credits}</td>
-                            <td className="py-1.5 text-center font-bold text-text-primary">
-                              {c.grade}
-                            </td>
-                            <td className="py-1.5 text-right font-mono text-accent">
-                              {(c.credits * c.gradePoint).toFixed(2)}
-                            </td>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left min-w-[280px]">
+                        <thead>
+                          <tr className="text-text-muted border-b border-border/30">
+                            <th className="py-1 pr-2">Course Title</th>
+                            <th className="py-1 px-1 text-center">Credits</th>
+                            <th className="py-1 px-1 text-center">Grade</th>
+                            <th className="py-1 pl-1 text-right">Points</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-border/20">
+                          {sem.courses.map((c) => (
+                            <tr key={c.id}>
+                              <td className="py-1.5 pr-2 text-text-secondary break-words">
+                                {c.courseName}
+                              </td>
+                              <td className="py-1.5 px-1 text-center text-text-muted">{c.credits}</td>
+                              <td className="py-1.5 px-1 text-center font-bold text-text-primary">
+                                {c.grade}
+                              </td>
+                              <td className="py-1.5 pl-1 text-right font-mono text-accent">
+                                {(c.credits * c.gradePoint).toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 ))}
               </div>
 
-              {/* Summary Footer */}
-              <div className="flex items-center justify-between pt-4 border-t border-border bg-bg-dark/40 p-3 rounded-lg">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-4 border-t border-border bg-bg-dark/40 p-3 rounded-lg">
                 <div>
                   <span className="text-xs text-text-muted">Total Credits Earned: </span>
                   <strong className="text-sm text-text-primary">{totalCredits}</strong>
@@ -704,17 +821,16 @@ export default function CGPAPage() {
               </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="no-print flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
               <button
                 onClick={() => setShowExportModal(false)}
-                className="px-4 py-2 rounded-xl text-sm font-medium border border-border text-text-secondary hover:text-text-primary"
+                className="px-4 py-2.5 sm:py-2 rounded-xl text-sm font-medium border border-border text-text-secondary hover:text-text-primary"
               >
                 Close
               </button>
               <button
                 onClick={() => window.print()}
-                className="px-5 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white flex items-center gap-2 shadow-lg"
+                className="px-5 py-2.5 sm:py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white flex items-center justify-center gap-2 shadow-lg"
               >
                 <Download className="w-4 h-4" />
                 Print / Save PDF

@@ -36,6 +36,13 @@ const MIME_EXTENSIONS: Record<string, string> = {
 
 export function storageDriver(): StorageDriver {
   const configured = process.env.STORAGE_DRIVER?.toLowerCase();
+  if (process.env.VERCEL && configured === "local") {
+    throw new Error("Local file storage is not supported on Vercel. Configure private Blob storage.");
+  }
+  if (process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN && !process.env.VERCEL_OIDC_TOKEN) {
+    throw new Error("Vercel storage is not configured. Set BLOB_READ_WRITE_TOKEN or enable Blob OIDC.");
+  }
+  if (process.env.VERCEL) return "vercel";
   if (configured === "local" || configured === "vercel") return configured;
   return process.env.BLOB_READ_WRITE_TOKEN ? "vercel" : "local";
 }
@@ -106,6 +113,17 @@ export async function putPrivateImage(
   return { key };
 }
 
+function resolveWithinRoot(root: string, key: string): string | null {
+  const normalized = key.replace(/^\/+/, "");
+  if (!normalized || normalized.includes("\0")) return null;
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(resolvedRoot, normalized);
+  if (resolvedTarget === resolvedRoot || !resolvedTarget.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+  return resolvedTarget;
+}
+
 export async function readPrivateFile(
   key: string,
 ): Promise<{ stream: ReadableStream<Uint8Array>; contentType: string } | null> {
@@ -116,9 +134,8 @@ export async function readPrivateFile(
     return { stream: result.stream, contentType: result.blob.contentType };
   }
 
-  const normalized = key.replace(/^\/+/, "");
-  const target = path.join(localPrivateRoot(), normalized);
-  if (!target.startsWith(localPrivateRoot())) return null;
+  const target = resolveWithinRoot(localPrivateRoot(), key);
+  if (!target) return null;
 
   try {
     const buffer = await readFile(target);
@@ -128,11 +145,12 @@ export async function readPrivateFile(
         controller.close();
       },
     });
-    const contentType = normalized.endsWith(".png")
+    const lower = target.toLowerCase();
+    const contentType = lower.endsWith(".png")
       ? "image/png"
-      : normalized.endsWith(".webp")
+      : lower.endsWith(".webp")
         ? "image/webp"
-        : normalized.endsWith(".gif")
+        : lower.endsWith(".gif")
           ? "image/gif"
           : "image/jpeg";
     return { stream, contentType };
@@ -150,12 +168,13 @@ export async function deleteStoredFile(key: string): Promise<void> {
     return;
   }
 
-  const normalized = key.replace(/^\/+/, "");
-  const publicTarget = path.join(localPublicRoot(), normalized);
-  const privateTarget = path.join(localPrivateRoot(), normalized);
+  const targets = [
+    resolveWithinRoot(localPublicRoot(), key),
+    resolveWithinRoot(localPrivateRoot(), key),
+  ].filter((t): t is string => t !== null);
 
   await Promise.all(
-    [publicTarget, privateTarget].map(async (target) => {
+    targets.map(async (target) => {
       try {
         await unlink(target);
       } catch {

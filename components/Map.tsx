@@ -1,26 +1,21 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-});
+function createBusDivIcon(label: string) {
+  const safeLabel = label.replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 8) || "BUS";
+  return L.divIcon({
+    className: "seu-bus-marker",
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:#f59e0b;color:#0f1724;font-weight:800;font-size:11px;border:3px solid #0f1724;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${safeLabel}</div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -18],
+  });
+}
 
-// Custom Bus Icon
-const busIcon = new L.Icon({
-  iconUrl: 'https://cdn-icons-png.flaticon.com/512/3448/3448339.png', // Temporary bus icon url
-  iconSize: [32, 32],
-  iconAnchor: [16, 16],
-  popupAnchor: [0, -16],
-});
-
-interface MapProps {
+export interface MapProps {
   locations: {
     id?: string;
     routeId: string;
@@ -31,23 +26,38 @@ interface MapProps {
   }[];
 }
 
-// Center map on the first available location or default to Dhaka
 function MapAutoCenter({ locations }: { locations: MapProps["locations"] }) {
   const map = useMap();
+  const routeSet = locations.map((location) => location.routeId).sort().join(",");
   useEffect(() => {
-    if (locations.length > 0) {
+    if (locations.length === 1) {
       map.flyTo([locations[0].latitude, locations[0].longitude], 14, { animate: true });
+    } else if (locations.length > 1) {
+      const bounds = L.latLngBounds(locations.map((l) => [l.latitude, l.longitude] as [number, number]));
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
     }
-  }, [locations, map]);
+  // Recenter when the set of active routes changes, not on every GPS coordinate refresh.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeSet, map]);
   return null;
 }
 
 export default function Map({ locations }: MapProps) {
-  // Default center: Dhaka
-  const defaultCenter: [number, number] = [23.8103, 90.4125];
+  // Default center: SEU Permanent Campus (Tejgaon, Dhaka)
+  const defaultCenter: [number, number] = [23.7697, 90.4044];
+
+  const iconsByRoute = useMemo(() => {
+    const map = new globalThis.Map<string, L.DivIcon>();
+    for (const loc of locations) {
+      if (!map.has(loc.routeId)) {
+        map.set(loc.routeId, createBusDivIcon(`R${loc.routeId}`));
+      }
+    }
+    return map;
+  }, [locations]);
 
   return (
-    <div className="h-[400px] w-full rounded-xl overflow-hidden border border-border shadow-inner">
+    <div className="h-[280px] sm:h-[360px] lg:h-[420px] w-full rounded-xl overflow-hidden border border-border shadow-inner">
       <MapContainer
         center={defaultCenter}
         zoom={12}
@@ -58,17 +68,19 @@ export default function Map({ locations }: MapProps) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MapAutoCenter locations={locations} />
-        
+
         {locations.map((loc) => (
-          <Marker 
-            key={loc.id || loc.routeId} 
+          <Marker
+            key={loc.id || loc.routeId}
             position={[loc.latitude, loc.longitude]}
-            icon={busIcon}
+            icon={iconsByRoute.get(loc.routeId) || createBusDivIcon("BUS")}
           >
             <Popup className="rounded-xl overflow-hidden">
-              <div className="font-semibold">{loc.routeName || loc.routeId}</div>
-              <div className="text-xs text-gray-500 mt-1">Live Tracking Active</div>
-              {loc.speed && <div className="text-xs mt-1">Speed: {Math.round(loc.speed * 3.6)} km/h</div>}
+              <div className="font-semibold">{loc.routeName || `Route ${loc.routeId}`}</div>
+              <div className="text-xs text-gray-500 mt-1">Live GPS Active</div>
+              {loc.speed != null && (
+                <div className="text-xs mt-1">Speed: {Math.round(loc.speed * 3.6)} km/h</div>
+              )}
             </Popup>
           </Marker>
         ))}
