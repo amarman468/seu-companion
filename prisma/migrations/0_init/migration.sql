@@ -404,4 +404,3 @@ ALTER TABLE "_DepartmentToFaculty" ADD CONSTRAINT "_DepartmentToFaculty_A_fkey" 
 
 -- AddForeignKey
 ALTER TABLE "_DepartmentToFaculty" ADD CONSTRAINT "_DepartmentToFaculty_B_fkey" FOREIGN KEY ("B") REFERENCES "Faculty"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
