@@ -115,6 +115,9 @@ export default function AdvisingPlannerPage() {
 
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [extractProgress, setExtractProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const hydratedRef = useRef(false);
@@ -330,44 +333,102 @@ export default function AdvisingPlannerPage() {
     showToast("Loaded sample UMS advising catalog and ranked routines.");
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      setError("Image exceeds 3MB limit.");
-      e.target.value = "";
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Could not read image"));
+      };
+      reader.onerror = () => reject(new Error("Could not read image"));
+      reader.onabort = () => reject(new Error("Image read cancelled"));
+      reader.readAsDataURL(file);
+    });
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (selectedFiles.length === 0) return;
+
+    const MAX_BATCH = 10;
+    const filesToProcess = selectedFiles.slice(0, MAX_BATCH);
+    const warnings: string[] = [];
+    if (selectedFiles.length > MAX_BATCH) {
+      warnings.push(`Only the first ${MAX_BATCH} images were processed (limit ${MAX_BATCH} per upload).`);
+    }
+
+    const validFiles: File[] = [];
+    for (const file of filesToProcess) {
+      if (file.size > 3 * 1024 * 1024) {
+        warnings.push(`"${file.name}" skipped (exceeds 3MB limit).`);
+      } else {
+        validFiles.push(file);
+      }
+    }
+
+    if (validFiles.length === 0) {
+      setError(warnings.join(" "));
       return;
     }
+
     setIsExtracting(true);
+    setExtractProgress({ done: 0, total: validFiles.length });
     setError("");
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const base64 = event.target?.result;
-      try {
-        const res = await fetch("/api/ai/extract-routine", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64: base64 }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.text) {
-          setRawText((prev) => (prev ? `${prev}\n${data.text}` : data.text));
-          applyParsedText(data.text, "merge");
-        } else {
-          setError(data.error || "Failed to extract routine from image.");
+
+    const extractedChunks: string[] = [];
+    let failedCount = 0;
+
+    try {
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        try {
+          const base64 = await readFileAsDataUrl(file);
+          const res = await fetch("/api/ai/extract-routine", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageBase64: base64 }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && typeof data.text === "string" && data.text.trim()) {
+            extractedChunks.push(data.text.trim());
+          } else {
+            failedCount++;
+            warnings.push(
+              `"${file.name}": ${data.error || "failed to extract routine text."}`
+            );
+            if (res.status === 429) {
+              break;
+            }
+          }
+        } catch {
+          failedCount++;
+          warnings.push(`"${file.name}": network or file read error.`);
+        } finally {
+          setExtractProgress({ done: i + 1, total: validFiles.length });
         }
-      } catch {
-        setError("Network error while extracting image.");
       }
+
+      if (extractedChunks.length > 0) {
+        const combinedText = extractedChunks.join("\n");
+        setRawText((prev) => (prev ? `${prev}\n${combinedText}` : combinedText));
+        applyParsedText(combinedText, "merge");
+        if (warnings.length > 0) {
+          setError(
+            `Extracted ${extractedChunks.length}/${validFiles.length} image(s). ${warnings.slice(0, 3).join(" ")}`
+          );
+        }
+      } else {
+        setError(
+          warnings[0] ||
+            (failedCount > 0
+              ? "Failed to extract routine from the selected images."
+              : "No text found in the selected images.")
+        );
+      }
+    } finally {
       setIsExtracting(false);
-      e.target.value = "";
-    };
-    reader.onerror = () => {
-      setError("Could not read the selected image.");
-      setIsExtracting(false);
-      e.target.value = "";
-    };
-    reader.readAsDataURL(file);
+      setExtractProgress(null);
+    }
   };
 
   const handleBuildAndRank = () => {
@@ -795,15 +856,23 @@ export default function AdvisingPlannerPage() {
                     }`}
                   >
                     <Sparkles className="w-4 h-4" />
-                    {isExtracting ? "EXTRACTING..." : "AI EXTRACT IMAGE"}
+                    {isExtracting
+                      ? extractProgress && extractProgress.total > 1
+                        ? `EXTRACTING ${extractProgress.done}/${extractProgress.total}...`
+                        : "EXTRACTING..."
+                      : "AI EXTRACT IMAGES"}
                     <input
                       type="file"
+                      multiple
                       accept="image/jpeg,image/png,image/webp,image/gif"
                       className="hidden"
                       onChange={handleImageUpload}
                       disabled={isExtracting}
                     />
                   </label>
+                  <p className="mt-1.5 text-center text-[10px] text-gray-500">
+                    Select 1 or multiple screenshots (up to 10, max 3MB each)
+                  </p>
                 </div>
               </div>
 

@@ -58,6 +58,9 @@ export default function CGPAPage() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [extractProgress, setExtractProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(
@@ -202,97 +205,157 @@ export default function CGPAPage() {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Could not read image"));
+      };
+      reader.onerror = () => reject(new Error("Could not read image"));
+      reader.onabort = () => reject(new Error("Image read cancelled"));
+      reader.readAsDataURL(file);
+    });
 
-    if (file.size > 3 * 1024 * 1024) {
-      setStatusBanner({
-        type: "error",
-        text: "Screenshot exceeds 3MB. Please upload a smaller image.",
-      });
-      e.target.value = "";
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files ?? []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (selectedFiles.length === 0) return;
+
+    const MAX_BATCH = 10;
+    const filesToProcess = selectedFiles.slice(0, MAX_BATCH);
+    const warnings: string[] = [];
+    if (selectedFiles.length > MAX_BATCH) {
+      warnings.push(`Only the first ${MAX_BATCH} screenshots were processed (limit ${MAX_BATCH}).`);
+    }
+
+    const validFiles: File[] = [];
+    for (const file of filesToProcess) {
+      if (file.size > 3 * 1024 * 1024) {
+        warnings.push(`"${file.name}" skipped (exceeds 3MB limit).`);
+      } else {
+        validFiles.push(file);
+      }
+    }
+
+    if (validFiles.length === 0) {
+      setStatusBanner({ type: "error", text: warnings.join(" ") });
       return;
     }
 
-    setIsExtracting(true);
-    setStatusBanner(null);
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const base64String = event.target?.result as string;
+    interface ExtractedCourse {
+      courseName?: string;
+      credits?: number;
+      grade?: string;
+      gradePoint?: number;
+    }
+    interface ExtractedSemester {
+      name?: string;
+      courses?: ExtractedCourse[];
+    }
 
-      try {
-        const res = await fetch("/api/ai/extract-cgpa", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64: base64String }),
+    setIsExtracting(true);
+    setExtractProgress({ done: 0, total: validFiles.length });
+    setStatusBanner(null);
+
+    const allExtracted: ExtractedSemester[] = [];
+    let succeededImages = 0;
+
+    try {
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        try {
+          const base64String = await readFileAsDataUrl(file);
+          const res = await fetch("/api/ai/extract-cgpa", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageBase64: base64String }),
+          });
+          const result = await res.json().catch(() => ({}));
+          if (res.ok && Array.isArray(result.data) && result.data.length > 0) {
+            allExtracted.push(...(result.data as ExtractedSemester[]));
+            succeededImages++;
+          } else {
+            warnings.push(
+              `"${file.name}": ${result.error || "could not extract grades from this image."}`
+            );
+            if (res.status === 429) break;
+          }
+        } catch (error: unknown) {
+          console.error("Extraction error:", error);
+          warnings.push(`"${file.name}": network or file read error.`);
+        } finally {
+          setExtractProgress({ done: i + 1, total: validFiles.length });
+        }
+      }
+
+      if (allExtracted.length > 0) {
+        const nowId = Date.now();
+        // Merge split screenshots belonging to the same semester name
+        const mergedExtracted: ExtractedSemester[] = [];
+        for (const sem of allExtracted) {
+          const cleanName = sem.name?.trim();
+          const existing = cleanName
+            ? mergedExtracted.find(
+                (m) => m.name?.trim().toLowerCase() === cleanName.toLowerCase()
+              )
+            : undefined;
+          if (existing) {
+            const seenNames = new Set(
+              (existing.courses || []).map((c) => (c.courseName || "").trim().toLowerCase())
+            );
+            for (const c of sem.courses || []) {
+              const key = (c.courseName || "").trim().toLowerCase();
+              if (!key || !seenNames.has(key)) {
+                existing.courses = [...(existing.courses || []), c];
+                if (key) seenNames.add(key);
+              }
+            }
+          } else {
+            mergedExtracted.push({
+              name: cleanName,
+              courses: [...(sem.courses || [])],
+            });
+          }
+        }
+
+        setSemesters((prev) => {
+          const newSemesters = mergedExtracted.map((sem, index) => ({
+            id: `${nowId}-${index}`,
+            name: sem.name || `Semester ${prev.length + index + 1}`,
+            isOpen: true,
+            courses: (sem.courses || []).map((c, cIndex) => {
+              const resolvedGrade = normalizeTranscriptGrade(c.grade || "A");
+              const resolvedPoint = getGradePoint(resolvedGrade);
+              return {
+                id: `${nowId}-${index}-${cIndex}`,
+                courseName: c.courseName || "Unknown Course",
+                credits: typeof c.credits === "number" && c.credits >= 0 ? c.credits : 3,
+                grade: resolvedGrade,
+                gradePoint: resolvedPoint,
+              };
+            }),
+          }));
+          return [...prev, ...newSemesters];
         });
 
-        const result = await res.json().catch(() => ({}));
-        if (res.ok && result.data && Array.isArray(result.data)) {
-          interface ExtractedCourse {
-            courseName?: string;
-            credits?: number;
-            grade?: string;
-            gradePoint?: number;
-          }
-          interface ExtractedSemester {
-            name?: string;
-            courses?: ExtractedCourse[];
-          }
-
-          const nowId = Date.now();
-          const extractedRaw = result.data as ExtractedSemester[];
-          setSemesters((prev) => {
-            const newSemesters = extractedRaw.map((sem, index) => ({
-              id: `${nowId}-${index}`,
-              name: sem.name || `Semester ${prev.length + index + 1}`,
-              isOpen: true,
-              courses: (sem.courses || []).map((c, cIndex) => {
-                const resolvedGrade = normalizeTranscriptGrade(c.grade || "A");
-                const resolvedPoint = getGradePoint(resolvedGrade);
-                return {
-                  id: `${nowId}-${index}-${cIndex}`,
-                  courseName: c.courseName || "Unknown Course",
-                  credits: typeof c.credits === "number" && c.credits >= 0 ? c.credits : 3,
-                  grade: resolvedGrade,
-                  gradePoint: resolvedPoint,
-                };
-              }),
-            }));
-            return [...prev, ...newSemesters];
-          });
-          setStatusBanner({
-            type: "success",
-            text: `Extracted ${extractedRaw.length} semester(s) from UMS screenshot. Review and click Save Grades.`,
-          });
-        } else {
-          setStatusBanner({
-            type: "error",
-            text: result.error || "Could not extract grades from this image.",
-          });
-        }
-      } catch (error: unknown) {
-        console.error("Extraction error:", error);
+        setStatusBanner({
+          type: "success",
+          text:
+            warnings.length > 0
+              ? `Extracted ${mergedExtracted.length} semester(s) from ${succeededImages}/${validFiles.length} screenshot(s). ${warnings.slice(0, 2).join(" ")}`
+              : `Extracted ${mergedExtracted.length} semester(s) from ${succeededImages} UMS screenshot(s). Review and click Save Grades.`,
+        });
+      } else {
         setStatusBanner({
           type: "error",
-          text: "Network error while extracting transcript grades.",
+          text: warnings[0] || "Could not extract grades from the selected image(s).",
         });
-      } finally {
-        setIsExtracting(false);
-        if (fileInputRef.current) fileInputRef.current.value = "";
       }
-    };
-    reader.onerror = () => {
-      setStatusBanner({ type: "error", text: "Could not read the selected image file." });
+    } finally {
       setIsExtracting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    };
-    reader.onabort = () => {
-      setIsExtracting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    };
-    reader.readAsDataURL(file);
+      setExtractProgress(null);
+    }
   };
 
   const addSemester = () => {
@@ -439,6 +502,7 @@ export default function CGPAPage() {
 
           <input
             type="file"
+            multiple
             ref={fileInputRef}
             onChange={handleFileUpload}
             accept="image/jpeg,image/png,image/webp,image/gif"
@@ -447,12 +511,15 @@ export default function CGPAPage() {
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isExtracting}
+            title="Select 1 or multiple UMS transcript screenshots (up to 10)"
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-sm font-medium hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50"
           >
             {isExtracting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Extracting...
+                {extractProgress && extractProgress.total > 1
+                  ? `Extracting ${extractProgress.done}/${extractProgress.total}...`
+                  : "Extracting..."}
               </>
             ) : (
               <>

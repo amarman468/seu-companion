@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     }
 
     const rateLimitResult = await checkPersistentRateLimit(`extract-routine:${guard.user.id}`, {
-      maxRequests: 10,
+      maxRequests: 20,
       windowSeconds: 60,
     });
 
