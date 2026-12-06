@@ -2,6 +2,8 @@
 
 An all-in-one academic and campus companion portal built specifically for Southeast University (SEU) students and faculty in Dhaka, Bangladesh.
 
+**Live App:** [https://seu-companion.vercel.app](https://seu-companion.vercel.app)
+
 ---
 
 ## ✨ Features

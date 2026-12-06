@@ -16,7 +16,7 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, and static files
-    "/((?!api(?:/|$)|_next/|favicon\\.ico|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
+    // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, SEO endpoints, and static files
+    "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
   ],
 };
