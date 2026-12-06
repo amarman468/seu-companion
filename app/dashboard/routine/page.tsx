@@ -47,29 +47,24 @@ interface ClassItem {
   alarmMinutesBefore: number;
 }
 
-const TIME_SLOTS = [
-  "08:00",
-  "09:00",
-  "10:00",
-  "11:00",
-  "12:00",
-  "13:00",
-  "14:00",
-  "15:00",
-  "16:00",
-  "17:00",
-  "18:00",
-  "19:00",
-  "20:00",
-];
-
-function getSlotPosition(time: string): number {
+function timeToTotalMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
-  return Math.max(0, (h - 8) * 60 + m);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 8 * 60;
+  return h * 60 + m;
+}
+
+function getSlotPosition(time: string, startHour: number): number {
+  return Math.max(0, timeToTotalMinutes(time) - startHour * 60);
 }
 
 function getSlotHeight(start: string, end: string): number {
-  return Math.max(28, getSlotPosition(end) - getSlotPosition(start));
+  return Math.max(28, timeToTotalMinutes(end) - timeToTotalMinutes(start));
+}
+
+function notifyClassesUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seu:classes-updated"));
+  }
 }
 
 export default function RoutinePage() {
@@ -80,22 +75,29 @@ export default function RoutinePage() {
   >([]);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
-  const [selectedDay, setSelectedDay] = useState(() => getDhakaNow().dayOfWeek);
+  const [selectedDay, setSelectedDay] = useState<number>(0);
   const [notifPermission, setNotifPermission] = useState<string>("default");
   const [alarmTested, setAlarmTested] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [pageError, setPageError] = useState("");
 
   useEffect(() => {
     registerServiceWorker();
+    const today = getDhakaNow().dayOfWeek;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedDay(today);
     if (typeof window !== "undefined" && "Notification" in window) {
-      const permission = Notification.permission;
-      queueMicrotask(() => setNotifPermission(permission));
+      setNotifPermission(Notification.permission);
     }
 
-    Promise.all([getClasses(), getCourses(), getFacultyList()]).then(
-      ([clsRes, crsRes, facRes]) => {
-        if (clsRes.data) {
+    let cancelled = false;
+    Promise.all([getClasses(), getCourses(), getFacultyList()])
+      .then(([clsRes, crsRes, facRes]) => {
+        if (cancelled) return;
+        if (clsRes.error) {
+          setPageError(clsRes.error);
+        } else if (clsRes.data) {
           setClasses(
             clsRes.data.map((c) => ({
               ...c,
@@ -107,16 +109,21 @@ export default function RoutinePage() {
         }
         if (crsRes.data) setCourses(crsRes.data);
         if (facRes.data) setFaculty(facRes.data);
-      }
-    );
+      })
+      .catch(() => {
+        if (!cancelled) setPageError("Failed to load your class routine. Please refresh.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Periodic alarm scheduler while Routine page is open
+  // Re-evaluate alarms immediately when user modifies classes on this page (DashboardLayout handles periodic 30s checks)
   useEffect(() => {
-    if (classes.length === 0) return;
-    evaluateDueClassAlarms(classes);
-    const interval = setInterval(() => evaluateDueClassAlarms(classes), 30_000);
-    return () => clearInterval(interval);
+    if (classes.length > 0) {
+      evaluateDueClassAlarms(classes);
+    }
   }, [classes]);
 
   const [form, setForm] = useState<Omit<ClassItem, "id">>({
@@ -199,6 +206,7 @@ export default function RoutinePage() {
             )
           );
           setShowModal(false);
+          notifyClassesUpdated();
         } else {
           setModalError(res.error || "Failed to update class");
         }
@@ -216,19 +224,32 @@ export default function RoutinePage() {
             },
           ]);
           setShowModal(false);
+          notifyClassesUpdated();
         } else {
           setModalError(res.error || "Failed to add class");
         }
       }
+    } catch {
+      setModalError("Network error while saving class. Please try again.");
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    const res = await deleteClass(id);
-    if (res.success) {
-      setClasses((prev) => prev.filter((c) => c.id !== id));
+  const handleDelete = async (id: string): Promise<boolean> => {
+    setPageError("");
+    try {
+      const res = await deleteClass(id);
+      if (res.success) {
+        setClasses((prev) => prev.filter((c) => c.id !== id));
+        notifyClassesUpdated();
+        return true;
+      }
+      setPageError(res.error || "Failed to delete class");
+      return false;
+    } catch {
+      setPageError("Network error while deleting class.");
+      return false;
     }
   };
 
@@ -237,73 +258,127 @@ export default function RoutinePage() {
     if (!target) return;
     const willEnable = !target.alarmEnabled;
     if (willEnable) {
-      playAlarmSound();
+      void playAlarmSound();
     }
     setClasses((prev) =>
       prev.map((c) => (c.id === id ? { ...c, alarmEnabled: willEnable } : c))
     );
-    const res = await toggleClassAlarm(id, willEnable);
-    if (!res.success) {
+    try {
+      const res = await toggleClassAlarm(id, willEnable);
+      if (res.success) {
+        notifyClassesUpdated();
+      } else {
+        setClasses((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, alarmEnabled: !willEnable } : c))
+        );
+        setPageError(res.error || "Failed to update alarm setting");
+      }
+    } catch {
       setClasses((prev) =>
         prev.map((c) => (c.id === id ? { ...c, alarmEnabled: !willEnable } : c))
       );
+      setPageError("Network error while updating alarm setting");
     }
   };
 
   const handleTestAlarm = () => {
     triggerAlarmDemo("Data Structures (CSE 203)", "Room 401");
     setAlarmTested(true);
-    setTimeout(() => setAlarmTested(false), 2500);
+    window.setTimeout(() => setAlarmTested(false), 2500);
   };
 
   const handleEnableNotifications = async () => {
+    setPageError("");
     const status = await requestNotificationPermission();
     setNotifPermission(status);
     if (status === "granted") {
       triggerAlarmDemo("Notification Active!", "SEU Companion will notify you before class");
+    } else if (status === "denied") {
+      setPageError("Browser notifications are blocked. Enable notifications for this site in your browser settings.");
     }
   };
 
   const workingDays = [0, 1, 2, 3, 4, 5, 6];
 
-  // Side-by-side column positioning for overlapping classes on the selected day
+  const { gridStartHour, timeSlots, gridHeightPx } = useMemo(() => {
+    const dayItems = classes.filter((c) => c.dayOfWeek === selectedDay);
+    const minStart = dayItems.reduce(
+      (min, item) => Math.min(min, Math.floor(timeToTotalMinutes(item.startTime) / 60)),
+      8
+    );
+    const maxEnd = dayItems.reduce(
+      (max, item) => Math.max(max, Math.ceil(timeToTotalMinutes(item.endTime) / 60)),
+      20
+    );
+    const startH = Math.max(0, Math.min(8, minStart));
+    const endH = Math.min(24, Math.max(20, maxEnd));
+    const slots = Array.from(
+      { length: endH - startH + 1 },
+      (_, idx) => `${String(startH + idx).padStart(2, "0")}:00`
+    );
+    return {
+      gridStartHour: startH,
+      timeSlots: slots,
+      gridHeightPx: Math.max(750, (endH - startH) * 60 + 30),
+    };
+  }, [classes, selectedDay]);
+
+  // Connected-cluster side-by-side column positioning so overlapping classes never draw on top of each other
   const positionedDayClasses = useMemo(() => {
     const dayItems = classes
       .filter((c) => c.dayOfWeek === selectedDay)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+      .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime));
 
-    const columns: ClassItem[][] = [];
-    const placement = new Map<string, { col: number; totalCols: number }>();
+    const results: Array<{ cls: ClassItem; col: number; totalCols: number }> = [];
+    let cluster: ClassItem[] = [];
+    let clusterMaxEnd = "";
 
-    for (const item of dayItems) {
-      let placedCol = -1;
-      for (let colIdx = 0; colIdx < columns.length; colIdx++) {
-        const lastInCol = columns[colIdx][columns[colIdx].length - 1];
-        if (lastInCol.endTime <= item.startTime) {
-          columns[colIdx].push(item);
-          placedCol = colIdx;
-          break;
+    const flushCluster = () => {
+      if (cluster.length === 0) return;
+      const columns: ClassItem[][] = [];
+      const placed: Array<{ cls: ClassItem; col: number }> = [];
+
+      for (const item of cluster) {
+        let placedCol = -1;
+        for (let colIdx = 0; colIdx < columns.length; colIdx++) {
+          const lastInCol = columns[colIdx][columns[colIdx].length - 1];
+          if (lastInCol.endTime <= item.startTime) {
+            columns[colIdx].push(item);
+            placedCol = colIdx;
+            break;
+          }
         }
+        if (placedCol === -1) {
+          columns.push([item]);
+          placedCol = columns.length - 1;
+        }
+        placed.push({ cls: item, col: placedCol });
       }
-      if (placedCol === -1) {
-        columns.push([item]);
-        placedCol = columns.length - 1;
+
+      const totalCols = Math.max(1, columns.length);
+      for (const entry of placed) {
+        results.push({ cls: entry.cls, col: entry.col, totalCols });
       }
-      placement.set(item.id, { col: placedCol, totalCols: 1 });
-    }
+      cluster = [];
+      clusterMaxEnd = "";
+    };
 
     for (const item of dayItems) {
-      const p = placement.get(item.id)!;
-      const overlappingCount = dayItems.filter(
-        (other) => other.startTime < item.endTime && other.endTime > item.startTime
-      ).length;
-      p.totalCols = Math.max(1, Math.min(columns.length, overlappingCount));
+      if (cluster.length === 0) {
+        cluster.push(item);
+        clusterMaxEnd = item.endTime;
+      } else if (item.startTime < clusterMaxEnd) {
+        cluster.push(item);
+        if (item.endTime > clusterMaxEnd) clusterMaxEnd = item.endTime;
+      } else {
+        flushCluster();
+        cluster.push(item);
+        clusterMaxEnd = item.endTime;
+      }
     }
+    flushCluster();
 
-    return dayItems.map((item) => ({
-      cls: item,
-      ...(placement.get(item.id) || { col: 0, totalCols: 1 }),
-    }));
+    return results;
   }, [classes, selectedDay]);
 
   return (
@@ -359,6 +434,15 @@ export default function RoutinePage() {
         </div>
       </div>
 
+      {pageError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs font-medium"
+        >
+          {pageError}
+        </div>
+      )}
+
       {/* Day Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar">
         {workingDays.map((day) => {
@@ -384,22 +468,22 @@ export default function RoutinePage() {
 
       {/* Schedule Grid */}
       <div className="glass-card p-3 sm:p-6 overflow-x-auto">
-        <div className="relative min-h-[750px]" style={{ minWidth: "280px" }}>
-          {TIME_SLOTS.map((time) => (
+        <div className="relative" style={{ minWidth: "280px", minHeight: `${gridHeightPx}px` }}>
+          {timeSlots.map((time) => (
             <div
               key={time}
               className="absolute left-0 w-12 sm:w-14 text-[11px] sm:text-xs text-text-muted flex items-center"
-              style={{ top: `${getSlotPosition(time)}px` }}
+              style={{ top: `${getSlotPosition(time, gridStartHour)}px` }}
             >
               {time}
             </div>
           ))}
 
-          {TIME_SLOTS.map((time) => (
+          {timeSlots.map((time) => (
             <div
               key={`line-${time}`}
               className="absolute left-13 sm:left-16 right-0 border-t border-border/50"
-              style={{ top: `${getSlotPosition(time)}px` }}
+              style={{ top: `${getSlotPosition(time, gridStartHour)}px` }}
             />
           ))}
 
@@ -416,7 +500,7 @@ export default function RoutinePage() {
                     exit={{ opacity: 0, scale: 0.9 }}
                     className="absolute rounded-xl p-2.5 sm:p-3 cursor-pointer group overflow-hidden"
                     style={{
-                      top: `${getSlotPosition(cls.startTime)}px`,
+                      top: `${getSlotPosition(cls.startTime, gridStartHour)}px`,
                       height: `${getSlotHeight(cls.startTime, cls.endTime)}px`,
                       left: `${leftPct}%`,
                       width: `calc(${widthPct}% - 4px)`,
@@ -730,8 +814,8 @@ export default function RoutinePage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        await handleDelete(editingClass.id);
-                        setShowModal(false);
+                        const deleted = await handleDelete(editingClass.id);
+                        if (deleted) setShowModal(false);
                       }}
                       className="px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5"
                     >

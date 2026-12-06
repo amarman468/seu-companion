@@ -1,8 +1,12 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
+
+const MAX_ASSIGNMENTS_PER_USER = 200;
 
 const createAssignmentSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(150, "Title is too long"),
@@ -12,12 +16,13 @@ const createAssignmentSchema = z.object({
 
 export async function getAssignments() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const assignments = await prisma.assignment.findMany({
-      where: { userId: session.user.id },
+      where: { userId: authRes.user.id },
       orderBy: { dueDate: "asc" },
+      take: 250,
     });
 
     return {
@@ -46,8 +51,8 @@ export async function createAssignment(raw: {
   dueDateStr: string;
 }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const parsed = createAssignmentSchema.safeParse(raw);
     if (!parsed.success) {
@@ -56,13 +61,31 @@ export async function createAssignment(raw: {
 
     // Anchor YYYY-MM-DD at noon Asia/Dhaka so timezone conversions never shift calendar day
     const dueDate = new Date(`${parsed.data.dueDateStr}T12:00:00+06:00`);
-    if (Number.isNaN(dueDate.getTime()) || dueDate.toISOString().slice(0, 10) !== parsed.data.dueDateStr) {
+    if (
+      Number.isNaN(dueDate.getTime()) ||
+      dueDate.toISOString().slice(0, 10) !== parsed.data.dueDateStr
+    ) {
       return { error: "Invalid due date" };
+    }
+
+    const rl = await checkPersistentRateLimit(`assignment-create:${authRes.user.id}`, {
+      maxRequests: 30,
+      windowSeconds: 300,
+    });
+    if (!rl.success) {
+      return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
+    }
+
+    const existingCount = await prisma.assignment.count({
+      where: { userId: authRes.user.id },
+    });
+    if (existingCount >= MAX_ASSIGNMENTS_PER_USER) {
+      return { error: `Maximum limit of ${MAX_ASSIGNMENTS_PER_USER} assignments reached.` };
     }
 
     await prisma.assignment.create({
       data: {
-        userId: session.user.id,
+        userId: authRes.user.id,
         title: parsed.data.title,
         courseCode: parsed.data.course || null,
         dueDate,
@@ -70,6 +93,8 @@ export async function createAssignment(raw: {
       },
     });
 
+    revalidatePath("/dashboard/assignments");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to create assignment" };
@@ -81,19 +106,21 @@ export async function updateAssignmentStatus(
   status: "TODO" | "IN_PROGRESS" | "DONE"
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
     if (!z.string().cuid().safeParse(id).success) return { error: "Invalid assignment ID" };
     if (!["TODO", "IN_PROGRESS", "DONE"].includes(status)) {
       return { error: "Invalid status" };
     }
 
     const updated = await prisma.assignment.updateMany({
-      where: { id, userId: session.user.id },
+      where: { id, userId: authRes.user.id },
       data: { status },
     });
     if (updated.count === 0) return { error: "Assignment not found" };
 
+    revalidatePath("/dashboard/assignments");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to update status" };
@@ -102,15 +129,17 @@ export async function updateAssignmentStatus(
 
 export async function deleteAssignment(id: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
     if (!z.string().cuid().safeParse(id).success) return { error: "Invalid assignment ID" };
 
     const deleted = await prisma.assignment.deleteMany({
-      where: { id, userId: session.user.id },
+      where: { id, userId: authRes.user.id },
     });
     if (deleted.count === 0) return { error: "Assignment not found" };
 
+    revalidatePath("/dashboard/assignments");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to delete" };

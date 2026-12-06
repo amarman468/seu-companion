@@ -1,11 +1,14 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 import { revalidatePath } from "next/cache";
+
+const cuidSchema = z.string().cuid();
+const deptFilterSchema = z.string().trim().max(20).optional();
 
 function isSafeHttpOrUploadUrl(rawUrl: string): boolean {
   if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) {
@@ -21,15 +24,18 @@ function isSafeHttpOrUploadUrl(rawUrl: string): boolean {
 
 export async function getResources(departmentCode?: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedDept = deptFilterSchema.safeParse(departmentCode);
+    if (!parsedDept.success) return { error: "Invalid department filter" };
 
     const whereClause: { isApproved: boolean; department?: { code: string } } = {
       isApproved: true,
     };
 
-    if (departmentCode && departmentCode !== "ALL" && departmentCode !== "all") {
-      whereClause.department = { code: departmentCode };
+    if (parsedDept.data && parsedDept.data !== "ALL" && parsedDept.data !== "all") {
+      whereClause.department = { code: parsedDept.data };
     }
 
     const resources = await prisma.resource.findMany({
@@ -70,7 +76,7 @@ const createResourceSchema = z.object({
   title: z.string().trim().min(3, "Title must be at least 3 characters").max(150),
   description: z.string().trim().max(1000).optional(),
   courseCode: z.string().trim().max(20).optional(),
-  departmentCode: z.string().trim().optional(),
+  departmentCode: z.string().trim().max(20).optional(),
   fileType: z.enum(["pdf", "doc", "video", "link"]).default("link"),
   fileUrl: z
     .string()
@@ -81,20 +87,20 @@ const createResourceSchema = z.object({
 
 export async function createResource(rawData: z.infer<typeof createResourceSchema>) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
-    const rl = await checkPersistentRateLimit(`create-resource:${session.user.id}`, {
+    const parsed = createResourceSchema.safeParse(rawData);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message || "Invalid resource details" };
+    }
+
+    const rl = await checkPersistentRateLimit(`create-resource:${authRes.user.id}`, {
       maxRequests: 10,
       windowSeconds: 3600,
     });
     if (!rl.success) {
       return { error: "Too many submissions. Please try again later." };
-    }
-
-    const parsed = createResourceSchema.safeParse(rawData);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message || "Invalid resource details" };
     }
 
     let departmentId: string | null = null;
@@ -105,18 +111,19 @@ export async function createResource(rawData: z.infer<typeof createResourceSchem
       if (dept) departmentId = dept.id;
     }
 
-    const isAdmin = session.user.role === "ADMIN";
+    // Live DB-verified role prevents stale JWT admin auto-approval bypass
+    const isAdmin = authRes.user.role === "ADMIN";
 
     await prisma.resource.create({
       data: {
-        userId: session.user.id,
+        userId: authRes.user.id,
         title: parsed.data.title,
         description: parsed.data.description || null,
         courseCode: parsed.data.courseCode || null,
         departmentId,
         fileUrl: parsed.data.fileUrl,
         fileType: parsed.data.fileType,
-        isApproved: isAdmin, // Student-shared links go through Admin moderation queue
+        isApproved: isAdmin,
       },
     });
 
@@ -131,11 +138,14 @@ export async function createResource(rawData: z.infer<typeof createResourceSchem
 
 export async function downloadResource(id: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedId = cuidSchema.safeParse(id);
+    if (!parsedId.success) return { error: "Resource not found" };
 
     const existing = await prisma.resource.findUnique({
-      where: { id },
+      where: { id: parsedId.data },
       select: { isApproved: true, fileUrl: true },
     });
 
@@ -144,16 +154,17 @@ export async function downloadResource(id: string) {
     }
 
     // Deduplicate download counter increments per user/resource per hour
-    const rl = await checkPersistentRateLimit(`dl:${session.user.id}:${id}`, {
+    const rl = await checkPersistentRateLimit(`dl:${authRes.user.id}:${parsedId.data}`, {
       maxRequests: 1,
       windowSeconds: 3600,
     });
 
     if (rl.success) {
       await prisma.resource.update({
-        where: { id },
+        where: { id: parsedId.data },
         data: { downloadCount: { increment: 1 } },
       });
+      revalidatePath("/dashboard/resources");
     }
 
     return { success: true, url: existing.fileUrl };

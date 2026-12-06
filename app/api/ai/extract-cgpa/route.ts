@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
+import { getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 
@@ -12,7 +13,7 @@ const extractedOutputSchema = z.array(
       .array(
         z.object({
           courseName: z.string().trim().min(1).max(100),
-          credits: z.number().min(0.25).max(12),
+          credits: z.number().min(0).max(12),
           grade: z.string().trim().min(1).max(5),
           gradePoint: z.number().min(0).max(4.0).optional(),
         })
@@ -23,15 +24,12 @@ const extractedOutputSchema = z.array(
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (session.user.role === "DRIVER") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const guard = await requireStudentOrAdmin();
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
     }
 
-    const rateLimitResult = await checkPersistentRateLimit(`extract-cgpa:${session.user.id}`, {
+    const rateLimitResult = await checkPersistentRateLimit(`extract-cgpa:${guard.user.id}`, {
       maxRequests: 10,
       windowSeconds: 60,
     });
@@ -43,11 +41,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
+      return NextResponse.json(
+        { error: "AI OCR service is not configured on the server." },
+        { status: 503 }
+      );
+    }
+
     const body = await readJsonBody(req, 4_300_000);
     if (!body.ok) {
-      return NextResponse.json({ error: body.status === 413 ? "Request body too large" : "Invalid JSON body" }, { status: body.status });
+      return NextResponse.json(
+        { error: body.status === 413 ? "Request body too large" : "Invalid JSON body" },
+        { status: body.status }
+      );
     }
-    const imageBase64 = body.value && typeof body.value === "object" ? (body.value as { imageBase64?: unknown }).imageBase64 : undefined;
+    const imageBase64 =
+      body.value && typeof body.value === "object"
+        ? (body.value as { imageBase64?: unknown }).imageBase64
+        : undefined;
 
     if (typeof imageBase64 !== "string" || !imageBase64) {
       return NextResponse.json({ error: "No image provided" }, { status: 400 });
@@ -63,7 +74,7 @@ export async function POST(req: NextRequest) {
 
     const safeDataUri = `data:${parsedImage.contentType};base64,${parsedImage.buffer.toString("base64")}`;
 
-    const promptText = `You are an OCR and data extraction expert. I am providing you with a screenshot of a university student's academic portal (UMS) showing their grades.
+    const promptText = `You are an OCR and data extraction expert. I am providing you with a screenshot of a Southeast University (Bangladesh) student's academic portal (UMS) showing their grades.
 
 Your task is to extract the semester names and the corresponding courses, credits, and grades.
 
@@ -77,18 +88,20 @@ Return ONLY a valid JSON array of objects representing each semester. Do NOT wra
         "courseName": "Course Code or Name (e.g. CSE 101)",
         "credits": 3,
         "grade": "A",
-        "gradePoint": 4.0
+        "gradePoint": 3.75
       }
     ]
   }
 ]
 
-Map grades to gradePoints accurately (A+/A=4.0, A-=3.7, B+=3.3, B=3.0, B-=2.7, C+=2.3, C=2.0, D=1.0, F=0.0). Return ONLY raw JSON.`;
+Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50, B+=3.25, B=3.00, B-=2.75, C+=2.50, C=2.25, D=2.00, F=0.00; use W/I for withdrawn/incomplete). Return ONLY raw JSON.`;
 
     let extractedText = "";
 
     if (process.env.GEMINI_API_KEY) {
-      const geminiModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+      const geminiModel = encodeURIComponent(
+        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+      );
 
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
@@ -119,7 +132,7 @@ Map grades to gradePoints accurately (A+/A=4.0, A-=3.7, B+=3.3, B=3.0, B-=2.7, C
 
       if (response.ok) {
         const data = await response.json();
-        extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
       } else {
         const errorData = await response.json().catch(() => ({}));
         console.error("Gemini API error:", errorData);
@@ -154,7 +167,7 @@ Map grades to gradePoints accurately (A+/A=4.0, A-=3.7, B+=3.3, B=3.0, B-=2.7, C
 
       if (response.ok) {
         const data = await response.json();
-        extractedText = data.choices?.[0]?.message?.content || "[]";
+        extractedText = data.choices?.[0]?.message?.content?.trim() || "";
       } else {
         const errorData = await response.json().catch(() => ({}));
         console.error("OpenAI API error:", errorData);
@@ -165,11 +178,6 @@ Map grades to gradePoints accurately (A+/A=4.0, A-=3.7, B+=3.3, B=3.0, B-=2.7, C
       return NextResponse.json(
         { error: "Failed to extract grades from screenshot" },
         { status: 502 }
-      );
-    } else {
-      return NextResponse.json(
-        { error: "AI OCR service is not configured on the server." },
-        { status: 503 }
       );
     }
 
@@ -184,7 +192,22 @@ Map grades to gradePoints accurately (A+/A=4.0, A-=3.7, B+=3.3, B=3.0, B-=2.7, C
           { status: 422 }
         );
       }
-      return NextResponse.json({ data: validated.data });
+
+      // Normalize grades and derive authoritative SEU grade points server-side
+      const normalized = validated.data.map((sem) => ({
+        ...sem,
+        courses: sem.courses.map((c) => {
+          const grade = normalizeTranscriptGrade(c.grade);
+          return {
+            courseName: c.courseName,
+            credits: c.credits,
+            grade,
+            gradePoint: getGradePoint(grade),
+          };
+        }),
+      }));
+
+      return NextResponse.json({ data: normalized });
     } catch {
       console.error("Failed to parse AI output as JSON:", extractedText);
       return NextResponse.json(

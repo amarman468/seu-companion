@@ -106,9 +106,10 @@ export function computeMetrics(sections: ParsedSection[]): RoutineMetrics {
   const byDay = new Map<string, { start: number; end: number }[]>();
   for (const sec of sections) {
     for (const slot of sec.slots) {
-      const list = byDay.get(slot.day) ?? [];
+      const dayKey = slot.day.toUpperCase();
+      const list = byDay.get(dayKey) ?? [];
       list.push({ start: slot.startMin, end: slot.endMin });
-      byDay.set(slot.day, list);
+      byDay.set(dayKey, list);
     }
   }
 
@@ -176,7 +177,10 @@ function compareBy(mode: SortMode) {
       case "smallest_gap":
         return a.metrics.totalGapMinutes - b.metrics.totalGapMinutes || tie;
       case "finish_early":
-        return (a.metrics.latestEnd ?? 0) - (b.metrics.latestEnd ?? 0) || tie;
+        return (
+          (a.metrics.latestEnd ?? Number.POSITIVE_INFINITY) -
+            (b.metrics.latestEnd ?? Number.POSITIVE_INFINITY) || tie
+        );
       case "fewest_days":
         return a.metrics.activeDays.length - b.metrics.activeDays.length || tie;
       default:
@@ -202,14 +206,14 @@ export function rankRoutines(courses: ParsedCourse[], prefs: PlannerPreferences,
   const empty = (unsolvable: string | null): RankResult => ({ routines: [], notices, unsolvable, totalFound: 0 });
   if (courses.length === 0) return empty(null);
 
-  const allowed = new Set(prefs.allowedDays);
+  const allowed = new Set(prefs.allowedDays.map((d) => d.toUpperCase()));
 
   // Hard constraints: allowed days + locks.
   const dayFiltered: ParsedCourse[] = [];
   for (const course of courses) {
     const locked = course.sections.find((s) => lockedSectionIds.has(s.id));
     if (locked) {
-      const bad = locked.slots.filter((s) => !allowed.has(s.day)).map((s) => s.day);
+      const bad = locked.slots.filter((s) => !allowed.has(s.day.toUpperCase())).map((s) => s.day.toUpperCase());
       if (bad.length > 0) {
         return empty(`Locked section ${locked.id} meets on ${[...new Set(bad)].join(", ")}, which you excluded.`);
       }
@@ -217,7 +221,7 @@ export function rankRoutines(courses: ParsedCourse[], prefs: PlannerPreferences,
       continue;
     }
     const sections = course.sections
-      .filter((s) => s.slots.every((sl) => allowed.has(sl.day)))
+      .filter((s) => s.slots.every((sl) => allowed.has(sl.day.toUpperCase())))
       .map((s) => ({ ...s, isLocked: false }));
     if (sections.length === 0) return empty(`${course.courseCode} has no section on your selected days.`);
     dayFiltered.push({ ...course, sections });

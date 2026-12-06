@@ -12,14 +12,19 @@ import {
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { getDhakaNow } from "@/lib/timezone";
 
+const DIRECT_ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 async function compressDriverPhoto(file: File): Promise<File> {
-  if (file.size <= 900 * 1024) return file;
+  // Always transcode non-JPEG/PNG/WebP images (e.g. iOS HEIC) or large photos into JPEG
+  if (file.size <= 900 * 1024 && DIRECT_ALLOWED_PHOTO_TYPES.has(file.type)) {
+    return file;
+  }
 
   return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
         const MAX_DIM = 1280;
         let { width, height } = img;
         if (width > height && width > MAX_DIM) {
@@ -33,9 +38,15 @@ async function compressDriverPhoto(file: File): Promise<File> {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
-        ctx?.drawImage(img, 0, 0, width, height);
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
         canvas.toBlob(
           (blob) => {
+            URL.revokeObjectURL(objectUrl);
             if (blob) {
               resolve(new File([blob], "validation.jpg", { type: "image/jpeg" }));
             } else {
@@ -45,12 +56,16 @@ async function compressDriverPhoto(file: File): Promise<File> {
           "image/jpeg",
           0.82
         );
-      };
-      img.onerror = () => resolve(file);
-      img.src = ev.target?.result as string;
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
     };
-    reader.onerror = () => resolve(file);
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -77,6 +92,7 @@ export default function DriverPortal() {
 
   const watchIdRef = useRef<number | null>(null);
   const lastSentAtRef = useRef<number>(0);
+  const isSendingGpsRef = useRef<boolean>(false);
   const sessionIdRef = useRef<string>("");
   const driverTokenRef = useRef<string>("");
 
@@ -134,10 +150,11 @@ export default function DriverPortal() {
           }
 
           const now = Date.now();
-          if (now - lastSentAtRef.current < 4000) {
-            return; // Throttle to at most once every 4 seconds
+          if (isSendingGpsRef.current || now - lastSentAtRef.current < 4000) {
+            return; // Throttle to at most once every 4 seconds and avoid overlapping pings
           }
           lastSentAtRef.current = now;
+          isSendingGpsRef.current = true;
 
           const { latitude, longitude, speed, heading } = position.coords;
           try {
@@ -149,23 +166,37 @@ export default function DriverPortal() {
               speed,
               heading
             );
+            // Ignore stale response if trip was stopped while request was in flight
+            if (sessionIdRef.current !== activeSessionId) return;
+
             if (res.success) {
+              setError("");
               setLastBroadcast(new Date());
             } else if (res.error) {
               setError(res.error);
               if (
                 res.error.toLowerCase().includes("inactive") ||
-                res.error.toLowerCase().includes("unauthorized")
+                res.error.toLowerCase().includes("unauthorized") ||
+                res.error.toLowerCase().includes("only available")
               ) {
                 await stopBroadcasting(activeSessionId, activeToken, true);
               }
             }
           } catch {
-            setError("Temporary network error while sending GPS update.");
+            if (sessionIdRef.current === activeSessionId) {
+              setError("Temporary network error while sending GPS update.");
+            }
+          } finally {
+            isSendingGpsRef.current = false;
           }
         },
         (geoError) => {
-          setError(`Location Error: ${geoError.message}`);
+          if (geoError.code === geoError.PERMISSION_DENIED) {
+            setError("Location permission denied. Trip cancelled so this route is not blocked.");
+            void stopBroadcasting(activeSessionId, activeToken);
+          } else {
+            setError(`Location Error: ${geoError.message}`);
+          }
         },
         {
           enableHighAccuracy: true,
@@ -234,6 +265,19 @@ export default function DriverPortal() {
     };
   }, [startBroadcasting]);
 
+  // Periodically check campus operating hours while broadcasting, even if bus is parked
+  useEffect(() => {
+    if (step !== "broadcasting") return;
+    const hoursInterval = setInterval(() => {
+      const { hour } = getDhakaNow();
+      if (hour < 6 || hour >= 23) {
+        setError("Portal hours ended (6 AM - 11 PM). Trip automatically stopped.");
+        void stopBroadcasting();
+      }
+    }, 60_000);
+    return () => clearInterval(hoursInterval);
+  }, [step, stopBroadcasting]);
+
   useEffect(() => {
     return () => {
       if (watchIdRef.current !== null) {
@@ -244,6 +288,21 @@ export default function DriverPortal() {
 
   const handleStartRoute = async () => {
     setError("");
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setError("Geolocation is not supported by your browser.");
+      return;
+    }
+    if ("permissions" in navigator && typeof navigator.permissions.query === "function") {
+      try {
+        const perm = await navigator.permissions.query({ name: "geolocation" });
+        if (perm.state === "denied") {
+          setError("Location permission is blocked. Enable location access in your browser settings first.");
+          return;
+        }
+      } catch {
+        // Permissions API may not support geolocation on Safari; proceed normally
+      }
+    }
     setIsLoading(true);
     try {
       const res = await createBusSession(routeId);
@@ -382,6 +441,7 @@ export default function DriverPortal() {
                   if (e.target.files && e.target.files[0]) {
                     setPhoto(e.target.files[0]);
                   }
+                  e.target.value = "";
                 }}
               />
             </label>

@@ -19,10 +19,13 @@ import {
 } from "lucide-react";
 import {
   GRADING_SCALE,
+  NON_GPA_GRADES,
   CREDIT_OPTIONS,
   getGradePoint,
+  normalizeTranscriptGrade,
   calculateGPA,
   calculateExactCGPA,
+  calculateEarnedCredits,
 } from "@/lib/constants";
 import { getSemesters, syncSemesters } from "./actions";
 import { getCourses } from "../routine/actions";
@@ -55,13 +58,23 @@ export default function CGPAPage() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const bannerTimerRef = React.useRef<number | null>(null);
 
-  useEffect(() => {
-    Promise.all([getSemesters(), getCourses()]).then(([semRes, crsRes]) => {
+  const loadData = React.useCallback(async () => {
+    setIsLoadingData(true);
+    setLoadError(null);
+    try {
+      const [semRes, crsRes] = await Promise.all([getSemesters(), getCourses()]);
+      if (semRes.error) {
+        setLoadError(semRes.error);
+        return;
+      }
       if (semRes.data && semRes.data.length > 0) {
         setSemesters(semRes.data as Semester[]);
       } else {
@@ -73,7 +86,47 @@ export default function CGPAPage() {
         setStudentInfo(semRes.student);
       }
       if (crsRes.data) setCourses(crsRes.data);
-    });
+    } catch {
+      setLoadError("Could not load your saved grades. Please retry before saving.");
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getSemesters(), getCourses()])
+      .then(([semRes, crsRes]) => {
+        if (cancelled) return;
+        if (semRes.error) {
+          setLoadError(semRes.error);
+          return;
+        }
+        if (semRes.data && semRes.data.length > 0) {
+          setSemesters(semRes.data as Semester[]);
+        } else {
+          setSemesters([
+            { id: Date.now().toString(), name: "Semester 1", isOpen: true, courses: [] },
+          ]);
+        }
+        if (semRes.student) {
+          setStudentInfo(semRes.student);
+        }
+        if (crsRes.data) setCourses(crsRes.data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError("Could not load your saved grades. Please retry before saving.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingData(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+    };
   }, []);
 
   const toggleWhatIfMode = () => {
@@ -91,6 +144,14 @@ export default function CGPAPage() {
   };
 
   const handleSave = async () => {
+    if (loadError || isLoadingData) {
+      setStatusBanner({
+        type: "error",
+        text: "Cannot save while your existing transcript failed to load. Please retry loading first.",
+      });
+      return;
+    }
+
     if (whatIfMode) {
       setStatusBanner({
         type: "error",
@@ -125,8 +186,17 @@ export default function CGPAPage() {
         setStatusBanner({ type: "error", text: res.error });
       } else {
         setStatusBanner({ type: "success", text: "Grades saved successfully!" });
-        setTimeout(() => setStatusBanner(null), 3500);
+        if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = window.setTimeout(() => {
+          setStatusBanner(null);
+          bannerTimerRef.current = null;
+        }, 3500);
       }
+    } catch {
+      setStatusBanner({
+        type: "error",
+        text: "Network error while saving grades. Please try again.",
+      });
     } finally {
       setIsSaving(false);
     }
@@ -158,7 +228,7 @@ export default function CGPAPage() {
           body: JSON.stringify({ imageBase64: base64String }),
         });
 
-        const result = await res.json();
+        const result = await res.json().catch(() => ({}));
         if (res.ok && result.data && Array.isArray(result.data)) {
           interface ExtractedCourse {
             courseName?: string;
@@ -172,28 +242,29 @@ export default function CGPAPage() {
           }
 
           const nowId = Date.now();
-          const newSemesters = (result.data as ExtractedSemester[]).map((sem, index) => ({
-            id: `${nowId}-${index}`,
-            name: sem.name || `Semester ${semesters.length + index + 1}`,
-            isOpen: true,
-            courses: (sem.courses || []).map((c, cIndex) => {
-              const resolvedGrade = (c.grade || "A").trim().toUpperCase();
-              const resolvedPoint =
-                typeof c.gradePoint === "number" ? c.gradePoint : getGradePoint(resolvedGrade);
-              return {
-                id: `${nowId}-${index}-${cIndex}`,
-                courseName: c.courseName || "Unknown Course",
-                credits: typeof c.credits === "number" && c.credits > 0 ? c.credits : 3,
-                grade: resolvedGrade,
-                gradePoint: resolvedPoint,
-              };
-            }),
-          }));
-
-          setSemesters((prev) => [...prev, ...newSemesters]);
+          const extractedRaw = result.data as ExtractedSemester[];
+          setSemesters((prev) => {
+            const newSemesters = extractedRaw.map((sem, index) => ({
+              id: `${nowId}-${index}`,
+              name: sem.name || `Semester ${prev.length + index + 1}`,
+              isOpen: true,
+              courses: (sem.courses || []).map((c, cIndex) => {
+                const resolvedGrade = normalizeTranscriptGrade(c.grade || "A");
+                const resolvedPoint = getGradePoint(resolvedGrade);
+                return {
+                  id: `${nowId}-${index}-${cIndex}`,
+                  courseName: c.courseName || "Unknown Course",
+                  credits: typeof c.credits === "number" && c.credits >= 0 ? c.credits : 3,
+                  grade: resolvedGrade,
+                  gradePoint: resolvedPoint,
+                };
+              }),
+            }));
+            return [...prev, ...newSemesters];
+          });
           setStatusBanner({
             type: "success",
-            text: `Extracted ${newSemesters.length} semester(s) from UMS screenshot. Review and click Save Grades.`,
+            text: `Extracted ${extractedRaw.length} semester(s) from UMS screenshot. Review and click Save Grades.`,
           });
         } else {
           setStatusBanner({
@@ -211,6 +282,15 @@ export default function CGPAPage() {
         setIsExtracting(false);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
+    };
+    reader.onerror = () => {
+      setStatusBanner({ type: "error", text: "Could not read the selected image file." });
+      setIsExtracting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    };
+    reader.onabort = () => {
+      setIsExtracting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     };
     reader.readAsDataURL(file);
   };
@@ -238,7 +318,7 @@ export default function CGPAPage() {
                   courseName: "",
                   credits: 3,
                   grade: "A",
-                  gradePoint: 4.0,
+                  gradePoint: getGradePoint("A"),
                 },
               ],
             }
@@ -298,20 +378,12 @@ export default function CGPAPage() {
 
   const getSemesterGPA = (semCourses: CourseGrade[]) => {
     if (semCourses.length === 0) return 0;
-    return calculateGPA(
-      semCourses.map((c) => ({ credits: c.credits, gradePoint: c.gradePoint }))
-    );
+    return calculateGPA(semCourses);
   };
 
-  const getTotalCredits = () =>
-    semesters.reduce(
-      (sum, s) => sum + s.courses.reduce((cs, c) => cs + c.credits, 0),
-      0
-    );
-
-  // Exact course-weighted CGPA across all semesters (no double-rounding drift)
+  // Retake-aware exact course-weighted CGPA and earned credits (excludes F/W/I/U)
   const cgpa = calculateExactCGPA(semesters);
-  const totalCredits = getTotalCredits();
+  const totalCredits = calculateEarnedCredits(semesters);
 
   const getGPAColor = (gpa: number) => {
     if (gpa >= 3.7) return "#22c55e";
@@ -322,19 +394,26 @@ export default function CGPAPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      <div className={showExportModal ? "no-print space-y-6" : "space-y-6"}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">CGPA Calculator</h1>
           <p className="text-text-secondary text-sm mt-1">
-            Track your grades with SEU&apos;s grading scale
+            Track your grades with SEU&apos;s official UGC grading scale
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSave}
-            disabled={isSaving || whatIfMode}
-            title={whatIfMode ? "Exit What-If Mode to save real grades" : "Save grades to account"}
+            disabled={isSaving || whatIfMode || Boolean(loadError) || isLoadingData}
+            title={
+              loadError
+                ? "Retry loading saved grades before saving"
+                : whatIfMode
+                  ? "Exit What-If Mode to save real grades"
+                  : "Save grades to account"
+            }
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-medium hover:shadow-lg hover:shadow-emerald-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSaving ? "Saving..." : "Save Grades"}
@@ -392,6 +471,25 @@ export default function CGPAPage() {
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border bg-danger/10 border-danger/30 text-danger text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{loadError} Saving is disabled to protect your existing transcript.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="px-3 py-1.5 rounded-lg bg-danger/20 hover:bg-danger/30 text-danger font-medium text-xs self-start sm:self-auto"
+          >
+            Retry Loading
+          </button>
+        </div>
+      )}
 
       {statusBanner && (
         <div
@@ -638,6 +736,11 @@ export default function CGPAPage() {
                                       {g.grade}
                                     </option>
                                   ))}
+                                  {NON_GPA_GRADES.map((g) => (
+                                    <option key={g} value={g}>
+                                      {g}
+                                    </option>
+                                  ))}
                                 </select>
                               </div>
                               <div className="sm:col-span-2 text-center">
@@ -699,7 +802,7 @@ export default function CGPAPage() {
       <details className="glass-card p-4">
         <summary className="flex items-center gap-2 cursor-pointer text-sm font-medium text-text-secondary">
           <Calculator className="w-4 h-4" />
-          SEU Grading Scale Reference
+          SEU Grading Scale Reference (UGC Uniform Policy)
         </summary>
         <div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">
           {GRADING_SCALE.map((g) => (
@@ -711,20 +814,28 @@ export default function CGPAPage() {
                 {g.grade}
               </span>
               <span className="block text-xs text-text-muted">{g.point.toFixed(2)}</span>
+              <span className="block text-[10px] text-text-muted">
+                {g.minMarks}%–{g.maxMarks}%
+              </span>
             </div>
           ))}
         </div>
       </details>
+      </div>
 
       {/* Export / Transcript Modal */}
       {showExportModal && (
-        <div className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
+        <div
+          onClick={() => setShowExportModal(false)}
+          className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+        >
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
+            onClick={(e) => e.stopPropagation()}
             className="cgpa-transcript-modal bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-border pb-4">
+            <div className="no-print flex items-center justify-between border-b border-border pb-4">
               <div>
                 <h2 className="text-lg font-bold text-text-primary">Academic Grade Report</h2>
                 <p className="text-xs text-text-muted">Unofficial Transcript Preview</p>

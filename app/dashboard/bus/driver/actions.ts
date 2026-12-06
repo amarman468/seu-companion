@@ -3,15 +3,36 @@
 import prisma from "@/lib/prisma";
 import { requireDriverOrAdmin } from "@/lib/auth-guards";
 import { signDriverToken, verifyDriverToken } from "@/lib/driver-auth";
-import { validateImageBuffer, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
+import {
+  validateImageBuffer,
+  stripImageMetadata,
+  MAX_VALIDATION_PHOTO_BYTES,
+} from "@/lib/image";
 import { putPrivateImage, deleteStoredFile } from "@/lib/storage";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { getDhakaNow } from "@/lib/timezone";
+import { z } from "zod";
 
 const VALID_ROUTE_IDS = new Set(SEU_BUS_SCHEDULES.map((r) => r.id));
 const UNVERIFIED_SESSION_TTL_MS = 10 * 60 * 1000; // 10 minutes to upload photo
 const STALE_BROADCAST_TTL_MS = 30 * 60 * 1000; // 30 minutes without GPS ping
+const MAX_LOCATIONS_RETAINED_PER_SESSION = 50;
+const cuidSchema = z.string().cuid();
+
+function isWithinCampusHours(): boolean {
+  const { hour } = getDhakaNow();
+  return hour >= 6 && hour < 23;
+}
+
+function canControlSession(
+  session: { driverId: string | null },
+  user: { id: string; role: string }
+): boolean {
+  if (user.role === "ADMIN") return true;
+  if (!session.driverId) return false;
+  return session.driverId === user.id;
+}
 
 async function cleanupStaleSessionsForRoute(routeId: string) {
   const now = Date.now();
@@ -34,10 +55,14 @@ async function cleanupStaleSessionsForRoute(routeId: string) {
     const isStaleActive = s.isActive && lastActivity < staleCutoff;
 
     if (isUnverifiedExpired || isStaleActive) {
-      if (s.validationPhotoUrl) {
+      // Delete DB row first so we never leave a live row pointing to a deleted photo.
+      const deleted = await prisma.busSession
+        .delete({ where: { id: s.id } })
+        .then(() => true)
+        .catch(() => false);
+      if (deleted && s.validationPhotoUrl) {
         await deleteStoredFile(s.validationPhotoUrl).catch(() => {});
       }
-      await prisma.busSession.delete({ where: { id: s.id } }).catch(() => {});
     }
   }
 }
@@ -65,8 +90,7 @@ export async function createBusSession(routeId: string) {
     }
 
     // Enforce 6 AM to 11 PM (23:00) restriction in Dhaka time
-    const { hour: currentHour } = getDhakaNow();
-    if (currentHour < 6 || currentHour >= 23) {
+    if (!isWithinCampusHours()) {
       return {
         success: false,
         error: "Driver portal is only available between 6:00 AM and 11:00 PM (BST)",
@@ -91,11 +115,12 @@ export async function createBusSession(routeId: string) {
     const session = await prisma.busSession.create({
       data: {
         routeId,
+        driverId: authRes.user.id,
         isActive: false,
       },
     });
 
-    const driverToken = signDriverToken(session.id, routeId);
+    const driverToken = signDriverToken(session.id, routeId, undefined, authRes.user.id);
 
     return { success: true, sessionId: session.id, driverToken };
   } catch (error) {
@@ -118,8 +143,15 @@ export async function uploadValidationPhoto(
       return { success: false, error: authRes.error };
     }
 
-    if (typeof sessionId !== "string" || typeof driverToken !== "string") {
+    if (!cuidSchema.safeParse(sessionId).success || typeof driverToken !== "string") {
       return { success: false, error: "Invalid session parameters" };
+    }
+
+    if (!isWithinCampusHours()) {
+      return {
+        success: false,
+        error: "Driver portal is only available between 6:00 AM and 11:00 PM (BST)",
+      };
     }
 
     const session = await prisma.busSession.findUnique({
@@ -130,7 +162,11 @@ export async function uploadValidationPhoto(
       return { success: false, error: "Invalid or expired session" };
     }
 
-    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+    if (!canControlSession(session, authRes.user)) {
+      return { success: false, error: "Unauthorized session owner" };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
       return { success: false, error: "Unauthorized driver token" };
     }
 
@@ -175,23 +211,33 @@ export async function uploadValidationPhoto(
     const buffer = Buffer.from(arrayBuffer);
 
     const parsed = validateImageBuffer(buffer, MAX_VALIDATION_PHOTO_BYTES);
-    if (!parsed) {
+    if (!parsed || parsed.contentType === "image/gif") {
       return {
         success: false,
         error: "Invalid image file. Allowed types: JPEG, PNG, WebP (max 3MB)",
       };
     }
 
-    const stored = await putPrivateImage(parsed.buffer, parsed.contentType, "driver-photos");
+    const sanitizedBuffer = stripImageMetadata(parsed.buffer, parsed.contentType);
+    const stored = await putPrivateImage(sanitizedBuffer, parsed.contentType, "driver-photos");
 
     try {
-      await prisma.busSession.update({
-        where: { id: sessionId },
+      // Atomic conditional update prevents concurrent duplicate uploads for the same session from orphaning files
+      const updated = await prisma.busSession.updateMany({
+        where: {
+          id: sessionId,
+          isActive: false,
+          validationPhotoUrl: null,
+        },
         data: {
           validationPhotoUrl: stored.key,
           isActive: true,
         },
       });
+      if (updated.count === 0) {
+        await deleteStoredFile(stored.key).catch(() => {});
+        return { success: false, error: "Trip photo has already been verified for this session" };
+      }
     } catch (dbErr) {
       await deleteStoredFile(stored.key).catch(() => {});
       throw dbErr;
@@ -222,7 +268,7 @@ export async function broadcastLocation(
     }
 
     if (
-      typeof sessionId !== "string" ||
+      !cuidSchema.safeParse(sessionId).success ||
       typeof driverToken !== "string" ||
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
@@ -234,6 +280,13 @@ export async function broadcastLocation(
       return { success: false, error: "Invalid GPS coordinates" };
     }
 
+    if (!isWithinCampusHours()) {
+      return {
+        success: false,
+        error: "Driver portal is only available between 6:00 AM and 11:00 PM (BST)",
+      };
+    }
+
     const session = await prisma.busSession.findUnique({
       where: { id: sessionId },
     });
@@ -242,7 +295,11 @@ export async function broadcastLocation(
       return { success: false, error: "Session is inactive or unverified" };
     }
 
-    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+    if (!canControlSession(session, authRes.user)) {
+      return { success: false, error: "Unauthorized session owner" };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
       return { success: false, error: "Unauthorized driver token" };
     }
 
@@ -272,6 +329,28 @@ export async function broadcastLocation(
       },
     });
 
+    // Opportunistically prune old GPS points so BusLocation stays bounded per session
+    if (Math.random() < 0.05) {
+      try {
+        const keepRows = await prisma.busLocation.findMany({
+          where: { sessionId },
+          orderBy: { timestamp: "desc" },
+          take: MAX_LOCATIONS_RETAINED_PER_SESSION,
+          select: { id: true },
+        });
+        if (keepRows.length === MAX_LOCATIONS_RETAINED_PER_SESSION) {
+          await prisma.busLocation.deleteMany({
+            where: {
+              sessionId,
+              id: { notIn: keepRows.map((r) => r.id) },
+            },
+          });
+        }
+      } catch {
+        // Non-fatal pruning error
+      }
+    }
+
     return { success: true };
   } catch (error) {
     console.error("Failed to broadcast location:", error);
@@ -286,7 +365,7 @@ export async function endBusSession(sessionId: string, driverToken: string) {
       return { success: false, error: authRes.error };
     }
 
-    if (typeof sessionId !== "string" || typeof driverToken !== "string") {
+    if (!cuidSchema.safeParse(sessionId).success || typeof driverToken !== "string") {
       return { success: false, error: "Invalid session parameters" };
     }
 
@@ -298,17 +377,22 @@ export async function endBusSession(sessionId: string, driverToken: string) {
       return { success: false, error: "Session not found" };
     }
 
-    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
-      return { success: false, error: "Unauthorized driver token" };
+    if (!canControlSession(session, authRes.user)) {
+      return { success: false, error: "Unauthorized session owner" };
     }
 
-    if (session.validationPhotoUrl) {
-      await deleteStoredFile(session.validationPhotoUrl).catch(() => {});
+    if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
+      return { success: false, error: "Unauthorized driver token" };
     }
 
     await prisma.busSession.delete({
       where: { id: sessionId },
     });
+
+    if (session.validationPhotoUrl) {
+      await deleteStoredFile(session.validationPhotoUrl).catch(() => {});
+    }
+
     return { success: true };
   } catch (error) {
     console.error("Failed to delete session:", error);
@@ -321,7 +405,9 @@ export async function verifyBusSession(sessionId: string, driverToken: string) {
     const authRes = await requireDriverOrAdmin();
     if (!authRes.ok) return { success: false };
 
-    if (!sessionId || !driverToken) return { success: false };
+    if (!cuidSchema.safeParse(sessionId).success || typeof driverToken !== "string" || !driverToken) {
+      return { success: false };
+    }
 
     const session = await prisma.busSession.findUnique({
       where: { id: sessionId },
@@ -330,7 +416,11 @@ export async function verifyBusSession(sessionId: string, driverToken: string) {
       return { success: false };
     }
 
-    if (!verifyDriverToken(session.id, session.routeId, driverToken)) {
+    if (!canControlSession(session, authRes.user)) {
+      return { success: false };
+    }
+
+    if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
       return { success: false };
     }
 

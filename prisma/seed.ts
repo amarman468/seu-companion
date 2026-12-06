@@ -21,6 +21,16 @@ const PROGRAM_TO_DEPT: Record<string, string> = {
   "B. Pharm": "PHR",
   "Bachelor of Pharmacy": "PHR",
   "B.Sc in Information & Communication Technology": "ICT",
+  "MBA": "BBA",
+  "EMBA": "BBA",
+  "Master of Business Administration": "BBA",
+  "Executive MBA": "BBA",
+  "LLM": "LAW",
+  "LLM (Final)": "LAW",
+  "MA in English": "ENG",
+  "MA in Bangla": "BAN",
+  "MDS": "ECO",
+  "Master of Development Studies": "ECO",
 }
 
 async function main() {
@@ -96,13 +106,13 @@ async function main() {
       }
     })
     
-    // Use createMany to insert all courses in a single query
-    await prisma.course.createMany({
+    // Use createMany to insert new courses without overwriting existing rows
+    const inserted = await prisma.course.createMany({
       data: courseData,
       skipDuplicates: true
     })
     
-    console.log(`Seeded ${courses.length} courses.`)
+    console.log(`Seeded ${inserted.count} new courses (${courses.length} in dataset).`)
   }
 
   // 4. Seed Faculty
@@ -149,48 +159,57 @@ async function main() {
           if (matched) deptIds.push(matched.id)
         }
 
-        const departmentWrite =
+        const departmentConnect =
           deptIds.length > 0
-            ? { set: deptIds.map(id => ({ id })) }
-            : { set: [] }
+            ? { connect: deptIds.map(id => ({ id })) }
+            : undefined
 
         if (email) {
-          await prisma.faculty.upsert({
-            where: { email },
-            update: {
-              name: fac.name,
-              designation: fac.designation,
-              initials: fac.initials,
-              photoUrl: fac.photoUrl,
-              room: fac.room || null,
-              departments: departmentWrite,
-            },
-            create: {
-              name: fac.name,
-              designation: fac.designation,
-              email,
-              initials: fac.initials,
-              photoUrl: fac.photoUrl,
-              room: fac.room || null,
-              ...(deptIds.length > 0
-                ? { departments: { connect: deptIds.map(id => ({ id })) } }
-                : {}),
-            },
+          const existingByEmail = await prisma.faculty.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
           })
+
+          if (existingByEmail) {
+            await prisma.faculty.update({
+              where: { id: existingByEmail.id },
+              data: {
+                name: fac.name || existingByEmail.name,
+                designation: fac.designation ?? existingByEmail.designation,
+                initials: fac.initials ?? existingByEmail.initials,
+                photoUrl: fac.photoUrl ?? existingByEmail.photoUrl,
+                room: fac.room ?? existingByEmail.room,
+                ...(departmentConnect ? { departments: departmentConnect } : {}),
+              },
+            })
+          } else {
+            await prisma.faculty.create({
+              data: {
+                name: fac.name,
+                designation: fac.designation,
+                email,
+                initials: fac.initials,
+                photoUrl: fac.photoUrl,
+                room: fac.room || null,
+                ...(departmentConnect ? { departments: departmentConnect } : {}),
+              },
+            })
+          }
         } else {
           const existing = await prisma.faculty.findFirst({
-            where: { name: { equals: fac.name, mode: 'insensitive' } },
+            where: {
+              email: null,
+              name: { equals: fac.name, mode: 'insensitive' },
+            },
           })
           if (existing) {
             await prisma.faculty.update({
               where: { id: existing.id },
               data: {
-                name: fac.name,
-                designation: fac.designation,
-                initials: fac.initials,
-                photoUrl: fac.photoUrl,
-                room: fac.room || null,
-                departments: departmentWrite,
+                designation: fac.designation ?? existing.designation,
+                initials: fac.initials ?? existing.initials,
+                photoUrl: fac.photoUrl ?? existing.photoUrl,
+                room: fac.room ?? existing.room,
+                ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
           } else {
@@ -201,9 +220,7 @@ async function main() {
                 initials: fac.initials,
                 photoUrl: fac.photoUrl,
                 room: fac.room || null,
-                ...(deptIds.length > 0
-                  ? { departments: { connect: deptIds.map(id => ({ id })) } }
-                  : {}),
+                ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
           }

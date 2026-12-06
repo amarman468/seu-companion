@@ -42,7 +42,11 @@ model User {
   assignments       Assignment[]
   announcements     Announcement[]
   facultyReviews    FacultyReview[]
+  reviewFlags       ReviewFlag[]
+  busSessions       BusSession[]
   pushSubscriptions PushSubscription[]
+
+  @@index([departmentId])
 }
 
 model Account {
@@ -276,20 +280,23 @@ model BusUpdate {
 model BusSession {
   id                 String   @id @default(cuid())
   routeId            String
+  driverId           String?
   validationPhotoUrl String?
   isActive           Boolean  @default(false)
   createdAt          DateTime @default(now())
 
+  driver    User?         @relation(fields: [driverId], references: [id], onDelete: SetNull)
   locations BusLocation[]
 
   @@index([routeId, isActive])
+  @@index([driverId])
 }
 
 model RateLimitBucket {
   key       String   @id
   count     Int
   resetAt   DateTime @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   @@index([resetAt])
 }
@@ -384,12 +391,28 @@ model FacultyReview {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  faculty Faculty      @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flags   ReviewFlag[]
 
   @@unique([facultyId, userId])
   @@index([userId])
   @@index([facultyId, isApproved])
+  @@index([isFlagged])
+}
+
+model ReviewFlag {
+  id        String   @id @default(cuid())
+  reviewId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  review FacultyReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@index([userId])
 }
 
 model PushSubscription {

@@ -70,15 +70,24 @@ export default function ResourcesPage() {
     fileUrl: "",
   });
 
-  const fetchResources = useCallback((deptFilter: string) => {
-    getResources(deptFilter).then((res) => {
-      if (res.data) setResources(res.data);
-      setIsLoading(false);
-    });
+  const fetchResources = useCallback((deptFilter: string, isCancelled?: () => boolean) => {
+    getResources(deptFilter)
+      .then((res) => {
+        if (isCancelled?.()) return;
+        if (res.data) setResources(res.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!isCancelled?.()) setIsLoading(false);
+      });
   }, []);
 
   useEffect(() => {
-    fetchResources(dept);
+    let cancelled = false;
+    fetchResources(dept, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [dept, fetchResources]);
 
   const handleDownload = async (id: string, url: string) => {
@@ -92,27 +101,32 @@ export default function ResourcesPage() {
     e.preventDefault();
     setShareError("");
     setIsSubmitting(true);
-    const res = await createResource(form);
-    setIsSubmitting(false);
-    if (res.success) {
-      setShowShareModal(false);
-      setForm({
-        title: "",
-        description: "",
-        courseCode: "",
-        departmentCode: "all",
-        fileType: "pdf",
-        fileUrl: "",
-      });
-      setShareNotice(
-        res.pendingModeration
-          ? "Resource submitted! It will appear once approved by moderators."
-          : "Resource published successfully!"
-      );
-      setTimeout(() => setShareNotice(""), 5000);
-      fetchResources(dept);
-    } else {
-      setShareError(res.error || "Failed to share resource");
+    try {
+      const res = await createResource(form);
+      if (res.success) {
+        setShowShareModal(false);
+        setForm({
+          title: "",
+          description: "",
+          courseCode: "",
+          departmentCode: "all",
+          fileType: "pdf",
+          fileUrl: "",
+        });
+        setShareNotice(
+          res.pendingModeration
+            ? "Resource submitted! It will appear once approved by moderators."
+            : "Resource published successfully!"
+        );
+        window.setTimeout(() => setShareNotice(""), 5000);
+        fetchResources(dept);
+      } else {
+        setShareError(res.error || "Failed to share resource");
+      }
+    } catch {
+      setShareError("Network error while sharing resource.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

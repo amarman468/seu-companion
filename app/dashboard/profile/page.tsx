@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
+import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
 import { ProfileClient } from "./ProfileClient";
 
 export default async function ProfilePage() {
@@ -20,6 +21,9 @@ export default async function ProfilePage() {
       studentId: true,
       batch: true,
       image: true,
+      role: true,
+      isBanned: true,
+      updatedAt: true,
       department: {
         select: {
           name: true,
@@ -29,9 +33,26 @@ export default async function ProfilePage() {
     },
   });
 
-  if (!user) {
+  if (!user || user.isBanned) {
     redirect("/login");
   }
 
-  return <ProfileClient user={user} />;
+  if (user.role === "DRIVER") {
+    redirect(DRIVER_PORTAL_PATH);
+  }
+
+  return (
+    <ProfileClient
+      user={{
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        studentId: user.studentId,
+        batch: user.batch,
+        image: user.image,
+        avatarVersion: user.updatedAt.getTime(),
+        department: user.department,
+      }}
+    />
+  );
 }

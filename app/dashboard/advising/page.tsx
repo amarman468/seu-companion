@@ -118,11 +118,24 @@ export default function AdvisingPlannerPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const hydratedRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const showToast = useCallback((msg: string, ms = 3500) => {
     setSuccess(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setSuccess((curr) => (curr === msg ? "" : curr));
+      toastTimerRef.current = null;
     }, ms);
   }, []);
 
@@ -277,17 +290,23 @@ export default function AdvisingPlannerPage() {
         return;
       }
 
-      const nextCatalog = mode === "merge" ? mergeCatalogs(courses, parsed) : parsed;
       const totalSections = parsed.reduce((sum, c) => sum + c.sections.length, 0);
 
-      setCourses(nextCatalog);
+      setCourses((prevCourses) => {
+        const nextCatalog = mode === "merge" ? mergeCatalogs(prevCourses, parsed) : parsed;
+        setManualSections((prevManual) => defaultSelectionFor(nextCatalog, prevManual));
+        return nextCatalog;
+      });
       setIncludedCodes((prev) => {
-        if (mode === "replace") return new Set(nextCatalog.map((c) => c.courseCode));
+        if (mode === "replace") return new Set(parsed.map((c) => c.courseCode));
         const next = new Set(prev);
         parsed.forEach((c) => next.add(c.courseCode));
         return next;
       });
-      setManualSections((prev) => defaultSelectionFor(nextCatalog, prev));
+      if (mode === "replace") {
+        setLockedSectionIds(new Set());
+        setPreferences((prev) => ({ ...prev, favouriteFaculty: {} }));
+      }
       setHasBuilt(false);
       setActiveIndex(0);
       showToast(
@@ -330,10 +349,9 @@ export default function AdvisingPlannerPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ imageBase64: base64 }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.text) {
-          const combined = rawText ? `${rawText}\n${data.text}` : data.text;
-          setRawText(combined);
+          setRawText((prev) => (prev ? `${prev}\n${data.text}` : data.text));
           applyParsedText(data.text, "merge");
         } else {
           setError(data.error || "Failed to extract routine from image.");
@@ -360,10 +378,6 @@ export default function AdvisingPlannerPage() {
     }
     setHasBuilt(true);
     setActiveIndex(0);
-    const res = rankRoutines(activeCourses, preferences, { lockedSectionIds });
-    if (res.routines.length > 0) {
-      setManualSections(res.routines[0].sections);
-    }
   };
 
   const handleSectionSelect = (courseCode: string, sectionId: string) => {
@@ -386,10 +400,20 @@ export default function AdvisingPlannerPage() {
   };
 
   const handleToggleLock = (sectionId: string) => {
+    const ownerCourse = courses.find((c) => c.sections.some((s) => s.id === sectionId));
     setLockedSectionIds((prev) => {
       const next = new Set(prev);
-      if (next.has(sectionId)) next.delete(sectionId);
-      else next.add(sectionId);
+      if (next.has(sectionId)) {
+        next.delete(sectionId);
+      } else {
+        // Allow at most one locked section per course so hidden locks cannot override the selected section
+        if (ownerCourse) {
+          for (const sec of ownerCourse.sections) {
+            next.delete(sec.id);
+          }
+        }
+        next.add(sectionId);
+      }
       return next;
     });
     setActiveIndex(0);
@@ -526,8 +550,18 @@ export default function AdvisingPlannerPage() {
   const handleLoadSections = (sections: ParsedSection[]) => {
     const loadedCourses = sections.reduce<ParsedCourse[]>((acc, section) => {
       const existing = acc.find((course) => course.courseCode === section.courseCode);
-      if (existing && !existing.sections.some((candidate) => candidate.id === section.id)) existing.sections.push(section);
-      else acc.push({ courseCode: section.courseCode, title: section.title, credits: section.credits, sections: [section] });
+      if (existing) {
+        if (!existing.sections.some((candidate) => candidate.id === section.id)) {
+          existing.sections.push(section);
+        }
+      } else {
+        acc.push({
+          courseCode: section.courseCode,
+          title: section.title,
+          credits: section.credits,
+          sections: [section],
+        });
+      }
       return acc;
     }, []);
     setCourses((prev) => mergeCatalogs(prev, loadedCourses));
@@ -571,6 +605,9 @@ export default function AdvisingPlannerPage() {
     try {
       const res = await importBulkClasses(formattedData);
       if (res.success) {
+        if ((res.count ?? 0) > 0 && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("seu:classes-updated"));
+        }
         showToast(
           res.count === 0
             ? "All selected classes are already in your Class Routine!"
@@ -840,7 +877,27 @@ export default function AdvisingPlannerPage() {
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h2 className="text-gray-300 font-bold flex items-center gap-2 text-xs sm:text-sm tracking-wider min-w-0">
                     <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 flex-shrink-0" />
-                    <span className="truncate">TIMETABLE MATRIX (08:00 ~ 20:00)</span>
+                    <span className="truncate">
+                      TIMETABLE MATRIX (
+                      {String(
+                        Math.min(
+                          8,
+                          ...displayedSections.flatMap((s) =>
+                            s.slots.map((sl) => (Number.isFinite(sl.startMin) ? Math.floor(sl.startMin / 60) : 8))
+                          )
+                        )
+                      ).padStart(2, "0")}
+                      :00 ~{" "}
+                      {String(
+                        Math.max(
+                          20,
+                          ...displayedSections.flatMap((s) =>
+                            s.slots.map((sl) => (Number.isFinite(sl.endMin) ? Math.ceil(sl.endMin / 60) : 20))
+                          )
+                        )
+                      ).padStart(2, "0")}
+                      :00)
+                    </span>
                   </h2>
                   <span className="text-[11px] text-amber-500/80 lg:hidden flex-shrink-0 no-print">
                     Swipe &rarr;

@@ -1,14 +1,15 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { getDhakaNow } from "@/lib/timezone";
+import { calculateExactCGPA, calculateEarnedCredits } from "@/lib/constants";
 
 export async function getDashboardStats() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-    const userId = session.user.id;
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+    const userId = authRes.user.id;
 
     // 1. Next Class (evaluated in Dhaka campus time, UTC+6)
     const { dayOfWeek: today, timeStr: nowTimeStr } = getDhakaNow();
@@ -25,6 +26,8 @@ export async function getDashboardStats() {
       prisma.semesterRecord.findMany({
         where: { userId },
         include: { courseGrades: true },
+        orderBy: { semesterNumber: "asc" },
+        take: 30,
       }),
       prisma.assignment.count({
         where: { userId, status: { not: "DONE" } },
@@ -42,26 +45,22 @@ export async function getDashboardStats() {
         }
       : null;
 
-    // 2. Current CGPA (exact course-weighted sum; handles 0.00 GPA semesters accurately)
+    // 2. Current CGPA (retake-aware exact course-weighted sum)
     let cgpaData = null;
     if (semesters.length > 0) {
-      let totalPoints = 0;
-      let totalCredits = 0;
-      for (const s of semesters) {
-        if (s.courseGrades.length > 0) {
-          for (const c of s.courseGrades) {
-            totalPoints += c.credits * c.gradePoint;
-            totalCredits += c.credits;
-          }
-        } else if (s.gpa !== null && s.totalCredits > 0) {
-          totalPoints += s.gpa * s.totalCredits;
-          totalCredits += s.totalCredits;
-        }
-      }
-      const cgpa = totalCredits > 0 ? (totalPoints / totalCredits).toFixed(2) : "0.00";
+      const normalized = semesters.map((s) => ({
+        courses: s.courseGrades.map((c) => ({
+          courseName: c.courseName,
+          credits: c.credits,
+          grade: c.grade,
+          gradePoint: c.gradePoint,
+        })),
+      }));
+      const cgpa = calculateExactCGPA(normalized).toFixed(2);
+      const earnedCredits = calculateEarnedCredits(normalized);
       cgpaData = {
         value: cgpa,
-        credits: totalCredits,
+        credits: earnedCredits,
       };
     }
 

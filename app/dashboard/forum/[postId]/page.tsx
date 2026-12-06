@@ -115,6 +115,7 @@ export default function PostDetailPage({
 
   const handleVote = async (type: "up" | "down") => {
     if (!post) return;
+    const prevVotes = votes;
 
     // Accurate optimistic UI update (+1/-1 per counter, never +2 on single counter)
     if (votes.userVote === type) {
@@ -141,13 +142,19 @@ export default function PostDetailPage({
       });
     }
 
-    const res = type === "up" ? await upvotePost(postId) : await downvotePost(postId);
-    if ("success" in res && res.success) {
-      setVotes({
-        upvotes: res.upvotes,
-        downvotes: res.downvotes,
-        userVote: res.userVote,
-      });
+    try {
+      const res = type === "up" ? await upvotePost(postId) : await downvotePost(postId);
+      if ("success" in res && res.success) {
+        setVotes({
+          upvotes: res.upvotes,
+          downvotes: res.downvotes,
+          userVote: res.userVote,
+        });
+      } else {
+        setVotes(prevVotes);
+      }
+    } catch {
+      setVotes(prevVotes);
     }
   };
 
@@ -156,19 +163,27 @@ export default function PostDetailPage({
     if (!newComment.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
-    const res = await addComment(postId, newComment, isAnonymous);
-    if (res.success && res.data) {
-      setComments((prev) => [...prev, res.data as CommentItem]);
-      setNewComment("");
+    try {
+      const res = await addComment(postId, newComment, isAnonymous);
+      if (res.success && res.data) {
+        setComments((prev) => [...prev, res.data as CommentItem]);
+        setNewComment("");
+      }
+    } catch (err) {
+      console.error("Comment submission failed:", err);
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   };
 
-  const handleShare = () => {
-    if (typeof window !== "undefined") {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    if (typeof window === "undefined" || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Clipboard unavailable on insecure origins
     }
   };
 
@@ -273,7 +288,7 @@ export default function PostDetailPage({
                 <span>•</span>
                 <span className="flex items-center gap-1 text-emerald-400">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  Verified Student
+                  {post.authorRole === "Admin" ? "SEU Admin" : "SEU Member"}
                 </span>
               </div>
             </div>

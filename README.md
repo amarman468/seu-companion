@@ -52,13 +52,13 @@ cp .env.example .env
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@localhost:5432/seu_companion` |
 | `DIRECT_URL` | Direct (non-pooled) PostgreSQL URL used by Prisma Migrate | Same as `DATABASE_URL` locally |
 | `NEXTAUTH_SECRET` | 32-character encryption key for Auth.js | Generated via `openssl rand -base64 32` |
-| `DRIVER_PIN` | Access PIN for bus driver portal (required) | Generated, never `1234` |
 | `DRIVER_TOKEN_SECRET` | HMAC secret for driver session tokens (required) | Generated via `openssl rand -base64 32` |
 | `STORAGE_DRIVER` | Upload backend (`local` or `vercel`) | `local` |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (when `STORAGE_DRIVER=vercel`) | `vercel_blob_rw_...` |
 | `GEMINI_API_KEY` | Google Gemini API key for AI & OCR | `AIzaSy...` |
-| `GEMINI_MODEL` | Gemini model name | `gemini-2.0-flash` |
-| `OPENAI_API_KEY` | OpenAI API key (optional fallback) | `sk-proj-...` |
+| `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash-lite` |
+| `GROQ_API_KEY` | Groq API key (optional fast LLM chat) | `gsk_...` |
+| `OPENAI_API_KEY` | OpenAI API key (optional CGPA OCR fallback) | `sk-proj-...` |
 
 ### 4. Database Setup & Seeding
 ```bash
@@ -78,10 +78,10 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 ### 6. Deploying to Vercel
 1. Import this GitHub repository in Vercel, select `master` as the production branch, and keep the detected Next.js build settings. Pushes to `master` will then create production deployments.
 2. Create a PostgreSQL database with Neon or Supabase. Set `DATABASE_URL` to its pooled connection URL and `DIRECT_URL` to its direct connection URL in the Vercel production environment.
-3. Configure the production secrets from `.env.example` in Vercel. At minimum, set `NEXTAUTH_SECRET` (or `AUTH_SECRET`), `DRIVER_PIN`, and `DRIVER_TOKEN_SECRET`. AI and Google OAuth credentials are optional.
+3. Configure the production secrets from `.env.example` in Vercel (without surrounding quotes). At minimum, set `NEXTAUTH_SECRET` (or `AUTH_SECRET`) and `DRIVER_TOKEN_SECRET`. AI and Google OAuth credentials are optional.
 4. Add a Vercel Blob store and configure its `BLOB_READ_WRITE_TOKEN`. Do not set `STORAGE_DRIVER=local` in Vercel; uploads need persistent Blob storage.
 
-Vercel runs `prisma migrate deploy` before production builds through the `vercel-build` script. Preview builds skip migrations; configure a separate preview database if previews need database access.
+Vercel runs `prisma generate`, `next build`, and (on production) `prisma migrate deploy` through the `vercel-build` script. Preview builds skip migrations; configure a separate preview database if previews need database access.
 
 ---
 
@@ -108,8 +108,8 @@ npm run build
 - **Driver Portal:** Cryptographic HMAC SHA-256 session signatures prevent GPS spoofing and session hijacking. Internal database session IDs are never exposed to public endpoints.
 - **Session Tokens:** User avatars are streamed through `/api/avatar/[userId]` rather than packed into JWT cookies, keeping cookie payloads under 1KB and avoiding HTTP 431 / cookie overflow errors.
 - **Ban Enforcement:** Banned users are rejected immediately on token evaluation by returning `null` from the JWT callback, cleanly clearing browser session cookies.
-- **Rate Limiting:** In-memory sliding window rate limits protect AI chat and OCR extraction endpoints from abuse.
-- **Security Headers:** Frame guard (`X-Frame-Options: DENY`), content sniffing protection (`X-Content-Type-Options: nosniff`), and strict referrer policy.
+- **Rate Limiting:** Atomic PostgreSQL-backed rate limit buckets (`RateLimitBucket`) protect authentication, AI chat, OCR extraction, and mutating server actions from abuse.
+- **Security Headers:** Content Security Policy (CSP), frame guard (`X-Frame-Options: DENY`), content sniffing protection (`X-Content-Type-Options: nosniff`), HSTS, and strict referrer policy.
 
 ---
 

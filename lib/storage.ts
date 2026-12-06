@@ -113,6 +113,28 @@ export async function putPrivateImage(
   return { key };
 }
 
+function isSafeStorageKey(key: string): boolean {
+  if (!key || key.includes("\0") || key.includes("://") || key.startsWith("/") || key.includes("\\")) {
+    return false;
+  }
+  const segments = key.split("/");
+  return segments.every(
+    (seg) => seg.length > 0 && seg !== "." && seg !== ".." && /^[a-zA-Z0-9._-]+$/.test(seg)
+  );
+}
+
+function isAllowedVercelBlobUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname.endsWith(".public.blob.vercel-storage.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 function resolveWithinRoot(root: string, key: string): string | null {
   const normalized = key.replace(/^\/+/, "");
   if (!normalized || normalized.includes("\0")) return null;
@@ -127,6 +149,8 @@ function resolveWithinRoot(root: string, key: string): string | null {
 export async function readPrivateFile(
   key: string,
 ): Promise<{ stream: ReadableStream<Uint8Array>; contentType: string } | null> {
+  if (!isSafeStorageKey(key)) return null;
+
   if (storageDriver() === "vercel") {
     const { get } = await import("@vercel/blob");
     const result = await get(key, { access: "private" });
@@ -163,10 +187,13 @@ export async function deleteStoredFile(key: string): Promise<void> {
   if (!key) return;
 
   if (storageDriver() === "vercel") {
+    if (!isSafeStorageKey(key) && !isAllowedVercelBlobUrl(key)) return;
     const { del } = await import("@vercel/blob");
     await del(key);
     return;
   }
+
+  if (!isSafeStorageKey(key)) return;
 
   const targets = [
     resolveWithinRoot(localPublicRoot(), key),

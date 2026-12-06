@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -31,7 +31,12 @@ import {
 } from "lucide-react";
 import { getDashboardStats } from "./actions";
 import { getClasses } from "./routine/actions";
-import { evaluateDueClassAlarms, registerServiceWorker } from "@/lib/alarm";
+import {
+  evaluateDueClassAlarms,
+  registerServiceWorker,
+  unlockAlarmAudio,
+  type SchedulableClass,
+} from "@/lib/alarm";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -78,6 +83,38 @@ export default function DashboardLayout({
     }
   }, [isDriverRole, isDriverPortal, router]);
 
+  const classesRef = useRef<SchedulableClass[]>([]);
+
+  const clearDriverSessionStorage = () => {
+    try {
+      localStorage.removeItem("seu_driver_session");
+      localStorage.removeItem("seu_driver_token");
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  // Unlock Web Audio on first user interaction so scheduled class alarms play reliably
+  useEffect(() => {
+    const handleUnlock = () => unlockAlarmAudio();
+    window.addEventListener("pointerdown", handleUnlock, { once: true, passive: true });
+    window.addEventListener("keydown", handleUnlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleUnlock);
+      window.removeEventListener("keydown", handleUnlock);
+    };
+  }, []);
+
+  // Close mobile sidebar on Escape key
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
+
   // Lock background page scroll when mobile navigation drawer is open
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -88,7 +125,7 @@ export default function DashboardLayout({
     };
   }, [sidebarOpen]);
 
-  // Keep notification indicator accurate & run class alarm checks across all dashboard pages
+  // Keep notification indicator accurate & run live class alarm checks across all dashboard pages
   useEffect(() => {
     if (isDriverPortal || isDriverRole || !session?.user?.id) return;
     let cancelled = false;
@@ -103,22 +140,31 @@ export default function DashboardLayout({
       })
       .catch(() => {});
 
-    let alarmTimer: ReturnType<typeof setInterval> | null = null;
-    getClasses()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.data && res.data.length > 0) {
-          evaluateDueClassAlarms(res.data);
-          alarmTimer = setInterval(() => {
-            if (!cancelled && res.data) evaluateDueClassAlarms(res.data);
-          }, 30_000);
-        }
-      })
-      .catch(() => {});
+    const refreshClasses = () => {
+      getClasses()
+        .then((res) => {
+          if (cancelled) return;
+          classesRef.current = res.data ?? [];
+          if (classesRef.current.length > 0) {
+            evaluateDueClassAlarms(classesRef.current);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshClasses();
+    const alarmTimer = setInterval(() => {
+      if (!cancelled && classesRef.current.length > 0) {
+        evaluateDueClassAlarms(classesRef.current);
+      }
+    }, 30_000);
+
+    window.addEventListener("seu:classes-updated", refreshClasses);
 
     return () => {
       cancelled = true;
-      if (alarmTimer) clearInterval(alarmTimer);
+      clearInterval(alarmTimer);
+      window.removeEventListener("seu:classes-updated", refreshClasses);
     };
   }, [session?.user?.id, isDriverPortal, isDriverRole]);
 
@@ -144,6 +190,7 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={async () => {
+                clearDriverSessionStorage();
                 await signOut({ redirect: false });
                 router.replace("/login");
                 router.refresh();
@@ -272,6 +319,7 @@ export default function DashboardLayout({
           <button
             onClick={async () => {
               setSidebarOpen(false);
+              clearDriverSessionStorage();
               await signOut({ redirect: false });
               router.replace("/login");
               router.refresh();
@@ -283,7 +331,9 @@ export default function DashboardLayout({
           </button>
 
           <button
+            type="button"
             onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className="hidden lg:flex w-full items-center justify-center gap-3 px-3 py-2 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
           >
             <ChevronLeft

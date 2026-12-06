@@ -49,8 +49,18 @@ export function exportRoutinePng(
     ? WEEK_DAYS
     : (["SUN", "MON", "TUE", "WED", "THU", "SAT"] as const);
 
-  const GRID_START = 8;
-  const GRID_END = Math.max(20, ...sections.flatMap((section) => section.slots.map((slot) => Math.ceil(slot.endMin / 60))));
+  const validStartHours = sections.flatMap((section) =>
+    section.slots
+      .map((slot) => (Number.isFinite(slot.startMin) ? Math.floor(slot.startMin / 60) : 8))
+      .filter((h) => h >= 0 && h <= 23)
+  );
+  const validEndHours = sections.flatMap((section) =>
+    section.slots
+      .map((slot) => (Number.isFinite(slot.endMin) ? Math.ceil(slot.endMin / 60) : 20))
+      .filter((h) => h >= 1 && h <= 24)
+  );
+  const GRID_START = Math.min(8, ...(validStartHours.length ? validStartHours : [8]));
+  const GRID_END = Math.max(20, GRID_START + 1, ...(validEndHours.length ? validEndHours : [20]));
   const TOTAL_HOURS = GRID_END - GRID_START;
 
   const width = 1440;
@@ -183,15 +193,29 @@ export function exportRoutinePng(
       return;
     }
 
+    const colorIdxFor = (code: string) => {
+      const idx = order.indexOf(code);
+      if (idx >= 0) return idx;
+      let hash = 0;
+      for (let i = 0; i < code.length; i++) hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+      return hash;
+    };
+
     daySlots.forEach(({ slot, section }) => {
-      const startFrom8 = Math.max(0, slot.startMin - GRID_START * 60);
-      const endFrom8 = Math.min(TOTAL_HOURS * 60, slot.endMin - GRID_START * 60);
-      const bx = gridX + dayColW + (startFrom8 / (TOTAL_HOURS * 60)) * timelineW + 2;
-      const bw = Math.max(46, ((endFrom8 - startFrom8) / (TOTAL_HOURS * 60)) * timelineW - 4);
+      if (!Number.isFinite(slot.startMin) || !Number.isFinite(slot.endMin)) return;
+      const startFromGrid = Math.max(0, slot.startMin - GRID_START * 60);
+      const endFromGrid = Math.min(TOTAL_HOURS * 60, slot.endMin - GRID_START * 60);
+      if (endFromGrid <= startFromGrid) return;
+      const bx = gridX + dayColW + (startFromGrid / (TOTAL_HOURS * 60)) * timelineW + 2;
+      const maxAvailableW = Math.max(20, gridX + gridW - bx - 2);
+      const bw = Math.min(
+        maxAvailableW,
+        Math.max(46, ((endFromGrid - startFromGrid) / (TOTAL_HOURS * 60)) * timelineW - 4)
+      );
       const by = y + 8;
       const bh = rowH - 16;
 
-      const cIdx = Math.max(0, order.indexOf(section.courseCode));
+      const cIdx = colorIdxFor(section.courseCode);
       const scheme = MATRIX_PALETTE[cIdx % MATRIX_PALETTE.length];
 
       drawRoundedRect(ctx, bx, by, bw, bh, 5);
@@ -252,10 +276,15 @@ export function exportRoutinePng(
     ctx.fillStyle = scheme.border;
     ctx.fillRect(cx, cy + 6, 4, cardH - 12);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx + 12, cy + 4, cardW - 20, cardH - 8);
+    ctx.clip();
+
     ctx.fillStyle = scheme.text;
     ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     const titlePart = sec.title ? ` — ${sec.title.slice(0, 38)}` : "";
-    ctx.fillText(`${sec.courseCode}.${sec.section}${titlePart}`, cx + 16, cy + 12);
+    ctx.fillText(`${sec.courseCode}.${sec.section}${titlePart}`, cx + 16, cy + 12, cardW - 28);
 
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -263,7 +292,8 @@ export function exportRoutinePng(
     const slotsLine = sec.slots
       .map((sl) => `${sl.day} ${sl.startTime}-${sl.endTime} @${sl.room}`)
       .join(" | ");
-    ctx.fillText(`${facLine}  ·  ${slotsLine.slice(0, 56)}`, cx + 16, cy + 38);
+    ctx.fillText(`${facLine}  ·  ${slotsLine.slice(0, 56)}`, cx + 16, cy + 38, cardW - 28);
+    ctx.restore();
   });
 
   // Footer stamp

@@ -13,6 +13,7 @@ interface ProfileUser {
   department?: { name: string; code: string } | null;
   batch?: string | null;
   image?: string | null;
+  avatarVersion?: number;
 }
 
 export function ProfileClient({ user }: { user: ProfileUser }) {
@@ -20,7 +21,9 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(
-    user?.image ? `/api/avatar/${user.id}` : null
+    user?.image
+      ? `/api/avatar/${user.id}${user.avatarVersion ? `?v=${user.avatarVersion}` : ""}`
+      : null
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -69,7 +72,11 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext("2d");
-          ctx?.drawImage(img, 0, 0, width, height);
+          if (!ctx) {
+            setError("Unable to process image in this browser.");
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
 
           const base64String = canvas.toDataURL("image/jpeg", 0.82);
           const previousPreview = previewImage;
@@ -96,6 +103,15 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
         e.target.value = "";
       };
       img.src = event.target?.result as string;
+    };
+    reader.onerror = () => {
+      setError("Could not read the selected image file.");
+      setIsUploading(false);
+      e.target.value = "";
+    };
+    reader.onabort = () => {
+      setIsUploading(false);
+      e.target.value = "";
     };
     reader.readAsDataURL(file);
   };

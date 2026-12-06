@@ -1,20 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (session.user.role === "DRIVER") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const guard = await requireStudentOrAdmin();
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
     }
 
-    const rateLimitResult = await checkPersistentRateLimit(`extract-routine:${session.user.id}`, {
+    const rateLimitResult = await checkPersistentRateLimit(`extract-routine:${guard.user.id}`, {
       maxRequests: 10,
       windowSeconds: 60,
     });
@@ -49,7 +46,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "AI OCR service is not configured" }, { status: 503 });
     }
 
-    const geminiModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const geminiModel = encodeURIComponent(
+      process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+    );
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,

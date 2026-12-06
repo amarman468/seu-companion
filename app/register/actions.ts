@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { SEU_PROGRAMS, SEU_DEPARTMENTS } from "@/lib/constants";
 import { isGoogleOAuthConfigured } from "@/auth";
 
@@ -24,13 +24,12 @@ export async function getAuthProviders() {
 export async function registerUser(formData: FormData) {
   try {
     const reqHeaders = await headers();
-    const clientIp = process.env.VERCEL
-      ? reqHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim()
-      : undefined;
+    const clientIp = resolveClientIp(reqHeaders) || "unknown";
 
-    const rateLimit = clientIp
-      ? await checkPersistentRateLimit(`register:${clientIp}`, { maxRequests: 5, windowSeconds: 300 })
-      : { success: true, resetInSeconds: 0 };
+    const rateLimit = await checkPersistentRateLimit(`register:${clientIp}`, {
+      maxRequests: 5,
+      windowSeconds: 300,
+    });
     if (!rateLimit.success) {
       return { error: `Too many registration attempts. Try again in ${rateLimit.resetInSeconds}s.` };
     }

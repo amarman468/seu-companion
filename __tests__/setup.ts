@@ -15,7 +15,7 @@ vi.mock("@/lib/prisma", () => ({
     department: {
       findUnique: vi.fn(),
     },
-    courseRecord: {
+    classSchedule: {
       findMany: vi.fn(),
     },
   },

@@ -96,15 +96,17 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
             Here&apos;s what&apos;s happening with your academic life today.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-text-muted">
+        <div className="flex items-center gap-2 text-sm text-text-muted" suppressHydrationWarning>
           <Calendar className="w-4 h-4" />
-          {new Date().toLocaleDateString("en-US", {
-            timeZone: "Asia/Dhaka",
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-            year: "numeric",
-          })}
+          <span suppressHydrationWarning>
+            {new Date().toLocaleDateString("en-US", {
+              timeZone: "Asia/Dhaka",
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </span>
         </div>
       </motion.div>
 

@@ -15,17 +15,49 @@ export interface SchedulableClass {
   alarmMinutesBefore: number;
 }
 
-export function playAlarmSound() {
+let sharedAudioContext: AudioContext | null = null;
+
+function getOrCreateAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const AudioContextClass =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return null;
+
+  if (!sharedAudioContext || sharedAudioContext.state === "closed") {
+    sharedAudioContext = new AudioContextClass();
+  }
+  return sharedAudioContext;
+}
+
+/**
+ * Unlocks the shared Web Audio context on a user gesture so scheduled alarms
+ * triggered later from `setInterval` are not blocked by browser autoplay rules.
+ */
+export function unlockAlarmAudio() {
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+  } catch {
+    // Ignore autoplay errors until next user interaction
+  }
+}
+
+export async function playAlarmSound() {
   if (typeof window === "undefined") return;
 
   try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) return;
 
-    const ctx = new AudioContextClass();
+    if (ctx.state === "suspended") {
+      await ctx.resume().catch(() => {});
+    }
+    if (ctx.state !== "running") return;
 
+    const now = ctx.currentTime;
     const notes = [
       { freq: 587.33, start: 0, duration: 0.25 },
       { freq: 739.99, start: 0.22, duration: 0.25 },
@@ -37,23 +69,18 @@ export function playAlarmSound() {
       const gain = ctx.createGain();
 
       osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+      osc.frequency.setValueAtTime(freq, now + start);
 
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + start);
-      gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + start + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
+      gain.gain.setValueAtTime(0.001, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + start + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + duration);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
 
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + duration + 0.05);
+      osc.start(now + start);
+      osc.stop(now + start + duration + 0.05);
     });
-
-    // Always close the AudioContext once playback finishes to avoid browser context exhaustion
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 1200);
   } catch (err) {
     console.error("Failed to play alarm audio:", err);
   }
@@ -169,7 +196,9 @@ export function evaluateDueClassAlarms(classes: SchedulableClass[]) {
           const staleKeys: string[] = [];
           for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key?.startsWith("seu_alarm_fired:") && key !== storageKey) staleKeys.push(key);
+            if (key?.startsWith("seu_alarm_fired:") && !key.includes(`:${dateKey}:`)) {
+              staleKeys.push(key);
+            }
           }
           staleKeys.slice(0, 100).forEach((key) => localStorage.removeItem(key));
         }

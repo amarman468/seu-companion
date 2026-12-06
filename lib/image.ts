@@ -39,10 +39,67 @@ export function detectImageType(buffer: Buffer): AllowedImageType | null {
   ) {
     return "image/webp";
   }
-  if (buffer.length >= 6 && buffer.toString("ascii", 0, 3) === "GIF") {
-    return "image/gif";
+  if (buffer.length >= 6) {
+    const gifHeader = buffer.toString("ascii", 0, 6);
+    if (gifHeader === "GIF87a" || gifHeader === "GIF89a") {
+      return "image/gif";
+    }
   }
   return null;
+}
+
+/**
+ * Strips EXIF/XMP/IPTC/Comment segments (APP1..APP15, COM) from JPEG buffers
+ * so uploaded smartphone photos do not retain GPS coordinates or device metadata.
+ * Non-JPEG buffers are returned unchanged.
+ */
+export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType): Buffer {
+  if (contentType !== "image/jpeg" || buffer.length < 4) return buffer;
+  if (buffer[0] !== 0xff || buffer[1] !== 0xd8) return buffer;
+
+  const chunks: Buffer[] = [buffer.subarray(0, 2)]; // SOI
+  let offset = 2;
+
+  while (offset + 1 < buffer.length) {
+    if (buffer[offset] !== 0xff) {
+      // Unexpected byte stream — bail safely with original buffer.
+      return buffer;
+    }
+
+    // Skip padding 0xFF bytes
+    while (offset < buffer.length && buffer[offset] === 0xff) {
+      offset++;
+    }
+    if (offset >= buffer.length) break;
+
+    const marker = buffer[offset];
+    offset++;
+
+    // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim
+    if (marker === 0xda || marker === 0xd9) {
+      chunks.push(Buffer.from([0xff, marker]), buffer.subarray(offset));
+      return Buffer.concat(chunks);
+    }
+
+    // Standalone markers without length field (RST0..RST7, TEM)
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      chunks.push(Buffer.from([0xff, marker]));
+      continue;
+    }
+
+    if (offset + 2 > buffer.length) return buffer;
+    const segLen = buffer.readUInt16BE(offset);
+    if (segLen < 2 || offset + segLen > buffer.length) return buffer;
+
+    // Strip APP1..APP15 (0xE1..0xEF, includes EXIF/XMP/ICC/IPTC) and COM (0xFE)
+    const shouldStrip = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!shouldStrip) {
+      chunks.push(Buffer.from([0xff, marker]), buffer.subarray(offset, offset + segLen));
+    }
+    offset += segLen;
+  }
+
+  return Buffer.concat(chunks);
 }
 
 export interface ParsedImage {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle, RefreshCcw } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -17,7 +18,7 @@ export default function DashboardError({
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center px-4">
-      <motion.div 
+      <motion.div
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         className="w-20 h-20 bg-error/10 rounded-full flex items-center justify-center"
@@ -30,12 +31,21 @@ export default function DashboardError({
           We encountered an unexpected issue while loading this page.
         </p>
       </div>
-      <button
-        onClick={() => reset()}
-        className="flex items-center gap-2 px-6 py-3 bg-bg-card border border-border rounded-xl text-sm font-bold text-text-primary hover:bg-bg-card-hover hover:border-accent/50 transition-all shadow-sm"
-      >
-        <RefreshCcw className="w-4 h-4" /> Try again
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => reset()}
+          className="flex items-center gap-2 px-6 py-3 bg-bg-card border border-border rounded-xl text-sm font-bold text-text-primary hover:bg-bg-card-hover hover:border-accent/50 transition-all shadow-sm"
+        >
+          <RefreshCcw className="w-4 h-4" /> Try again
+        </button>
+        <Link
+          href="/dashboard"
+          className="px-5 py-3 rounded-xl border border-border text-sm font-medium text-text-secondary hover:text-text-primary transition-all"
+        >
+          Dashboard Home
+        </Link>
+      </div>
     </div>
   );
 }

@@ -2,59 +2,73 @@
 
 import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
-import { parseDataUriImage, MAX_AVATAR_BYTES } from "@/lib/image";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { parseDataUriImage, stripImageMetadata, MAX_AVATAR_BYTES } from "@/lib/image";
 import { putPrivateImage, deleteStoredFile } from "@/lib/storage";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 
 export async function updateProfileImage(base64Image: string) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.id || session.user.role === "DRIVER") {
-      return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) {
+      return { error: authRes.error };
     }
-    const rateLimit = await checkPersistentRateLimit(`avatar-update:${session.user.id}`, { maxRequests: 5, windowSeconds: 60 * 60 });
-    if (!rateLimit.success) return { error: "Photo update limit reached. Try again later." };
 
     const parsed = parseDataUriImage(base64Image, MAX_AVATAR_BYTES);
     if (!parsed) {
       return { error: "Invalid image format or file exceeds 300KB limit" };
     }
 
-    const existing = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { image: true },
+    const rateLimit = await checkPersistentRateLimit(`avatar-update:${authRes.user.id}`, {
+      maxRequests: 5,
+      windowSeconds: 60 * 60,
     });
+    if (!rateLimit.success) {
+      return { error: "Photo update limit reached. Try again later." };
+    }
 
-    const stored = await putPrivateImage(parsed.buffer, parsed.contentType, "avatars");
+    const sanitizedBuffer = stripImageMetadata(parsed.buffer, parsed.contentType);
+    const stored = await putPrivateImage(sanitizedBuffer, parsed.contentType, "avatars");
     const storedImageRef = `private:${stored.key}`;
 
-    let updated: { updatedAt: Date };
+    let previousImage: string | null = null;
+    let updatedAt: Date;
+
     try {
-      updated = await prisma.user.update({
-        where: { id: session.user.id },
-        data: { image: storedImageRef },
-        select: { updatedAt: true },
+      const txResult = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${authRes.user.id} FOR UPDATE`;
+        const current = await tx.user.findUnique({
+          where: { id: authRes.user.id },
+          select: { image: true },
+        });
+        const updated = await tx.user.update({
+          where: { id: authRes.user.id },
+          data: { image: storedImageRef },
+          select: { updatedAt: true },
+        });
+        return { previousImage: current?.image ?? null, updatedAt: updated.updatedAt };
       });
+      previousImage = txResult.previousImage;
+      updatedAt = txResult.updatedAt;
     } catch (error) {
       await deleteStoredFile(stored.key).catch(() => {});
       throw error;
     }
 
-    // Clean up previous locally-stored or blob avatar if applicable
-    if (existing?.image?.startsWith("private:avatars/")) {
-      await deleteStoredFile(existing.image.slice("private:".length)).catch(() => {});
-    } else if (existing?.image?.startsWith("/uploads/avatars/")) {
-      await deleteStoredFile(existing.image.replace(/^\/uploads\//, ""));
-    } else if (existing?.image?.includes(".public.blob.vercel-storage.com/avatars/")) {
-      await deleteStoredFile(existing.image);
+    // Best-effort cleanup of previous avatar; never fail the request after DB update succeeded
+    if (previousImage?.startsWith("private:avatars/")) {
+      await deleteStoredFile(previousImage.slice("private:".length)).catch(() => {});
+    } else if (previousImage?.startsWith("/uploads/avatars/")) {
+      await deleteStoredFile(previousImage.replace(/^\/uploads\//, "")).catch(() => {});
+    } else if (previousImage?.includes(".public.blob.vercel-storage.com/avatars/")) {
+      await deleteStoredFile(previousImage).catch(() => {});
     }
 
     revalidatePath("/dashboard/profile");
+    revalidatePath("/dashboard");
     return {
       success: true,
-      url: `/api/avatar/${session.user.id}?v=${updated.updatedAt.getTime()}`,
+      url: `/api/avatar/${authRes.user.id}?v=${updatedAt.getTime()}`,
     };
   } catch (error) {
     console.error("Error updating profile image:", error);

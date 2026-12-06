@@ -1,8 +1,13 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
+
+const MAX_CLASSES_PER_USER = 100;
+const cuidSchema = z.string().cuid();
 
 const classBaseSchema = z.object({
   courseCode: z.string().trim().min(1, "Course code is required").max(20),
@@ -12,7 +17,11 @@ const classBaseSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6),
   startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid start time format"),
   endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid end time format"),
-  color: z.string().max(20).optional().default("#3b82f6"),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Invalid color hex code")
+    .optional()
+    .default("#3b82f6"),
   alarmEnabled: z.boolean().optional().default(true),
   alarmMinutesBefore: z.number().int().min(0).max(120).optional().default(15),
 });
@@ -21,14 +30,30 @@ const classSchema = classBaseSchema.refine((d) => d.endTime > d.startTime, {
   message: "End time must be later than start time",
 });
 
+const classSelect = {
+  id: true,
+  courseName: true,
+  courseCode: true,
+  teacher: true,
+  room: true,
+  dayOfWeek: true,
+  startTime: true,
+  endTime: true,
+  color: true,
+  alarmEnabled: true,
+  alarmMinutesBefore: true,
+} as const;
+
 export async function getClasses() {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
 
   try {
     const classes = await prisma.classSchedule.findMany({
-      where: { userId: session.user.id },
+      where: { userId: authRes.user.id },
       orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+      select: classSelect,
+      take: MAX_CLASSES_PER_USER,
     });
     return { data: classes };
   } catch {
@@ -37,19 +62,36 @@ export async function getClasses() {
 }
 
 export async function addClass(rawData: unknown) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
 
   const parsed = classSchema.safeParse(rawData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  const rl = await checkPersistentRateLimit(`class-add:${authRes.user.id}`, {
+    maxRequests: 30,
+    windowSeconds: 300,
+  });
+  if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
+
   try {
+    const currentCount = await prisma.classSchedule.count({
+      where: { userId: authRes.user.id },
+    });
+    if (currentCount >= MAX_CLASSES_PER_USER) {
+      return { error: `Maximum limit of ${MAX_CLASSES_PER_USER} classes reached.` };
+    }
+
     const newClass = await prisma.classSchedule.create({
       data: {
         ...parsed.data,
-        userId: session.user.id,
+        userId: authRes.user.id,
       },
+      select: classSelect,
     });
+
+    revalidatePath("/dashboard/routine");
+    revalidatePath("/dashboard");
     return { success: true, data: newClass };
   } catch {
     return { error: "Failed to add class" };
@@ -57,62 +99,78 @@ export async function addClass(rawData: unknown) {
 }
 
 export async function updateClass(id: string, rawData: unknown) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-  if (!z.string().cuid().safeParse(id).success) return { error: "Invalid class ID" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
+  if (!cuidSchema.safeParse(id).success) return { error: "Invalid class ID" };
 
   const parsed = classSchema.safeParse(rawData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   try {
-    const existing = await prisma.classSchedule.findUnique({ where: { id } });
-    if (!existing || existing.userId !== session.user.id) {
+    const updated = await prisma.classSchedule.updateMany({
+      where: { id, userId: authRes.user.id },
+      data: parsed.data,
+    });
+    if (updated.count === 0) {
       return { error: "Class not found or unauthorized" };
     }
 
-    const updatedClass = await prisma.classSchedule.update({
+    const refreshed = await prisma.classSchedule.findUnique({
       where: { id },
-      data: parsed.data,
+      select: classSelect,
     });
-    return { success: true, data: updatedClass };
+
+    revalidatePath("/dashboard/routine");
+    revalidatePath("/dashboard");
+    return { success: true, data: refreshed };
   } catch {
     return { error: "Failed to update class" };
   }
 }
 
 export async function toggleClassAlarm(id: string, alarmEnabled: boolean) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-  if (!z.string().cuid().safeParse(id).success || typeof alarmEnabled !== "boolean") return { error: "Invalid alarm update" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
+  if (!cuidSchema.safeParse(id).success || typeof alarmEnabled !== "boolean") {
+    return { error: "Invalid alarm update" };
+  }
 
   try {
-    const existing = await prisma.classSchedule.findUnique({ where: { id } });
-    if (!existing || existing.userId !== session.user.id) {
+    const updated = await prisma.classSchedule.updateMany({
+      where: { id, userId: authRes.user.id },
+      data: { alarmEnabled },
+    });
+    if (updated.count === 0) {
       return { error: "Class not found or unauthorized" };
     }
 
-    const updated = await prisma.classSchedule.update({
+    const refreshed = await prisma.classSchedule.findUnique({
       where: { id },
-      data: { alarmEnabled },
+      select: classSelect,
     });
-    return { success: true, data: updated };
+
+    revalidatePath("/dashboard/routine");
+    return { success: true, data: refreshed };
   } catch {
     return { error: "Failed to toggle alarm" };
   }
 }
 
 export async function deleteClass(id: string) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-  if (!z.string().cuid().safeParse(id).success) return { error: "Invalid class ID" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
+  if (!cuidSchema.safeParse(id).success) return { error: "Invalid class ID" };
 
   try {
-    const existing = await prisma.classSchedule.findUnique({ where: { id } });
-    if (!existing || existing.userId !== session.user.id) {
+    const deleted = await prisma.classSchedule.deleteMany({
+      where: { id, userId: authRes.user.id },
+    });
+    if (deleted.count === 0) {
       return { error: "Class not found or unauthorized" };
     }
 
-    await prisma.classSchedule.delete({ where: { id } });
+    revalidatePath("/dashboard/routine");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to delete class" };
@@ -121,11 +179,11 @@ export async function deleteClass(id: string) {
 
 export async function getCourses() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: authRes.user.id },
       select: { departmentId: true },
     });
     const departmentId = user?.departmentId || undefined;
@@ -133,6 +191,7 @@ export async function getCourses() {
     const courses = await prisma.course.findMany({
       where: departmentId ? { departmentId } : undefined,
       orderBy: { code: "asc" },
+      take: 500,
     });
     return { data: courses };
   } catch {
@@ -142,8 +201,8 @@ export async function getCourses() {
 
 export async function getFacultyList() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const faculty = await prisma.faculty.findMany({
       orderBy: { name: "asc" },
@@ -153,6 +212,7 @@ export async function getFacultyList() {
         designation: true,
         photoUrl: true,
       },
+      take: 500,
     });
     return { data: faculty };
   } catch {
@@ -161,48 +221,70 @@ export async function getFacultyList() {
 }
 
 export async function importBulkClasses(classesData: unknown[]) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
 
   if (!Array.isArray(classesData) || classesData.length === 0 || classesData.length > 50) {
     return { error: "Please provide between 1 and 50 class slots to import" };
   }
 
+  const rl = await checkPersistentRateLimit(`class-import:${authRes.user.id}`, {
+    maxRequests: 15,
+    windowSeconds: 300,
+  });
+  if (!rl.success) return { error: `Too many import attempts. Try again in ${rl.resetInSeconds}s.` };
+
   const validatedClasses: Array<z.infer<typeof classSchema> & { userId: string }> = [];
+  const seenBatchKeys = new Set<string>();
   for (const rawData of classesData) {
     const parsed = classSchema.safeParse(rawData);
     if (!parsed.success) {
       return { error: `Validation failed: ${parsed.error.issues[0].message}` };
     }
+    const batchKey = `${parsed.data.dayOfWeek}|${parsed.data.startTime}|${parsed.data.endTime}|${parsed.data.courseCode}`;
+    if (seenBatchKeys.has(batchKey)) continue;
+    seenBatchKeys.add(batchKey);
     validatedClasses.push({
       ...parsed.data,
-      userId: session.user.id,
+      userId: authRes.user.id,
     });
   }
 
   try {
-    // Deduplicate against existing user classes so repeated saves don't create duplicates
-    const existing = await prisma.classSchedule.findMany({
-      where: { userId: session.user.id },
-      select: { dayOfWeek: true, startTime: true, endTime: true, courseCode: true },
+    const count = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${authRes.user.id} FOR UPDATE`;
+      const existing = await tx.classSchedule.findMany({
+        where: { userId: authRes.user.id },
+        select: { dayOfWeek: true, startTime: true, endTime: true, courseCode: true },
+      });
+
+      const existingKeys = new Set(
+        existing.map((e) => `${e.dayOfWeek}|${e.startTime}|${e.endTime}|${e.courseCode || ""}`)
+      );
+
+      const freshToInsert = validatedClasses.filter(
+        (c) => !existingKeys.has(`${c.dayOfWeek}|${c.startTime}|${c.endTime}|${c.courseCode}`)
+      );
+
+      if (freshToInsert.length === 0) return 0;
+
+      if (existing.length + freshToInsert.length > MAX_CLASSES_PER_USER) {
+        throw new Error(`LIMIT_EXCEEDED`);
+      }
+
+      const result = await tx.classSchedule.createMany({
+        data: freshToInsert,
+      });
+      return result.count;
     });
-    const existingKeys = new Set(
-      existing.map((e) => `${e.dayOfWeek}|${e.startTime}|${e.endTime}|${e.courseCode || ""}`)
-    );
 
-    const freshToInsert = validatedClasses.filter(
-      (c) => !existingKeys.has(`${c.dayOfWeek}|${c.startTime}|${c.endTime}|${c.courseCode}`)
-    );
-
-    if (freshToInsert.length === 0) {
-      return { success: true, count: 0 };
+    revalidatePath("/dashboard/routine");
+    revalidatePath("/dashboard");
+    return { success: true, count };
+  } catch (err) {
+    if (err instanceof Error && err.message === "LIMIT_EXCEEDED") {
+      return { error: `Importing these classes would exceed the ${MAX_CLASSES_PER_USER}-class limit.` };
     }
-
-    const result = await prisma.classSchedule.createMany({
-      data: freshToInsert,
-    });
-    return { success: true, count: result.count };
-  } catch {
     return { error: "Failed to import classes" };
   }
 }

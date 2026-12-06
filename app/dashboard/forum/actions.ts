@@ -1,18 +1,20 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 
+const cuidSchema = z.string().cuid();
+
 export async function getPosts() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
-    const userId = session.user.id;
+    const userId = authRes.user.id;
 
     const posts = await prisma.post.findMany({
       where: { isApproved: true },
@@ -54,24 +56,24 @@ export async function getPosts() {
 const createPostSchema = z.object({
   title: z.string().trim().min(5, "Title must be at least 5 characters").max(150),
   content: z.string().trim().min(10, "Content must be at least 10 characters").max(5000),
-  departmentCode: z.string().optional(),
-  tags: z.array(z.string().trim().max(24)).max(3),
+  departmentCode: z.string().trim().max(20).optional(),
+  tags: z.array(z.string().trim().min(1).max(24)).max(3),
   isAnonymous: z.boolean().default(false),
 });
 
 export async function createPost(data: z.infer<typeof createPostSchema>) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
-    const rateLimit = await checkPersistentRateLimit(`forum-post:${session.user.id}`, {
+    const parsed = createPostSchema.safeParse(data);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Invalid post data" };
+
+    const rateLimit = await checkPersistentRateLimit(`forum-post:${authRes.user.id}`, {
       maxRequests: 5,
       windowSeconds: 60 * 60,
     });
     if (!rateLimit.success) return { error: "Posting limit reached. Try again later." };
-
-    const parsed = createPostSchema.safeParse(data);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Invalid post data" };
 
     let departmentId = null;
     if (parsed.data.departmentCode && parsed.data.departmentCode !== "all") {
@@ -81,18 +83,21 @@ export async function createPost(data: z.infer<typeof createPostSchema>) {
       if (dept) departmentId = dept.id;
     }
 
+    const uniqueTags = Array.from(new Set(parsed.data.tags.map((t) => t.toLowerCase())));
+
     const post = await prisma.post.create({
       data: {
-        userId: session.user.id,
+        userId: authRes.user.id,
         title: parsed.data.title,
         content: parsed.data.content,
-        tags: parsed.data.tags,
+        tags: uniqueTags,
         isAnonymous: parsed.data.isAnonymous,
         departmentId,
       },
     });
 
     revalidatePath("/dashboard/forum");
+    revalidatePath("/dashboard");
     return { success: true, data: { id: post.id } };
   } catch (error) {
     console.error("Failed to create post:", error);
@@ -102,12 +107,15 @@ export async function createPost(data: z.infer<typeof createPostSchema>) {
 
 export async function getPost(postId: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-    const userId = session.user.id;
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedId = cuidSchema.safeParse(postId);
+    if (!parsedId.success) return { error: "Post not found" };
+    const userId = authRes.user.id;
 
     const post = await prisma.post.findUnique({
-      where: { id: postId },
+      where: { id: parsedId.data },
       include: {
         user: { select: { name: true, role: true, batch: true } },
         department: { select: { code: true } },
@@ -128,7 +136,9 @@ export async function getPost(postId: string) {
 
     const userVote =
       post.votes && post.votes.length > 0
-        ? (post.votes[0].type === "UP" ? "up" : "down")
+        ? post.votes[0].type === "UP"
+          ? "up"
+          : "down"
         : undefined;
 
     return {
@@ -176,27 +186,28 @@ export async function getPost(postId: string) {
 
 export async function addComment(postId: string, content: string, isAnonymous = false) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
-    const parsedPostId = z.string().cuid().safeParse(postId);
+    const parsedPostId = cuidSchema.safeParse(postId);
     const parsedAnonymous = z.boolean().safeParse(isAnonymous);
     if (!parsedPostId.success || !parsedAnonymous.success || typeof content !== "string") {
       return { error: "Invalid comment input" };
     }
-    const rateLimit = await checkPersistentRateLimit(`forum-comment:${session.user.id}`, {
-      maxRequests: 20,
-      windowSeconds: 60 * 60,
-    });
-    if (!rateLimit.success) return { error: "Comment limit reached. Try again later." };
 
     const trimmed = content.trim();
     if (!trimmed || trimmed.length > 2000) {
       return { error: "Comment must be between 1 and 2000 characters" };
     }
 
+    const rateLimit = await checkPersistentRateLimit(`forum-comment:${authRes.user.id}`, {
+      maxRequests: 20,
+      windowSeconds: 60 * 60,
+    });
+    if (!rateLimit.success) return { error: "Comment limit reached. Try again later." };
+
     const post = await prisma.post.findUnique({
-      where: { id: postId },
+      where: { id: parsedPostId.data },
       select: { isApproved: true },
     });
     if (!post || !post.isApproved) {
@@ -205,10 +216,10 @@ export async function addComment(postId: string, content: string, isAnonymous = 
 
     const comment = await prisma.comment.create({
       data: {
-        postId,
-        userId: session.user.id,
+        postId: parsedPostId.data,
+        userId: authRes.user.id,
         content: trimmed,
-        isAnonymous,
+        isAnonymous: parsedAnonymous.data,
       },
       include: {
         user: { select: { name: true, role: true, batch: true } },
@@ -216,7 +227,7 @@ export async function addComment(postId: string, content: string, isAnonymous = 
     });
 
     revalidatePath("/dashboard/forum");
-    revalidatePath(`/dashboard/forum/${postId}`);
+    revalidatePath(`/dashboard/forum/${parsedPostId.data}`);
 
     return {
       success: true,
@@ -243,20 +254,24 @@ export async function addComment(postId: string, content: string, isAnonymous = 
 }
 
 async function applyVote(postId: string, targetType: "UP" | "DOWN") {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-  if (!z.string().cuid().safeParse(postId).success) return { error: "Invalid post ID" };
-  const rateLimit = await checkPersistentRateLimit(`forum-vote:${session.user.id}`, {
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { error: authRes.error };
+
+  const parsedId = cuidSchema.safeParse(postId);
+  if (!parsedId.success) return { error: "Invalid post ID" };
+
+  const rateLimit = await checkPersistentRateLimit(`forum-vote:${authRes.user.id}`, {
     maxRequests: 120,
     windowSeconds: 60 * 60,
   });
   if (!rateLimit.success) return { error: "Voting limit reached. Try again later." };
-  const userId = session.user.id;
+  const userId = authRes.user.id;
+  const safePostId = parsedId.data;
 
   const result = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Post" WHERE "id" = ${postId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "Post" WHERE "id" = ${safePostId} FOR UPDATE`;
     const post = await tx.post.findUnique({
-      where: { id: postId },
+      where: { id: safePostId },
       select: { id: true, isApproved: true },
     });
     if (!post || !post.isApproved) {
@@ -264,7 +279,7 @@ async function applyVote(postId: string, targetType: "UP" | "DOWN") {
     }
 
     const existingVote = await tx.postVote.findUnique({
-      where: { userId_postId: { userId, postId } },
+      where: { userId_postId: { userId, postId: safePostId } },
     });
 
     let nextUserVote: "up" | "down" | null = targetType === "UP" ? "up" : "down";
@@ -281,18 +296,18 @@ async function applyVote(postId: string, targetType: "UP" | "DOWN") {
       }
     } else {
       await tx.postVote.create({
-        data: { userId, postId, type: targetType },
+        data: { userId, postId: safePostId, type: targetType },
       });
     }
 
     // Recompute authoritative vote counts from PostVote inside the transaction to prevent race drift
     const [upCount, downCount] = await Promise.all([
-      tx.postVote.count({ where: { postId, type: "UP" } }),
-      tx.postVote.count({ where: { postId, type: "DOWN" } }),
+      tx.postVote.count({ where: { postId: safePostId, type: "UP" } }),
+      tx.postVote.count({ where: { postId: safePostId, type: "DOWN" } }),
     ]);
 
     const updatedPost = await tx.post.update({
-      where: { id: postId },
+      where: { id: safePostId },
       data: { upvotes: upCount, downvotes: downCount },
       select: { upvotes: true, downvotes: true },
     });
@@ -305,7 +320,7 @@ async function applyVote(postId: string, targetType: "UP" | "DOWN") {
   });
 
   revalidatePath("/dashboard/forum");
-  revalidatePath(`/dashboard/forum/${postId}`);
+  revalidatePath(`/dashboard/forum/${safePostId}`);
   return { success: true, ...result };
 }
 

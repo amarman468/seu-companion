@@ -11,5 +11,8 @@ Southeast University_files/
 UMS - Southeast University.html
 UMS - Southeast University_files/
 __tests__/
+coverage/
+records/
+scripts/preflight-migrations.sql
 *.tsbuildinfo
 scratch/

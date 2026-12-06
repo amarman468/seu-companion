@@ -39,7 +39,15 @@ export function timeToMinutes(timeStr: string): number {
 }
 
 export function checkSlotsConflict(slotA: ParsedSlot, slotB: ParsedSlot): boolean {
-  if (slotA.day !== slotB.day) return false;
+  if (slotA.day.toUpperCase() !== slotB.day.toUpperCase()) return false;
+  if (
+    !Number.isFinite(slotA.startMin) ||
+    !Number.isFinite(slotA.endMin) ||
+    !Number.isFinite(slotB.startMin) ||
+    !Number.isFinite(slotB.endMin)
+  ) {
+    return false;
+  }
   return Math.max(slotA.startMin, slotB.startMin) < Math.min(slotA.endMin, slotB.endMin);
 }
 
@@ -106,14 +114,29 @@ const TABLE_HEADER_CELLS = new Set([
 
 const TABLE_CODE_RE = /^([A-Za-z]{2,6})\s?(\d{3,4}[A-Za-z]?)\.(\d+[A-Za-z]?)$/;
 const TABLE_SLOT_RE =
-  /([A-Za-z]{3,9})\s*#\s*(\d{1,2}[:.]\d{2})\s*(?:~|-|to)\s*(\d{1,2}[:.]\d{2})\s*(?:@\s*([A-Za-z0-9_\-/]+))?/gi;
+  /([A-Za-z]{3,9})\s*#\s*(\d{1,2}[:.]\d{2}(?:\s*[AP]M)?)\s*(?:~|-|to)\s*(\d{1,2}[:.]\d{2}(?:\s*[AP]M)?)\s*(?:@\s*([A-Za-z0-9_\-/]+))?/gi;
 
-/** Normalises "1:00" / "08.30" style times. SEU classes run 08:00–21:00, so 1–7 o'clock means PM. */
-function normaliseClock(raw: string): { text: string; minutes: number } {
-  const [hRaw, mRaw = "0"] = raw.trim().replace(".", ":").split(":");
-  let h = parseInt(hRaw, 10);
-  const m = parseInt(mRaw, 10) || 0;
-  if (h >= 1 && h <= 7) h += 12;
+/** Normalises "1:00" / "08.30" / "10:00 AM" style times. SEU classes run 08:00–21:00, so unqualified 1–7 means PM. */
+function normaliseClock(raw: string): { text: string; minutes: number } | null {
+  const match = raw.trim().match(/^(\d{1,2})[:.](\d{2})(?:\s*([AP]M))?$/i);
+  if (!match) return null;
+  let h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  const meridiem = match[3]?.toUpperCase();
+
+  if (m < 0 || m > 59) return null;
+  if (meridiem) {
+    if (h < 1 || h > 12) return null;
+    if (meridiem === "AM") {
+      if (h === 12) h = 0;
+    } else if (meridiem === "PM") {
+      if (h !== 12) h += 12;
+    }
+  } else {
+    if (h < 0 || h > 23) return null;
+    if (h >= 1 && h <= 7) h += 12;
+  }
+
   return { text: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, minutes: h * 60 + m };
 }
 
@@ -131,13 +154,14 @@ export function extractSlots(cell: string): ParsedSlot[] {
     if (!day) continue;
     const start = normaliseClock(match[2]);
     const end = normaliseClock(match[3]);
+    if (!start || !end) continue;
     let endMin = end.minutes;
     let endText = end.text;
-    if (endMin <= start.minutes && endMin + 720 > start.minutes) {
+    if (endMin <= start.minutes && endMin + 720 > start.minutes && endMin + 720 < 1440) {
       endMin += 720;
       endText = minutesToClock(endMin);
     }
-    if (endMin <= start.minutes) continue;
+    if (endMin <= start.minutes || endMin >= 1440) continue;
     slots.push({
       day,
       startTime: start.text,
@@ -200,6 +224,7 @@ export function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
     let advisingType: string | undefined;
     const slots: ParsedSlot[] = [];
 
+    let facultyIsExplicit = false;
     for (const cell of body) {
       const cellSlots = extractSlots(cell);
       if (cellSlots.length > 0) {
@@ -207,12 +232,21 @@ export function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
         continue;
       }
       if (/^-?\d+(\.\d+)?$/.test(cell)) {
-        if (credits === undefined) credits = parseFloat(cell);
-        else if (seats === undefined) seats = Math.max(0, parseInt(cell, 10));
+        const num = parseFloat(cell);
+        if (credits === undefined && num > 0 && num <= 12) {
+          credits = num;
+        } else if (seats === undefined) {
+          seats = Math.max(0, Math.floor(num));
+        }
         continue;
       }
-      if (cell.startsWith("[") || (title !== undefined && faculty === undefined && slots.length === 0)) {
-        faculty ??= parseFacultyCell(cell);
+      if (cell.startsWith("[")) {
+        faculty = parseFacultyCell(cell);
+        facultyIsExplicit = true;
+        continue;
+      }
+      if (title !== undefined && !facultyIsExplicit && faculty === undefined && slots.length === 0) {
+        faculty = parseFacultyCell(cell);
         continue;
       }
       if (title === undefined && slots.length === 0) {
@@ -262,41 +296,18 @@ export function parseCompactSEUData(rawText: string): ParsedCourse[] {
 
     // Supports all 7 days including FRI (for graduate MBA/EMBA/LLM/MDS classes at SEU)
     const headerMatch = trimmed.match(
-      /^([A-Z]{2,4}\d{3,4}[A-Z]?)\.(\d+)\s+\[([A-Za-z0-9._-]+)\]\s*(.*?)(?=\s+(?:SUN|MON|TUE|WED|THU|FRI|SAT)\s*#|$)/
+      /^([A-Za-z]{2,5})\s?(\d{3,4}[A-Za-z]?)\.(\d+[A-Za-z]?)\s+\[([A-Za-z0-9._-]+)\]\s*(.*?)(?=\s+(?:SUN|MON|TUE|WED|THU|FRI|SAT)\s*#|$)/i
     );
 
     if (!headerMatch) return;
 
-    const courseCode = headerMatch[1];
-    const section = headerMatch[2];
-    const facultyInitials = headerMatch[3];
-    const facultyName = headerMatch[4].trim().replace(/\s+\d+$/, "").trim();
+    const courseCode = `${headerMatch[1]}${headerMatch[2]}`.toUpperCase();
+    const section = headerMatch[3].toUpperCase();
+    const facultyInitials = headerMatch[4].toUpperCase();
+    const facultyName = headerMatch[5].trim().replace(/\s+\d+$/, "").trim();
     const remaining = trimmed.substring(headerMatch[0].length);
 
-    const slots: ParsedSlot[] = [];
-    const slotRegex =
-      /(SUN|MON|TUE|WED|THU|FRI|SAT)\s*#\s*(\d{2}:\d{2})\s*~\s*(\d{2}:\d{2})\s*@\s*([A-Za-z0-9_-]+)/g;
-    let slotMatch;
-
-    while ((slotMatch = slotRegex.exec(remaining)) !== null) {
-      const day = slotMatch[1];
-      const startTime = slotMatch[2];
-      const endTime = slotMatch[3];
-      const room = slotMatch[4];
-      const startMin = timeToMinutes(startTime);
-      const endMin = timeToMinutes(endTime);
-
-      if (endMin > startMin) {
-        slots.push({
-          day,
-          startTime,
-          endTime,
-          startMin,
-          endMin,
-          room,
-        });
-      }
-    }
+    const slots = extractSlots(remaining);
 
     if (slots.length > 0) {
       const newSection: ParsedSection = {
@@ -322,31 +333,40 @@ export function parseCompactSEUData(rawText: string): ParsedCourse[] {
 }
 
 export const DEFAULT_MAX_ROUTINES = 250;
+export const HARD_MAX_ROUTINES = 5000;
 
 export function generateAllConflictFreeRoutines(
   courses: ParsedCourse[],
   maxResults: number = DEFAULT_MAX_ROUTINES
 ): ParsedSection[][] {
   if (courses.length === 0 || !Number.isFinite(maxResults) || maxResults <= 0) return [];
-  const resultLimit = Math.min(Math.floor(maxResults), DEFAULT_MAX_ROUTINES);
-  const maxSteps = 100_000;
+  const resultLimit = Math.min(Math.floor(maxResults), HARD_MAX_ROUTINES);
+  const maxSteps = 250_000;
   let steps = 0;
   const allResults: ParsedSection[][] = [];
+
+  // Minimum Remaining Values (MRV): explore locked / smallest-domain courses first to prune conflicts early
+  const indexed = courses.map((course, originalIdx) => {
+    const locked = course.sections.find((s) => s.isLocked);
+    const domain = locked ? [locked] : course.sections;
+    return { originalIdx, domain };
+  });
+  indexed.sort((a, b) => a.domain.length - b.domain.length || a.originalIdx - b.originalIdx);
+
   const currentPath: ParsedSection[] = [];
+  const slotByOriginalIdx: ParsedSection[] = new Array(courses.length);
 
   function backtrack(courseIndex: number) {
     if (allResults.length >= resultLimit || steps >= maxSteps) return;
 
-    if (courseIndex === courses.length) {
-      allResults.push([...currentPath]);
+    if (courseIndex === indexed.length) {
+      allResults.push([...slotByOriginalIdx]);
       return;
     }
 
-    const currentCourse = courses[courseIndex];
-    const lockedSection = currentCourse.sections.find((s) => s.isLocked);
-    const sectionsToTry = lockedSection ? [lockedSection] : currentCourse.sections;
+    const { originalIdx, domain } = indexed[courseIndex];
 
-    for (const section of sectionsToTry) {
+    for (const section of domain) {
       if (allResults.length >= resultLimit || steps >= maxSteps) return;
       steps++;
 
@@ -360,6 +380,7 @@ export function generateAllConflictFreeRoutines(
 
       if (!hasConflict) {
         currentPath.push(section);
+        slotByOriginalIdx[originalIdx] = section;
         backtrack(courseIndex + 1);
         currentPath.pop();
       }

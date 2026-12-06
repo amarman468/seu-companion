@@ -17,7 +17,17 @@ interface TimetableMatrixProps {
   compact?: boolean;
 }
 
-const GRID_START = 8;
+const DEFAULT_GRID_START = 8;
+
+function colorIndexForCourse(courseCode: string, courseOrder: string[]): number {
+  const idx = courseOrder.indexOf(courseCode);
+  if (idx >= 0) return idx;
+  let hash = 0;
+  for (let i = 0; i < courseCode.length; i++) {
+    hash = (hash * 31 + courseCode.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
 
 export function TimetableMatrix({
   sections,
@@ -31,8 +41,19 @@ export function TimetableMatrix({
   const gridDays: readonly string[] = hasFriday
     ? WEEK_DAYS
     : (["SUN", "MON", "TUE", "WED", "THU", "SAT"] as const);
-  const gridEnd = Math.max(20, ...sections.flatMap((section) => section.slots.map((slot) => Math.ceil(slot.endMin / 60))));
-  const totalHours = gridEnd - GRID_START;
+  const validStartHours = sections.flatMap((section) =>
+    section.slots
+      .map((slot) => (Number.isFinite(slot.startMin) ? Math.floor(slot.startMin / 60) : DEFAULT_GRID_START))
+      .filter((h) => h >= 0 && h <= 23)
+  );
+  const validEndHours = sections.flatMap((section) =>
+    section.slots
+      .map((slot) => (Number.isFinite(slot.endMin) ? Math.ceil(slot.endMin / 60) : 20))
+      .filter((h) => h >= 1 && h <= 24)
+  );
+  const gridStart = Math.min(DEFAULT_GRID_START, ...(validStartHours.length ? validStartHours : [DEFAULT_GRID_START]));
+  const gridEnd = Math.max(20, gridStart + 1, ...(validEndHours.length ? validEndHours : [20]));
+  const totalHours = gridEnd - gridStart;
 
   const rowHeightClass = compact ? "min-h-[56px]" : "min-h-[76px] sm:min-h-[82px]";
   const containerMinHeight = compact ? "min-h-[340px]" : "min-h-[460px] sm:min-h-[500px]";
@@ -51,7 +72,7 @@ export function TimetableMatrix({
               className="flex-1 text-center py-2.5 sm:py-3 border-r border-gray-800/50 last:border-0 relative text-[10px] sm:text-xs"
             >
               <span className="bg-[#0d1323] px-0.5 z-10 relative">
-                {String(GRID_START + i).padStart(2, "0")}:00
+                {String(gridStart + i).padStart(2, "0")}:00
               </span>
             </div>
           ))}
@@ -90,34 +111,36 @@ export function TimetableMatrix({
                     </div>
                   ) : (
                     daySlots.map((slot, i) => {
-                      const startMinFrom8 = Math.max(0, slot.startMin - GRID_START * 60);
-                      const endMinFrom8 = Math.min(
+                      if (!Number.isFinite(slot.startMin) || !Number.isFinite(slot.endMin)) {
+                        return null;
+                      }
+                      const startMinFromGrid = Math.max(0, slot.startMin - gridStart * 60);
+                      const endMinFromGrid = Math.min(
                         totalHours * 60,
-                        slot.endMin - GRID_START * 60
+                        slot.endMin - gridStart * 60
                       );
-                      const leftPerc = (startMinFrom8 / (totalHours * 60)) * 100;
+                      if (endMinFromGrid <= startMinFromGrid) return null;
+                      const leftPerc = (startMinFromGrid / (totalHours * 60)) * 100;
                       const widthPerc = Math.max(
                         3,
-                        ((endMinFrom8 - startMinFrom8) / (totalHours * 60)) * 100
+                        ((endMinFromGrid - startMinFromGrid) / (totalHours * 60)) * 100
                       );
 
-                      const courseIndex = Math.max(0, courseOrder.indexOf(slot.section.courseCode));
+                      const courseIndex = colorIndexForCourse(slot.section.courseCode, courseOrder);
                       const scheme = MATRIX_PALETTE[courseIndex % MATRIX_PALETTE.length];
 
-                      const isConflicting = conflicts.some(
-                        (c) =>
-                          (c.secA.id === slot.section.id || c.secB.id === slot.section.id) &&
-                          c.secA.slots.some(
-                            (sa) =>
-                              sa.day.toUpperCase() === day &&
-                              c.secB.slots.some(
-                                (sb) =>
-                                  sb.day.toUpperCase() === day &&
-                                  Math.max(sa.startMin, sb.startMin) <
-                                    Math.min(sa.endMin, sb.endMin)
-                              )
-                          )
-                      );
+                      // Only highlight the specific slot that actually overlaps another displayed slot on this day
+                      const isConflicting =
+                        conflicts.length > 0 &&
+                        daySlots.some(
+                          (other, otherIdx) =>
+                            otherIdx !== i &&
+                            other.section.id !== slot.section.id &&
+                            Number.isFinite(other.startMin) &&
+                            Number.isFinite(other.endMin) &&
+                            Math.max(slot.startMin, other.startMin) <
+                              Math.min(slot.endMin, other.endMin)
+                        );
 
                       return (
                         <div

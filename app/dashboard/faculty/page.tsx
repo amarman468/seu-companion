@@ -61,6 +61,7 @@ function StarRating({
           key={star}
           type="button"
           disabled={readonly}
+          aria-label={`Rate ${star} out of 5`}
           onClick={() => onChange?.(star)}
           onMouseEnter={() => !readonly && setHover(star)}
           onMouseLeave={() => setHover(0)}
@@ -100,28 +101,52 @@ export default function FacultyPage() {
   });
 
   useEffect(() => {
-    getFacultyList().then((res) => {
-      if (res.data) setFaculty(res.data);
-      setIsLoading(false);
-    });
+    let cancelled = false;
+    getFacultyList()
+      .then((res) => {
+        if (!cancelled && res.data) setFaculty(res.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    if (selectedFaculty) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsLoadingReviews(true);
-      getFacultyReviews(selectedFaculty.id).then((res) => {
+    if (!selectedFaculty) return;
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsLoadingReviews(true);
+    setReviewError("");
+    getFacultyReviews(selectedFaculty.id)
+      .then((res) => {
+        if (cancelled) return;
         if (res.data) {
           setReviews(
             res.data.map((r) => ({
               ...r,
-              createdAt: r.createdAt.toLocaleDateString(),
+              createdAt:
+                typeof r.createdAt === "string"
+                  ? r.createdAt
+                  : new Date(r.createdAt).toLocaleDateString(),
             }))
           );
+        } else if (res.error) {
+          setReviewError(res.error);
         }
-        setIsLoadingReviews(false);
+      })
+      .catch(() => {
+        if (!cancelled) setReviewError("Failed to load reviews.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingReviews(false);
       });
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedFaculty]);
 
   const filteredFaculty = faculty.filter((f) => {
@@ -188,7 +213,15 @@ export default function FacultyPage() {
         getFacultyList(),
       ]);
       if (revRes.data) {
-        setReviews(revRes.data.map((x) => ({ ...x, createdAt: x.createdAt.toLocaleDateString() })));
+        setReviews(
+          revRes.data.map((x) => ({
+            ...x,
+            createdAt:
+              typeof x.createdAt === "string"
+                ? x.createdAt
+                : new Date(x.createdAt).toLocaleDateString(),
+          }))
+        );
       }
       if (facRes.data) {
         setFaculty(facRes.data);
@@ -201,11 +234,14 @@ export default function FacultyPage() {
   };
 
   const handleFlagReview = async (reviewId: string) => {
+    setReviewError("");
     const res = await flagFacultyReview(reviewId);
     if (res.success) {
       setReviews((prev) =>
         prev.map((r) => (r.id === reviewId ? { ...r, isFlagged: true } : r))
       );
+    } else if (res.error) {
+      setReviewError(res.error);
     }
   };
 

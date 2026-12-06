@@ -1,15 +1,18 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { formatDhakaDate } from "@/lib/timezone";
+
+const cuidSchema = z.string().cuid();
 
 export async function getFacultyList() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const faculty = await prisma.faculty.findMany({
       include: {
@@ -18,6 +21,7 @@ export async function getFacultyList() {
         },
       },
       orderBy: [{ overallRating: "desc" }, { name: "asc" }],
+      take: 500,
     });
 
     return {
@@ -42,7 +46,7 @@ export async function getFacultyList() {
 }
 
 const reviewSchema = z.object({
-  facultyId: z.string().min(1),
+  facultyId: z.string().cuid("Invalid faculty ID"),
   teachingQuality: z.number().int().min(1).max(5),
   gradingFairness: z.number().int().min(1).max(5),
   helpfulness: z.number().int().min(1).max(5),
@@ -51,8 +55,8 @@ const reviewSchema = z.object({
 
 export async function submitReview(data: z.infer<typeof reviewSchema>) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const parsed = reviewSchema.safeParse(data);
     if (!parsed.success) {
@@ -60,8 +64,10 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
     }
 
     const { facultyId, teachingQuality, gradingFairness, helpfulness, reviewText } = parsed.data;
-    if (!z.string().cuid().safeParse(facultyId).success) return { error: "Invalid faculty ID" };
-    const rateLimit = await checkPersistentRateLimit(`faculty-review:${session.user.id}`, { maxRequests: 5, windowSeconds: 60 * 60 });
+    const rateLimit = await checkPersistentRateLimit(`faculty-review:${authRes.user.id}`, {
+      maxRequests: 5,
+      windowSeconds: 60 * 60,
+    });
     if (!rateLimit.success) return { error: "Review limit reached. Try again later." };
 
     await prisma.$transaction(async (tx) => {
@@ -69,7 +75,7 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
       await tx.facultyReview.create({
         data: {
           facultyId,
-          userId: session.user.id,
+          userId: authRes.user.id,
           teachingQuality,
           gradingFairness,
           helpfulness,
@@ -117,31 +123,55 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
 
 export async function flagFacultyReview(reviewId: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
-    if (!z.string().cuid().safeParse(reviewId).success) return { error: "Invalid review ID" };
-    const rateLimit = await checkPersistentRateLimit(`faculty-flag:${session.user.id}`, { maxRequests: 10, windowSeconds: 60 * 60 });
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+    if (!cuidSchema.safeParse(reviewId).success) return { error: "Invalid review ID" };
+
+    const rateLimit = await checkPersistentRateLimit(`faculty-flag:${authRes.user.id}`, {
+      maxRequests: 10,
+      windowSeconds: 60 * 60,
+    });
     if (!rateLimit.success) return { error: "Report limit reached. Try again later." };
 
-    await prisma.facultyReview.update({
-      where: { id: reviewId },
-      data: { isFlagged: true },
+    const review = await prisma.facultyReview.findFirst({
+      where: { id: reviewId, isApproved: true },
+      select: { id: true },
+    });
+    if (!review) return { error: "Review not found" };
+
+    await prisma.$transaction(async (tx) => {
+      await tx.reviewFlag.create({
+        data: {
+          reviewId,
+          userId: authRes.user.id,
+        },
+      });
+      await tx.facultyReview.update({
+        where: { id: reviewId },
+        data: { isFlagged: true },
+      });
     });
 
     revalidatePath("/dashboard/admin");
     return { success: true };
-  } catch {
+  } catch (err: unknown) {
+    if (err && typeof err === "object" && "code" in err && (err as { code: string }).code === "P2002") {
+      return { error: "You have already reported this review." };
+    }
     return { error: "Failed to report review" };
   }
 }
 
 export async function getFacultyReviews(facultyId: string) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedId = cuidSchema.safeParse(facultyId);
+    if (!parsedId.success) return { error: "Invalid faculty ID" };
 
     const reviews = await prisma.facultyReview.findMany({
-      where: { facultyId, isApproved: true },
+      where: { facultyId: parsedId.data, isApproved: true },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {
@@ -155,7 +185,12 @@ export async function getFacultyReviews(facultyId: string) {
       },
     });
 
-    return { data: reviews };
+    return {
+      data: reviews.map((r) => ({
+        ...r,
+        createdAt: formatDhakaDate(r.createdAt),
+      })),
+    };
   } catch (err: unknown) {
     console.error("Failed to fetch reviews:", err);
     return { error: "Failed to fetch reviews" };

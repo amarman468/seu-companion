@@ -20,7 +20,6 @@ export const SEU_DEPARTMENTS = [
   { code: "ICT", name: "Information & Communication Technology", school: "School of Information Technology (SIT)" },
 ] as const;
 
-
 export const SEU_PROGRAMS = [
   // School of Engineering
   { id: "B.Sc in CSE", name: "B.Sc in Computer Science & Engineering", departmentCode: "CSE", totalCredits: 141 },
@@ -48,17 +47,29 @@ export const SEU_PROGRAMS = [
   { id: "MDS", name: "Master of Development Studies", departmentCode: "ECO", totalCredits: 40 },
 ] as const;
 
+/**
+ * Official Southeast University (SEU), Bangladesh grading policy
+ * following the Bangladesh UGC uniform grading scale.
+ */
 export const GRADING_SCALE = [
-  { grade: "A+", point: 4.00, minMarks: 97, maxMarks: 100 },
-  { grade: "A",  point: 4.00, minMarks: 90, maxMarks: 96 },
-  { grade: "A-", point: 3.70, minMarks: 85, maxMarks: 89 },
-  { grade: "B+", point: 3.30, minMarks: 80, maxMarks: 84 },
-  { grade: "B",  point: 3.00, minMarks: 75, maxMarks: 79 },
-  { grade: "B-", point: 2.70, minMarks: 70, maxMarks: 74 },
-  { grade: "C+", point: 2.30, minMarks: 65, maxMarks: 69 },
-  { grade: "C",  point: 2.00, minMarks: 60, maxMarks: 64 },
-  { grade: "D",  point: 1.00, minMarks: 50, maxMarks: 59 },
-  { grade: "F",  point: 0.00, minMarks: 0,  maxMarks: 49 },
+  { grade: "A+", point: 4.00, minMarks: 80, maxMarks: 100 },
+  { grade: "A",  point: 3.75, minMarks: 75, maxMarks: 79 },
+  { grade: "A-", point: 3.50, minMarks: 70, maxMarks: 74 },
+  { grade: "B+", point: 3.25, minMarks: 65, maxMarks: 69 },
+  { grade: "B",  point: 3.00, minMarks: 60, maxMarks: 64 },
+  { grade: "B-", point: 2.75, minMarks: 55, maxMarks: 59 },
+  { grade: "C+", point: 2.50, minMarks: 50, maxMarks: 54 },
+  { grade: "C",  point: 2.25, minMarks: 45, maxMarks: 49 },
+  { grade: "D",  point: 2.00, minMarks: 40, maxMarks: 44 },
+  { grade: "F",  point: 0.00, minMarks: 0,  maxMarks: 39 },
+] as const;
+
+/** Non-GPA transcript status grades (excluded from GPA denominator and earned credits). */
+export const NON_GPA_GRADES = ["W", "I", "S", "U"] as const;
+
+export const VALID_TRANSCRIPT_GRADES = [
+  ...GRADING_SCALE.map((g) => g.grade),
+  ...NON_GPA_GRADES,
 ] as const;
 
 export const DAYS_OF_WEEK = [
@@ -95,7 +106,20 @@ export const CLASS_COLORS = [
   "#6366f1", // indigo
 ] as const;
 
-export const CREDIT_OPTIONS = [0.75, 1, 1.5, 2, 3, 4, 4.5, 6] as const;
+export const CREDIT_OPTIONS = [0, 0.75, 1, 1.5, 2, 3, 4, 4.5, 6] as const;
+
+export function isNonGpaGrade(grade?: string | null): boolean {
+  if (!grade) return false;
+  return (NON_GPA_GRADES as readonly string[]).includes(grade.trim().toUpperCase());
+}
+
+export function normalizeTranscriptGrade(grade: string): string {
+  const normalized = grade.trim().toUpperCase();
+  if ((VALID_TRANSCRIPT_GRADES as readonly string[]).includes(normalized)) {
+    return normalized;
+  }
+  return "F";
+}
 
 export function getGradePoint(grade: string): number {
   const normalized = grade.trim().toUpperCase();
@@ -103,12 +127,55 @@ export function getGradePoint(grade: string): number {
   return found ? found.point : 0;
 }
 
-export function calculateGPA(
-  courses: { credits: number; gradePoint: number }[]
-): number {
-  const totalCredits = courses.reduce((sum, c) => sum + c.credits, 0);
+export interface GradeCourseLike {
+  courseName?: string;
+  credits: number;
+  grade?: string;
+  gradePoint: number;
+}
+
+function normalizeCourseKey(name?: string): string | null {
+  if (!name) return null;
+  const trimmed = name.trim().toUpperCase();
+  if (!trimmed) return null;
+  // Extract canonical course code if present (e.g. "CSE 101 - Intro" -> "CSE101")
+  const codeMatch = trimmed.match(/^([A-Z]{2,5})\s*[- ]?\s*(\d{3,4}[A-Z]?)\b/);
+  if (codeMatch) return `${codeMatch[1]}${codeMatch[2]}`;
+  return trimmed.replace(/\s+/g, " ");
+}
+
+/**
+ * Deduplicates retaken courses across semesters, keeping the highest gradePoint
+ * (or latest attempt on a tie) for each unique course code/name, while excluding
+ * non-GPA grades (W, I, S, U).
+ */
+export function resolveEffectiveCourses<T extends GradeCourseLike>(
+  semesters: { courses: T[] }[]
+): T[] {
+  const all = semesters.flatMap((s) => s.courses).filter((c) => !isNonGpaGrade(c.grade));
+  const bestByKey = new Map<string, T>();
+  const unnamed: T[] = [];
+
+  for (const course of all) {
+    const key = normalizeCourseKey(course.courseName);
+    if (!key) {
+      unnamed.push(course);
+      continue;
+    }
+    const prev = bestByKey.get(key);
+    if (!prev || course.gradePoint >= prev.gradePoint) {
+      bestByKey.set(key, course);
+    }
+  }
+
+  return [...bestByKey.values(), ...unnamed];
+}
+
+export function calculateGPA(courses: GradeCourseLike[]): number {
+  const gpaCourses = courses.filter((c) => !isNonGpaGrade(c.grade) && c.credits > 0);
+  const totalCredits = gpaCourses.reduce((sum, c) => sum + c.credits, 0);
   if (totalCredits === 0) return 0;
-  const weightedSum = courses.reduce(
+  const weightedSum = gpaCourses.reduce(
     (sum, c) => sum + c.credits * c.gradePoint,
     0
   );
@@ -129,10 +196,25 @@ export function calculateCGPA(
 
 /**
  * Exact cumulative GPA directly from individual courses across all semesters
- * (avoids intermediate per-semester rounding drift).
+ * (avoids per-semester rounding drift and supersedes retaken attempts).
  */
 export function calculateExactCGPA(
-  semesters: { courses: { credits: number; gradePoint: number }[] }[]
+  semesters: { courses: GradeCourseLike[] }[]
 ): number {
-  return calculateGPA(semesters.flatMap((s) => s.courses));
+  return calculateGPA(resolveEffectiveCourses(semesters));
+}
+
+/**
+ * Total earned/completed credits across all semesters (deduplicating retakes
+ * and excluding F, W, I, and U grades).
+ */
+export function calculateEarnedCredits(
+  semesters: { courses: GradeCourseLike[] }[]
+): number {
+  const effective = resolveEffectiveCourses(semesters);
+  return effective.reduce((sum, c) => {
+    const normalized = c.grade?.trim().toUpperCase();
+    if (normalized === "F" || c.gradePoint <= 0) return sum;
+    return sum + Math.max(0, c.credits);
+  }, 0);
 }

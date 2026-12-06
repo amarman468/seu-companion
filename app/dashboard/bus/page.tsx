@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Bus,
@@ -40,12 +40,18 @@ interface CrowdBusUpdate {
   note?: string;
 }
 
+const VALID_ROUTE_IDS = new Set(["all", ...SEU_BUS_SCHEDULES.map((r) => r.id)]);
+
 export default function BusPage() {
-  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">("tracker");
+  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">(() => {
+    const { hour } = getDhakaNow();
+    return hour < 6 || hour >= 23 ? "schedules" : "tracker";
+  });
 
   const [updates, setUpdates] = useState<LiveBusLocation[]>([]);
   const [crowdUpdates, setCrowdUpdates] = useState<CrowdBusUpdate[]>([]);
   const [trackerRouteId, setTrackerRouteId] = useState<string>("all");
+  const [trackerError, setTrackerError] = useState("");
   const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
 
   // Crowdsourced update modal
@@ -58,24 +64,27 @@ export default function BusPage() {
   });
   const [reportError, setReportError] = useState("");
   const [isReporting, setIsReporting] = useState(false);
+  const isFetchingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      const { hour: currentHour } = getDhakaNow();
-      if (currentHour < 6 || currentHour >= 23) {
-        setActiveTab("schedules");
+    mountedRef.current = true;
+    try {
+      const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
+      if (savedTrackerRoute && VALID_ROUTE_IDS.has(savedTrackerRoute)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setTrackerRouteId(savedTrackerRoute);
       }
-
-      try {
-        const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
-        if (savedTrackerRoute) setTrackerRouteId(savedTrackerRoute);
-      } catch {
-        // Storage may be unavailable in private browsing.
-      }
-    });
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const handleTrackerRouteSelect = (routeId: string) => {
+    if (!VALID_ROUTE_IDS.has(routeId)) return;
     setTrackerRouteId(routeId);
     try {
       localStorage.setItem("seu_tracker_route", routeId);
@@ -84,21 +93,45 @@ export default function BusPage() {
     }
   };
 
-  const fetchUpdates = useCallback(() => {
+  const fetchUpdates = useCallback(async () => {
     if (typeof document !== "undefined" && document.hidden) return;
-    void Promise.all([getLiveBusLocations(), getBusUpdates()])
-      .then(([live, crowd]) => {
-        if (live.data) setUpdates(live.data);
-        if (crowd.data) setCrowdUpdates(crowd.data);
-      })
-      .catch((err) => console.error("Failed to refresh bus updates:", err));
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    try {
+      const [live, crowd] = await Promise.all([getLiveBusLocations(), getBusUpdates()]);
+      if (!mountedRef.current) return;
+      if (live.success && live.data) {
+        setUpdates(live.data);
+        setTrackerError("");
+      } else if (live.error) {
+        setTrackerError(live.error);
+      }
+      if (crowd.data) setCrowdUpdates(crowd.data);
+    } catch (err) {
+      console.error("Failed to refresh bus updates:", err);
+      if (mountedRef.current) {
+        setTrackerError("Unable to refresh live GPS locations. Retrying...");
+      }
+    } finally {
+      isFetchingRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
     if (activeTab !== "tracker") return;
-    fetchUpdates();
-    const interval = setInterval(fetchUpdates, 8000);
-    return () => clearInterval(interval);
+    const initialTimer = window.setTimeout(() => {
+      void fetchUpdates();
+    }, 0);
+    const interval = setInterval(() => void fetchUpdates(), 8000);
+    const onVisible = () => {
+      if (!document.hidden) void fetchUpdates();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(initialTimer);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [activeTab, fetchUpdates]);
 
   const handleReportSubmit = async (e: React.FormEvent) => {
@@ -151,6 +184,15 @@ export default function BusPage() {
       </div>
 
       {/* Tabs */}
+      {trackerError && activeTab === "tracker" && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs font-medium"
+        >
+          {trackerError}
+        </div>
+      )}
+
       <div className="flex p-1 bg-bg-card rounded-xl border border-border/50 shadow-inner w-full max-w-sm">
         <button
           onClick={() => setActiveTab("tracker")}

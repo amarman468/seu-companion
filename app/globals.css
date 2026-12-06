@@ -36,7 +36,7 @@
   --color-gradient-end: #0f1724;
 
   /* Fonts */
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
 
   /* Animations */
@@ -240,6 +240,11 @@ body {
     width: 100% !important;
     border: none !important;
     box-shadow: none !important;
+  }
+
+  body:has(.cgpa-transcript-overlay) {
+    background: white !important;
+    color: #0f172a !important;
   }
 
   .cgpa-transcript-overlay {

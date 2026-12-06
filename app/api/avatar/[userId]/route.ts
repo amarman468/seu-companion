@@ -2,8 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { parseDataUriImage, MAX_AVATAR_BYTES } from "@/lib/image";
 import { readPrivateFile } from "@/lib/storage";
+import { requireAuthenticatedUser } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { z } from "zod";
 
 const ALLOWED_AVATAR_HOSTS = new Set(["lh3.googleusercontent.com"]);
+const PRIVATE_AVATAR_KEY_RE = /^private:avatars\/[a-zA-Z0-9._-]+$/;
+const userIdSchema = z.string().cuid();
 
 function isAllowedRemoteAvatar(rawUrl: string): boolean {
   try {
@@ -22,13 +27,27 @@ export async function GET(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
+    const guard = await requireAuthenticatedUser();
+    if (!guard.ok) {
+      return new NextResponse(guard.error, { status: guard.status });
+    }
+
+    const rateLimit = await checkPersistentRateLimit(`avatar:${guard.user.id}`, {
+      maxRequests: 120,
+      windowSeconds: 60,
+    });
+    if (!rateLimit.success) {
+      return new NextResponse("Too Many Requests", { status: 429 });
+    }
+
     const { userId } = await params;
-    if (!userId) {
-      return new NextResponse("User ID required", { status: 400 });
+    const parsedId = userIdSchema.safeParse(userId);
+    if (!parsedId.success) {
+      return new NextResponse("Invalid user ID", { status: 400 });
     }
 
     const user = await prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: parsedId.data },
       select: { image: true, updatedAt: true },
     });
 
@@ -36,7 +55,7 @@ export async function GET(
       return new NextResponse("Not Found", { status: 404 });
     }
 
-    if (user.image.startsWith("private:avatars/")) {
+    if (PRIVATE_AVATAR_KEY_RE.test(user.image) && !user.image.includes("..")) {
       const stored = await readPrivateFile(user.image.slice("private:".length));
       if (!stored) return new NextResponse("Not Found", { status: 404 });
       return new NextResponse(stored.stream, {

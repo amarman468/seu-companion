@@ -54,6 +54,14 @@ const SUGGESTIONS = [
 ];
 
 const MAX_CLIENT_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const MAX_CHAT_MESSAGE_CHARS = 7800;
+const ALLOWED_ATTACHMENT_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+]);
 
 export default function AIAssistantPage() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -70,6 +78,15 @@ export default function AIAssistantPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageIdRef = useRef(0);
   const isLoadingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -86,7 +103,7 @@ export default function AIAssistantPage() {
       return;
     }
 
-    if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+    if (!ALLOWED_ATTACHMENT_MIMES.has(file.type)) {
       setAttachError("Allowed attachment types: JPEG, PNG, WebP, GIF, or PDF.");
       e.target.value = "";
       return;
@@ -110,8 +127,10 @@ export default function AIAssistantPage() {
 
   const handleSend = async (text?: string) => {
     if (isLoadingRef.current) return;
-    const messageText = text || input.trim();
-    if (!messageText && !attachment) return;
+    const rawMessageText = text ?? input.trim();
+    const messageText = rawMessageText.slice(0, MAX_CHAT_MESSAGE_CHARS);
+    const activeAttachment = text ? null : attachment;
+    if (!messageText && !activeAttachment) return;
 
     setAttachError("");
 
@@ -120,32 +139,45 @@ export default function AIAssistantPage() {
       role: "user",
       content: messageText,
       timestamp: new Date(),
-      attachment: attachment || undefined,
+      attachment: activeAttachment || undefined,
     };
 
     const nextHistory = [...messages.filter((m) => !m.isError), userMessage].slice(-40);
     setMessages((prev) => [...prev, userMessage]);
-    setInput("");
-    setAttachment(null);
+    if (!text) {
+      setInput("");
+      setAttachment(null);
+      if (inputRef.current) {
+        inputRef.current.style.height = "auto";
+      }
+    }
     isLoadingRef.current = true;
     setIsLoading(true);
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: "gemini",
           fileBase64: userMessage.attachment?.base64,
           fileType: userMessage.attachment?.type,
+          // Truncate historical turns to server schema cap so a long assistant reply never causes permanent 400 lockout
           messages: nextHistory.map((m) => ({
             role: m.role,
-            content: m.content,
+            content: m.content.slice(0, MAX_CHAT_MESSAGE_CHARS),
           })),
         }),
       });
 
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
+
       if (res.ok) {
         const aiMessage: Message = {
           id: `msg-${messageIdRef.current++}`,
@@ -165,6 +197,7 @@ export default function AIAssistantPage() {
         setMessages((prev) => [...prev, errMessage]);
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       console.error("AI error:", err);
       const errMessage: Message = {
         id: `msg-${messageIdRef.current++}`,
@@ -175,8 +208,11 @@ export default function AIAssistantPage() {
       };
       setMessages((prev) => [...prev, errMessage]);
     } finally {
-      isLoadingRef.current = false;
-      setIsLoading(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        isLoadingRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -191,13 +227,21 @@ export default function AIAssistantPage() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId(null);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch {
       setAttachError("Clipboard access is unavailable in this browser.");
     }
   };
 
   const clearChat = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    isLoadingRef.current = false;
+    setIsLoading(false);
     setMessages([]);
   };
 
@@ -307,6 +351,8 @@ export default function AIAssistantPage() {
                     >
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
+                        disallowedElements={["img"]}
+                        unwrapDisallowed
                         components={{
                           a: ({ href, children }) => (
                             <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">

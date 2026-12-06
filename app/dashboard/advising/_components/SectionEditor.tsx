@@ -59,8 +59,8 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = courseCode.trim().replace(/\s+/g, "").toUpperCase();
-    const cleanSec = sectionNum.trim();
+    const cleanCode = courseCode.trim().replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    const cleanSec = sectionNum.trim().replace(/[^A-Za-z0-9_-]/g, "").toUpperCase();
     if (!cleanCode || !cleanSec) {
       setFormError("Course code and section number are required.");
       return;

@@ -107,10 +107,12 @@ export default function AdminDashboardPage() {
     }>
   >([]);
   const [announcementSuccess, setAnnouncementSuccess] = useState(false);
+  const [isPublishingAnnouncement, setIsPublishingAnnouncement] = useState(false);
 
   const [busRoute, setBusRoute] = useState(SEU_BUS_SCHEDULES[0].name);
   const [busAlertMsg, setBusAlertMsg] = useState("");
   const [busAlertSent, setBusAlertSent] = useState(false);
+  const [isSendingBusAlert, setIsSendingBusAlert] = useState(false);
 
   const [createDriverOpen, setCreateDriverOpen] = useState(false);
   const [driverName, setDriverName] = useState("");
@@ -120,37 +122,67 @@ export default function AdminDashboardPage() {
   const [driverCreatedMsg, setDriverCreatedMsg] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       setIsLoading(true);
-      const [usersRes, modRes, statsRes, annRes] = await Promise.all([
-        getAdminUsers(),
-        getModerationQueue(),
-        getAdminStats(),
-        getAnnouncements(),
-      ]);
+      setActionError("");
+      try {
+        const [usersRes, modRes, statsRes, annRes] = await Promise.all([
+          getAdminUsers({ pageSize: 200 }),
+          getModerationQueue(),
+          getAdminStats(),
+          getAnnouncements(),
+        ]);
+        if (cancelled) return;
 
-      if (usersRes.success && usersRes.data) {
-        setUsers(usersRes.data as StudentUser[]);
-        setCurrentAdminId(usersRes.currentAdminId);
-      }
-      if (modRes.success && modRes.data) setModerationItems(modRes.data as ModerationItem[]);
-      if (statsRes.success && statsRes.data) {
-        setStats({
-          totalUsers: statsRes.data.totalUsers,
-          activePosts: statsRes.data.activePosts,
-          pendingReviews: statsRes.data.pendingReviews,
-          activeDrivers: statsRes.data.activeDrivers,
-        });
-        setDeptShares(statsRes.data.departmentShares);
-        setActiveFleet(statsRes.data.activeFleet);
-      }
-      if (annRes.success && annRes.data) {
-        setAnnouncementsList(annRes.data);
-      }
+        const errors: string[] = [];
+        if (usersRes.success && usersRes.data) {
+          setUsers(usersRes.data as StudentUser[]);
+          setCurrentAdminId(usersRes.currentAdminId);
+        } else if (usersRes.error) {
+          errors.push(usersRes.error);
+        }
 
-      setIsLoading(false);
+        if (modRes.success && modRes.data) {
+          setModerationItems(modRes.data as ModerationItem[]);
+        } else if (modRes.error) {
+          errors.push(modRes.error);
+        }
+
+        if (statsRes.success && statsRes.data) {
+          setStats({
+            totalUsers: statsRes.data.totalUsers,
+            activePosts: statsRes.data.activePosts,
+            pendingReviews: statsRes.data.pendingReviews,
+            activeDrivers: statsRes.data.activeDrivers,
+          });
+          setDeptShares(statsRes.data.departmentShares);
+          setActiveFleet(statsRes.data.activeFleet);
+        } else if (statsRes.error) {
+          errors.push(statsRes.error);
+        }
+
+        if (annRes.success && annRes.data) {
+          setAnnouncementsList(annRes.data);
+        } else if (annRes.error) {
+          errors.push(annRes.error);
+        }
+
+        if (errors.length > 0) {
+          setActionError(errors[0]);
+        }
+      } catch {
+        if (!cancelled) {
+          setActionError("Failed to load admin console data. Please refresh.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
     }
-    loadData();
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleModerationAction = async (id: string, action: "approved" | "rejected") => {
@@ -168,8 +200,16 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleUserStatus = async (id: string) => {
+    const targetUser = users.find((user) => user.id === id);
+    const targetBanned = targetUser?.status !== "BANNED";
+    if (
+      targetBanned &&
+      typeof window !== "undefined" &&
+      !window.confirm(`Suspend ${targetUser?.name || "this user"}? Active sessions will be blocked.`)
+    ) {
+      return;
+    }
     setActionError("");
-    const targetBanned = users.find((user) => user.id === id)?.status !== "BANNED";
     const res = await toggleUserBan(id, targetBanned);
     if (res.success) {
       setUsers((prev) =>
@@ -186,6 +226,13 @@ export default function AdminDashboardPage() {
   const handleToggleUserRole = async (id: string, currentRole: "STUDENT" | "DRIVER" | "ADMIN") => {
     if (currentRole === "ADMIN") return;
     const nextRole = currentRole === "DRIVER" ? "STUDENT" : "DRIVER";
+    const targetUser = users.find((user) => user.id === id);
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Change ${targetUser?.name || "this user"}'s role from ${currentRole} to ${nextRole}?`)
+    ) {
+      return;
+    }
     setActionError("");
     const res = await setUserRole(id, nextRole);
     if (res.success && res.role) {
@@ -228,6 +275,12 @@ export default function AdminDashboardPage() {
   };
 
   const handleForceStopBus = async (sessionId: string) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Force-stop this live bus GPS session?")
+    ) {
+      return;
+    }
     const res = await forceEndBusSession(sessionId);
     if (res.success) {
       setActiveFleet((prev) => prev.filter((f) => f.sessionId !== sessionId));
@@ -239,56 +292,69 @@ export default function AdminDashboardPage() {
 
   const handleCreateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!announcementTitle.trim() || !announcementContent.trim()) return;
+    if (isPublishingAnnouncement || !announcementTitle.trim() || !announcementContent.trim()) return;
     setActionError("");
+    setIsPublishingAnnouncement(true);
+    try {
+      const res = await createAnnouncement(
+        announcementTitle,
+        announcementContent,
+        announcementType
+      );
+      if (res.success && res.data) {
+        setAnnouncementsList((prev) => [
+          {
+            id: res.data.id,
+            title: res.data.title,
+            type: res.data.type,
+            date: "Just now",
+            target: "All Departments",
+          },
+          ...prev,
+        ]);
 
-    const res = await createAnnouncement(
-      announcementTitle,
-      announcementContent,
-      announcementType
-    );
-    if (res.success && res.data) {
-      setAnnouncementsList((prev) => [
-        {
-          id: res.data.id,
-          title: res.data.title,
-          type: res.data.type,
-          date: "Just now",
-          target: "All Departments",
-        },
-        ...prev,
-      ]);
-
-      setAnnouncementTitle("");
-      setAnnouncementContent("");
-      setAnnouncementSuccess(true);
-      setTimeout(() => setAnnouncementSuccess(false), 3000);
-    } else {
-      setActionError(res.error || "Failed to publish announcement");
+        setAnnouncementTitle("");
+        setAnnouncementContent("");
+        setAnnouncementSuccess(true);
+        window.setTimeout(() => setAnnouncementSuccess(false), 3000);
+      } else {
+        setActionError(res.error || "Failed to publish announcement");
+      }
+    } catch {
+      setActionError("Network error while publishing announcement");
+    } finally {
+      setIsPublishingAnnouncement(false);
     }
   };
 
   const handleSendBusAlert = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!busAlertMsg.trim()) return;
+    if (isSendingBusAlert || !busAlertMsg.trim()) return;
     setActionError("");
-    const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
-    if (res.success && res.data) {
-      setAnnouncementsList((prev) => [
-        {
-          id: res.data.id,
-          title: res.data.title,
-          type: res.data.type,
-          date: "Just now",
-          target: "All Departments",
-        },
-        ...prev,
-      ]);
-      setBusAlertSent(true);
-      setBusAlertMsg("");
-      setTimeout(() => setBusAlertSent(false), 3000);
-    } else {
-      setActionError(res.error || "Failed to broadcast transit alert");
+    setIsSendingBusAlert(true);
+    try {
+      const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
+      if (res.success && res.data) {
+        setAnnouncementsList((prev) => [
+          {
+            id: res.data.id,
+            title: res.data.title,
+            type: res.data.type,
+            date: "Just now",
+            target: "All Departments",
+          },
+          ...prev,
+        ]);
+        setBusAlertSent(true);
+        setBusAlertMsg("");
+        window.setTimeout(() => setBusAlertSent(false), 3000);
+      } else {
+        setActionError(res.error || "Failed to broadcast transit alert");
+      }
+    } catch {
+      setActionError("Network error while broadcasting transit alert");
+    } finally {
+      setIsSendingBusAlert(false);
     }
   };
 
@@ -820,7 +886,14 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {filteredUsers.map((user) => {
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-8 text-center text-sm text-text-muted">
+                        No users match your search criteria.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((user) => {
                     const isProtected = user.id === currentAdminId || user.role === "ADMIN";
                     return (
                       <tr key={user.id} className="hover:bg-bg-card-hover/40 transition-colors">
@@ -884,7 +957,7 @@ export default function AdminDashboardPage() {
                         </td>
                       </tr>
                     );
-                  })}
+                  }))}
                 </tbody>
               </table>
             </div>

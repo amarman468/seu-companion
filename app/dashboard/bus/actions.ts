@@ -1,10 +1,12 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+
+const VALID_ROUTE_NAMES = new Set(SEU_BUS_SCHEDULES.map((r) => r.name));
 
 function formatRelativeTime(date: Date): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
@@ -18,8 +20,8 @@ function formatRelativeTime(date: Date): string {
 
 export async function getBusUpdates() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
     const updates = await prisma.busUpdate.findMany({
       where: {
@@ -52,7 +54,10 @@ export async function getBusUpdates() {
 }
 
 const reportSchema = z.object({
-  route: z.string().trim().min(1).max(100),
+  route: z
+    .string()
+    .trim()
+    .refine((val) => VALID_ROUTE_NAMES.has(val), { message: "Invalid bus route selected" }),
   location: z.string().trim().min(2).max(120),
   direction: z.enum(["Towards Campus", "Return Trip"]).default("Towards Campus"),
   note: z.string().trim().max(300).optional(),
@@ -65,10 +70,15 @@ export async function reportBusLocation(raw: {
   note?: string;
 }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
 
-    const rl = await checkPersistentRateLimit(`bus-report:${session.user.id}`, {
+    const parsed = reportSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message || "Invalid bus update" };
+    }
+
+    const rl = await checkPersistentRateLimit(`bus-report:${authRes.user.id}`, {
       maxRequests: 6,
       windowSeconds: 300,
     });
@@ -76,16 +86,11 @@ export async function reportBusLocation(raw: {
       return { error: `Please wait ${rl.resetInSeconds}s before posting another update.` };
     }
 
-    const parsed = reportSchema.safeParse(raw);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message || "Invalid bus update" };
-    }
-
     const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
 
     await prisma.busUpdate.create({
       data: {
-        userId: session.user.id,
+        userId: authRes.user.id,
         routeName: parsed.data.route,
         location: parsed.data.location,
         direction: parsed.data.direction,
@@ -103,8 +108,8 @@ export async function reportBusLocation(raw: {
 
 export async function getLiveBusLocations() {
   try {
-    const session = await auth();
-    if (!session?.user?.id || session.user.role === "DRIVER") return { success: false, error: "Unauthorized" };
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { success: false, error: authRes.error };
 
     const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
     const routeNameById = new Map(SEU_BUS_SCHEDULES.map((r) => [r.id, r.name]));
@@ -122,6 +127,7 @@ export async function getLiveBusLocations() {
           take: 1,
         },
       },
+      take: 30,
     });
 
     const locations = activeSessions
@@ -129,7 +135,7 @@ export async function getLiveBusLocations() {
       .map((s) => {
         const loc = s.locations[0];
         return {
-          id: s.routeId,
+          id: s.id,
           routeId: s.routeId,
           routeName: routeNameById.get(s.routeId) || `Route ${s.routeId}`,
           latitude: loc.latitude,

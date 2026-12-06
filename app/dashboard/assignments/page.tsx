@@ -20,44 +20,94 @@ export default function AssignmentsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTask, setNewTask] = useState({ title: "", course: "", dueDateStr: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const fetchAssignments = () => {
-    getAssignments().then((res) => {
-      if (res.data) setAssignments(res.data as Assignment[]);
+  const fetchAssignments = async () => {
+    try {
+      const res = await getAssignments();
+      if (res.data) {
+        setAssignments(res.data as Assignment[]);
+        setErrorMsg("");
+      } else if (res.error) {
+        setErrorMsg(res.error);
+      }
+    } catch {
+      setErrorMsg("Failed to load assignments. Please refresh.");
+    } finally {
       setIsLoading(false);
-    });
+    }
   };
 
   useEffect(() => {
-    fetchAssignments();
+    let cancelled = false;
+    getAssignments()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data) {
+          setAssignments(res.data as Assignment[]);
+          setErrorMsg("");
+        } else if (res.error) {
+          setErrorMsg(res.error);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setErrorMsg("Failed to load assignments. Please refresh.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const cycleStatus = async (id: string, currentStatus: "TODO" | "IN_PROGRESS" | "DONE") => {
     const next = currentStatus === "TODO" ? "IN_PROGRESS" : currentStatus === "IN_PROGRESS" ? "DONE" : "TODO";
-    // Optimistic
-    setAssignments((prev) => prev.map((a) => a.id === id ? { ...a, status: next } : a));
-    const res = await updateAssignmentStatus(id, next);
-    if (!res.success) fetchAssignments();
+    setAssignments((prev) => prev.map((a) => (a.id === id ? { ...a, status: next } : a)));
+    try {
+      const res = await updateAssignmentStatus(id, next);
+      if (!res.success) {
+        setErrorMsg(res.error || "Failed to update task status");
+        void fetchAssignments();
+      }
+    } catch {
+      setErrorMsg("Network error while updating task status");
+      void fetchAssignments();
+    }
   };
 
   const handleCreate = async () => {
-    if (!newTask.title || !newTask.dueDateStr) return;
+    if (!newTask.title.trim() || !newTask.dueDateStr) {
+      setErrorMsg("Please enter a title and due date.");
+      return;
+    }
+    setErrorMsg("");
     setIsSubmitting(true);
-    const res = await createAssignment(newTask);
-    setIsSubmitting(false);
-    if (res.success) {
-      setShowAddModal(false);
-      setNewTask({ title: "", course: "", dueDateStr: "" });
-      fetchAssignments();
-    } else {
-      alert("Failed to create assignment");
+    try {
+      const res = await createAssignment(newTask);
+      if (res.success) {
+        setShowAddModal(false);
+        setNewTask({ title: "", course: "", dueDateStr: "" });
+        void fetchAssignments();
+      } else {
+        setErrorMsg(res.error || "Failed to create assignment");
+      }
+    } catch {
+      setErrorMsg("Network error while creating assignment");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation(); // prevent clicking the card to cycle status
-    const res = await deleteAssignment(id);
-    if (res.success) fetchAssignments();
+    e.stopPropagation();
+    try {
+      const res = await deleteAssignment(id);
+      if (res.success) void fetchAssignments();
+      else setErrorMsg(res.error || "Failed to delete assignment");
+    } catch {
+      setErrorMsg("Network error while deleting assignment");
+    }
   };
 
   const columns: ("TODO" | "IN_PROGRESS" | "DONE")[] = ["TODO", "IN_PROGRESS", "DONE"];
@@ -73,6 +123,15 @@ export default function AssignmentsPage() {
           <Plus className="w-4 h-4" />Add Task
         </button>
       </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+        >
+          {errorMsg}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex justify-center p-12"><div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div></div>

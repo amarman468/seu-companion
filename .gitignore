@@ -54,3 +54,11 @@ text.txt
 /public/uploads/
 /.uploads/
 /scratch/
+
+# scraped reference dumps & HAR captures
+*.har
+Southeast University.html
+Southeast University_files/
+UMS - Southeast University.html
+UMS - Southeast University_files/
+

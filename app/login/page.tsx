@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import { getHomePathForRole } from "@/lib/role-access";
 import { motion } from "framer-motion";
@@ -16,12 +16,39 @@ import {
 } from "lucide-react";
 import { getAuthProviders } from "@/app/register/actions";
 
-export default function LoginPage() {
+function mapAuthErrorCode(code: string | null): string {
+  if (!code) return "";
+  switch (code) {
+    case "AccountSuspended":
+    case "account_suspended":
+      return "Your account has been suspended. Please contact SEU Companion administration.";
+    case "OAuthAccountNotLinked":
+      return "This email is already registered with password sign-in. Sign in with your email and password instead.";
+    case "AccessDenied":
+      return "Access denied. Please contact SEU Companion administration if you believe this is an error.";
+    case "Configuration":
+      return "Authentication provider is temporarily misconfigured. Please try again later.";
+    case "Verification":
+      return "Your verification link has expired or is invalid.";
+    case "rate_limited":
+      return "Too many login attempts. Please wait a few minutes and try again.";
+    case "CredentialsSignin":
+      return "Invalid email or password.";
+    default:
+      return "Sign in failed. Please try again.";
+  }
+}
+
+function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const searchParams = useSearchParams();
+  const urlError = mapAuthErrorCode(searchParams.get("error"));
   const [error, setError] = useState("");
   const router = useRouter();
+
+  const displayedError = error || urlError;
 
   useEffect(() => {
     getAuthProviders()
@@ -48,6 +75,8 @@ export default function LoginPage() {
       if (res?.error) {
         if (res.code === "account_suspended") {
           setError("Your account has been suspended. Please contact SEU Companion administration.");
+        } else if (res.code === "rate_limited") {
+          setError("Too many login attempts. Please wait a few minutes and try again.");
         } else {
           setError("Invalid email or password");
         }
@@ -91,9 +120,12 @@ export default function LoginPage() {
         </div>
 
         <div className="glass-card p-5 sm:p-8">
-          {error && (
-            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center">
-              {error}
+          {displayedError && (
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center"
+            >
+              {displayedError}
             </div>
           )}
 
@@ -195,5 +227,13 @@ export default function LoginPage() {
         </p>
       </motion.div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

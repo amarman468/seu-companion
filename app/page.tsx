@@ -429,7 +429,7 @@ export default function LandingPage() {
                 SEU <span className="gradient-text">Companion</span>
               </span>
             </div>
-            <p className="text-xs text-text-muted">
+            <p className="text-xs text-text-muted" suppressHydrationWarning>
               © {new Date().getFullYear()} SEU Companion. Made with ❤️ for
               Southeast University students.
             </p>

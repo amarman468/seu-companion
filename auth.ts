@@ -6,11 +6,19 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import prisma from "@/lib/prisma";
 import { headers } from "next/headers";
-import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 
 class BannedAccountError extends CredentialsSignin {
   code = "account_suspended";
 }
+
+class RateLimitedError extends CredentialsSignin {
+  code = "rate_limited";
+}
+
+// Precomputed valid bcrypt cost-12 hash used to equalize response time when a user does not exist.
+const DUMMY_PASSWORD_HASH =
+  "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 
 // Extend NextAuth types to include the role field on session.user
 declare module "next-auth" {
@@ -57,36 +65,32 @@ const providers: Provider[] = [
       if (credentials.password.length > 128) return null;
 
       const requestHeaders = await headers();
-      const clientIp =
-        (process.env.VERCEL
-          ? requestHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim()
-          : null) || null;
-      const ipLimit = clientIp
-        ? await checkPersistentRateLimit(`login-ip:${clientIp}`, {
-            maxRequests: 30,
-            windowSeconds: 15 * 60,
-          })
-        : { success: true };
-      const emailLimit = await checkPersistentRateLimit(`login-email:${normalizedEmail}`, {
-        maxRequests: 10,
+      const clientIp = resolveClientIp(requestHeaders) || "unknown";
+
+      const ipLimit = await checkPersistentRateLimit(`login-ip:${clientIp}`, {
+        maxRequests: 30,
         windowSeconds: 15 * 60,
       });
-      if (!ipLimit.success || !emailLimit.success) return null;
+      // Scope per-account attempts by (ip, email) so an attacker from one IP cannot lock out a victim globally.
+      const pairLimit = await checkPersistentRateLimit(
+        `login-pair:${clientIp}:${normalizedEmail}`,
+        {
+          maxRequests: 10,
+          windowSeconds: 15 * 60,
+        }
+      );
+      if (!ipLimit.success || !pairLimit.success) {
+        throw new RateLimitedError();
+      }
 
       const user = await prisma.user.findFirst({
         where: { email: { equals: normalizedEmail, mode: "insensitive" } },
       });
 
-      if (!user || !user.passwordHash) {
-        return null;
-      }
+      const hashToCheck = user?.passwordHash || DUMMY_PASSWORD_HASH;
+      const isValidPassword = await bcrypt.compare(credentials.password, hashToCheck);
 
-      const isValidPassword = await bcrypt.compare(
-        credentials.password,
-        user.passwordHash
-      );
-
-      if (!isValidPassword) {
+      if (!user || !user.passwordHash || !isValidPassword) {
         return null;
       }
 
@@ -109,6 +113,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login", error: "/login" },
   providers,
   callbacks: {
+    async signIn({ user, account }) {
+      // Block banned accounts before issuing an OAuth session token.
+      if (account?.provider && account.provider !== "credentials") {
+        const lookupId = user.id;
+        const lookupEmail = user.email?.trim().toLowerCase();
+        if (lookupId || lookupEmail) {
+          const existing = await prisma.user.findFirst({
+            where: lookupId
+              ? { id: lookupId }
+              : { email: { equals: lookupEmail!, mode: "insensitive" } },
+            select: { isBanned: true },
+          });
+          if (existing?.isBanned) {
+            return "/login?error=AccountSuspended";
+          }
+        }
+      }
+      return true;
+    },
     async session({ session, token }) {
       if (session.user && token) {
         session.user.id = token.sub as string;

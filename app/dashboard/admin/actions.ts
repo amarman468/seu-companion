@@ -17,31 +17,89 @@ async function verifyAdmin() {
   return { authorized: true as const, error: null, session: { user: res.user } };
 }
 
-export async function getAdminUsers() {
+async function terminateDriverSessions(driverId: string) {
+  const activeSessions = await prisma.busSession.findMany({
+    where: { driverId },
+    select: { id: true, validationPhotoUrl: true },
+  });
+  if (activeSessions.length === 0) return;
+
+  await prisma.busSession.deleteMany({
+    where: { id: { in: activeSessions.map((s) => s.id) } },
+  });
+
+  await Promise.all(
+    activeSessions
+      .map((s) => s.validationPhotoUrl)
+      .filter((url): url is string => Boolean(url))
+      .map((url) => deleteStoredFile(url).catch(() => {}))
+  );
+}
+
+const getUsersOptionsSchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    page: z.number().int().min(1).max(1000).optional(),
+    pageSize: z.number().int().min(10).max(200).optional(),
+  })
+  .optional();
+
+export async function getAdminUsers(rawOptions?: {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}) {
   const authCheck = await verifyAdmin();
   if (!authCheck.authorized) {
     return { success: false, error: authCheck.error };
   }
 
+  const parsedOptions = getUsersOptionsSchema.safeParse(rawOptions);
+  const search = parsedOptions.success ? parsedOptions.data?.search || "" : "";
+  const page = parsedOptions.success ? parsedOptions.data?.page ?? 1 : 1;
+  const pageSize = parsedOptions.success ? parsedOptions.data?.pageSize ?? 100 : 100;
+
   try {
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        studentId: true,
-        name: true,
-        department: { select: { code: true } },
-        batch: true,
-        role: true,
-        isBanned: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 500,
-    });
+    const whereClause = search
+      ? {
+          OR: [
+            { name: { contains: search, mode: "insensitive" as const } },
+            { studentId: { contains: search, mode: "insensitive" as const } },
+            { email: { contains: search, mode: "insensitive" as const } },
+            { department: { code: { contains: search, mode: "insensitive" as const } } },
+          ],
+        }
+      : {};
+
+    const [total, users] = await Promise.all([
+      prisma.user.count({ where: whereClause }),
+      prisma.user.findMany({
+        where: whereClause,
+        select: {
+          id: true,
+          studentId: true,
+          name: true,
+          department: { select: { code: true } },
+          batch: true,
+          role: true,
+          isBanned: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
 
     return {
       success: true,
       currentAdminId: authCheck.session?.user?.id,
+      pagination: {
+        total,
+        page,
+        pageSize,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      },
       data: users.map((u) => ({
         id: u.id,
         studentId: u.studentId || "N/A",
@@ -160,6 +218,7 @@ export async function getAdminStats() {
           locations: { orderBy: { timestamp: "desc" }, take: 1 },
         },
         orderBy: { createdAt: "desc" },
+        take: 50,
       }),
       prisma.department.findMany({
         select: {
@@ -215,10 +274,12 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
     return { success: false, error: authCheck.error };
   }
 
-  const inputResult = z.object({
-    itemKey: z.string().trim().min(3).max(160),
-    action: z.enum(["approved", "rejected"]),
-  }).safeParse({ itemKey, action });
+  const inputResult = z
+    .object({
+      itemKey: z.string().trim().min(3).max(160),
+      action: z.enum(["approved", "rejected"]),
+    })
+    .safeParse({ itemKey, action });
   if (!inputResult.success) {
     return { success: false, error: "Invalid moderation action" };
   }
@@ -229,6 +290,9 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
   }
   const type = inputResult.data.itemKey.slice(0, dashIdx);
   const id = inputResult.data.itemKey.slice(dashIdx + 1);
+  if (!z.string().cuid().safeParse(id).success) {
+    return { success: false, error: "Invalid item ID format" };
+  }
 
   try {
     if (type === "review") {
@@ -239,11 +303,15 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
         });
         if (!review) throw new Error("Moderation item not found");
 
+        // Lock the parent Faculty row so concurrent review submissions and moderations serialize cleanly.
+        await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${review.facultyId} FOR UPDATE`;
+
         if (inputResult.data.action === "approved") {
           await tx.facultyReview.update({
             where: { id },
             data: { isApproved: true, isFlagged: false },
           });
+          await tx.reviewFlag.deleteMany({ where: { reviewId: id } });
         } else {
           await tx.facultyReview.delete({ where: { id } });
         }
@@ -313,34 +381,40 @@ export async function toggleUserBan(userId: string, targetBanned: boolean) {
     return { success: false, error: authCheck.error };
   }
 
-  if (userId === authCheck.session.user.id) {
+  const input = z
+    .object({ userId: z.string().cuid(), targetBanned: z.boolean() })
+    .safeParse({ userId, targetBanned });
+  if (!input.success) return { success: false, error: "Invalid user status request" };
+
+  if (input.data.userId === authCheck.session.user.id) {
     return { success: false, error: "You cannot suspend your own admin account" };
   }
 
   try {
-    const input = z.object({ userId: z.string().cuid(), targetBanned: z.boolean() }).safeParse({ userId, targetBanned });
-    if (!input.success) return { success: false, error: "Invalid user status request" };
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { isBanned: true, role: true },
-    });
-
-    if (!user) {
-      return { success: false, error: "User not found" };
-    }
-
-    if (user.role === "ADMIN") {
-      return { success: false, error: "Cannot suspend another administrator" };
-    }
-
-    const updated = await prisma.user.update({
-      where: { id: userId },
+    const updated = await prisma.user.updateMany({
+      where: {
+        id: input.data.userId,
+        role: { not: "ADMIN" },
+      },
       data: { isBanned: input.data.targetBanned },
     });
 
+    if (updated.count === 0) {
+      const existing = await prisma.user.findUnique({
+        where: { id: input.data.userId },
+        select: { role: true },
+      });
+      if (!existing) return { success: false, error: "User not found" };
+      return { success: false, error: "Cannot suspend another administrator" };
+    }
+
+    if (input.data.targetBanned) {
+      await terminateDriverSessions(input.data.userId);
+    }
+
     revalidatePath("/dashboard/admin");
-    return { success: true, isBanned: updated.isBanned };
+    revalidatePath("/dashboard/bus");
+    return { success: true, isBanned: input.data.targetBanned };
   } catch (err) {
     console.error("Failed to toggle user ban:", err);
     return { success: false, error: "Failed to update user status" };
@@ -353,12 +427,24 @@ export async function forceEndBusSession(sessionId: string) {
     return { success: false, error: authCheck.error };
   }
 
+  if (!z.string().cuid().safeParse(sessionId).success) {
+    return { success: false, error: "Invalid session ID" };
+  }
+
   try {
-    const existing = await prisma.busSession.findUnique({ where: { id: sessionId } });
-    if (existing?.validationPhotoUrl) {
+    const existing = await prisma.busSession.findUnique({
+      where: { id: sessionId },
+      select: { id: true, validationPhotoUrl: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Session not found" };
+    }
+
+    await prisma.busSession.delete({ where: { id: sessionId } });
+    if (existing.validationPhotoUrl) {
       await deleteStoredFile(existing.validationPhotoUrl).catch(() => {});
     }
-    await prisma.busSession.delete({ where: { id: sessionId } });
+
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/bus");
     return { success: true };
@@ -397,11 +483,26 @@ export async function createAnnouncement(
         content: parsed.data.content,
         type: parsed.data.type,
       },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        createdAt: true,
+      },
     });
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/events");
-    return { success: true, data: announcement };
+    return {
+      success: true,
+      data: {
+        id: announcement.id,
+        title: announcement.title,
+        type: announcement.type,
+        date: formatDhakaDate(announcement.createdAt),
+        target: "All Departments",
+      },
+    };
   } catch (err) {
     console.error("Failed to create announcement:", err);
     return { success: false, error: "Failed to publish announcement" };
@@ -430,8 +531,8 @@ export async function createDriverAccount(rawInput: {
   }
 
   try {
-    const existing = await prisma.user.findUnique({
-      where: { email: parsed.data.email },
+    const existing = await prisma.user.findFirst({
+      where: { email: { equals: parsed.data.email, mode: "insensitive" } },
       select: { id: true },
     });
     if (existing) {
@@ -469,14 +570,17 @@ export async function createDriverAccount(rawInput: {
         joinedDate: formatDhakaDate(driver.createdAt),
       },
     };
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("Failed to create driver account:", err);
+    if (err && typeof err === "object" && "code" in err && err.code === "P2002") {
+      return { success: false, error: "An account with this email already exists" };
+    }
     return { success: false, error: "Failed to create driver account" };
   }
 }
 
 const roleChangeSchema = z.object({
-  userId: z.string().min(1).max(64),
+  userId: z.string().cuid(),
   role: z.enum(["STUDENT", "DRIVER"]),
 });
 
@@ -496,25 +600,30 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
   }
 
   try {
-    const target = await prisma.user.findUnique({
-      where: { id: parsed.data.userId },
-      select: { role: true },
+    const updated = await prisma.user.updateMany({
+      where: {
+        id: parsed.data.userId,
+        role: { not: "ADMIN" },
+      },
+      data: { role: parsed.data.role },
     });
-    if (!target) {
-      return { success: false, error: "User not found" };
-    }
-    if (target.role === "ADMIN") {
+
+    if (updated.count === 0) {
+      const existing = await prisma.user.findUnique({
+        where: { id: parsed.data.userId },
+        select: { role: true },
+      });
+      if (!existing) return { success: false, error: "User not found" };
       return { success: false, error: "Cannot change another administrator's role" };
     }
 
-    const updated = await prisma.user.update({
-      where: { id: parsed.data.userId },
-      data: { role: parsed.data.role },
-      select: { role: true },
-    });
+    if (parsed.data.role !== "DRIVER") {
+      await terminateDriverSessions(parsed.data.userId);
+    }
 
     revalidatePath("/dashboard/admin");
-    return { success: true, role: updated.role };
+    revalidatePath("/dashboard/bus");
+    return { success: true, role: parsed.data.role };
   } catch (err) {
     console.error("Failed to update user role:", err);
     return { success: false, error: "Failed to update user role" };

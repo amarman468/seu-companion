@@ -34,6 +34,11 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
   };
 }
 
+/** Allows any authenticated non-banned user (STUDENT, DRIVER, or ADMIN). */
+export async function requireAuthenticatedUser(): Promise<AuthGuardResult> {
+  return loadActiveUser();
+}
+
 /** Allows only active ADMIN accounts (live DB check). */
 export async function requireAdmin(): Promise<AuthGuardResult> {
   const res = await loadActiveUser();
