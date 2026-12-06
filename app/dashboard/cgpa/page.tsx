@@ -320,11 +320,15 @@ export default function CGPAPage() {
         }
 
         setSemesters((prev) => {
-          const newSemesters = mergedExtracted.map((sem, index) => ({
-            id: `${nowId}-${index}`,
-            name: sem.name || `Semester ${prev.length + index + 1}`,
-            isOpen: true,
-            courses: (sem.courses || []).map((c, cIndex) => {
+          // Drop untouched blank placeholder semesters (e.g. initial "Semester 1" with 0 courses)
+          const base = prev.filter(
+            (s) => !(s.courses.length === 0 && /^Semester\s+\d+$/i.test(s.name.trim()))
+          );
+          const next = base.map((s) => ({ ...s, courses: [...s.courses] }));
+
+          mergedExtracted.forEach((sem, index) => {
+            const resolvedName = sem.name || `Semester ${next.length + 1}`;
+            const incomingCourses = (sem.courses || []).map((c, cIndex) => {
               const resolvedGrade = normalizeTranscriptGrade(c.grade || "A");
               const resolvedPoint = getGradePoint(resolvedGrade);
               return {
@@ -334,9 +338,35 @@ export default function CGPAPage() {
                 grade: resolvedGrade,
                 gradePoint: resolvedPoint,
               };
-            }),
-          }));
-          return [...prev, ...newSemesters];
+            });
+
+            const existingIdx = next.findIndex(
+              (s) => s.name.trim().toLowerCase() === resolvedName.trim().toLowerCase()
+            );
+            if (existingIdx >= 0) {
+              const existing = next[existingIdx];
+              const seenNames = new Set(
+                existing.courses.map((c) => c.courseName.trim().toLowerCase())
+              );
+              for (const course of incomingCourses) {
+                const key = course.courseName.trim().toLowerCase();
+                if (!key || !seenNames.has(key)) {
+                  existing.courses.push(course);
+                  if (key) seenNames.add(key);
+                }
+              }
+              existing.isOpen = true;
+            } else {
+              next.push({
+                id: `${nowId}-${index}`,
+                name: resolvedName,
+                isOpen: true,
+                courses: incomingCourses,
+              });
+            }
+          });
+
+          return next;
         });
 
         setStatusBanner({
