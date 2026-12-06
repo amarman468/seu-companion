@@ -26,8 +26,6 @@ interface CommentItem {
   isAnonymous: boolean;
   content: string;
   createdAt: string;
-  upvotes: number;
-  userVoted?: "up" | "down";
 }
 
 interface PostDetail {

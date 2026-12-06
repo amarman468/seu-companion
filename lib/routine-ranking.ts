@@ -9,7 +9,10 @@ import {
   ParsedCourse,
   ParsedSection,
   generateAllConflictFreeRoutines,
+  minutesToClock,
 } from "@/lib/routine-parser";
+
+export { minutesToClock };
 
 export const WEEK_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 
@@ -37,7 +40,7 @@ export const DEFAULT_PREFERENCES: PlannerPreferences = {
   sortMode: "best",
 };
 
-export interface DayMetrics {
+interface DayMetrics {
   day: string;
   earliestStart: number;
   latestEnd: number;
@@ -46,7 +49,7 @@ export interface DayMetrics {
   maxGapMinutes: number;
 }
 
-export interface RoutineMetrics {
+interface RoutineMetrics {
   activeDays: string[];
   daily: DayMetrics[];
   totalGapMinutes: number;
@@ -67,7 +70,7 @@ export interface RankedRoutine {
   favouriteHits: number;
 }
 
-export interface RankResult {
+interface RankResult {
   routines: RankedRoutine[];
   notices: string[];
   unsolvable: string | null;
@@ -80,13 +83,8 @@ const TIME_WINDOWS: Record<Exclude<TimePreference, "any">, { start: number; end:
   afternoon: { start: 13 * 60, end: 21 * 60 + 30, label: "Afternoon (after 13:00)" },
 };
 
-export function timePreferenceLabel(pref: TimePreference): string {
+function timePreferenceLabel(pref: TimePreference): string {
   return pref === "any" ? "Any time" : TIME_WINDOWS[pref].label;
-}
-
-export function minutesToClock(total: number | null): string {
-  if (total === null || !Number.isFinite(total)) return "--:--";
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export function routineId(sections: ParsedSection[]): string {
@@ -96,7 +94,7 @@ export function routineId(sections: ParsedSection[]): string {
     .join("|");
 }
 
-export function sectionFitsTime(section: ParsedSection, pref: TimePreference): boolean {
+function sectionFitsTime(section: ParsedSection, pref: TimePreference): boolean {
   if (pref === "any") return true;
   const w = TIME_WINDOWS[pref];
   return section.slots.every((s) => s.startMin >= w.start && s.endMin <= w.end);
@@ -154,7 +152,7 @@ function countFavouriteHits(sections: ParsedSection[], favs: Record<string, stri
 }
 
 /** Higher is better. Weights are deliberately simple and documented. */
-export function scoreRoutine(sections: ParsedSection[], prefs: PlannerPreferences, metrics = computeMetrics(sections)): number {
+function scoreRoutine(sections: ParsedSection[], prefs: PlannerPreferences, metrics = computeMetrics(sections)): number {
   let score = 1000;
   const inWindow = sections.filter((s) => sectionFitsTime(s, prefs.timePreference)).length;
   if (prefs.timePreference !== "any") {
@@ -189,7 +187,7 @@ function compareBy(mode: SortMode) {
   };
 }
 
-export interface RankOptions {
+interface RankOptions {
   lockedSectionIds?: Set<string>;
   maxGenerate?: number;
   keep?: number;

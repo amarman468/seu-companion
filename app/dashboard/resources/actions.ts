@@ -4,7 +4,6 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { formatDhakaDate } from "@/lib/timezone";
 import { revalidatePath } from "next/cache";
 
 const cuidSchema = z.string().cuid();
@@ -41,7 +40,6 @@ export async function getResources(departmentCode?: string) {
     const resources = await prisma.resource.findMany({
       where: whereClause,
       include: {
-        user: { select: { name: true } },
         department: { select: { code: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -59,11 +57,8 @@ export async function getResources(departmentCode?: string) {
           department: r.department?.code || "General",
           type: r.fileType as "pdf" | "doc" | "video" | "link",
           url: r.fileUrl,
-          size: "Document",
           downloads: r.downloadCount,
           rating: r.rating,
-          author: r.user?.name || "Student",
-          uploadedAt: formatDhakaDate(r.createdAt),
         })),
     };
   } catch (err) {
@@ -167,7 +162,7 @@ export async function downloadResource(id: string) {
       revalidatePath("/dashboard/resources");
     }
 
-    return { success: true, url: existing.fileUrl };
+    return { success: true };
   } catch {
     return { error: "Failed to process download" };
   }

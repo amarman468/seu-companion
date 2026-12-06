@@ -44,7 +44,6 @@ model User {
   facultyReviews    FacultyReview[]
   reviewFlags       ReviewFlag[]
   busSessions       BusSession[]
-  pushSubscriptions PushSubscription[]
 
   @@index([departmentId])
 }
@@ -106,20 +105,7 @@ model Department {
   posts     Post[]
   faculties Faculty[]
   resources Resource[]
-  programs  Program[]
   courses   Course[]
-}
-
-model Program {
-  id           String @id @default(cuid())
-  name         String
-  code         String @unique
-  departmentId String
-  totalCredits Int?
-
-  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-
-  @@index([departmentId])
 }
 
 model Course {
@@ -323,7 +309,6 @@ model Assignment {
   courseCode   String?
   status       AssignmentStatus @default(TODO)
   dueDate      DateTime
-  reminderSent Boolean          @default(false)
   createdAt    DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -412,18 +397,5 @@ model ReviewFlag {
 
   @@unique([reviewId, userId])
   @@index([reviewId])
-  @@index([userId])
-}
-
-model PushSubscription {
-  id        String   @id @default(cuid())
-  userId    String
-  endpoint  String   @unique @db.Text
-  p256dhKey String
-  authKey   String
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
   @@index([userId])
 }

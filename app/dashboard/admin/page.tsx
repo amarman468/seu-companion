@@ -63,7 +63,6 @@ interface DeptShare {
 
 interface ActiveFleetItem {
   sessionId: string;
-  routeId: string;
   routeName: string;
   startedAt: string;
   lastPing: string;
@@ -86,7 +85,6 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState({
     totalUsers: 0,
     activePosts: 0,
-    pendingReviews: 0,
     activeDrivers: 0,
   });
   const [deptShares, setDeptShares] = useState<DeptShare[]>([]);
@@ -153,7 +151,6 @@ export default function AdminDashboardPage() {
           setStats({
             totalUsers: statsRes.data.totalUsers,
             activePosts: statsRes.data.activePosts,
-            pendingReviews: statsRes.data.pendingReviews,
             activeDrivers: statsRes.data.activeDrivers,
           });
           setDeptShares(statsRes.data.departmentShares);

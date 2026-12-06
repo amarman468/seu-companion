@@ -3,13 +3,13 @@ import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import type { Role } from "@prisma/client";
 
-export interface AuthenticatedUser {
+interface AuthenticatedUser {
   id: string;
   role: Role;
   name: string | null;
 }
 
-export type AuthGuardResult =
+type AuthGuardResult =
   | { ok: true; user: AuthenticatedUser }
   | { ok: false; status: 401 | 403; error: string };
 

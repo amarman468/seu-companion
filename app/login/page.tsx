@@ -73,13 +73,7 @@ function LoginForm() {
       });
 
       if (res?.error) {
-        if (res.code === "account_suspended") {
-          setError("Your account has been suspended. Please contact SEU Companion administration.");
-        } else if (res.code === "rate_limited") {
-          setError("Too many login attempts. Please wait a few minutes and try again.");
-        } else {
-          setError("Invalid email or password");
-        }
+        setError(mapAuthErrorCode(res.code || "CredentialsSignin"));
       } else {
         const session = await getSession();
         router.push(getHomePathForRole(session?.user?.role));

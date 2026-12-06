@@ -69,10 +69,8 @@ function notifyClassesUpdated() {
 
 export default function RoutinePage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [courses, setCourses] = useState<{ code: string; title: string; credits: number }[]>([]);
-  const [faculty, setFaculty] = useState<
-    { id: string; name: string; designation: string | null; photoUrl: string | null }[]
-  >([]);
+  const [courses, setCourses] = useState<{ code: string; title: string }[]>([]);
+  const [faculty, setFaculty] = useState<{ id: string; name: string }[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
   const [selectedDay, setSelectedDay] = useState<number>(0);

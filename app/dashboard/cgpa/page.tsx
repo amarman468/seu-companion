@@ -163,13 +163,6 @@ export default function CGPAPage() {
       return;
     }
 
-    // Filter out untouched blank rows or surface clear validation feedback
-    const cleaned = semesters.map((s) => ({
-      ...s,
-      name: s.name.trim() || "Untitled Semester",
-      courses: s.courses.filter((c) => c.courseName.trim().length > 0),
-    }));
-
     const hadEmptyCourse = semesters.some((s) =>
       s.courses.some((c) => c.courseName.trim().length === 0)
     );
@@ -180,6 +173,15 @@ export default function CGPAPage() {
       });
       return;
     }
+
+    const cleaned = semesters.map((s) => ({
+      name: s.name.trim() || "Untitled Semester",
+      courses: s.courses.map((c) => ({
+        courseName: c.courseName.trim(),
+        credits: c.credits,
+        grade: c.grade,
+      })),
+    }));
 
     setIsSaving(true);
     setStatusBanner(null);
@@ -247,7 +249,6 @@ export default function CGPAPage() {
       courseName?: string;
       credits?: number;
       grade?: string;
-      gradePoint?: number;
     }
     interface ExtractedSemester {
       name?: string;

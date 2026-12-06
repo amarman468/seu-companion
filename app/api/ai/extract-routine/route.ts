@@ -3,6 +3,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
 
 export async function POST(req: NextRequest) {
   try {
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
     }
 
     const geminiModel = encodeURIComponent(
-      process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+      process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
     );
 
     const response = await fetch(

@@ -5,7 +5,7 @@ vi.mock("@/lib/prisma", () => ({
     $executeRaw: vi.fn(),
   },
 }));
-import { signDriverToken, verifyDriverToken, verifyDriverPin } from "@/lib/driver-auth";
+import { signDriverToken, verifyDriverToken } from "@/lib/driver-auth";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import prisma from "@/lib/prisma";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@/lib/constants";
 import { getDhakaNow } from "@/lib/timezone";
 
-describe("Driver HMAC Authentication & PIN Verification", () => {
+describe("Driver HMAC Authentication", () => {
   const prevSecret = process.env.DRIVER_TOKEN_SECRET;
 
   beforeEach(() => {
@@ -65,13 +65,6 @@ describe("Driver HMAC Authentication & PIN Verification", () => {
       )
     ).toBe(false);
     expect(verifyDriverToken(sessionId, routeId, "invalid-token")).toBe(false);
-  });
-
-  it("compares driver PINs in constant time", () => {
-    expect(verifyDriverPin("4829", "4829")).toBe(true);
-    expect(verifyDriverPin("4829", "1234")).toBe(false);
-    expect(verifyDriverPin("", "4829")).toBe(false);
-    expect(verifyDriverPin("4829", "")).toBe(false);
   });
 });
 

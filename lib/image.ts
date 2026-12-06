@@ -6,9 +6,9 @@
  * execute script when served from the application origin.
  */
 
-export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 
-export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
+type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
 export const MAX_AVATAR_BYTES = 300 * 1024;
 // Keep JSON/base64 request bodies under common serverless platform limits.
@@ -102,7 +102,7 @@ export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType
   return Buffer.concat(chunks);
 }
 
-export interface ParsedImage {
+interface ParsedImage {
   buffer: Buffer;
   contentType: AllowedImageType;
 }

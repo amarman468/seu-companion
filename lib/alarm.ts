@@ -112,7 +112,7 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   return await Notification.requestPermission();
 }
 
-export async function showClassAlarmNotification(
+async function showClassAlarmNotification(
   courseName: string,
   room: string,
   minutesRemaining: number

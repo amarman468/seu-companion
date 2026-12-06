@@ -21,9 +21,9 @@ export default function DashboardError({
       <motion.div
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        className="w-20 h-20 bg-error/10 rounded-full flex items-center justify-center"
+        className="w-20 h-20 bg-danger/10 rounded-full flex items-center justify-center"
       >
-        <AlertTriangle className="w-10 h-10 text-error" />
+        <AlertTriangle className="w-10 h-10 text-danger" />
       </motion.div>
       <div className="space-y-2 max-w-md">
         <h2 className="text-2xl font-bold text-text-primary">Something went wrong!</h2>

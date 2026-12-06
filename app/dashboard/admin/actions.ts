@@ -38,15 +38,11 @@ async function terminateDriverSessions(driverId: string) {
 
 const getUsersOptionsSchema = z
   .object({
-    search: z.string().trim().max(100).optional(),
-    page: z.number().int().min(1).max(1000).optional(),
     pageSize: z.number().int().min(10).max(200).optional(),
   })
   .optional();
 
 export async function getAdminUsers(rawOptions?: {
-  search?: string;
-  page?: number;
   pageSize?: number;
 }) {
   const authCheck = await verifyAdmin();
@@ -55,51 +51,27 @@ export async function getAdminUsers(rawOptions?: {
   }
 
   const parsedOptions = getUsersOptionsSchema.safeParse(rawOptions);
-  const search = parsedOptions.success ? parsedOptions.data?.search || "" : "";
-  const page = parsedOptions.success ? parsedOptions.data?.page ?? 1 : 1;
   const pageSize = parsedOptions.success ? parsedOptions.data?.pageSize ?? 100 : 100;
 
   try {
-    const whereClause = search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" as const } },
-            { studentId: { contains: search, mode: "insensitive" as const } },
-            { email: { contains: search, mode: "insensitive" as const } },
-            { department: { code: { contains: search, mode: "insensitive" as const } } },
-          ],
-        }
-      : {};
-
-    const [total, users] = await Promise.all([
-      prisma.user.count({ where: whereClause }),
-      prisma.user.findMany({
-        where: whereClause,
-        select: {
-          id: true,
-          studentId: true,
-          name: true,
-          department: { select: { code: true } },
-          batch: true,
-          role: true,
-          isBanned: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ]);
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        studentId: true,
+        name: true,
+        department: { select: { code: true } },
+        batch: true,
+        role: true,
+        isBanned: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: pageSize,
+    });
 
     return {
       success: true,
       currentAdminId: authCheck.session?.user?.id,
-      pagination: {
-        total,
-        page,
-        pageSize,
-        totalPages: Math.max(1, Math.ceil(total / pageSize)),
-      },
       data: users.map((u) => ({
         id: u.id,
         studentId: u.studentId || "N/A",
@@ -201,17 +173,11 @@ export async function getAdminStats() {
     const [
       totalUsers,
       activePosts,
-      pendingReviewCount,
-      pendingPostCount,
-      pendingResourceCount,
       activeSessions,
       departmentsWithUsers,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.post.count({ where: { isApproved: true } }),
-      prisma.facultyReview.count({ where: { OR: [{ isApproved: false }, { isFlagged: true }] } }),
-      prisma.post.count({ where: { isApproved: false } }),
-      prisma.resource.count({ where: { isApproved: false } }),
       prisma.busSession.findMany({
         where: { isActive: true },
         include: {
@@ -243,7 +209,6 @@ export async function getAdminStats() {
 
     const activeFleet = activeSessions.map((s) => ({
       sessionId: s.id,
-      routeId: s.routeId,
       routeName: routeMap.get(s.routeId) || `Route ${s.routeId}`,
       startedAt: formatDhakaTime(s.createdAt),
       lastPing: s.locations[0]?.timestamp
@@ -256,7 +221,6 @@ export async function getAdminStats() {
       data: {
         totalUsers,
         activePosts,
-        pendingReviews: pendingReviewCount + pendingPostCount + pendingResourceCount,
         activeDrivers: activeSessions.length,
         departmentShares,
         activeFleet,
@@ -487,7 +451,6 @@ export async function createAnnouncement(
         id: true,
         title: true,
         type: true,
-        createdAt: true,
       },
     });
 
@@ -499,8 +462,6 @@ export async function createAnnouncement(
         id: announcement.id,
         title: announcement.title,
         type: announcement.type,
-        date: formatDhakaDate(announcement.createdAt),
-        target: "All Departments",
       },
     };
   } catch (err) {

@@ -48,11 +48,11 @@ function StarRating({
 }: {
   value: number;
   onChange?: (v: number) => void;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md";
   readonly?: boolean;
 }) {
   const [hover, setHover] = useState(0);
-  const sizeClass = size === "lg" ? "w-7 h-7" : size === "md" ? "w-5 h-5" : "w-4 h-4";
+  const sizeClass = size === "md" ? "w-5 h-5" : "w-4 h-4";
 
   return (
     <div className="flex gap-0.5">
@@ -125,15 +125,7 @@ export default function FacultyPage() {
       .then((res) => {
         if (cancelled) return;
         if (res.data) {
-          setReviews(
-            res.data.map((r) => ({
-              ...r,
-              createdAt:
-                typeof r.createdAt === "string"
-                  ? r.createdAt
-                  : new Date(r.createdAt).toLocaleDateString(),
-            }))
-          );
+          setReviews(res.data);
         } else if (res.error) {
           setReviewError(res.error);
         }
@@ -213,15 +205,7 @@ export default function FacultyPage() {
         getFacultyList(),
       ]);
       if (revRes.data) {
-        setReviews(
-          revRes.data.map((x) => ({
-            ...x,
-            createdAt:
-              typeof x.createdAt === "string"
-                ? x.createdAt
-                : new Date(x.createdAt).toLocaleDateString(),
-          }))
-        );
+        setReviews(revRes.data);
       }
       if (facRes.data) {
         setFaculty(facRes.data);

@@ -15,7 +15,7 @@ function createBusDivIcon(label: string) {
   });
 }
 
-export interface MapProps {
+interface MapProps {
   locations: {
     id?: string;
     routeId: string;

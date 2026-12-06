@@ -26,8 +26,6 @@ interface LiveBusLocation {
   latitude: number;
   longitude: number;
   speed?: number | null;
-  heading?: number | null;
-  timestamp?: string;
 }
 
 interface CrowdBusUpdate {

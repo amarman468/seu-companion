@@ -16,14 +16,9 @@ import path from "path";
  * otherwise local disk (so `npm run dev` works with no cloud credentials).
  */
 
-export type StorageDriver = "local" | "vercel";
+type StorageDriver = "local" | "vercel";
 
-export interface StoredPublicFile {
-  key: string;
-  url: string;
-}
-
-export interface StoredPrivateFile {
+interface StoredPrivateFile {
   key: string;
 }
 
@@ -34,7 +29,7 @@ const MIME_EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
 };
 
-export function storageDriver(): StorageDriver {
+function storageDriver(): StorageDriver {
   const configured = process.env.STORAGE_DRIVER?.toLowerCase();
   if (process.env.VERCEL && configured === "local") {
     throw new Error("Local file storage is not supported on Vercel. Configure private Blob storage.");
@@ -47,7 +42,7 @@ export function storageDriver(): StorageDriver {
   return process.env.BLOB_READ_WRITE_TOKEN ? "vercel" : "local";
 }
 
-export function extensionForMime(contentType: string): string {
+function extensionForMime(contentType: string): string {
   const ext = MIME_EXTENSIONS[contentType];
   if (!ext) throw new Error(`Unsupported content type: ${contentType}`);
   return ext;
@@ -63,30 +58,6 @@ function localPublicRoot(): string {
 
 function localPrivateRoot(): string {
   return path.join(process.cwd(), ".uploads");
-}
-
-export async function putPublicImage(
-  buffer: Buffer,
-  contentType: string,
-  prefix = "avatars",
-): Promise<StoredPublicFile> {
-  const ext = extensionForMime(contentType);
-  const key = `${safePrefix(prefix)}/${randomUUID()}.${ext}`;
-
-  if (storageDriver() === "vercel") {
-    const { put } = await import("@vercel/blob");
-    const blob = await put(key, buffer, {
-      access: "public",
-      contentType,
-      addRandomSuffix: false,
-    });
-    return { key: blob.pathname, url: blob.url };
-  }
-
-  const target = path.join(localPublicRoot(), key);
-  await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, buffer);
-  return { key, url: `/uploads/${key}` };
 }
 
 export async function putPrivateImage(
@@ -123,7 +94,7 @@ function isSafeStorageKey(key: string): boolean {
   );
 }
 
-function isAllowedVercelBlobUrl(value: string): boolean {
+export function isAllowedVercelBlobUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
     return (

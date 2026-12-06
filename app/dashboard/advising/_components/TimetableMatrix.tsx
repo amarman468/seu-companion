@@ -4,15 +4,10 @@ import { ParsedSection } from "@/lib/routine-parser";
 import { MATRIX_PALETTE } from "@/lib/routine-export";
 import { WEEK_DAYS } from "@/lib/routine-ranking";
 
-interface ConflictPair {
-  secA: ParsedSection;
-  secB: ParsedSection;
-}
-
 interface TimetableMatrixProps {
   sections: ParsedSection[];
   courseOrder: string[];
-  conflicts?: ConflictPair[];
+  hasConflicts?: boolean;
   showFriday?: boolean;
   compact?: boolean;
 }
@@ -32,7 +27,7 @@ function colorIndexForCourse(courseCode: string, courseOrder: string[]): number 
 export function TimetableMatrix({
   sections,
   courseOrder,
-  conflicts = [],
+  hasConflicts = false,
   showFriday,
   compact = false,
 }: TimetableMatrixProps) {
@@ -131,7 +126,7 @@ export function TimetableMatrix({
 
                       // Only highlight the specific slot that actually overlaps another displayed slot on this day
                       const isConflicting =
-                        conflicts.length > 0 &&
+                        hasConflicts &&
                         daySlots.some(
                           (other, otherIdx) =>
                             otherIdx !== i &&

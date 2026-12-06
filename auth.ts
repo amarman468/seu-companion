@@ -105,7 +105,7 @@ const providers: Provider[] = [
 
 const RECHECK_INTERVAL_MS = 30_000;
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,

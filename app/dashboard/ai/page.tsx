@@ -25,7 +25,6 @@ interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
-  timestamp: Date;
   isError?: boolean;
   attachment?: { base64: string; type: string; name: string };
 }
@@ -138,7 +137,6 @@ export default function AIAssistantPage() {
       id: `msg-${messageIdRef.current++}`,
       role: "user",
       content: messageText,
-      timestamp: new Date(),
       attachment: activeAttachment || undefined,
     };
 
@@ -164,9 +162,7 @@ export default function AIAssistantPage() {
         signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider: "gemini",
           fileBase64: userMessage.attachment?.base64,
-          fileType: userMessage.attachment?.type,
           // Truncate historical turns to server schema cap so a long assistant reply never causes permanent 400 lockout
           messages: nextHistory.map((m) => ({
             role: m.role,
@@ -183,7 +179,6 @@ export default function AIAssistantPage() {
           id: `msg-${messageIdRef.current++}`,
           role: "assistant",
           content: data.reply || "No response received.",
-          timestamp: new Date(),
         };
         setMessages((prev) => [...prev, aiMessage]);
       } else {
@@ -192,7 +187,6 @@ export default function AIAssistantPage() {
           role: "assistant",
           isError: true,
           content: data.error || `Request failed (HTTP ${res.status}). Please try again.`,
-          timestamp: new Date(),
         };
         setMessages((prev) => [...prev, errMessage]);
       }
@@ -204,7 +198,6 @@ export default function AIAssistantPage() {
         role: "assistant",
         isError: true,
         content: "Network error while contacting the AI assistant. Please check your connection.",
-        timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errMessage]);
     } finally {

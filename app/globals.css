@@ -4,7 +4,6 @@
   /* SEU Brand Colors */
   --color-primary: #1e3a5f;
   --color-primary-light: #2d5a8e;
-  --color-primary-dark: #142842;
   --color-accent: #f59e0b;
   --color-accent-glow: #fbbf24;
 
@@ -23,7 +22,6 @@
   /* Status */
   --color-success: #22c55e;
   --color-danger: #ef4444;
-  --color-error: #ef4444;
   --color-warning: #f59e0b;
   --color-info: #3b82f6;
 
@@ -31,57 +29,9 @@
   --color-border: rgba(148, 163, 184, 0.12);
   --color-border-hover: rgba(148, 163, 184, 0.25);
 
-  /* Gradients */
-  --color-gradient-start: #1e3a5f;
-  --color-gradient-end: #0f1724;
-
   /* Fonts */
   --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
-
-  /* Animations */
-  --animate-fade-in: fade-in 0.5s ease-out;
-  --animate-slide-up: slide-up 0.5s ease-out;
-  --animate-slide-down: slide-down 0.3s ease-out;
-  --animate-scale-in: scale-in 0.3s ease-out;
-  --animate-glow: glow 2s ease-in-out infinite alternate;
-  --animate-float: float 6s ease-in-out infinite;
-  --animate-shimmer: shimmer 2s linear infinite;
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slide-up {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slide-down {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes scale-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes glow {
-  from { box-shadow: 0 0 20px rgba(245, 158, 11, 0.15); }
-  to { box-shadow: 0 0 30px rgba(245, 158, 11, 0.3); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-20px); }
-}
-
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
 }
 
 /* Base styles */
@@ -175,42 +125,9 @@ body {
   background-clip: text;
 }
 
-/* Gradient border */
-.gradient-border {
-  position: relative;
-}
-.gradient-border::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, var(--color-primary-light), var(--color-accent));
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  -webkit-mask-composite: xor;
-  pointer-events: none;
-}
-
-/* Shimmer loading */
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--color-bg-card) 25%,
-    var(--color-bg-card-hover) 50%,
-    var(--color-bg-card) 75%
-  );
-  background-size: 200% 100%;
-  animation: var(--animate-shimmer);
-}
-
 /* Print / Save as PDF rules for Advising Planner */
 @media print {
   @page { margin: 10mm; }
-
-  @page :left { margin: 10mm; }
-
-  @page :right { margin: 10mm; }
 
   @page advising { size: landscape; margin: 10mm; }
 

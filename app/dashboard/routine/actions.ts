@@ -144,13 +144,8 @@ export async function toggleClassAlarm(id: string, alarmEnabled: boolean) {
       return { error: "Class not found or unauthorized" };
     }
 
-    const refreshed = await prisma.classSchedule.findUnique({
-      where: { id },
-      select: classSelect,
-    });
-
     revalidatePath("/dashboard/routine");
-    return { success: true, data: refreshed };
+    return { success: true };
   } catch {
     return { error: "Failed to toggle alarm" };
   }
@@ -209,8 +204,6 @@ export async function getFacultyList() {
       select: {
         id: true,
         name: true,
-        designation: true,
-        photoUrl: true,
       },
       take: 500,
     });

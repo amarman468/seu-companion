@@ -85,7 +85,7 @@ export async function registerUser(formData: FormData) {
         email,
         studentId,
         passwordHash: hashedPassword,
-        batch: batch || null,
+        batch,
         departmentId: dept?.id ?? null,
       },
     });

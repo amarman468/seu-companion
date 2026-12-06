@@ -53,7 +53,6 @@ text.txt
 # runtime uploads (local storage driver)
 /public/uploads/
 /.uploads/
-/scratch/
 
 # scraped reference dumps & HAR captures
 *.har

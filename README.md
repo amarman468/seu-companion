@@ -10,7 +10,7 @@ An all-in-one academic and campus companion portal built specifically for Southe
 
 - **📅 Routine Planner & Advising Clash Solver:** Direct UMS advising table and compact text parsing, AI screenshot extraction, preference-based ranking (time window, gap limit, preferred days, favourite faculty, and sort modes), device-local routine bookmarks, side-by-side A/B comparison, PNG/PDF export, and one-click save to Class Routine with alarms.
 - **📊 CGPA Calculator & Academic History:** Full semester and course credit tracking with support for fractional lab credits (1.5, 0.75) and OCR transcript extraction via Google Gemini or OpenAI.
-- **🤖 Dual AI Academic Assistant:** Intelligent campus assistant equipped with SEU grading rules, syllabus policies, resource search, and automated task scheduling, plus offline fallback.
+- **🤖 AI Academic Assistant:** Intelligent campus assistant powered by Google Gemini equipped with SEU grading rules, syllabus policies, resource search, and automated task scheduling, plus offline fallback.
 - **🚌 Live GPS Bus Tracking:** Real-time university bus tracking with driver authentication (HMAC-signed session tokens), photo validation, and student live map tracking.
 - **💬 Community Forum & Discussions:** Student peer discussions with verified tags, anonymous posting, and atomic per-user upvoting/downvoting.
 - **⭐ Faculty Directory & Reviews:** Faculty ratings across teaching quality, grading fairness, and helpfulness with moderation.
@@ -59,7 +59,6 @@ cp .env.example .env
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (when `STORAGE_DRIVER=vercel`) | `vercel_blob_rw_...` |
 | `GEMINI_API_KEY` | Google Gemini API key for AI & OCR | `AIzaSy...` |
 | `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash-lite` |
-| `GROQ_API_KEY` | Groq API key (optional fast LLM chat) | `gsk_...` |
 | `OPENAI_API_KEY` | OpenAI API key (optional CGPA OCR fallback) | `sk-proj-...` |
 
 ### 4. Database Setup & Seeding

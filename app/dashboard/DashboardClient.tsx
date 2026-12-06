@@ -64,7 +64,6 @@ const quickActions = [
 ];
 
 const fadeIn = {
-  hidden: { opacity: 0, y: 15 },
   visible: (i: number) => ({
     opacity: 1,
     y: 0,
@@ -164,7 +163,7 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
                     {stat.label}
                   </p>
                   <p className="text-xl sm:text-2xl font-bold mt-1 sm:mt-1.5 truncate">
-                    {!stats ? "..." : stat.value}
+                    {stat.value}
                   </p>
                   <p className="text-[11px] sm:text-xs text-text-secondary mt-1 line-clamp-2">
                     {stat.sub}

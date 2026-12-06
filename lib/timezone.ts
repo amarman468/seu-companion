@@ -27,7 +27,7 @@ export function formatDhakaTime(date: Date): string {
   }).format(date);
 }
 
-export interface DhakaWallClock {
+interface DhakaWallClock {
   dayOfWeek: number;
   hour: number;
   minute: number;

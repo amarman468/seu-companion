@@ -174,7 +174,6 @@ export async function getPost(postId: string) {
           isAnonymous: c.isAnonymous,
           content: c.content,
           createdAt: formatDhakaDate(c.createdAt),
-          upvotes: 0,
         })),
       },
     };
@@ -244,7 +243,6 @@ export async function addComment(postId: string, content: string, isAnonymous = 
         isAnonymous: comment.isAnonymous,
         content: comment.content,
         createdAt: "Just now",
-        upvotes: 0,
       },
     };
   } catch (error) {

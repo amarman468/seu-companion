@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import * as fs from 'fs'
 import * as path from 'path'
-import { SEU_DEPARTMENTS, SEU_PROGRAMS } from '../lib/constants'
+import { SEU_DEPARTMENTS } from '../lib/constants'
 
 const prisma = new PrismaClient()
 
@@ -52,31 +52,6 @@ async function main() {
     })
   }
   console.log('Departments seeded.')
-
-  // 2. Seed Programs
-  for (const prog of SEU_PROGRAMS) {
-    const dept = await prisma.department.findUnique({
-      where: { code: prog.departmentCode }
-    })
-    
-    if (dept) {
-      await prisma.program.upsert({
-        where: { code: prog.id },
-        update: {
-          name: prog.name,
-          totalCredits: prog.totalCredits,
-          departmentId: dept.id
-        },
-        create: {
-          code: prog.id,
-          name: prog.name,
-          totalCredits: prog.totalCredits,
-          departmentId: dept.id
-        }
-      })
-    }
-  }
-  console.log('Programs seeded.')
 
   // Load all departments for mapping
   const allDepts = await prisma.department.findMany()

@@ -47,7 +47,6 @@ export default function RegisterPage() {
 
       if (result.error) {
         setError(result.error);
-        setIsLoading(false);
         return;
       }
 

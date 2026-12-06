@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
-import { getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
+import { DEFAULT_GEMINI_MODEL, getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 
@@ -100,7 +100,7 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
 
     if (process.env.GEMINI_API_KEY) {
       const geminiModel = encodeURIComponent(
-        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+        process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
       );
 
       const response = await fetch(

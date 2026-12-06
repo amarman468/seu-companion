@@ -1,5 +1,8 @@
 // SEU-specific constants
 
+export const SITE_URL = "https://seu-companion.vercel.app";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 export const SEU_DEPARTMENTS = [
   // School of Engineering (SE)
   { code: "CSE", name: "Computer Science & Engineering", school: "School of Engineering (SE)" },
@@ -127,7 +130,7 @@ export function getGradePoint(grade: string): number {
   return found ? found.point : 0;
 }
 
-export interface GradeCourseLike {
+interface GradeCourseLike {
   courseName?: string;
   credits: number;
   grade?: string;
@@ -149,7 +152,7 @@ function normalizeCourseKey(name?: string): string | null {
  * (or latest attempt on a tie) for each unique course code/name, while excluding
  * non-GPA grades (W, I, S, U).
  */
-export function resolveEffectiveCourses<T extends GradeCourseLike>(
+function resolveEffectiveCourses<T extends GradeCourseLike>(
   semesters: { courses: T[] }[]
 ): T[] {
   const all = semesters.flatMap((s) => s.courses).filter((c) => !isNonGpaGrade(c.grade));
@@ -177,18 +180,6 @@ export function calculateGPA(courses: GradeCourseLike[]): number {
   if (totalCredits === 0) return 0;
   const weightedSum = gpaCourses.reduce(
     (sum, c) => sum + c.credits * c.gradePoint,
-    0
-  );
-  return Number((weightedSum / totalCredits).toFixed(2));
-}
-
-export function calculateCGPA(
-  semesters: { gpa: number; totalCredits: number }[]
-): number {
-  const totalCredits = semesters.reduce((sum, s) => sum + s.totalCredits, 0);
-  if (totalCredits === 0) return 0;
-  const weightedSum = semesters.reduce(
-    (sum, s) => sum + s.gpa * s.totalCredits,
     0
   );
   return Number((weightedSum / totalCredits).toFixed(2));

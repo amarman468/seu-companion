@@ -141,8 +141,6 @@ export async function getLiveBusLocations() {
           latitude: loc.latitude,
           longitude: loc.longitude,
           speed: loc.speed,
-          heading: loc.heading,
-          timestamp: loc.timestamp.toISOString(),
         };
       });
 

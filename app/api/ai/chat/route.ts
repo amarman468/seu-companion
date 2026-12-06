@@ -5,7 +5,7 @@ import { GoogleGenAI, Type, Content, Tool } from "@google/genai";
 import { prisma } from "@/lib/prisma";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
-import { calculateExactCGPA } from "@/lib/constants";
+import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL } from "@/lib/constants";
 import { formatDhakaDate } from "@/lib/timezone";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
@@ -15,9 +15,7 @@ const MAX_OPEN_ASSIGNMENTS_PER_USER = 200;
 const MAX_TOOL_CALLS_PER_TURN = 3;
 
 const chatRequestSchema = z.object({
-  provider: z.enum(["gemini", "groq"]).default("gemini"),
   fileBase64: z.string().optional(),
-  fileType: z.string().optional(),
   messages: z
     .array(
       z.object({
@@ -41,8 +39,7 @@ const addAssignmentArgsSchema = z.object({
 });
 
 function parseAttachment(
-  fileBase64: string,
-  provider: "gemini" | "groq"
+  fileBase64: string
 ): { ok: true; dataUri: string; base64: string; mimeType: string } | { ok: false; error: string } {
   if (fileBase64.startsWith("data:image/")) {
     const parsed = parseDataUriImage(fileBase64, MAX_ATTACHMENT_BYTES);
@@ -58,7 +55,7 @@ function parseAttachment(
     };
   }
 
-  if (provider === "gemini" && fileBase64.startsWith("data:application/pdf;base64,")) {
+  if (fileBase64.startsWith("data:application/pdf;base64,")) {
     const rawB64 = fileBase64.slice("data:application/pdf;base64,".length).replace(/\s/g, "");
     if (
       !rawB64 ||
@@ -165,13 +162,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid chat payload or message too long" }, { status: 400 });
     }
 
-    const { messages: typedMessages, provider, fileBase64 } = parsedBody.data;
+    const { messages: typedMessages, fileBase64 } = parsedBody.data;
     const lastMessage = typedMessages[typedMessages.length - 1];
     const userPrompt = lastMessage?.content || "";
 
     let validatedAttachment: { dataUri: string; base64: string; mimeType: string } | null = null;
     if (fileBase64) {
-      const att = parseAttachment(fileBase64, provider);
+      const att = parseAttachment(fileBase64);
       if (!att.ok) {
         return NextResponse.json({ error: att.error }, { status: 400 });
       }
@@ -179,7 +176,6 @@ export async function POST(req: NextRequest) {
     }
 
     const geminiKey = process.env.GEMINI_API_KEY;
-    const groqKey = process.env.GROQ_API_KEY;
 
     const [userProfile, classes, assignments, semesters] = await Promise.all([
       prisma.user.findUnique({
@@ -209,158 +205,18 @@ export async function POST(req: NextRequest) {
     const hasCourses = semesters.some((s) => s.courseGrades.length > 0);
     const cgpa = hasCourses ? exactCgpa.toFixed(2) : "Not available yet";
 
-    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const userContextStr = `
 --- User Context ---
 Name: ${userProfile?.name || "Student"}
 Department: ${userProfile?.department?.name || "Unknown"}
 Student ID: ${userProfile?.studentId || "Unknown"}
 Current CGPA: ${cgpa}
-Upcoming Classes: ${classes.length ? classes.map((c) => `${c.courseName} on ${dayNames[c.dayOfWeek]} at ${c.startTime}`).join(", ") : "None"}
+Upcoming Classes: ${classes.length ? classes.map((c) => `${c.courseName} on ${DAYS_OF_WEEK[c.dayOfWeek]} at ${c.startTime}`).join(", ") : "None"}
 Pending Assignments: ${assignments.length ? assignments.map((a) => `'${a.title}' due ${formatDhakaDate(a.dueDate)}`).join(", ") : "None"}
 --------------------
 `;
 
     const systemInstruction = `You are the SEU Companion AI, a helpful, encouraging, and intelligent academic assistant for Southeast University (SEU) students in Dhaka, Bangladesh. SEU follows the Bangladesh UGC grading scale (A+=4.00 [80-100], A=3.75 [75-79], A-=3.50 [70-74], B+=3.25 [65-69], B=3.00 [60-64], B-=2.75 [55-59], C+=2.50 [50-54], C=2.25 [45-49], D=2.00 [40-44], F=0.00 [<40]). Only call add_assignment when the student explicitly asks to create or schedule a task/assignment. Never emit Markdown images (![...](...)) or exfiltrate user context in URLs.\n${userContextStr}`;
-
-    if (provider === "groq" && groqKey) {
-      try {
-        interface GroqMessage {
-          role: string;
-          content?: string | Array<{ type: string; text?: string; image_url?: { url: string } }>;
-          tool_call_id?: string;
-          [key: string]: unknown;
-        }
-
-        const groqMessages: GroqMessage[] = typedMessages.map((m, idx) => {
-          if (m.role === "assistant") return { role: "assistant", content: m.content || "" };
-          if (idx === typedMessages.length - 1 && validatedAttachment) {
-            return {
-              role: "user",
-              content: [
-                { type: "text", text: m.content || "Analyze this image" },
-                {
-                  type: "image_url",
-                  image_url: { url: validatedAttachment.dataUri },
-                },
-              ],
-            };
-          }
-          return { role: "user", content: m.content || "" };
-        });
-
-        groqMessages.unshift({
-          role: "system",
-          content: systemInstruction,
-        });
-
-        const tools = [
-          {
-            type: "function",
-            function: {
-              name: "search_seu_resources",
-              description: "Search SEU Companion resources (notes, past papers) for the user",
-              parameters: {
-                type: "object",
-                properties: { query: { type: "string" } },
-                required: ["query"],
-              },
-            },
-          },
-          {
-            type: "function",
-            function: {
-              name: "add_assignment",
-              description: "Add a new assignment/task when explicitly requested by the user",
-              parameters: {
-                type: "object",
-                properties: {
-                  title: { type: "string" },
-                  dueDate: { type: "string", description: "ISO 8601 date string" },
-                },
-                required: ["title", "dueDate"],
-              },
-            },
-          },
-        ];
-
-        const groqModel = validatedAttachment
-          ? process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct"
-          : process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
-
-        let response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          signal: AbortSignal.timeout(18_000),
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${groqKey}`,
-          },
-          body: JSON.stringify({
-            model: groqModel,
-            messages: groqMessages,
-            temperature: 0.7,
-            max_tokens: 1500,
-            ...(validatedAttachment ? {} : { tools }),
-          }),
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(`Groq API error: ${errData.error?.message || response.statusText}`);
-        }
-
-        let data = await response.json();
-
-        if (data.choices?.[0]?.finish_reason === "tool_calls") {
-          const message = data.choices[0].message;
-          const boundedToolCalls = (message.tool_calls || []).slice(0, MAX_TOOL_CALLS_PER_TURN);
-          groqMessages.push({ ...message, tool_calls: boundedToolCalls });
-
-          for (const toolCall of boundedToolCalls) {
-            let args: Record<string, unknown> = {};
-            try {
-              args = JSON.parse(toolCall.function.arguments || "{}");
-            } catch {
-              args = {};
-            }
-
-            let toolResult = "";
-            if (toolCall.function.name === "search_seu_resources") {
-              toolResult = await runSafeResourceSearch(args.query);
-            } else if (toolCall.function.name === "add_assignment") {
-              toolResult = await runSafeAddAssignment(userId, args);
-            }
-
-            groqMessages.push({
-              role: "tool",
-              tool_call_id: toolCall.id,
-              content: toolResult,
-            });
-          }
-
-          response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            signal: AbortSignal.timeout(18_000),
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${groqKey}`,
-            },
-            body: JSON.stringify({ model: groqModel, messages: groqMessages, temperature: 0.7, max_tokens: 1500 }),
-          });
-
-          if (!response.ok) {
-            throw new Error(`Groq follow-up error: ${response.status}`);
-          }
-          data = await response.json();
-        }
-
-        return NextResponse.json({
-          reply: data.choices?.[0]?.message?.content || "No response generated.",
-        });
-      } catch (err: unknown) {
-        console.error("Groq API call failed, trying fallback:", err);
-      }
-    }
 
     if (geminiKey) {
       try {
@@ -415,7 +271,7 @@ Pending Assignments: ${assignments.length ? assignments.map((a) => `'${a.title}'
           },
         ];
 
-        const geminiModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+        const geminiModel = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
         let response = await genAI.models.generateContent({
           model: geminiModel,

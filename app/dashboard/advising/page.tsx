@@ -376,7 +376,6 @@ export default function AdvisingPlannerPage() {
     setError("");
 
     const extractedChunks: string[] = [];
-    let failedCount = 0;
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
@@ -392,7 +391,6 @@ export default function AdvisingPlannerPage() {
           if (res.ok && typeof data.text === "string" && data.text.trim()) {
             extractedChunks.push(data.text.trim());
           } else {
-            failedCount++;
             warnings.push(
               `"${file.name}": ${data.error || "failed to extract routine text."}`
             );
@@ -401,7 +399,6 @@ export default function AdvisingPlannerPage() {
             }
           }
         } catch {
-          failedCount++;
           warnings.push(`"${file.name}": network or file read error.`);
         } finally {
           setExtractProgress({ done: i + 1, total: validFiles.length });
@@ -418,12 +415,7 @@ export default function AdvisingPlannerPage() {
           );
         }
       } else {
-        setError(
-          warnings[0] ||
-            (failedCount > 0
-              ? "Failed to extract routine from the selected images."
-              : "No text found in the selected images.")
-        );
+        setError(warnings[0] || "Failed to extract routine from the selected images.");
       }
     } finally {
       setIsExtracting(false);
@@ -578,7 +570,6 @@ export default function AdvisingPlannerPage() {
     const record: SavedRoutineRecord = {
       id: currentId,
       label: label.slice(0, 64),
-      savedAt: new Date().toISOString(),
       sections: displayedSections,
     };
     setSavedRoutines((prev) => [record, ...prev]);
@@ -976,7 +967,7 @@ export default function AdvisingPlannerPage() {
                 <TimetableMatrix
                   sections={displayedSections}
                   courseOrder={courseOrder}
-                  conflicts={conflicts}
+                  hasConflicts={conflicts.length > 0}
                   showFriday={hasFridaySlots}
                 />
               </div>

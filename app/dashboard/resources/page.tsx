@@ -8,7 +8,6 @@ import {
   Star,
   FileText,
   File,
-  Image,
   X,
   Send,
   CheckCircle2,
@@ -25,20 +24,14 @@ interface Resource {
   department: string;
   type: string;
   url: string;
-  size: string;
   downloads: number;
   rating: number;
-  author: string;
-  uploadedAt: string;
 }
 
 function getFileIcon(type: string) {
   const t = type.toLowerCase();
   if (t.includes("pdf")) return <FileText className="w-5 h-5 text-danger" />;
-  if (t.includes("ppt") || t.includes("doc")) return <File className="w-5 h-5 text-warning" />;
-  if (t.includes("image") || t.includes("png") || t.includes("jpg")) {
-    return <Image aria-label="Resource Thumbnail" className="w-5 h-5 text-info" />;
-  }
+  if (t.includes("doc")) return <File className="w-5 h-5 text-warning" />;
   return <File className="w-5 h-5 text-text-muted" />;
 }
 

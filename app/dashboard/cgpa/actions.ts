@@ -12,7 +12,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 const courseGradeSchema = z.object({
-  id: z.string().max(80).optional(),
   courseName: z.string().trim().min(1, "Course name cannot be empty").max(100),
   credits: z.number().min(0).max(12),
   grade: z
@@ -22,13 +21,10 @@ const courseGradeSchema = z.object({
     .refine((v) => (VALID_TRANSCRIPT_GRADES as readonly string[]).includes(v), {
       message: "Invalid SEU grade",
     }),
-  gradePoint: z.number().min(0).max(4.0).optional(),
 });
 
 const semesterSchema = z.object({
-  id: z.string().max(80).optional(),
   name: z.string().trim().min(1, "Semester name cannot be empty").max(60),
-  isOpen: z.boolean().optional(),
   courses: z.array(courseGradeSchema).max(30),
 });
 

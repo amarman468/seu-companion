@@ -84,11 +84,6 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       });
     }
 
-    if (parsedSlots.length === 0) {
-      setFormError("Add at least one class time slot.");
-      return;
-    }
-
     const initials = (facultyInitials.trim() || "TBA").toUpperCase();
     const name = facultyName.trim() || initials;
     const parsedCredits = parseFloat(credits);

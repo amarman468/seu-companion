@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { parseDataUriImage, MAX_AVATAR_BYTES } from "@/lib/image";
-import { readPrivateFile } from "@/lib/storage";
+import { isAllowedVercelBlobUrl, readPrivateFile } from "@/lib/storage";
 import { requireAuthenticatedUser } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { z } from "zod";
@@ -11,12 +11,10 @@ const PRIVATE_AVATAR_KEY_RE = /^private:avatars\/[a-zA-Z0-9._-]+$/;
 const userIdSchema = z.string().cuid();
 
 function isAllowedRemoteAvatar(rawUrl: string): boolean {
+  if (isAllowedVercelBlobUrl(rawUrl)) return true;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return false;
-    if (ALLOWED_AVATAR_HOSTS.has(parsed.hostname)) return true;
-    if (parsed.hostname.endsWith(".public.blob.vercel-storage.com")) return true;
-    return false;
+    return parsed.protocol === "https:" && ALLOWED_AVATAR_HOSTS.has(parsed.hostname);
   } catch {
     return false;
   }
@@ -48,7 +46,7 @@ export async function GET(
 
     const user = await prisma.user.findUnique({
       where: { id: parsedId.data },
-      select: { image: true, updatedAt: true },
+      select: { image: true },
     });
 
     if (!user || !user.image) {

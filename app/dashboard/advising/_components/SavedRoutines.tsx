@@ -7,7 +7,6 @@ import { computeMetrics, minutesToClock } from "@/lib/routine-ranking";
 export interface SavedRoutineRecord {
   id: string;
   label: string;
-  savedAt: string;
   sections: ParsedSection[];
 }
 

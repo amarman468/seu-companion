@@ -77,10 +77,3 @@ export function verifyDriverToken(
     return false;
   }
 }
-
-export function verifyDriverPin(inputPin: string, configuredPin: string): boolean {
-  if (!inputPin || !configuredPin) return false;
-  const a = crypto.createHash("sha256").update(inputPin).digest();
-  const b = crypto.createHash("sha256").update(configuredPin).digest();
-  return crypto.timingSafeEqual(a, b);
-}

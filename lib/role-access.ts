@@ -1,7 +1,5 @@
-export type AppRole = "STUDENT" | "DRIVER" | "ADMIN";
-
 export const DRIVER_PORTAL_PATH = "/dashboard/bus/driver";
-export const ADMIN_PANEL_PATH = "/dashboard/admin";
+const ADMIN_PANEL_PATH = "/dashboard/admin";
 export const DASHBOARD_HOME_PATH = "/dashboard";
 export const LOGIN_PATH = "/login";
 
@@ -13,15 +11,15 @@ export function isDriverPortalPath(pathname: string): boolean {
   return matchesRoutePrefix(pathname, DRIVER_PORTAL_PATH);
 }
 
-export function isAdminPanelPath(pathname: string): boolean {
+function isAdminPanelPath(pathname: string): boolean {
   return matchesRoutePrefix(pathname, ADMIN_PANEL_PATH);
 }
 
-export function isDashboardPath(pathname: string): boolean {
+function isDashboardPath(pathname: string): boolean {
   return matchesRoutePrefix(pathname, DASHBOARD_HOME_PATH);
 }
 
-export function isAuthPath(pathname: string): boolean {
+function isAuthPath(pathname: string): boolean {
   return matchesRoutePrefix(pathname, LOGIN_PATH) || matchesRoutePrefix(pathname, "/register");
 }
 

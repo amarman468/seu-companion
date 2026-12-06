@@ -1,10 +1,10 @@
-export interface BusStop {
+interface BusStop {
   name: string;
   location?: string;
   time: string;
 }
 
-export interface BusRoute {
+interface BusRoute {
   id: string;
   name: string;
   returnTime: string;

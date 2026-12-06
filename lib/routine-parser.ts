@@ -140,12 +140,13 @@ function normaliseClock(raw: string): { text: string; minutes: number } | null {
   return { text: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, minutes: h * 60 + m };
 }
 
-function minutesToClock(total: number): string {
+export function minutesToClock(total: number | null): string {
+  if (total === null || !Number.isFinite(total)) return "--:--";
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 /** Extracts every `DAY # hh:mm ~ hh:mm @ ROOM` occurrence from one cell. */
-export function extractSlots(cell: string): ParsedSlot[] {
+function extractSlots(cell: string): ParsedSlot[] {
   const slots: ParsedSlot[] = [];
   TABLE_SLOT_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -193,7 +194,7 @@ function parseFacultyCell(cell: string): { initials: string; name: string } {
 }
 
 /** Parses the advising table as copied from UMS (multi-line or tab-separated cells). */
-export function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
+function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
   if (!rawText.trim()) return [];
   const cells = rawText
     .replace(/\r\n/g, "\n")
@@ -286,7 +287,7 @@ export function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
 
 /* ---------------------------- Compact one-line format ---------------------- */
 
-export function parseCompactSEUData(rawText: string): ParsedCourse[] {
+function parseCompactSEUData(rawText: string): ParsedCourse[] {
   const lines = rawText.split("\n");
   const parsedCourses: Record<string, ParsedCourse> = {};
 
@@ -332,8 +333,8 @@ export function parseCompactSEUData(rawText: string): ParsedCourse[] {
   return Object.values(parsedCourses);
 }
 
-export const DEFAULT_MAX_ROUTINES = 250;
-export const HARD_MAX_ROUTINES = 5000;
+const DEFAULT_MAX_ROUTINES = 250;
+const HARD_MAX_ROUTINES = 5000;
 
 export function generateAllConflictFreeRoutines(
   courses: ParsedCourse[],
