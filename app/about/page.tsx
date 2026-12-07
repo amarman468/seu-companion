@@ -88,7 +88,7 @@ export default function AboutPage() {
               href="/tools"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold"
             >
-              Explore All 13 Tools <ArrowRight className="w-3.5 h-3.5" />
+              Explore All 11 Tools <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               href="/privacy"

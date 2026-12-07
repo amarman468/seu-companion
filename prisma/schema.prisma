@@ -47,6 +47,8 @@ model User {
   bloodDonor        BloodDonor?
   cpProfile         CpProfile?
   quizAttempts      SmartQuizAttempt[]
+  examSchedules     ExamSchedule[]
+  studentResume     StudentResume?
 
   @@index([departmentId])
   @@index([createdAt])
@@ -455,4 +457,36 @@ model SmartQuizAttempt {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+model ExamSchedule {
+  id          String   @id @default(cuid())
+  userId      String
+  courseCode  String
+  courseTitle String
+  examType    String   @default("Final")
+  date        String
+  startTime   String
+  endTime     String
+  room        String   @default("TBA")
+  seatNumber  String?
+  faculty     String   @default("TBA")
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+model StudentResume {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  template  String   @default("classic")
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

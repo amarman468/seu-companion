@@ -65,17 +65,6 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
     badge: "Free PDF",
   },
   {
-    slug: "resume",
-    path: "/tools/resume",
-    title: "SEU Student Resume Builder (Free ATS Vector A4 PDF)",
-    shortTitle: "Resume Builder",
-    description:
-      "Build an ATS-friendly A4 student resume with live preview, ATS readiness score, sample template, and crisp selectable-text vector PDF download—100% free forever.",
-    keywords: ["SEU resume builder", "student CV maker", "ATS resume PDF Bangladesh"],
-    category: "Documents",
-    badge: "Free PDF",
-  },
-  {
     slug: "course-catalog",
     path: "/tools/course-catalog",
     title: "SEU CSE Course Catalog (111+ Courses, Prerequisites & Topics)",
@@ -94,17 +83,6 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
       "Explore the complete 12-semester, 150-credit B.Sc. in CSE curriculum at Southeast University with interactive syllabus modals, prerequisite highlighting, and completion tracking.",
     keywords: ["SEU CSE curriculum", "Southeast University semester plan", "CSE 150 credits roadmap"],
     category: "Academics",
-  },
-  {
-    slug: "exam-routine",
-    path: "/tools/exam-routine",
-    title: "SEU Exam Routine Finder & Countdown Timeline (PNG & PDF)",
-    shortTitle: "Exam Routine",
-    description:
-      "Build, paste, or filter your Southeast University midterm/final exam schedule with multi-course chips, live day countdowns, and 1-click free PNG poster & PDF export.",
-    keywords: ["SEU exam routine", "Southeast University exam schedule", "SEU final routine"],
-    category: "Academics",
-    badge: "PNG & PDF",
   },
   {
     slug: "bus",

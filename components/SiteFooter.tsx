@@ -37,7 +37,7 @@ export function SiteFooter() {
                 { href: "/tools/tuition", label: "Tuition & Waiver Calculator" },
                 { href: "/tools/marks", label: "Marks & Final Target" },
                 { href: "/tools/cover-page", label: "Cover Page PDF Generator" },
-                { href: "/tools/resume", label: "ATS Resume Builder (PDF)" },
+                { href: "/tools/curriculum", label: "CSE 150-Cr Curriculum" },
               ].map((link) => (
                 <li key={link.href}>
                   <Link
@@ -59,8 +59,8 @@ export function SiteFooter() {
             <ul className="space-y-2 text-xs text-text-secondary">
               {[
                 { href: "/tools/bus", label: "Bus Routes & Map" },
-                { href: "/tools/exam-routine", label: "Exam Routine & Export" },
-                { href: "/tools/curriculum", label: "CSE 150-Cr Curriculum" },
+                { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },
+                { href: "/dashboard/resume", label: "ATS Resume Studio (Cloud)" },
                 { href: "/tools/blood-donors", label: "Blood Donor Network" },
                 { href: "/tools/cp-leaderboard", label: "CP Leaderboard" },
                 { href: "/dashboard/advising", label: "Advising Clash Solver" },

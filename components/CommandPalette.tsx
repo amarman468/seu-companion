@@ -48,7 +48,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   // Public Academic Tools
   {
     id: "tool-hub-all",
-    label: "All 13 Free SEU Student Tools",
+    label: "All 11 Free SEU Student Tools",
     description: "Browse every zero-login calculator, PDF maker & campus utility",
     href: "/tools",
     category: "Academic Tools",
@@ -127,24 +127,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["curriculum", "roadmap", "semester", "cse", "credits", "150"],
     icon: GraduationCap,
   },
-  {
-    id: "tool-exam-routine",
-    label: "Exam Routine Finder",
-    description: "Search exam schedules by course & export PNG/PDF",
-    href: "/tools/exam-routine",
-    category: "Academic Tools",
-    keywords: ["exam", "routine", "schedule", "room", "final", "midterm"],
-    icon: CalendarCheck,
-  },
-  {
-    id: "tool-resume",
-    label: "Resume Builder (ATS PDF)",
-    description: "Build a clean A4 student resume with live preview & vector PDF",
-    href: "/tools/resume",
-    category: "Academic Tools",
-    keywords: ["resume", "cv", "pdf", "job", "internship", "career"],
-    icon: FileUser,
-  },
   // Campus & Community
   {
     id: "tool-hub",
@@ -218,6 +200,24 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Dashboard",
     keywords: ["advising", "clash", "solver", "routine", "ocr", "ums"],
     icon: CalendarClock,
+  },
+  {
+    id: "dash-exams",
+    label: "Cloud Exam Routine & AI Screenshot Parser",
+    description: "Multi-screenshot exam OCR, clash detection, .ics, PNG & PDF export",
+    href: "/dashboard/exams",
+    category: "Dashboard",
+    keywords: ["exam", "routine", "schedule", "ocr", "screenshot", "room", "final", "midterm"],
+    icon: CalendarCheck,
+  },
+  {
+    id: "dash-resume",
+    label: "Cloud ATS Resume Studio (3 PDF Templates)",
+    description: "Cloud-synced A4 resume with SEU CGPA autofill, AI polish & vector PDF",
+    href: "/dashboard/resume",
+    category: "Dashboard",
+    keywords: ["resume", "cv", "pdf", "ats", "ai", "job", "internship", "career"],
+    icon: FileUser,
   },
   {
     id: "dash-routine",

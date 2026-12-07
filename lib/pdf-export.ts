@@ -478,21 +478,38 @@ export interface ResumeExportData {
   certifications: string[];
 }
 
-export async function downloadAtsResumePdf(data: ResumeExportData): Promise<void> {
+export type ResumeTemplateKey = "classic" | "modern" | "compact";
+
+export async function downloadAtsResumePdf(
+  data: ResumeExportData,
+  template: ResumeTemplateKey = "classic"
+): Promise<void> {
   const pdf = await PDFDocument.create();
-  const fontRegular = await pdf.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const isClassic = template === "classic";
+  const isModern = template === "modern";
+  const isCompact = template === "compact";
+
+  const fontRegular = await pdf.embedFont(
+    isClassic ? StandardFonts.TimesRoman : StandardFonts.Helvetica
+  );
+  const fontBold = await pdf.embedFont(
+    isClassic ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold
+  );
 
   const pageWidth = 595.28;
   const pageHeight = 841.89;
-  const marginX = 46;
-  const marginTop = 46;
-  const marginBottom = 44;
+  const marginX = isCompact ? 38 : 46;
+  const marginTop = isCompact ? 36 : 46;
+  const marginBottom = isCompact ? 34 : 44;
   const contentW = pageWidth - marginX * 2;
+  const bodySize = isCompact ? 9 : 10;
+  const lineGap = isCompact ? 3 : 4;
 
+  const navy = rgb(30 / 255, 58 / 255, 95 / 255);
   const ink = rgb(15 / 255, 23 / 255, 42 / 255);
   const muted = rgb(71 / 255, 85 / 255, 105 / 255);
-  const rule = rgb(148 / 255, 163 / 255, 184 / 255);
+  const rule = isModern ? navy : rgb(148 / 255, 163 / 255, 184 / 255);
+  const headingColor = isModern ? navy : ink;
 
   let page = pdf.addPage([pageWidth, pageHeight]);
   let y = pageHeight - marginTop;
@@ -505,31 +522,31 @@ export async function downloadAtsResumePdf(data: ResumeExportData): Promise<void
   };
 
   const drawSectionHeading = (title: string) => {
-    ensureSpace(34);
-    y -= 10;
+    ensureSpace(30);
+    y -= isCompact ? 7 : 10;
     page.drawText(title.toUpperCase(), {
       x: marginX,
       y,
-      size: 10.5,
+      size: isCompact ? 9.5 : 10.5,
       font: fontBold,
-      color: ink,
+      color: headingColor,
     });
-    y -= 5;
+    y -= 4.5;
     page.drawLine({
       start: { x: marginX, y },
       end: { x: pageWidth - marginX, y },
-      thickness: 0.9,
+      thickness: isModern ? 1.1 : 0.85,
       color: rule,
     });
-    y -= 14;
+    y -= isCompact ? 11 : 14;
   };
 
   const drawWrapped = (text: string, font: PDFFont, size: number, color = ink, indent = 0) => {
     const lines = wrapText(text, font, size, contentW - indent);
     for (const line of lines) {
-      ensureSpace(size + 5);
+      ensureSpace(size + lineGap + 1);
       page.drawText(line, { x: marginX + indent, y, size, font, color });
-      y -= size + 4;
+      y -= size + lineGap;
     }
   };
 
@@ -537,14 +554,14 @@ export async function downloadAtsResumePdf(data: ResumeExportData): Promise<void
   page.drawText(sanitizeWinAnsi(data.name || "Your Full Name"), {
     x: marginX,
     y,
-    size: 20,
+    size: isCompact ? 18 : 21,
     font: fontBold,
-    color: ink,
+    color: headingColor,
   });
-  y -= 20;
+  y -= isCompact ? 17 : 21;
 
   if (data.title.trim()) {
-    drawWrapped(data.title, fontRegular, 11, muted);
+    drawWrapped(data.title, fontRegular, isCompact ? 10 : 11, muted);
   }
 
   const contactParts = [
@@ -557,33 +574,33 @@ export async function downloadAtsResumePdf(data: ResumeExportData): Promise<void
   ].filter(Boolean);
 
   if (contactParts.length > 0) {
-    drawWrapped(contactParts.join("  |  "), fontRegular, 9.5, muted);
+    drawWrapped(contactParts.join("  |  "), fontRegular, isCompact ? 8.5 : 9.5, muted);
   }
 
-  y -= 4;
+  y -= 3;
   page.drawLine({
     start: { x: marginX, y },
     end: { x: pageWidth - marginX, y },
-    thickness: 1.4,
-    color: ink,
+    thickness: isModern ? 1.8 : 1.4,
+    color: headingColor,
   });
-  y -= 8;
+  y -= isCompact ? 5 : 8;
 
   if (data.summary.trim()) {
     drawSectionHeading("Summary");
-    drawWrapped(data.summary, fontRegular, 10, ink);
+    drawWrapped(data.summary, fontRegular, bodySize, ink);
   }
 
   if (data.technicalSkills.trim() || data.softSkills.trim() || data.languages.trim()) {
     drawSectionHeading("Skills");
     if (data.technicalSkills.trim()) {
-      drawWrapped(`Technical: ${data.technicalSkills}`, fontRegular, 10, ink);
+      drawWrapped(`Technical: ${data.technicalSkills}`, fontRegular, bodySize, ink);
     }
     if (data.softSkills.trim()) {
-      drawWrapped(`Soft Skills: ${data.softSkills}`, fontRegular, 10, ink);
+      drawWrapped(`Soft Skills: ${data.softSkills}`, fontRegular, bodySize, ink);
     }
     if (data.languages.trim()) {
-      drawWrapped(`Languages: ${data.languages}`, fontRegular, 10, ink);
+      drawWrapped(`Languages: ${data.languages}`, fontRegular, bodySize, ink);
     }
   }
 
@@ -681,10 +698,12 @@ export async function downloadAtsResumePdf(data: ResumeExportData): Promise<void
 export interface ExamRoutineExportItem {
   courseCode: string;
   courseTitle: string;
+  examType?: string;
   date: string;
   startTime: string;
   endTime: string;
   room: string;
+  seatNumber?: string;
   faculty: string;
 }
 
@@ -764,11 +783,18 @@ export function downloadExamRoutinePng(
     // Course details
     ctx.fillStyle = "#f8fafc";
     ctx.font = "700 16px Inter, system-ui, sans-serif";
-    ctx.fillText(`${ex.courseCode}  —  ${ex.courseTitle.slice(0, 48)}`, pad + 210, y + 32);
+    const typePrefix = ex.examType ? `[${ex.examType.toUpperCase()}] ` : "";
+    ctx.fillText(`${typePrefix}${ex.courseCode}  —  ${ex.courseTitle.slice(0, 40)}`, pad + 210, y + 32);
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "500 13px Inter, system-ui, sans-serif";
-    const meta = `Room: ${ex.room || "TBA"}${ex.faculty && ex.faculty !== "TBA" ? `   ·   Faculty: ${ex.faculty}` : ""}`;
+    const meta = [
+      `Room: ${ex.room || "TBA"}`,
+      ex.seatNumber ? `Seat: ${ex.seatNumber}` : "",
+      ex.faculty && ex.faculty !== "TBA" ? `Faculty: ${ex.faculty}` : "",
+    ]
+      .filter(Boolean)
+      .join("   ·   ");
     ctx.fillText(meta, pad + 210, y + 56);
 
     y += rowH + 12;
@@ -835,17 +861,30 @@ export async function downloadExamRoutinePdf(
       font: fontRegular,
       color: muted,
     });
-    page.drawText(sanitizeWinAnsi(`${ex.courseCode} ${ex.courseTitle}`).slice(0, 34), {
-      x: 226,
-      y,
-      size: 9.5,
-      font: fontBold,
-      color: ink,
-    });
     page.drawText(
-      sanitizeWinAnsi(`${ex.room || "TBA"}${ex.faculty && ex.faculty !== "TBA" ? ` (${ex.faculty})` : ""}`).slice(0, 22),
-      { x: 422, y, size: 9, font: fontRegular, color: muted }
+      sanitizeWinAnsi(`${ex.examType ? `[${ex.examType}] ` : ""}${ex.courseCode} ${ex.courseTitle}`).slice(0, 34),
+      {
+        x: 226,
+        y,
+        size: 9.5,
+        font: fontBold,
+        color: ink,
+      }
     );
+    const roomSeat = [
+      ex.room || "TBA",
+      ex.seatNumber ? `Seat ${ex.seatNumber}` : "",
+      ex.faculty && ex.faculty !== "TBA" ? `(${ex.faculty})` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    page.drawText(sanitizeWinAnsi(roomSeat).slice(0, 24), {
+      x: 422,
+      y,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    });
     y -= 10;
     page.drawLine({ start: { x: 46, y }, end: { x: 549, y }, thickness: 0.6, color: border });
     y -= 16;

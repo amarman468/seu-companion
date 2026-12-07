@@ -16,18 +16,19 @@ import {
   Bus,
   ArrowRight,
   Sparkles,
+  Lock,
 } from "lucide-react";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 import { SITE_URL } from "@/lib/constants";
 
 export const metadata: Metadata = {
-  title: "SEU Student Toolkit — 13 Free Tools (No Sign-In Needed)",
+  title: "SEU Student Toolkit — 11 Free Instant Tools (No Sign-In Needed)",
   description:
-    "13 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page & ATS resume builders, 8-route interactive bus map, CSE catalog & curriculum, exam routine, blood donors, and CP leaderboard.",
+    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, CSE catalog & curriculum, blood donors, and CP leaderboard.",
   alternates: { canonical: "/tools" },
   openGraph: {
     title: "SEU Student Toolkit | SEU Companion",
-    description: "13 free Southeast University student tools—zero paywalls, no sign-in required.",
+    description: "11 free Southeast University student tools—zero paywalls, no sign-in required.",
     url: `${SITE_URL}/tools`,
   },
 };
@@ -38,10 +39,8 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string }>> 
   tuition: Wallet,
   marks: Target,
   "cover-page": FileSpreadsheet,
-  resume: FileUser,
   "course-catalog": Library,
   curriculum: GraduationCap,
-  "exam-routine": CalendarCheck,
   bus: Bus,
   "seu-hub": Compass,
   "blood-donors": Droplets,
@@ -114,6 +113,63 @@ export default function AllToolsPage() {
           </section>
         );
       })}
+
+      {/* Cloud Studios Banner for Exam Routine & Resume Builder */}
+      <section className="glass-card p-6 sm:p-8 border-accent/25 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent mb-1">
+              <Lock className="w-3.5 h-3.5" /> Free Cloud Dashboard Studios (Sign-In)
+            </span>
+            <h2 className="text-xl font-bold text-text-primary">
+              Exam Routine (AI OCR) &amp; ATS Resume Builder live in your Dashboard
+            </h2>
+            <p className="text-xs sm:text-sm text-text-secondary mt-1">
+              Sign in for free to unlock multi-screenshot AI OCR exam parsing, conflict alerts,
+              cloud-synced 3-template ATS resumes with SEU CGPA autofill, and AI bullet polishing.
+            </p>
+          </div>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Link
+            href="/dashboard/exams"
+            className="p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-3.5"
+          >
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+              <CalendarCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors">
+                Cloud Exam Routine + AI Screenshot Parser
+              </h3>
+              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
+                Upload up to 10 SEU exam routine screenshots, auto-match your Class Routine, detect
+                clashes, and export .ics, 2x PNG &amp; PDF.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
+          </Link>
+
+          <Link
+            href="/dashboard/resume"
+            className="p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-3.5"
+          >
+            <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
+              <FileUser className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors">
+                Cloud ATS Resume Studio (3 Templates + AI Polish)
+              </h3>
+              <p className="text-xs text-text-secondary mt-1 leading-relaxed">
+                Autofill your SEU profile &amp; exact cloud CGPA in 1 click, polish bullets with AI,
+                and export selectable-text vector A4 PDFs.
+              </p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,14 +1,5 @@
-import { buildToolMetadata } from "@/lib/seo";
-import { ToolStructuredData } from "@/components/ToolStructuredData";
-import { ResumeBuilderClient } from "./ResumeBuilderClient";
+import { redirect } from "next/navigation";
 
-export const metadata = buildToolMetadata("resume");
-
-export default function ResumeBuilderPage() {
-  return (
-    <>
-      <ToolStructuredData slug="resume" />
-      <ResumeBuilderClient />
-    </>
-  );
+export default function LegacyResumeRedirectPage() {
+  redirect("/dashboard/resume");
 }

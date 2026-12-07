@@ -1,14 +1,5 @@
-import { buildToolMetadata } from "@/lib/seo";
-import { ToolStructuredData } from "@/components/ToolStructuredData";
-import { ExamRoutineClient } from "./ExamRoutineClient";
+import { redirect } from "next/navigation";
 
-export const metadata = buildToolMetadata("exam-routine");
-
-export default function ExamRoutinePage() {
-  return (
-    <>
-      <ToolStructuredData slug="exam-routine" />
-      <ExamRoutineClient />
-    </>
-  );
+export default function LegacyExamRoutineRedirectPage() {
+  redirect("/dashboard/exams");
 }

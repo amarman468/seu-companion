@@ -39,10 +39,8 @@ const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   tuition: Wallet,
   marks: Target,
   "cover-page": FileSpreadsheet,
-  resume: FileUser,
   "course-catalog": Library,
   curriculum: GraduationCap,
-  "exam-routine": CalendarCheck,
   bus: Bus,
   "seu-hub": Compass,
   "blood-donors": Droplets,
@@ -55,10 +53,8 @@ const TOOL_ACCENTS: Record<string, string> = {
   tuition: "text-amber-700 dark:text-amber-400 bg-amber-500/15",
   marks: "text-rose-700 dark:text-rose-400 bg-rose-500/15",
   "cover-page": "text-violet-700 dark:text-violet-400 bg-violet-500/15",
-  resume: "text-cyan-700 dark:text-cyan-400 bg-cyan-500/15",
   "course-catalog": "text-indigo-700 dark:text-indigo-400 bg-indigo-500/15",
   curriculum: "text-teal-700 dark:text-teal-400 bg-teal-500/15",
-  "exam-routine": "text-orange-700 dark:text-orange-400 bg-orange-500/15",
   bus: "text-sky-700 dark:text-sky-400 bg-sky-500/15",
   "seu-hub": "text-blue-700 dark:text-sky-400 bg-sky-500/15",
   "blood-donors": "text-red-700 dark:text-red-400 bg-red-500/15",
@@ -148,7 +144,7 @@ export default function LandingPage() {
               <span className="px-2 py-0.5 rounded-full bg-accent text-slate-950 font-bold text-[10px]">
                 100% FREE
               </span>
-              <span>13 Instant Web Tools · Zero Paywalls · Cloud Synced</span>
+              <span>11 Instant Web Tools · Zero Paywalls · Cloud Synced</span>
             </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06]">
@@ -167,7 +163,7 @@ export default function LandingPage() {
                 href="#features"
                 className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-bold text-sm sm:text-base hover:shadow-xl hover:shadow-accent/25 transition-all hover:-translate-y-0.5"
               >
-                Explore 13 Free Tools
+                Explore 11 Free Tools
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </a>
               <Link
@@ -415,15 +411,15 @@ export default function LandingPage() {
                   </Link>
 
                   <Link
-                    href="/tools/resume"
+                    href="/dashboard/resume"
                     className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
                   >
                     <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
-                      ATS Resume
+                      Cloud ATS Resume
                     </p>
-                    <p className="text-xl font-extrabold text-text-primary mt-1">Vector PDF</p>
+                    <p className="text-xl font-extrabold text-text-primary mt-1">3 Templates</p>
                     <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
-                      100% Free Download
+                      AI Polish &amp; Vector PDF
                     </p>
                   </Link>
                 </div>
@@ -460,8 +456,8 @@ export default function LandingPage() {
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
-                13 calculators, direct PDF generators, 8-route bus map, CSE catalog &amp; curriculum,
-                and campus utilities—engineered specifically for Southeast University.
+                11 instant calculators, cover page PDF generator, 8-route bus map, CSE catalog &amp;
+                curriculum, and campus utilities—engineered specifically for Southeast University.
               </p>
             </div>
             <button
@@ -589,6 +585,50 @@ export default function LandingPage() {
               </span>
             </Link>
 
+            <Link
+              href="/dashboard/exams"
+              className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-orange-500/15 text-orange-700 dark:text-orange-400 flex items-center justify-center">
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Cloud Exam Routine + AI Screenshot Parser
+                </h3>
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Upload up to 10 SEU exam routine screenshots at once, auto-match your Class
+                  Routine, detect overlapping exam clashes &amp; double-exam days, and export .ics
+                  alarms, 2x PNG posters &amp; PDFs.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Open Exam Routine Studio <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              href="/dashboard/resume"
+              className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-sky-500/15 text-sky-700 dark:text-sky-400 flex items-center justify-center">
+                  <FileUser className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Cloud ATS Resume Builder (3 PDF Templates + AI Polish)
+                </h3>
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Autofill your SEU profile, exact cloud CGPA, and Codeforces rank in 1 click.
+                  Polish bullets with AI, reorder sections, check ATS readiness, and export true
+                  selectable-text vector A4 PDFs.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Open Resume Studio <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+
             <Link href="/dashboard/bus" className="md:col-span-2 glass-card p-5 space-y-2 group">
               <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 flex items-center justify-center">
                 <Bus className="w-5 h-5" />
@@ -678,15 +718,16 @@ export default function LandingPage() {
             Ready to simplify your <span className="gradient-text">SEU semester</span>?
           </h2>
           <p className="text-sm text-text-secondary max-w-xl mx-auto">
-            Start using any of the 13 public tools immediately, or create a free account to sync your
-            routine, CGPA, quizzes, and forum posts across devices.
+            Start using any of the 11 public tools immediately, or create a free account to unlock
+            Cloud Exam Routine AI OCR, ATS Resume Studio, Advising Solver, CGPA &amp; quizzes across
+            devices.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
             <Link
               href="/tools"
               className="px-6 py-3 rounded-2xl border border-border bg-bg-dark/60 text-sm font-semibold text-text-primary hover:border-accent transition-colors"
             >
-              Browse All 13 Tools
+              Browse All 11 Tools
             </Link>
             <Link
               href="/register"

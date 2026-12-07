@@ -75,8 +75,8 @@ export default function OpenGraphImage() {
             Everything Every SEU Student Needs — In One Place.
           </div>
           <div style={{ fontSize: "24px", color: "#cbd5e1", lineHeight: 1.4 }}>
-            13 instant public tools + Cloud Advising Clash Solver, AI Study Studio &amp; Smart Quizzes,
-            Live Bus GPS, 318 Faculty Reviews, and Community Forum.
+            11 instant public tools + Cloud Advising Clash Solver, Exam Routine AI OCR, ATS Resume
+            Studio, AI Study Studio, Live Bus GPS &amp; 318 Faculty Reviews.
           </div>
         </div>
 

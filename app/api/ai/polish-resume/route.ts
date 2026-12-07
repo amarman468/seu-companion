@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { readJsonBody } from "@/lib/read-json-body";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+
+const polishSchema = z.object({
+  fieldType: z.enum(["summary", "project", "experience"]),
+  text: z.string().trim().min(8, "Enter at least a short draft to polish").max(1500),
+  context: z.string().trim().max(200).optional(),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const guard = await requireStudentOrAdmin();
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const rl = await checkPersistentRateLimit(`polish-resume:${guard.user.id}`, {
+      maxRequests: 25,
+      windowSeconds: 3600,
+    });
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: `AI polish limit reached. Try again in ${Math.ceil(rl.resetInSeconds / 60)} min.` },
+        { status: 429 }
+      );
+    }
+
+    const body = await readJsonBody(req, 32_000);
+    if (!body.ok) {
+      return NextResponse.json({ error: "Invalid request payload" }, { status: body.status });
+    }
+
+    const parsed = polishSchema.safeParse(body.value);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Please enter more text to polish." },
+        { status: 400 }
+      );
+    }
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!geminiKey) {
+      return NextResponse.json(
+        { error: "AI Resume Polisher is not configured on the server." },
+        { status: 503 }
+      );
+    }
+
+    const { fieldType, text, context } = parsed.data;
+    const roleHint =
+      fieldType === "summary"
+        ? "Rewrite this into a sharp, 2-3 sentence ATS-friendly student professional summary (no first-person 'I', no fluff, clear skills and focus)."
+        : fieldType === "project"
+          ? "Rewrite this project description into 2 concise, high-impact ATS sentences starting with strong action verbs (Built, Engineered, Designed). Highlight architecture and outcome without inventing fake numbers."
+          : "Rewrite this role/experience description into 2 concise, STAR-style ATS sentences starting with strong action verbs without inventing metrics.";
+
+    const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 15_000 } });
+    const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+
+    const response = await genAI.models.generateContent({
+      model,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `${roleHint}
+${context ? `Context (title/tools): ${context}` : ""}
+Return ONLY the polished plain text (no markdown, no quotes, no bullet symbols, max 420 characters).
+
+Draft:
+${text}`,
+            },
+          ],
+        },
+      ],
+    });
+
+    const polished = (response.text || "")
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .slice(0, 600);
+
+    if (!polished) {
+      return NextResponse.json({ error: "Could not polish text right now." }, { status: 502 });
+    }
+
+    return NextResponse.json({ polished });
+  } catch (err) {
+    console.error("Polish resume API error:", err);
+    return NextResponse.json({ error: "Failed to polish resume text." }, { status: 500 });
+  }
+}

@@ -74,7 +74,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "SEU Companion — Free Student Hub for Southeast University",
     description:
-      "13 zero-login student tools + cloud-synced Advising Planner, AI Study Studio, Smart Quizzes, Live Bus GPS, 318 Faculty Reviews & Forum — 100% free forever.",
+      "11 zero-login student tools + cloud-synced Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & 318 Faculty Reviews — 100% free forever.",
     url: SITE_URL,
     siteName: "SEU Companion",
     locale: "en_US",

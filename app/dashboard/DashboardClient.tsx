@@ -15,6 +15,8 @@ import {
   Bus,
   FileText,
   CalendarDays,
+  CalendarCheck,
+  FileUser,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -53,6 +55,20 @@ const quickActions = [
     label: "Pre-Advising Helper",
     desc: "Plan your courses",
     color: "#f97316",
+  },
+  {
+    href: "/dashboard/exams",
+    icon: CalendarCheck,
+    label: "Exam Routine (AI OCR)",
+    desc: "Scan routine & clashes",
+    color: "#f59e0b",
+  },
+  {
+    href: "/dashboard/resume",
+    icon: FileUser,
+    label: "Resume Builder",
+    desc: "Cloud ATS vector PDF",
+    color: "#3b82f6",
   },
   {
     href: "/dashboard/events",
@@ -188,7 +204,7 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
         <motion.div
           initial={false}
           animate="visible"
-          className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
         >
           {quickActions.map((action, i) => (
             <motion.div key={action.href} variants={fadeIn} custom={i + 4} className="min-w-0">

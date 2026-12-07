@@ -1,0 +1,269 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
+import { readJsonBody } from "@/lib/read-json-body";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import {
+  normalizeClockTo24h,
+  normalizeDateToIso,
+  timeToMinutes,
+  type ExamType,
+} from "@/lib/exam-utils";
+
+const extractedExamRowSchema = z.object({
+  courseCode: z.string().trim().min(2).max(40),
+  courseTitle: z.string().trim().max(140).optional().default(""),
+  examType: z.string().trim().max(30).optional().default("Final"),
+  date: z.string().trim().min(6).max(40),
+  startTime: z.string().trim().max(20).optional().default("09:00"),
+  endTime: z.string().trim().max(20).optional().default("11:00"),
+  room: z.string().trim().max(60).optional().default("TBA"),
+  seatNumber: z.string().trim().max(40).optional().default(""),
+  faculty: z.string().trim().max(80).optional().default("TBA"),
+});
+
+const extractedResponseSchema = z.array(extractedExamRowSchema).max(120);
+
+function normalizeExamType(raw?: string): ExamType {
+  const low = (raw || "").toLowerCase();
+  if (low.includes("mid")) return "Midterm";
+  if (low.includes("lab")) return "Lab Exam";
+  if (low.includes("quiz") || low.includes("ct")) return "Quiz";
+  return "Final";
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const guard = await requireStudentOrAdmin();
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const rateLimitResult = await checkPersistentRateLimit(`extract-exam:${guard.user.id}`, {
+      maxRequests: 25,
+      windowSeconds: 60,
+    });
+    if (!rateLimitResult.success) {
+      return NextResponse.json(
+        { error: `Too many OCR requests. Try again in ${rateLimitResult.resetInSeconds} seconds.` },
+        { status: 429 }
+      );
+    }
+
+    if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
+      return NextResponse.json(
+        { error: "AI Exam OCR service is not configured on the server." },
+        { status: 503 }
+      );
+    }
+
+    const body = await readJsonBody(req, 4_300_000);
+    if (!body.ok) {
+      return NextResponse.json(
+        { error: body.status === 413 ? "Image too large (max 3MB)" : "Invalid JSON body" },
+        { status: body.status }
+      );
+    }
+
+    const imageBase64 =
+      body.value && typeof body.value === "object"
+        ? (body.value as { imageBase64?: unknown }).imageBase64
+        : undefined;
+
+    if (typeof imageBase64 !== "string" || !imageBase64) {
+      return NextResponse.json({ error: "No image provided" }, { status: 400 });
+    }
+
+    const parsedImage = parseDataUriImage(imageBase64, MAX_VALIDATION_PHOTO_BYTES);
+    if (!parsedImage) {
+      return NextResponse.json(
+        { error: "Invalid image. Please upload a JPEG, PNG, WebP, or GIF screenshot under 3MB." },
+        { status: 400 }
+      );
+    }
+
+    const currentYear = new Date().getFullYear();
+    const promptText = `You are an OCR and academic exam schedule parser for Southeast University (SEU), Bangladesh.
+I am providing a screenshot of a university exam routine, UMS exam schedule, admit card, or seat plan table.
+
+Extract EVERY exam row visible in the image and return ONLY a raw JSON array (no markdown fences, no commentary) matching this schema:
+[
+  {
+    "courseCode": "CSE261.2",
+    "courseTitle": "Data Structures",
+    "examType": "Midterm" | "Final" | "Lab Exam" | "Quiz",
+    "date": "YYYY-MM-DD",
+    "startTime": "HH:mm",
+    "endTime": "HH:mm",
+    "room": "SEU502",
+    "seatNumber": "",
+    "faculty": "RIC"
+  }
+]
+
+Rules:
+- Convert any date format (e.g. "18 Dec 2026", "18/12/26", "Dec 18") into ISO "YYYY-MM-DD" (assume year ${currentYear} if omitted).
+- Convert 12-hour AM/PM times (e.g. "9:30 AM - 11:30 AM" or "2:00 PM - 4:00 PM") to 24-hour "HH:mm" ("09:30", "11:30", "14:00", "16:00").
+- Preserve course section suffix if present (e.g., "CSE261.2" or "CSE261 (2)" -> "CSE261.2").
+- If room, seatNumber, or faculty is missing, use "TBA" for room/faculty and "" for seatNumber.
+- Return [] if no exam schedule entries exist in the image.`;
+
+    let extractedText = "";
+
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const geminiModel = encodeURIComponent(
+          process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
+        );
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+          {
+            method: "POST",
+            signal: AbortSignal.timeout(22_000),
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": process.env.GEMINI_API_KEY,
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: promptText },
+                    {
+                      inlineData: {
+                        mimeType: parsedImage.contentType,
+                        data: parsedImage.buffer.toString("base64"),
+                      },
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.1,
+              },
+            }),
+          }
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+        } else {
+          const errorData = await response.json().catch(() => ({}));
+          console.error("Gemini Exam OCR error:", errorData);
+        }
+      } catch (geminiErr) {
+        console.error("Gemini Exam OCR failed, trying fallback if configured:", geminiErr);
+      }
+    }
+
+    if (!extractedText && process.env.OPENAI_API_KEY) {
+      try {
+        const safeDataUri = `data:${parsedImage.contentType};base64,${parsedImage.buffer.toString("base64")}`;
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          signal: AbortSignal.timeout(22_000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: promptText },
+                  { type: "image_url", image_url: { url: safeDataUri } },
+                ],
+              },
+            ],
+            temperature: 0.1,
+          }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          extractedText = data.choices?.[0]?.message?.content?.trim() || "";
+        }
+      } catch (openAiErr) {
+        console.error("OpenAI Exam OCR fallback error:", openAiErr);
+      }
+    }
+
+    if (!extractedText) {
+      return NextResponse.json(
+        { error: "Could not read exam entries from this screenshot. Try a clearer crop." },
+        { status: 502 }
+      );
+    }
+
+    const cleaned = extractedText
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(cleaned);
+    } catch {
+      const start = cleaned.indexOf("[");
+      const end = cleaned.lastIndexOf("]");
+      if (start === -1 || end <= start) {
+        return NextResponse.json(
+          { error: "AI returned an unreadable exam routine format. Try cropping tighter." },
+          { status: 422 }
+        );
+      }
+      try {
+        rawJson = JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return NextResponse.json(
+          { error: "AI returned malformed JSON for this screenshot." },
+          { status: 422 }
+        );
+      }
+    }
+
+    const validated = extractedResponseSchema.safeParse(rawJson);
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: "Extracted screenshot data did not match exam schedule fields." },
+        { status: 422 }
+      );
+    }
+
+    const normalized = validated.data
+      .map((row) => {
+        const isoDate = normalizeDateToIso(row.date);
+        if (!isoDate) return null;
+        const startTime = normalizeClockTo24h(row.startTime, "09:00");
+        let endTime = normalizeClockTo24h(row.endTime, "11:00");
+        if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+          const endMin = Math.min(23 * 60 + 55, timeToMinutes(startTime) + 120);
+          endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+        }
+        const code = row.courseCode.replace(/\s+/g, "").toUpperCase();
+        return {
+          courseCode: code,
+          courseTitle: row.courseTitle.trim() || code,
+          examType: normalizeExamType(row.examType),
+          date: isoDate,
+          startTime,
+          endTime,
+          room: row.room.trim() || "TBA",
+          seatNumber: row.seatNumber.trim(),
+          faculty: row.faculty.trim() || "TBA",
+          notes: "",
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    return NextResponse.json({ exams: normalized });
+  } catch (err) {
+    console.error("Exam extraction route error:", err);
+    return NextResponse.json({ error: "Failed to parse exam screenshot" }, { status: 500 });
+  }
+}
