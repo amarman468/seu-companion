@@ -20,6 +20,7 @@ import {
   X,
   Image as ImageIcon,
 } from "lucide-react";
+import { SmartQuizPanel } from "./_components/SmartQuizPanel";
 
 interface Message {
   id: string;
@@ -63,6 +64,7 @@ const ALLOWED_ATTACHMENT_MIMES = new Set([
 ]);
 
 export default function AIAssistantPage() {
+  const [studioMode, setStudioMode] = useState<"chat" | "quiz">("chat");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -239,34 +241,65 @@ export default function AIAssistantPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-7rem)] min-h-[380px] flex flex-col">
+    <div
+      className={`max-w-4xl mx-auto ${
+        studioMode === "chat"
+          ? "h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-7rem)] min-h-[380px] flex flex-col"
+          : "space-y-4 pb-8"
+      }`}
+    >
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-4">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
             <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
-            <span className="truncate">AI Study Assistant</span>
+            <span className="truncate">AI Study Studio</span>
           </h1>
           <p className="text-text-secondary text-xs sm:text-sm mt-0.5">
-            Powered by AI • Up to 20 messages/minute
+            Gemini AI grounded in SEU rules • Interactive Smart Quizzes &amp; Note Explanations
           </p>
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-2">
-          {messages.length > 0 && (
+          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1">
+            <button
+              type="button"
+              onClick={() => setStudioMode("chat")}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                studioMode === "chat"
+                  ? "bg-accent text-slate-950"
+                  : "text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              AI Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode("quiz")}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                studioMode === "quiz"
+                  ? "bg-accent text-slate-950"
+                  : "text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              Smart Quizzes
+            </button>
+          </div>
+          {studioMode === "chat" && messages.length > 0 && (
             <button
               onClick={clearChat}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Clear Chat
+              Clear
             </button>
           )}
-          <div className="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg bg-accent text-bg-dark shadow-sm">
-            🧠 Gemini
-          </div>
         </div>
       </div>
 
+      {studioMode === "quiz" ? (
+        <SmartQuizPanel />
+      ) : (
+        <>
       {/* Chat Area */}
       <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl glass-card p-3 sm:p-4 space-y-4">
         {messages.length === 0 ? (
@@ -492,6 +525,8 @@ export default function AIAssistantPage() {
           </button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -28,7 +28,11 @@ import {
   ShieldAlert,
   Navigation,
   CalendarClock,
+  Wrench,
+  Search,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeProvider";
+import { openCommandPalette } from "@/components/CommandPalette";
 import { getDashboardStats } from "./actions";
 import { getClasses } from "./routine/actions";
 import {
@@ -43,7 +47,8 @@ const navItems = [
   { href: "/dashboard/routine", label: "Class Routine", icon: Clock },
   { href: "/dashboard/advising", label: "Advising Planner", icon: CalendarClock },
   { href: "/dashboard/cgpa", label: "CGPA Calculator", icon: Calculator },
-  { href: "/dashboard/ai", label: "AI Assistant", icon: Bot },
+  { href: "/dashboard/ai", label: "AI Study Studio", icon: Bot },
+  { href: "/tools", label: "Student Toolkit", icon: Wrench },
   { href: "/dashboard/forum", label: "Forum", icon: MessageSquare },
   { href: "/dashboard/resources", label: "Resources", icon: BookOpen },
   { href: "/dashboard/events", label: "Events", icon: Calendar },
@@ -364,7 +369,22 @@ export default function DashboardLayout({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={openCommandPalette}
+              aria-label="Quick search tools and pages"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Quick Jump</span>
+              <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <ThemeToggle />
+
             <Link
               href="/dashboard/assignments"
               aria-label="Assignments and deadlines"

@@ -1,0 +1,11 @@
+import { buildToolMetadata } from "@/lib/seo";
+import { getBloodDonors } from "./actions";
+import { BloodDonorsClient } from "./BloodDonorsClient";
+
+export const metadata = buildToolMetadata("blood-donors");
+export const dynamic = "force-dynamic";
+
+export default async function BloodDonorsPage() {
+  const { data } = await getBloodDonors();
+  return <BloodDonorsClient initialDonors={data} />;
+}

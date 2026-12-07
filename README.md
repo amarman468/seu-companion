@@ -118,3 +118,4 @@ npm run build
 
 - **[SEU Course Routine Generator](https://seuroutineplan.netlify.app/)** by Imtiaj Ahmed — inspiration for the advising clash solver and timetable matrix.
 - **[SEU Routine Builder](https://seu-routine-builder.ai.studio/)** — inspiration for UMS advising table import, preference-based routine ranking, saved routine bookmarks, and side-by-side routine comparison.
+- **[SEU CampusMate](https://campusmate.app)** — inspiration for the zero-login public SEU student toolkit, tuition installment calculator, cover page & resume builders, CSE catalog/curriculum, blood donor privacy gate, and Codeforces CP leaderboard.

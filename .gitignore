@@ -49,10 +49,13 @@ text.txt
 /records/*
 !/records/courses.json
 !/records/faculty.json
+!/records/cse-catalog.json
+!/records/cse-curriculum.json
 
 # runtime uploads (local storage driver)
 /public/uploads/
 /.uploads/
+/.reference/
 
 # scraped reference dumps & HAR captures
 *.har

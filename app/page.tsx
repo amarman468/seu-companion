@@ -1,439 +1,466 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  BookOpen,
   Calculator,
-  MessageSquare,
+  Percent,
+  Wallet,
+  Target,
+  FileSpreadsheet,
+  FileUser,
+  Library,
+  GraduationCap,
+  CalendarCheck,
+  Compass,
+  Droplets,
+  Trophy,
+  ArrowRight,
+  Sparkles,
+  CalendarClock,
   Bot,
-  
   Bus,
   Star,
-  ArrowRight,
-  GraduationCap,
   Clock,
-  Users,
-  Shield,
-  Sparkles,
+  CheckCircle2,
   ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-import Link from "next/link";
+import { PublicNavbar } from "@/components/PublicNavbar";
+import { PUBLIC_TOOLS } from "@/lib/seo";
 
-const features = [
-  {
-    icon: Clock,
-    title: "Class Routine + Alarm",
-    description:
-      "Color-coded weekly schedule with smart alarms. Never miss a class again with browser push notifications.",
-    color: "#3b82f6",
-  },
-  {
-    icon: Calculator,
-    title: "CGPA Calculator",
-    description:
-      'Built-in SEU grading scale. Calculate GPA, CGPA, and simulate future grades with "What-If" mode.',
-    color: "#22c55e",
-  },
-  {
-    icon: Bot,
-    title: "AI Study Assistant",
-    description:
-      "Powered by Gemini AI. Summarize notes, generate flashcards, create quizzes, and get instant help.",
-    color: "#8b5cf6",
-  },
-  {
-    icon: MessageSquare,
-    title: "Community Forum",
-    description:
-      "Department-specific discussions. Share resources, ask questions, and connect with fellow students.",
-    color: "#f59e0b",
-  },
-  {
-    icon: Star,
-    title: "Faculty Reviews",
-    description:
-      "Anonymous teacher ratings on teaching quality, grading fairness, and helpfulness.",
-    color: "#ec4899",
-  },
-  {
-    icon: Bus,
-    title: "Bus Tracker",
-    description:
-      "Crowdsourced real-time bus updates. Know exactly when the shuttle is coming.",
-    color: "#06b6d4",
-  },
-];
-
-const stats = [
-  { value: "11+", label: "Departments" },
-  { value: "24/7", label: "AI Assistant" },
-  { value: "100%", label: "Free" },
-  { value: "∞", label: "Resources" },
-];
-
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
+const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  cgpa: Calculator,
+  attendance: Percent,
+  tuition: Wallet,
+  marks: Target,
+  "cover-page": FileSpreadsheet,
+  resume: FileUser,
+  "course-catalog": Library,
+  curriculum: GraduationCap,
+  "exam-routine": CalendarCheck,
+  "seu-hub": Compass,
+  "blood-donors": Droplets,
+  "cp-leaderboard": Trophy,
 };
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1, delayChildren: 0.2 },
-  },
+const TOOL_ACCENTS: Record<string, string> = {
+  cgpa: "text-emerald-400 bg-emerald-500/15",
+  attendance: "text-blue-400 bg-blue-500/15",
+  tuition: "text-amber-400 bg-amber-500/15",
+  marks: "text-rose-400 bg-rose-500/15",
+  "cover-page": "text-violet-400 bg-violet-500/15",
+  resume: "text-cyan-400 bg-cyan-500/15",
+  "course-catalog": "text-indigo-400 bg-indigo-500/15",
+  curriculum: "text-teal-400 bg-teal-500/15",
+  "exam-routine": "text-orange-400 bg-orange-500/15",
+  "seu-hub": "text-sky-400 bg-sky-500/15",
+  "blood-donors": "text-red-400 bg-red-500/15",
+  "cp-leaderboard": "text-yellow-400 bg-yellow-500/15",
 };
 
 export default function LandingPage() {
+  const [showAllTools, setShowAllTools] = useState(false);
+  const displayedTools = showAllTools ? PUBLIC_TOOLS : PUBLIC_TOOLS.slice(0, 8);
+
   return (
-    <div className="relative overflow-hidden">
-      {/* Background gradient orbs */}
-      <div className="fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-[40%] -left-[20%] w-[600px] h-[600px] rounded-full bg-primary/10 blur-[128px]" />
-        <div className="absolute -bottom-[20%] -right-[20%] w-[500px] h-[500px] rounded-full bg-accent/8 blur-[128px]" />
-        <div className="absolute top-[40%] left-[50%] w-[400px] h-[400px] rounded-full bg-primary-light/5 blur-[100px]" />
+    <div className="relative min-h-dvh flex flex-col overflow-x-clip bg-bg-dark text-text-primary">
+      {/* Subtle ambient background */}
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div className="absolute -top-[35%] -left-[15%] w-[560px] h-[560px] rounded-full bg-primary/12 blur-[128px]" />
+        <div className="absolute -bottom-[20%] -right-[15%] w-[480px] h-[480px] rounded-full bg-accent/10 blur-[128px]" />
       </div>
 
-      {/* Navbar */}
-      <nav className="fixed top-0 left-0 right-0 z-50 glass pt-safe">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
-                <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
-              </div>
-              <span className="text-base sm:text-lg font-bold text-text-primary truncate">
-                SEU <span className="gradient-text">Companion</span>
-              </span>
-            </div>
-            <div className="hidden md:flex items-center gap-6">
-              <a
-                href="#features"
-                className="text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                Features
-              </a>
-              <a
-                href="#about"
-                className="text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                About
-              </a>
-              <Link
-                href="/login"
-                className="text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                Login
-              </Link>
-              <Link
-                href="/register"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-sm font-medium text-white hover:shadow-lg hover:shadow-primary/25 transition-all duration-300 hover:-translate-y-0.5"
-              >
-                Get Started
-              </Link>
-            </div>
-            {/* Mobile actions: both Login and Get Started accessible in 1 tap */}
-            <div className="flex md:hidden items-center gap-2 flex-shrink-0">
-              <Link
-                href="/login"
-                className="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
-              >
-                Login
-              </Link>
-              <Link
-                href="/register"
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white"
-              >
-                Get Started
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <PublicNavbar />
 
       {/* Hero Section */}
-      <section className="relative min-h-dvh flex items-center justify-center pt-16 pb-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+      <section className="pt-24 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Copy */}
           <motion.div
-            initial="hidden"
-            animate="visible"
-            variants={staggerContainer}
-            className="text-center max-w-4xl mx-auto"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-7 space-y-6 text-center lg:text-left"
           >
-            {/* Badge */}
-            <motion.div variants={fadeIn} custom={0} className="mb-5 sm:mb-6">
-              <span className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full glass text-xs sm:text-sm text-text-secondary">
-                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent flex-shrink-0" />
-                Built for Southeast University Students
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass text-xs font-medium text-text-secondary">
+              <span className="px-2 py-0.5 rounded-full bg-accent text-slate-950 font-bold text-[10px]">
+                SEU
               </span>
-            </motion.div>
+              <span>12+ Free Instant Web Tools · 318 Faculty · 100% Free</span>
+            </div>
 
-            {/* Heading */}
-            <motion.h1
-              variants={fadeIn}
-              custom={1}
-              className="text-3xl sm:text-5xl lg:text-7xl font-bold leading-tight tracking-tight"
-            >
-              Your All-in-One{" "}
-              <span className="gradient-text">Student Hub</span>
-            </motion.h1>
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08]">
+              Your SEU semester,{" "}
+              <span className="gradient-text">sorted.</span>
+            </h1>
 
-            {/* Subtitle */}
-            <motion.p
-              variants={fadeIn}
-              custom={2}
-              className="mt-4 sm:mt-6 text-base sm:text-xl text-text-secondary max-w-2xl mx-auto leading-relaxed"
-            >
-              Class routines with smart alarms, CGPA calculator, AI study
-              assistant, faculty reviews, and a community forum — everything you
-              need, completely free.
-            </motion.p>
+            <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+              CGPA &amp; 75% attendance calculators, tuition waiver estimator, cover page &amp; ATS
+              resume PDF makers, CSE curriculum, multi-screenshot UMS OCR, AI Smart Quizzes, and
+              live GPS bus tracking—all in one place for Southeast University students.
+            </p>
 
-            {/* CTA Buttons */}
-            <motion.div
-              variants={fadeIn}
-              custom={3}
-              className="mt-8 sm:mt-10 flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center"
-            >
-              <Link
-                href="/register"
-                className="group inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm sm:text-base hover:shadow-xl hover:shadow-accent/25 transition-all duration-300 hover:-translate-y-0.5"
-              >
-                Get Started — It&apos;s Free
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </Link>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
               <a
                 href="#features"
-                className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded-2xl glass text-text-primary font-medium text-sm sm:text-base hover:border-border-hover transition-all duration-300"
+                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-bold text-sm sm:text-base hover:shadow-xl hover:shadow-accent/25 transition-all hover:-translate-y-0.5"
               >
-                Explore Features
-                <ChevronDown className="w-4 h-4" />
+                Use Free Web Tools
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </a>
-            </motion.div>
-
-            {/* Stats */}
-            <motion.div
-              variants={fadeIn}
-              custom={4}
-              className="mt-12 sm:mt-16 grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 max-w-2xl mx-auto"
-            >
-              {stats.map((stat) => (
-                <div key={stat.label} className="text-center p-2">
-                  <div className="text-2xl sm:text-3xl font-bold gradient-text">
-                    {stat.value}
-                  </div>
-                  <div className="text-xs sm:text-sm text-text-muted mt-1">
-                    {stat.label}
-                  </div>
-                </div>
-              ))}
-            </motion.div>
-          </motion.div>
-        </div>
-
-        {/* Scroll indicator */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.5 }}
-          className="hidden sm:block absolute bottom-6 left-1/2 -translate-x-1/2"
-        >
-          <motion.div
-            animate={{ y: [0, 8, 0] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          >
-            <ChevronDown className="w-6 h-6 text-text-muted" />
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* Features Section */}
-      <section id="features" className="py-24 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={staggerContainer}
-            className="text-center mb-16"
-          >
-            <motion.h2
-              variants={fadeIn}
-              custom={0}
-              className="text-3xl sm:text-4xl font-bold"
-            >
-              Everything You Need,{" "}
-              <span className="gradient-text">One Platform</span>
-            </motion.h2>
-            <motion.p
-              variants={fadeIn}
-              custom={1}
-              className="mt-4 text-text-secondary max-w-2xl mx-auto"
-            >
-              Built specifically for SEU students. No more juggling between
-              apps, spreadsheets, and WhatsApp groups.
-            </motion.p>
-          </motion.div>
-
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-50px" }}
-            variants={staggerContainer}
-            className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
-          >
-            {features.map((feature, i) => (
-              <motion.div
-                key={feature.title}
-                variants={fadeIn}
-                custom={i}
-                className="glass-card p-6 group"
-              >
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110"
-                  style={{ backgroundColor: `${feature.color}15` }}
-                >
-                  <feature.icon
-                    className="w-6 h-6"
-                    style={{ color: feature.color }}
-                  />
-                </div>
-                <h3 className="text-lg font-semibold text-text-primary mb-2">
-                  {feature.title}
-                </h3>
-                <p className="text-sm text-text-secondary leading-relaxed">
-                  {feature.description}
-                </p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* How It Works */}
-      <section id="about" className="py-24 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={staggerContainer}
-            className="text-center mb-16"
-          >
-            <motion.h2
-              variants={fadeIn}
-              custom={0}
-              className="text-3xl sm:text-4xl font-bold"
-            >
-              How It <span className="gradient-text">Works</span>
-            </motion.h2>
-          </motion.div>
-
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            variants={staggerContainer}
-            className="grid md:grid-cols-3 gap-8 max-w-4xl mx-auto"
-          >
-            {[
-              {
-                step: "01",
-                icon: Users,
-                title: "Create Account",
-                desc: "Sign up with your email or Google account. Select your department and batch.",
-              },
-              {
-                step: "02",
-                icon: BookOpen,
-                title: "Set Up Your Routine",
-                desc: "Add your classes, enable alarms, and import your courses for CGPA tracking.",
-              },
-              {
-                step: "03",
-                icon: Shield,
-                title: "Learn & Connect",
-                desc: "Chat with AI, join discussions, review faculty, and share resources with peers.",
-              },
-            ].map((item, i) => (
-              <motion.div
-                key={item.step}
-                variants={fadeIn}
-                custom={i}
-                className="text-center"
-              >
-                <div className="relative inline-block mb-4">
-                  <div className="w-16 h-16 rounded-2xl glass flex items-center justify-center mx-auto">
-                    <item.icon className="w-7 h-7 text-accent" />
-                  </div>
-                  <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-accent text-bg-dark text-xs font-bold flex items-center justify-center">
-                    {item.step}
-                  </span>
-                </div>
-                <h3 className="text-lg font-semibold mb-2">{item.title}</h3>
-                <p className="text-sm text-text-secondary">{item.desc}</p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="py-24 relative">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            variants={staggerContainer}
-            className="glass-card p-8 sm:p-12 text-center relative overflow-hidden"
-          >
-            {/* Background decoration */}
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/20 to-transparent" />
-
-            <motion.div variants={fadeIn} custom={0} className="relative">
-              <GraduationCap className="w-12 h-12 text-accent mx-auto mb-4" />
-              <h2 className="text-2xl sm:text-3xl font-bold mb-4">
-                Ready to Level Up Your{" "}
-                <span className="gradient-text">Academic Life</span>?
-              </h2>
-              <p className="text-text-secondary max-w-xl mx-auto mb-8">
-                Join your fellow SEU students and get access to all features
-                completely free. No credit card, no hidden fees.
-              </p>
               <Link
                 href="/register"
-                className="group inline-flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold hover:shadow-xl hover:shadow-accent/25 transition-all duration-300 hover:-translate-y-0.5"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl glass text-text-primary font-semibold text-sm sm:text-base hover:border-border-hover transition-all"
               >
+                <Sparkles className="w-4 h-4 text-accent" />
                 Create Free Account
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
-            </motion.div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs text-text-muted pt-2">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Zero login for calculators
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Official SEU UGC 4.00 scale
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Light &amp; Dark modes
+              </span>
+            </div>
           </motion.div>
+
+          {/* Right Live Interactive Preview Wall */}
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.1 }}
+            className="lg:col-span-5"
+          >
+            <div className="glass-card p-5 space-y-4 border-border-hover shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4 text-white" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-text-primary">SEU Student Snapshot</p>
+                    <p className="text-[11px] text-text-muted">Click any widget to launch tool</p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-success/15 text-success font-semibold">
+                  LIVE WEB
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Link
+                  href="/tools/cgpa"
+                  className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    Cumulative CGPA
+                  </p>
+                  <p className="text-2xl font-extrabold gradient-text mt-1">3.78</p>
+                  <p className="text-[11px] text-emerald-400 mt-0.5">A · Excellent</p>
+                </Link>
+
+                <Link
+                  href="/tools/attendance"
+                  className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    Attendance
+                  </p>
+                  <p className="text-2xl font-extrabold text-text-primary mt-1">86%</p>
+                  <p className="text-[11px] text-blue-400 mt-0.5">Can skip 3 classes</p>
+                </Link>
+
+                <Link
+                  href="/tools/marks"
+                  className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    Final Target (A+)
+                  </p>
+                  <p className="text-xl font-extrabold text-text-primary mt-1">20 / 30</p>
+                  <p className="text-[11px] text-rose-400 mt-0.5">CSE261 · Achievable</p>
+                </Link>
+
+                <Link
+                  href="/tools/tuition"
+                  className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    1st Installment
+                  </p>
+                  <p className="text-xl font-extrabold text-text-primary mt-1">৳22,400</p>
+                  <p className="text-[11px] text-amber-400 mt-0.5">25% Waiver Applied</p>
+                </Link>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-text-primary truncate">
+                    Advising Solver + Multi-Screenshot UMS OCR
+                  </p>
+                  <p className="text-[11px] text-text-secondary truncate">
+                    Upload up to 10 UMS screenshots to build clash-free routines
+                  </p>
+                </div>
+                <Link
+                  href="/dashboard/advising"
+                  className="px-3 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-bold flex-shrink-0"
+                >
+                  Open
+                </Link>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* The SEU Student Toolkit Grid */}
+      <section id="features" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
+                No Sign-In Needed
+              </p>
+              <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
+              <p className="text-sm text-text-secondary mt-2 max-w-xl">
+                Calculators, PDF generators, CSE catalog &amp; curriculum, and campus utilities—set
+                up specifically for Southeast University.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllTools((v) => !v)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors"
+            >
+              {showAllTools ? (
+                <>
+                  Show fewer <ChevronUp className="w-4 h-4" />
+                </>
+              ) : (
+                <>
+                  Show all {PUBLIC_TOOLS.length} tools <ChevronDown className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {displayedTools.map((tool) => {
+              const Icon = TOOL_ICONS[tool.slug] || Calculator;
+              const accentCls = TOOL_ACCENTS[tool.slug] || "text-accent bg-accent/15";
+              return (
+                <Link
+                  key={tool.slug}
+                  href={tool.path}
+                  className="glass-card p-5 group flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform ${accentCls}`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      {tool.badge && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                          {tool.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors">
+                        {tool.shortTitle}
+                      </h3>
+                      <p className="text-xs text-text-secondary mt-1 line-clamp-2 leading-relaxed">
+                        {tool.description}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                    Launch
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAllTools((v) => !v)}
+            className="sm:hidden w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary"
+          >
+            {showAllTools ? "Show fewer tools" : `Show all ${PUBLIC_TOOLS.length} tools`}
+          </button>
+        </div>
+      </section>
+
+      {/* Bento Showcase: Authenticated Superpowers */}
+      <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="text-center max-w-2xl mx-auto">
+            <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
+              Free Account Unlocks Cloud Sync &amp; AI
+            </p>
+            <h2 className="text-2xl sm:text-4xl font-bold">
+              Built Stronger for <span className="gradient-text">SEU Students</span>
+            </h2>
+          </div>
+
+          <div className="grid md:grid-cols-6 gap-4">
+            <Link
+              href="/dashboard/advising"
+              className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                  <CalendarClock className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Advising Clash Solver + Multi-Screenshot OCR
+                </h3>
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Paste UMS advising tables or upload up to 10 screenshots at once. Rank clash-free
+                  routines by gaps, morning/afternoon preference, and favourite faculty—then export
+                  PNG/PDF or save straight to your Class Routine.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Open Advising Planner <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              href="/dashboard/ai"
+              className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-violet-500/15 text-violet-400 flex items-center justify-center">
+                  <Bot className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
+                  AI Study Studio &amp; Interactive Smart Quizzes
+                </h3>
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Gemini AI grounded in SEU academic rules, your CGPA, and your routine. Upload
+                  lecture slides or PDFs to get clear explanations and generate interactive graded
+                  MCQ quizzes with saved score history.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Launch AI Study Studio <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+
+            <Link
+              href="/dashboard/bus"
+              className="md:col-span-2 glass-card p-5 space-y-2 group"
+            >
+              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
+                <Bus className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                Live GPS Bus Tracker
+              </h3>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                Real-time driver GPS shuttle locations on an interactive Dhaka map plus crowdsourced
+                student updates.
+              </p>
+            </Link>
+
+            <Link
+              href="/dashboard/faculty"
+              className="md:col-span-2 glass-card p-5 space-y-2 group"
+            >
+              <div className="w-10 h-10 rounded-xl bg-pink-500/15 text-pink-400 flex items-center justify-center">
+                <Star className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                318 SEU Faculty Reviews
+              </h3>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                Search every department&apos;s faculty directory and read ratings on teaching,
+                grading fairness, and helpfulness.
+              </p>
+            </Link>
+
+            <Link
+              href="/dashboard/routine"
+              className="md:col-span-2 glass-card p-5 space-y-2 group"
+            >
+              <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                Class Routine + Smart Alarms
+              </h3>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                Color-coded weekly timetable with Dhaka-timezone class reminders and sound alarms.
+              </p>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="py-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto glass-card p-8 sm:p-12 text-center space-y-5">
+          <GraduationCap className="w-11 h-11 text-accent mx-auto" />
+          <h2 className="text-2xl sm:text-3xl font-bold">
+            Ready to simplify your <span className="gradient-text">SEU semester</span>?
+          </h2>
+          <p className="text-sm text-text-secondary max-w-xl mx-auto">
+            Start using any of the 12+ public tools immediately, or create a free account to sync
+            your routine, CGPA, quizzes, and forum posts across devices.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
+            <Link
+              href="/tools"
+              className="px-6 py-3 rounded-2xl border border-border bg-bg-dark/60 text-sm font-semibold text-text-primary hover:border-accent transition-colors"
+            >
+              Browse All Tools
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-2xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-bold text-sm hover:opacity-95"
+            >
+              Create Free Account <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="py-8 pb-safe border-t border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
-                <GraduationCap className="w-4 h-4 text-white" />
-              </div>
-              <span className="text-sm font-semibold">
-                SEU <span className="gradient-text">Companion</span>
-              </span>
+      <footer className="mt-auto py-8 pb-safe border-t border-border px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
+              <GraduationCap className="w-4 h-4 text-white" />
             </div>
-            <p className="text-xs text-text-muted" suppressHydrationWarning>
-              © {new Date().getFullYear()} SEU Companion. Made with ❤️ for
-              Southeast University students.
-            </p>
+            <span className="text-sm font-semibold">
+              SEU <span className="gradient-text">Companion</span>
+            </span>
           </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-text-muted">
+            <Link href="/tools" className="hover:text-text-primary">Tools</Link>
+            <Link href="/tools/course-catalog" className="hover:text-text-primary">Catalog</Link>
+            <Link href="/tools/curriculum" className="hover:text-text-primary">Curriculum</Link>
+            <Link href="/tools/seu-hub" className="hover:text-text-primary">SEU Hub</Link>
+            <Link href="/tools/blood-donors" className="hover:text-text-primary">Blood Bank</Link>
+            <Link href="/tools/cp-leaderboard" className="hover:text-text-primary">CP Rank</Link>
+          </div>
+          <p className="text-xs text-text-muted" suppressHydrationWarning>
+            © {new Date().getFullYear()} SEU Companion · Southeast University, Dhaka
+          </p>
         </div>
       </footer>
     </div>

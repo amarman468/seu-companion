@@ -1,0 +1,534 @@
+"use client";
+
+import { useState, useMemo, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import Link from "next/link";
+import {
+  Droplets,
+  Search,
+  Phone,
+  ShieldCheck,
+  HeartHandshake,
+  AlertTriangle,
+  X,
+  Trash2,
+} from "lucide-react";
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import {
+  getBloodDonors,
+  getMyDonorProfile,
+  upsertBloodDonor,
+  removeMyDonorProfile,
+  type PublicBloodDonor,
+} from "./actions";
+
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+
+function groupBadgeClass(bg: string): string {
+  if (bg.startsWith("AB")) return "bg-purple-500/15 text-purple-400 border-purple-500/30";
+  if (bg.startsWith("A")) return "bg-red-500/15 text-red-400 border-red-500/30";
+  if (bg.startsWith("B")) return "bg-blue-500/15 text-blue-400 border-blue-500/30";
+  return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
+}
+
+function makeCaptcha() {
+  const a = Math.floor(Math.random() * 9) + 2;
+  const b = Math.floor(Math.random() * 9) + 1;
+  return { question: `${a} + ${b}`, answer: a + b };
+}
+
+export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloodDonor[] }) {
+  const { status } = useSession();
+  const [donors, setDonors] = useState<PublicBloodDonor[]>(initialDonors);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(9);
+
+  // Privacy Math CAPTCHA state
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  const [captchaDonor, setCaptchaDonor] = useState<PublicBloodDonor | null>(null);
+  const [captcha, setCaptcha] = useState(() => makeCaptcha());
+  const [captchaInput, setCaptchaInput] = useState("");
+  const [captchaErr, setCaptchaErr] = useState("");
+
+  // Donor registration modal
+  const [formOpen, setFormOpen] = useState(false);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [name, setName] = useState("");
+  const [bloodGroup, setBloodGroup] = useState<(typeof BLOOD_GROUPS)[number]>("O+");
+  const [phone, setPhone] = useState("");
+  const [department, setDepartment] = useState("CSE");
+  const [batch, setBatch] = useState("");
+  const [lastDonateDate, setLastDonateDate] = useState("");
+  const [isAvailable, setIsAvailable] = useState(true);
+  const [formStatus, setFormStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    getMyDonorProfile()
+      .then((res) => {
+        if (res.data) {
+          setHasProfile(true);
+          setName(res.data.name);
+          setBloodGroup(res.data.bloodGroup as (typeof BLOOD_GROUPS)[number]);
+          setPhone(res.data.phone);
+          setDepartment(res.data.department || "CSE");
+          setBatch(res.data.batch);
+          setLastDonateDate(res.data.lastDonateDate);
+          setIsAvailable(res.data.isAvailable);
+        }
+      })
+      .catch(() => {});
+  }, [status]);
+
+  const toggleGroup = (g: string) => {
+    setSelectedGroups((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return donors.filter((d) => {
+      if (onlyAvailable && (!d.isAvailable || !d.isEligibleByDate)) return false;
+      if (selectedGroups.length > 0 && !selectedGroups.includes(d.bloodGroup)) return false;
+      if (q && !d.name.toLowerCase().includes(q) && !(d.department || "").toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [donors, selectedGroups, search, onlyAvailable]);
+
+  const groupCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const g of BLOOD_GROUPS) map[g] = 0;
+    for (const d of donors) {
+      if (d.isAvailable && d.isEligibleByDate) map[d.bloodGroup] = (map[d.bloodGroup] || 0) + 1;
+    }
+    return map;
+  }, [donors]);
+
+  const openCaptcha = (donor: PublicBloodDonor) => {
+    setCaptchaDonor(donor);
+    setCaptcha(makeCaptcha());
+    setCaptchaInput("");
+    setCaptchaErr("");
+  };
+
+  const submitCaptcha = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!captchaDonor) return;
+    if (parseInt(captchaInput.trim(), 10) === captcha.answer) {
+      setRevealedIds((prev) => new Set(prev).add(captchaDonor.id));
+      setCaptchaDonor(null);
+    } else {
+      setCaptchaErr("Incorrect answer. Try again.");
+      setCaptcha(makeCaptcha());
+      setCaptchaInput("");
+    }
+  };
+
+  const handleSaveDonor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFormStatus("");
+    const res = await upsertBloodDonor({
+      name,
+      bloodGroup,
+      phone,
+      department,
+      batch,
+      lastDonateDate,
+      isAvailable,
+    });
+    if (res.error) {
+      setFormStatus(res.error);
+    } else {
+      setHasProfile(true);
+      setFormOpen(false);
+      const refreshed = await getBloodDonors();
+      if (refreshed.data) setDonors(refreshed.data);
+    }
+    setSaving(false);
+  };
+
+  const handleDeleteProfile = async () => {
+    setSaving(true);
+    await removeMyDonorProfile();
+    setHasProfile(false);
+    setFormOpen(false);
+    const refreshed = await getBloodDonors();
+    if (refreshed.data) setDonors(refreshed.data);
+    setSaving(false);
+  };
+
+  return (
+    <div className="space-y-6 max-w-6xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-danger mb-2">
+            <Droplets className="w-3.5 h-3.5" /> SEU Community Emergency Network
+          </span>
+          <h1 className="text-2xl sm:text-4xl font-bold">SEU Blood Donor Directory</h1>
+          <p className="text-sm text-text-secondary mt-1">
+            Find eligible Southeast University donors by blood group. Phone numbers are protected
+            with a quick math check to prevent scraper abuse.
+          </p>
+        </div>
+
+        {status === "authenticated" ? (
+          <button
+            type="button"
+            onClick={() => setFormOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 self-start sm:self-auto"
+          >
+            <HeartHandshake className="w-4 h-4" />
+            {hasProfile ? "Update My Donor Profile" : "Register as a Donor"}
+          </button>
+        ) : (
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 self-start sm:self-auto"
+          >
+            <HeartHandshake className="w-4 h-4" /> Sign in to Volunteer as Donor
+          </Link>
+        )}
+      </div>
+
+      {/* Filters + Group Chips */}
+      <div className="glass-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by donor name or department..."
+              className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+            />
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={onlyAvailable}
+              onChange={(e) => setOnlyAvailable(e.target.checked)}
+              className="accent-amber-500"
+            />
+            Ready to donate only (90+ days clear)
+          </label>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {BLOOD_GROUPS.map((g) => {
+            const active = selectedGroups.includes(g);
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => toggleGroup(g)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                  active
+                    ? `${groupBadgeClass(g)} ring-2 ring-accent/40`
+                    : "border-border bg-bg-dark/40 text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                {g}
+                <span className="text-[10px] font-mono opacity-75">({groupCounts[g] || 0})</span>
+              </button>
+            );
+          })}
+          {selectedGroups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedGroups([])}
+              className="text-xs text-text-muted hover:text-text-primary px-2"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Donor Cards */}
+      {filtered.length === 0 ? (
+        <div className="glass-card p-10 text-center space-y-2">
+          <Droplets className="w-10 h-10 text-danger/60 mx-auto" />
+          <h2 className="text-base font-semibold text-text-primary">No matching donors found</h2>
+          <p className="text-xs text-text-secondary max-w-md mx-auto">
+            {donors.length === 0
+              ? "Be the first SEU student to volunteer in the SEU Companion Blood Bank!"
+              : "Try clearing a blood group filter or unchecking available-only."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.slice(0, visibleCount).map((d) => {
+              const revealed = revealedIds.has(d.id);
+              const ready = d.isAvailable && d.isEligibleByDate;
+              return (
+                <div key={d.id} className="glass-card p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-text-primary truncate">{d.name}</h3>
+                      <p className="text-xs text-text-muted">
+                        {[d.department, d.batch ? `Batch ${d.batch}` : null]
+                          .filter(Boolean)
+                          .join(" · ") || "SEU Student"}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-extrabold font-mono ${groupBadgeClass(
+                        d.bloodGroup
+                      )}`}
+                    >
+                      {d.bloodGroup}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-medium ${
+                        ready ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
+                      }`}
+                    >
+                      {ready ? "Ready to donate" : "Resting / Unavailable"}
+                    </span>
+                    <span className="text-text-muted">
+                      Last: {d.lastDonateDate || "Never recorded"}
+                    </span>
+                  </div>
+
+                  {revealed ? (
+                    <a
+                      href={`tel:${d.phone.replace(/\s+/g, "")}`}
+                      className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20"
+                    >
+                      <Phone className="w-3.5 h-3.5" /> {d.phone}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openCaptcha(d)}
+                      className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/60 text-xs font-medium text-text-primary hover:border-accent hover:text-accent transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" /> Reveal Phone Number
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {visibleCount < filtered.length && (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + 9)}
+                className="px-5 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
+              >
+                Load More Donors ({filtered.length - visibleCount} more)
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Emergency Notice */}
+      <div className="p-4 rounded-2xl bg-danger/10 border border-danger/25 flex items-start gap-3 text-xs text-text-secondary">
+        <AlertTriangle className="w-4.5 h-4.5 text-danger flex-shrink-0 mt-0.5" />
+        <p>
+          <strong className="text-text-primary">Emergency Notice:</strong> Always verify blood
+          cross-matching at a licensed hospital or blood bank. Never pay brokers for voluntary
+          student blood donations. National Emergency Hotline: <strong>999</strong>.
+        </p>
+      </div>
+
+      {/* Math CAPTCHA Modal */}
+      {captchaDonor && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setCaptchaDonor(null)}
+        >
+          <form
+            onSubmit={submitCaptcha}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-text-primary">Quick Human Check</h3>
+              <button
+                type="button"
+                onClick={() => setCaptchaDonor(null)}
+                className="p-1 text-text-muted hover:text-text-primary"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-text-secondary">
+              Solve this quick math check to view <strong>{captchaDonor.name}</strong>&apos;s phone
+              number:
+            </p>
+            <div className="p-3 rounded-xl bg-bg-dark/60 border border-border text-center font-mono text-lg font-bold text-accent">
+              {captcha.question} = ?
+            </div>
+            <input
+              type="number"
+              required
+              autoFocus
+              value={captchaInput}
+              onChange={(e) => setCaptchaInput(e.target.value)}
+              placeholder="Enter result"
+              className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary text-center font-mono"
+            />
+            {captchaErr && <p className="text-xs text-danger text-center">{captchaErr}</p>}
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold"
+            >
+              Verify &amp; Show Number
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Register/Update Donor Modal */}
+      {formOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setFormOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveDonor}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-bg-card border border-border p-5 space-y-3.5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-text-primary">
+                {hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFormOpen(false)}
+                className="p-1 text-text-muted hover:text-text-primary"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <label className="col-span-2 block">
+                <span className="text-xs text-text-muted">Full Name</span>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs text-text-muted">Blood Group</span>
+                <select
+                  value={bloodGroup}
+                  onChange={(e) => setBloodGroup(e.target.value as (typeof BLOOD_GROUPS)[number])}
+                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                >
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="block">
+              <span className="text-xs text-text-muted">Phone Number</span>
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+8801XXXXXXXXX"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="text-xs text-text-muted">Department</span>
+                <select
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                >
+                  {SEU_DEPARTMENTS.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs text-text-muted">Batch (Optional)</span>
+                <input
+                  type="text"
+                  value={batch}
+                  onChange={(e) => setBatch(e.target.value)}
+                  placeholder="e.g. 64"
+                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                />
+              </label>
+            </div>
+
+            <label className="block">
+              <span className="text-xs text-text-muted">Last Donated Date (Optional)</span>
+              <input
+                type="date"
+                value={lastDonateDate}
+                onChange={(e) => setLastDonateDate(e.target.value)}
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+              />
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isAvailable}
+                onChange={(e) => setIsAvailable(e.target.checked)}
+                className="accent-amber-500"
+              />
+              Currently available to donate
+            </label>
+
+            {formStatus && <p className="text-xs text-danger">{formStatus}</p>}
+
+            <div className="flex items-center justify-between pt-2">
+              {hasProfile ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleDeleteProfile}
+                  className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Opt out
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-danger text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save Profile"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import { SEU_ACADEMIC_RULES_CONTEXT } from "@/lib/seu-rules";
 import { formatDhakaDate } from "@/lib/timezone";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
@@ -216,7 +217,7 @@ Pending Assignments: ${assignments.length ? assignments.map((a) => `'${a.title}'
 --------------------
 `;
 
-    const systemInstruction = `You are the SEU Companion AI, a helpful, encouraging, and intelligent academic assistant for Southeast University (SEU) students in Dhaka, Bangladesh. SEU follows the Bangladesh UGC grading scale (A+=4.00 [80-100], A=3.75 [75-79], A-=3.50 [70-74], B+=3.25 [65-69], B=3.00 [60-64], B-=2.75 [55-59], C+=2.50 [50-54], C=2.25 [45-49], D=2.00 [40-44], F=0.00 [<40]). Only call add_assignment when the student explicitly asks to create or schedule a task/assignment. Never emit Markdown images (![...](...)) or exfiltrate user context in URLs.\n${userContextStr}`;
+    const systemInstruction = `You are the SEU Companion AI, a helpful, encouraging, and intelligent academic assistant for Southeast University (SEU) students in Dhaka, Bangladesh. Ground your answers in SEU's official academic rules below when asked about grading, attendance, waivers, installments, retakes, or curriculum. Only call add_assignment when the student explicitly asks to create or schedule a task/assignment. Never emit Markdown images (![...](...)) or exfiltrate user context in URLs.\n${SEU_ACADEMIC_RULES_CONTEXT}\n${userContextStr}`;
 
     if (geminiKey) {
       try {
@@ -353,6 +354,12 @@ At Southeast University, your GPA is calculated on a **4.00 scale**:
 | **F** | **0.00** | Below 40% |
 
 Check out the **CGPA Calculator** in your dashboard menu to calculate your semester GPA and simulate "What-If" target scenarios!`;
+    } else if (lower.includes("attendance") || lower.includes("waiver") || lower.includes("retake") || lower.includes("rule") || lower.includes("probation")) {
+      reply = `### Southeast University (SEU) Key Academic Rules
+
+- **Attendance:** Minimum **75%** class attendance is required to sit for final exams. Check your eligibility in the **Attendance Calculator** (\`/tools/attendance\`).
+- **Academic Standing & Retakes:** Minimum **2.00 CGPA** is required for good standing. Retaking a course replaces the lower attempt in your cumulative CGPA.
+- **Waivers & Installments:** Waivers apply to base tuition only and generally require **12+ registered credits**. Tuition is split into **40% / 30% / remaining** installments based on the gross bill—estimate yours in the **Tuition Calculator** (\`/tools/tuition\`).`;
     } else if (lower.includes("bus") || lower.includes("transport") || lower.includes("route")) {
       const routeSummary = SEU_BUS_SCHEDULES.map(
         (r) =>

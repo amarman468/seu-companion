@@ -1,23 +1,53 @@
 @import "tailwindcss";
 
-@theme {
+:root {
+  --surface-dark: #0f1724;
+  --surface-card: #1a2332;
+  --surface-card-hover: #1f2b3d;
+  --surface-glass: rgba(30, 58, 95, 0.15);
+  --surface-sidebar: #131d2b;
+  --ink-primary: #e2e8f0;
+  --ink-secondary: #94a3b8;
+  --ink-muted: #64748b;
+  --line-border: rgba(148, 163, 184, 0.12);
+  --line-border-hover: rgba(148, 163, 184, 0.25);
+  --glass-card-bg: linear-gradient(135deg, rgba(26, 35, 50, 0.8), rgba(15, 23, 36, 0.6));
+  --glass-card-bg-hover: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
+}
+
+:root.light {
+  --surface-dark: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-card-hover: #f1f5f9;
+  --surface-glass: rgba(255, 255, 255, 0.85);
+  --surface-sidebar: #ffffff;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --line-border: rgba(15, 23, 42, 0.1);
+  --line-border-hover: rgba(15, 23, 42, 0.22);
+  --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.92));
+  --glass-card-bg-hover: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(241, 245, 249, 0.98));
+}
+
+@theme inline {
   /* SEU Brand Colors */
   --color-primary: #1e3a5f;
   --color-primary-light: #2d5a8e;
   --color-accent: #f59e0b;
   --color-accent-glow: #fbbf24;
 
-  /* Dark Mode Backgrounds */
-  --color-bg-dark: #0f1724;
-  --color-bg-card: #1a2332;
-  --color-bg-card-hover: #1f2b3d;
-  --color-bg-glass: rgba(30, 58, 95, 0.15);
-  --color-bg-sidebar: #131d2b;
+  /* Theme-adaptive Surfaces */
+  --color-bg-dark: var(--surface-dark);
+  --color-bg-card: var(--surface-card);
+  --color-bg-card-hover: var(--surface-card-hover);
+  --color-bg-glass: var(--surface-glass);
+  --color-bg-sidebar: var(--surface-sidebar);
 
   /* Text */
-  --color-text-primary: #e2e8f0;
-  --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
+  --color-text-primary: var(--ink-primary);
+  --color-text-secondary: var(--ink-secondary);
+  --color-text-muted: var(--ink-muted);
 
   /* Status */
   --color-success: #22c55e;
@@ -26,8 +56,8 @@
   --color-info: #3b82f6;
 
   /* Borders */
-  --color-border: rgba(148, 163, 184, 0.12);
-  --color-border-hover: rgba(148, 163, 184, 0.25);
+  --color-border: var(--line-border);
+  --color-border-hover: var(--line-border-hover);
 
   /* Fonts */
   --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
@@ -100,7 +130,7 @@ body {
 }
 
 .glass-card {
-  background: linear-gradient(135deg, rgba(26, 35, 50, 0.8), rgba(15, 23, 36, 0.6));
+  background: var(--glass-card-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--color-border);
@@ -111,9 +141,9 @@ body {
 @media (hover: hover) and (pointer: fine) {
   .glass-card:hover {
     border-color: var(--color-border-hover);
-    background: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
+    background: var(--glass-card-bg-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
   }
 }
 
@@ -186,5 +216,29 @@ body {
     overflow: visible !important;
     border: 0 !important;
     padding: 0 !important;
+  }
+
+  /* Clean A4 vector print for Cover Page Generator & ATS Resume Builder */
+  @page a4sheet {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  body:has(.a4-print-sheet) {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .a4-print-sheet {
+    page: a4sheet;
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    transform: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 }

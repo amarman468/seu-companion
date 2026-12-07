@@ -14,8 +14,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0f1724",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0f1724" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+  ],
+  colorScheme: "dark light",
   interactiveWidget: "resizes-content",
 };
 
@@ -93,10 +96,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       data-scroll-behavior="smooth"
       className={`${inter.variable} h-full antialiased`}
     >
       <body className="min-h-dvh flex flex-col font-sans overflow-x-clip">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("seu_theme")==="light"){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";}}catch(e){}`,
+          }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}

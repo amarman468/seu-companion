@@ -44,6 +44,9 @@ model User {
   facultyReviews    FacultyReview[]
   reviewFlags       ReviewFlag[]
   busSessions       BusSession[]
+  bloodDonor        BloodDonor?
+  cpProfile         CpProfile?
+  quizAttempts      SmartQuizAttempt[]
 
   @@index([departmentId])
 }
@@ -398,4 +401,48 @@ model ReviewFlag {
   @@unique([reviewId, userId])
   @@index([reviewId])
   @@index([userId])
+}
+
+model BloodDonor {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  name           String
+  bloodGroup     String
+  phone          String
+  department     String?
+  batch          String?
+  lastDonateDate DateTime?
+  isAvailable    Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([bloodGroup, isAvailable])
+}
+
+model CpProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  handle      String   @unique
+  displayName String?
+  batch       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SmartQuizAttempt {
+  id             String   @id @default(cuid())
+  userId         String
+  courseCode     String?
+  topic          String
+  score          Int
+  totalQuestions Int
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
