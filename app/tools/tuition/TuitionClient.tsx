@@ -36,6 +36,9 @@ export function TuitionClient() {
     busFee: busEnabled ? parseFloat(busFee) || 0 : 0,
   });
 
+  const clampedWaiver = Math.max(0, Math.min(100, parseFloat(waiverPercent) || 0));
+  const extraFees = Math.max(0, breakdown.grossTotal - breakdown.baseTuition);
+
   const showSecond = breakdown.installments.second > 0 || breakdown.installments.third > 0;
   const showThird = breakdown.installments.third > 0;
 
@@ -171,7 +174,8 @@ export function TuitionClient() {
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>
                 <strong>SEU Waiver Policy Reminder:</strong> Most SEU merit waivers require taking
-                at least <strong>12 credits</strong> per semester to stay active.
+                at least <strong>12 credits</strong> per semester to stay active. The estimate on
+                the right shows the hypothetical total if the waiver applies.
               </span>
             </div>
           )}
@@ -183,23 +187,21 @@ export function TuitionClient() {
             <p className="text-xs uppercase tracking-wider text-text-muted font-semibold">
               Total Payable This Semester
             </p>
-            <p className="text-3xl sm:text-4xl font-bold gradient-text">
+            <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text">
               {formatBdt(breakdown.netTotal)}
             </p>
-            <div className="space-y-1.5 pt-2 border-t border-border text-xs">
+            <div className="space-y-1.5 pt-2 border-t border-border text-xs tabular-nums">
               <div className="flex justify-between text-text-secondary">
                 <span>Base Tuition</span>
                 <span className="font-mono">{formatBdt(breakdown.baseTuition)}</span>
               </div>
               <div className="flex justify-between text-success">
-                <span>Waiver Savings ({parseFloat(waiverPercent) || 0}%)</span>
+                <span>Waiver Savings ({clampedWaiver}%)</span>
                 <span className="font-mono">-{formatBdt(breakdown.waiverDiscount)}</span>
               </div>
               <div className="flex justify-between text-text-secondary">
                 <span>Lab &amp; Extra Fees</span>
-                <span className="font-mono">
-                  {formatBdt((parseFloat(labFee) || 0) + (busEnabled ? parseFloat(busFee) || 0 : 0))}
-                </span>
+                <span className="font-mono">{formatBdt(extraFees)}</span>
               </div>
             </div>
           </div>

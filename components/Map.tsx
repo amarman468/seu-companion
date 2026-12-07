@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+
+import { useEffect, useMemo, useState } from "react";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { Crosshair } from "lucide-react";
 
 function createBusDivIcon(label: string) {
   const safeLabel = label.replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 8) || "BUS";
@@ -15,6 +17,36 @@ function createBusDivIcon(label: string) {
   });
 }
 
+function createStopDivIcon(index: number, color: string, isEnd: boolean) {
+  const safeColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#f59e0b";
+  const label = isEnd ? "SEU" : String(index + 1);
+  const size = isEnd ? 32 : 24;
+  return L.divIcon({
+    className: "seu-stop-marker",
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${isEnd ? "#1e3a5f" : safeColor};color:#ffffff;font-weight:800;font-size:${isEnd ? "10px" : "11px"};border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">${label}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  });
+}
+
+function createUserDivIcon() {
+  return L.divIcon({
+    className: "seu-user-marker",
+    html: `<div style="width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 0 0 4px rgba(37,99,235,0.28);"></div>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+  });
+}
+
+export interface RouteStopPin {
+  name: string;
+  time: string;
+  location?: string;
+  lat: number;
+  lng: number;
+}
+
 interface MapProps {
   locations: {
     id?: string;
@@ -24,16 +56,39 @@ interface MapProps {
     routeName?: string;
     speed?: number | null;
   }[];
+  routePolyline?: {
+    id: string;
+    color: string;
+    stops: RouteStopPin[];
+  } | null;
+  showLocateMe?: boolean;
+  heightClass?: string;
 }
 
-function MapAutoCenter({ locations }: { locations: MapProps["locations"] }) {
+function MapAutoCenter({
+  locations,
+  routePolyline,
+  userPos,
+}: {
+  locations: MapProps["locations"];
+  routePolyline?: MapProps["routePolyline"];
+  userPos: [number, number] | null;
+}) {
   const map = useMap();
   const routeSet = locations
     .map((location) => location.routeId)
     .sort()
     .join(",");
+  const polyId = routePolyline?.id ?? "";
 
   useEffect(() => {
+    if (routePolyline && routePolyline.stops.length > 1) {
+      const bounds = L.latLngBounds(
+        routePolyline.stops.map((s) => [s.lat, s.lng] as [number, number])
+      );
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+      return;
+    }
     if (locations.length === 1) {
       map.flyTo([locations[0].latitude, locations[0].longitude], 14, { animate: true });
     } else if (locations.length > 1) {
@@ -42,15 +97,27 @@ function MapAutoCenter({ locations }: { locations: MapProps["locations"] }) {
       );
       map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
     }
-    // Recenter when the set of active routes changes, not on every GPS coordinate refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSet, map]);
+  }, [routeSet, polyId, map]);
+
+  useEffect(() => {
+    if (userPos) {
+      map.flyTo(userPos, 14, { animate: true });
+    }
+  }, [userPos, map]);
+
   return null;
 }
 
-export default function Map({ locations }: MapProps) {
-  // Default center: SEU Permanent Campus (Tejgaon, Dhaka)
-  const defaultCenter: [number, number] = [23.7697, 90.4044];
+export default function Map({
+  locations,
+  routePolyline = null,
+  showLocateMe = false,
+  heightClass = "h-[280px] sm:h-[360px] lg:h-[420px]",
+}: MapProps) {
+  const defaultCenter: [number, number] = [23.7694, 90.4048];
+  const [userPos, setUserPos] = useState<[number, number] | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const validLocations = useMemo(
     () =>
@@ -66,7 +133,6 @@ export default function Map({ locations }: MapProps) {
     [locations]
   );
 
-  // Key icon cache by unique route IDs so polling new GPS coordinates never recreates DivIcons
   const routeKey = useMemo(
     () => Array.from(new Set(validLocations.map((l) => l.routeId))).sort().join(","),
     [validLocations]
@@ -81,10 +147,36 @@ export default function Map({ locations }: MapProps) {
     return map;
   }, [routeKey]);
 
+  const stopIcons = useMemo(() => {
+    if (!routePolyline) return [];
+    const total = routePolyline.stops.length;
+    return routePolyline.stops.map((_, idx) =>
+      createStopDivIcon(idx, routePolyline.color, idx === total - 1)
+    );
+  }, [routePolyline]);
+
   const fallbackIcon = useMemo(() => createBusDivIcon("BUS"), []);
+  const userIcon = useMemo(() => createUserDivIcon(), []);
+
+  const handleLocateMe = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserPos([pos.coords.latitude, pos.coords.longitude]);
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   return (
-    <div className="h-[280px] sm:h-[360px] lg:h-[420px] w-full rounded-xl overflow-hidden border border-border shadow-inner">
+    <div
+      className={`relative ${heightClass} w-full rounded-xl overflow-hidden border border-border shadow-inner`}
+    >
       <MapContainer
         center={defaultCenter}
         zoom={12}
@@ -94,7 +186,51 @@ export default function Map({ locations }: MapProps) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapAutoCenter locations={validLocations} />
+        <MapAutoCenter
+          locations={validLocations}
+          routePolyline={routePolyline}
+          userPos={userPos}
+        />
+
+        {routePolyline && routePolyline.stops.length > 1 && (
+          <>
+            <Polyline
+              positions={routePolyline.stops.map((s) => [s.lat, s.lng] as [number, number])}
+              pathOptions={{
+                color: routePolyline.color,
+                weight: 4.5,
+                opacity: 0.88,
+              }}
+            />
+            {routePolyline.stops.map((stop, idx) => (
+              <Marker
+                key={`${routePolyline.id}-${idx}-${stop.name}`}
+                position={[stop.lat, stop.lng]}
+                icon={stopIcons[idx]}
+              >
+                <Popup className="rounded-xl overflow-hidden">
+                  <div className="font-bold text-slate-900 text-xs">
+                    #{idx + 1} · {stop.name}
+                  </div>
+                  <div className="text-[11px] font-mono text-amber-700 font-semibold mt-0.5">
+                    Pickup: {stop.time}
+                  </div>
+                  {stop.location && (
+                    <div className="text-[11px] text-slate-600 mt-0.5">{stop.location}</div>
+                  )}
+                </Popup>
+              </Marker>
+            ))}
+          </>
+        )}
+
+        {userPos && (
+          <Marker position={userPos} icon={userIcon}>
+            <Popup>
+              <div className="font-semibold text-xs text-slate-900">Your Location</div>
+            </Popup>
+          </Marker>
+        )}
 
         {validLocations.map((loc, idx) => (
           <Marker
@@ -112,6 +248,20 @@ export default function Map({ locations }: MapProps) {
           </Marker>
         ))}
       </MapContainer>
+
+      {showLocateMe && (
+        <button
+          type="button"
+          onClick={handleLocateMe}
+          disabled={locating}
+          aria-label="Center map on my location"
+          title="Locate Me"
+          className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bg-card/95 border border-border text-xs font-semibold text-text-primary shadow-lg hover:border-accent disabled:opacity-50"
+        >
+          <Crosshair className={`w-3.5 h-3.5 text-accent ${locating ? "animate-spin" : ""}`} />
+          {locating ? "Locating..." : "Locate Me"}
+        </button>
+      )}
     </div>
   );
 }

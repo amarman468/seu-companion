@@ -593,7 +593,7 @@ export default function CGPAPage() {
         <div
           className={`p-3.5 rounded-xl border text-sm flex items-center gap-2.5 ${
             statusBanner.type === "success"
-              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
               : "bg-danger/10 border-danger/30 text-danger"
           }`}
         >
@@ -638,7 +638,7 @@ export default function CGPAPage() {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="6"
-                className="text-bg-card"
+                className="text-slate-200 dark:text-bg-card"
               />
               <circle
                 cx="48"
@@ -940,6 +940,7 @@ export default function CGPAPage() {
               </div>
               <button
                 onClick={() => setShowExportModal(false)}
+                aria-label="Close transcript modal"
                 className="p-1.5 rounded-lg hover:bg-bg-card text-text-muted hover:text-text-primary"
               >
                 <X className="w-5 h-5" />

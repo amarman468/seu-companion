@@ -11,6 +11,7 @@ import {
   Trophy,
   RotateCcw,
 } from "lucide-react";
+import { toast } from "sonner";
 import { getQuizHistory, saveQuizAttempt, type QuizHistoryItem } from "../actions";
 
 interface QuizQuestion {
@@ -27,25 +28,36 @@ const QUICK_TOPICS = [
   { code: "CSE361", topic: "Operating Systems: CPU Scheduling & Deadlocks" },
 ];
 
-export function SmartQuizPanel() {
-  const [courseCode, setCourseCode] = useState("");
-  const [topic, setTopic] = useState("");
+export function SmartQuizPanel({
+  initialCode = "",
+  initialTopic = "",
+}: {
+  initialCode?: string;
+  initialTopic?: string;
+}) {
+  const [courseCode, setCourseCode] = useState(initialCode);
+  const [topic, setTopic] = useState(initialTopic);
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">("medium");
   const [questionCount, setQuestionCount] = useState(5);
   const [fileAttachment, setFileAttachment] = useState<{ base64: string; name: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [savedOk, setSavedOk] = useState<boolean | null>(null);
 
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [history, setHistory] = useState<QuizHistoryItem[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     getQuizHistory()
       .then((res) => setHistory(res.data))
       .catch(() => {});
+    return () => {
+      abortRef.current?.abort();
+    };
   }, []);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -68,6 +80,7 @@ export function SmartQuizPanel() {
   };
 
   const generateQuiz = async (overrideTopic?: string, overrideCode?: string) => {
+    if (loading) return;
     const activeTopic = (overrideTopic ?? topic).trim();
     const activeCode = (overrideCode ?? courseCode).trim();
     if (!activeTopic) {
@@ -77,16 +90,22 @@ export function SmartQuizPanel() {
     if (overrideTopic) setTopic(activeTopic);
     if (overrideCode) setCourseCode(activeCode);
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError("");
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSavedOk(null);
 
     try {
       const res = await fetch("/api/ai/quiz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           topic: activeTopic,
           courseCode: activeCode || undefined,
@@ -97,31 +116,43 @@ export function SmartQuizPanel() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Failed to generate quiz.");
+        const msg = data.error || "Failed to generate quiz.";
+        setError(msg);
+        toast.error(msg);
       } else if (Array.isArray(data.questions)) {
         setQuestions(data.questions);
+        toast.success(`Generated ${data.questions.length} MCQs!`);
       }
-    } catch {
-      setError("Network error generating quiz.");
+    } catch (err) {
+      if ((err as Error)?.name !== "AbortError") {
+        setError("Network error generating quiz.");
+        toast.error("Network error generating quiz.");
+      }
     } finally {
+      abortRef.current = null;
       setLoading(false);
     }
   };
 
   const handleSubmitAnswers = async () => {
     setSubmitted(true);
-    const score = questions.reduce(
+    const computedScore = questions.reduce(
       (sum, q, idx) => sum + (answers[idx] === q.correctIndex ? 1 : 0),
       0
     );
     const saved = await saveQuizAttempt({
       courseCode: courseCode.trim() || undefined,
       topic: topic.trim(),
-      score,
+      score: computedScore,
       totalQuestions: questions.length,
     });
     if (saved.success && saved.data) {
+      setSavedOk(true);
       setHistory((prev) => [saved.data!, ...prev].slice(0, 20));
+      toast.success(`Quiz graded: ${computedScore}/${questions.length} saved to history!`);
+    } else {
+      setSavedOk(false);
+      toast.error(saved.error || "Graded locally, but could not save attempt.");
     }
   };
 
@@ -192,7 +223,7 @@ export function SmartQuizPanel() {
             {fileAttachment && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/15 text-accent text-xs">
                 {fileAttachment.name}
-                <button type="button" onClick={() => setFileAttachment(null)}>
+                <button type="button" onClick={() => setFileAttachment(null)} aria-label="Remove attachment">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -220,8 +251,9 @@ export function SmartQuizPanel() {
             <button
               key={item.topic}
               type="button"
+              disabled={loading}
               onClick={() => generateQuiz(item.topic, item.code)}
-              className="text-[11px] px-2.5 py-1 rounded-lg border border-border bg-bg-dark/40 text-text-secondary hover:border-accent hover:text-accent transition-colors"
+              className="text-[11px] px-2.5 py-1 rounded-lg border border-border bg-bg-dark/40 text-text-secondary hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
             >
               <strong className="font-mono">{item.code}</strong> · {item.topic}
             </button>
@@ -244,7 +276,9 @@ export function SmartQuizPanel() {
                     {Math.round((score / questions.length) * 100)}%)
                   </p>
                   <p className="text-xs text-text-secondary">
-                    Attempt saved to your quiz progress history below.
+                    {savedOk === false
+                      ? "Score calculated locally (could not sync to history)."
+                      : "Attempt saved to your quiz progress history below."}
                   </p>
                 </div>
               </div>

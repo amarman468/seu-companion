@@ -120,9 +120,14 @@ export const { handlers, auth } = NextAuth({
         const lookupEmail = user.email?.trim().toLowerCase();
         if (lookupId || lookupEmail) {
           const existing = await prisma.user.findFirst({
-            where: lookupId
-              ? { id: lookupId }
-              : { email: { equals: lookupEmail!, mode: "insensitive" } },
+            where: {
+              OR: [
+                ...(lookupId ? [{ id: lookupId }] : []),
+                ...(lookupEmail
+                  ? [{ email: { equals: lookupEmail, mode: "insensitive" as const } }]
+                  : []),
+              ],
+            },
             select: { isBanned: true },
           });
           if (existing?.isBanned) {

@@ -15,14 +15,17 @@ const quizRequestSchema = z.object({
   fileBase64: z.string().optional(),
 });
 
-const quizResponseSchema = z.array(
-  z.object({
-    question: z.string().min(5),
-    options: z.array(z.string().min(1)).length(4),
-    correctIndex: z.number().int().min(0).max(3),
-    explanation: z.string().min(3),
-  })
-);
+const quizResponseSchema = z
+  .array(
+    z.object({
+      question: z.string().trim().min(5).max(1000),
+      options: z.array(z.string().trim().min(1).max(400)).length(4),
+      correctIndex: z.number().int().min(0).max(3),
+      explanation: z.string().trim().min(3).max(1000),
+    })
+  )
+  .min(1)
+  .max(10);
 
 function parseQuizAttachment(
   fileBase64: string
@@ -34,8 +37,12 @@ function parseQuizAttachment(
   }
   if (fileBase64.startsWith("data:application/pdf;base64,")) {
     const raw = fileBase64.slice("data:application/pdf;base64,".length).replace(/\s/g, "");
-    if (!raw || !/^[A-Za-z0-9+/=]+$/.test(raw)) {
-      return { ok: false, error: "Invalid PDF attachment" };
+    if (
+      !raw ||
+      !/^[A-Za-z0-9+/=]+$/.test(raw) ||
+      raw.length > Math.ceil(MAX_VALIDATION_PHOTO_BYTES / 3) * 4 + 4
+    ) {
+      return { ok: false, error: "Invalid or oversized PDF attachment (max 3MB)" };
     }
     const buf = Buffer.from(raw, "base64");
     if (
@@ -124,6 +131,9 @@ Return ONLY a valid raw JSON array (no markdown fences, no commentary) matching 
     const response = await genAI.models.generateContent({
       model,
       contents: [{ role: "user", parts }],
+      config: {
+        responseMimeType: "application/json",
+      },
     });
 
     const rawText = (response.text || "").trim();
@@ -144,7 +154,14 @@ Return ONLY a valid raw JSON array (no markdown fences, no commentary) matching 
           { status: 502 }
         );
       }
-      json = JSON.parse(cleaned.slice(start, end + 1));
+      try {
+        json = JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return NextResponse.json(
+          { error: "AI returned malformed quiz JSON. Please try again." },
+          { status: 502 }
+        );
+      }
     }
 
     const validated = quizResponseSchema.safeParse(json);
@@ -155,7 +172,7 @@ Return ONLY a valid raw JSON array (no markdown fences, no commentary) matching 
       );
     }
 
-    return NextResponse.json({ questions: validated.data });
+    return NextResponse.json({ questions: validated.data.slice(0, questionCount) });
   } catch (err) {
     console.error("Smart quiz API error:", err);
     return NextResponse.json({ error: "Failed to generate quiz right now." }, { status: 500 });

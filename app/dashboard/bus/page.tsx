@@ -41,10 +41,7 @@ interface CrowdBusUpdate {
 const VALID_ROUTE_IDS = new Set(["all", ...SEU_BUS_SCHEDULES.map((r) => r.id)]);
 
 export default function BusPage() {
-  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">(() => {
-    const { hour } = getDhakaNow();
-    return hour < 6 || hour >= 23 ? "schedules" : "tracker";
-  });
+  const [activeTab, setActiveTab] = useState<"tracker" | "schedules">("tracker");
 
   const [updates, setUpdates] = useState<LiveBusLocation[]>([]);
   const [crowdUpdates, setCrowdUpdates] = useState<CrowdBusUpdate[]>([]);
@@ -67,10 +64,14 @@ export default function BusPage() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const { hour } = getDhakaNow();
+    if (hour < 6 || hour >= 23) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveTab("schedules");
+    }
     try {
       const savedTrackerRoute = localStorage.getItem("seu_tracker_route");
       if (savedTrackerRoute && VALID_ROUTE_IDS.has(savedTrackerRoute)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setTrackerRouteId(savedTrackerRoute);
       }
     } catch {
@@ -466,6 +467,7 @@ export default function BusPage() {
                 <h2 className="text-lg font-bold">Report Bus Sighting</h2>
                 <button
                   onClick={() => setShowReportModal(false)}
+                  aria-label="Close report modal"
                   className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
@@ -540,7 +542,7 @@ export default function BusPage() {
                 <button
                   type="submit"
                   disabled={isReporting}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isReporting ? "Submitting..." : "Share Live Update"}

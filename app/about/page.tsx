@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { GraduationCap, ShieldCheck, Sparkles, Heart, ArrowRight } from "lucide-react";
+import { PublicNavbar } from "@/components/PublicNavbar";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SITE_URL } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "About SEU Companion",
+  description:
+    "Learn about SEU Companion — the 100% free, student-built academic & campus platform for Southeast University (SEU), Dhaka.",
+  alternates: { canonical: "/about" },
+  openGraph: { url: `${SITE_URL}/about` },
+};
+
+export default function AboutPage() {
+  return (
+    <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
+      <PublicNavbar />
+      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8">
+        <div className="space-y-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/15 text-accent text-xs font-semibold">
+            <GraduationCap className="w-3.5 h-3.5" /> Built by SEU Students, for SEU Students
+          </span>
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
+            About <span className="gradient-text">SEU Companion</span>
+          </h1>
+          <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
+            SEU Companion is an independent, community-driven web platform built to simplify daily
+            academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). Every
+            calculator, PDF export, and campus utility is 100% free with zero paywalls.
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-4">
+          {[
+            {
+              icon: Sparkles,
+              title: "100% Free Forever",
+              desc: "No premium tiers, no watermarks, and no paywalled PDF downloads—every feature stays free for students.",
+            },
+            {
+              icon: ShieldCheck,
+              title: "Privacy-First",
+              desc: "Calculators work locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
+            },
+            {
+              icon: Heart,
+              title: "Full-Stack Cloud",
+              desc: "Optional free accounts unlock synced routines, UMS screenshot OCR, AI Smart Quizzes, live bus GPS, and faculty reviews.",
+            },
+          ].map((item) => (
+            <div key={item.title} className="glass-card p-5 space-y-2.5">
+              <item.icon className="w-5 h-5 text-accent" />
+              <h2 className="text-sm font-bold text-text-primary">{item.title}</h2>
+              <p className="text-xs text-text-secondary leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="glass-card p-6 space-y-3 text-sm text-text-secondary leading-relaxed">
+          <h2 className="text-base font-bold text-text-primary">Disclaimer &amp; Official Notice</h2>
+          <p>
+            SEU Companion is an unofficial student project and is not formally affiliated with the
+            Southeast University administration. Always cross-verify official exam dates, billing
+            ledgers, and advising rules on{" "}
+            <a
+              href="https://ums.seu.edu.bd/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
+              ums.seu.edu.bd
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://www.seu.edu.bd/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
+              seu.edu.bd
+            </a>
+            .
+          </p>
+          <div className="pt-2 flex flex-wrap gap-3">
+            <Link
+              href="/tools"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold"
+            >
+              Explore All 13 Tools <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/privacy"
+              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent"
+            >
+              Read Privacy Policy
+            </Link>
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

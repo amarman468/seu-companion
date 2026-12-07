@@ -82,7 +82,24 @@ export default function AIAssistantPage() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
+  const [initialQuizCode, setInitialQuizCode] = useState("");
+  const [initialQuizTopic, setInitialQuizTopic] = useState("");
+
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("tab");
+      const code = params.get("code")?.trim() || "";
+      const topic = params.get("topic")?.trim() || "";
+      if (tab === "quiz" || code || topic) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (tab === "quiz") setStudioMode("quiz");
+        if (code) setInitialQuizCode(code);
+        if (topic) setInitialQuizTopic(topic);
+      }
+    } catch {
+      // Ignore URL parsing issues
+    }
     return () => {
       abortControllerRef.current?.abort();
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -297,7 +314,11 @@ export default function AIAssistantPage() {
       </div>
 
       {studioMode === "quiz" ? (
-        <SmartQuizPanel />
+        <SmartQuizPanel
+          key={`${initialQuizCode}|${initialQuizTopic}`}
+          initialCode={initialQuizCode}
+          initialTopic={initialQuizTopic}
+        />
       ) : (
         <>
       {/* Chat Area */}
@@ -353,7 +374,7 @@ export default function AIAssistantPage() {
                   }`}
                 >
                   {message.attachment && (
-                    <div className="max-w-full sm:max-w-xs rounded-xl overflow-hidden border border-white/10 relative">
+                    <div className="max-w-full sm:max-w-xs rounded-xl overflow-hidden border border-border relative">
                       {message.attachment.type.startsWith("image/") ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -371,7 +392,7 @@ export default function AIAssistantPage() {
                   )}
                   {message.content && (
                     <div
-                      className={`text-sm whitespace-pre-wrap break-words overflow-x-auto leading-relaxed prose prose-invert prose-sm max-w-none ${
+                      className={`text-sm whitespace-pre-wrap break-words overflow-x-auto leading-relaxed max-w-none ${
                         message.isError ? "text-danger" : "text-text-primary"
                       }`}
                     >
@@ -477,7 +498,8 @@ export default function AIAssistantPage() {
             <span className="text-xs truncate text-text-primary">{attachment.name}</span>
             <button
               onClick={() => setAttachment(null)}
-              className="p-1 hover:bg-white/10 rounded-full transition-colors ml-1 text-text-muted hover:text-danger flex-shrink-0"
+              aria-label="Remove attachment"
+              className="p-1 hover:bg-bg-card-hover rounded-full transition-colors ml-1 text-text-muted hover:text-danger flex-shrink-0"
             >
               <X className="w-3 h-3" />
             </button>
@@ -494,6 +516,7 @@ export default function AIAssistantPage() {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
+            aria-label="Attach image or PDF"
             className="p-2.5 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all flex-shrink-0"
             title="Attach image or PDF (max 3MB)"
           >
@@ -519,7 +542,8 @@ export default function AIAssistantPage() {
           <button
             onClick={() => handleSend()}
             disabled={(!input.trim() && !attachment) || isLoading}
-            className="p-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
+            aria-label="Send message"
+            className="p-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
           >
             <Send className="w-5 h-5" />
           </button>

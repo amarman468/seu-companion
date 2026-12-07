@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import {
   Compass,
@@ -14,24 +14,53 @@ import {
   ShieldAlert,
   Clock,
   Globe,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Search,
 } from "lucide-react";
+import { toast } from "sonner";
 
 type HubTab = "calendar" | "portals" | "contacts" | "campus";
 
-const ACADEMIC_MILESTONES = [
-  { semester: "Spring", date: "Jan – Feb", details: "Course Advising, Registration & Classes Begin", critical: false },
-  { semester: "Spring", date: "Mid Feb", details: "1st Installment Tuition Payment Deadline (40%)", critical: true },
-  { semester: "Spring", date: "Early Mar", details: "Midterm Examinations & 2nd Installment (30%)", critical: true },
-  { semester: "Spring", date: "Mid Apr", details: "Final Examinations & 3rd Installment Clearance", critical: true },
-  { semester: "Summer", date: "May – Jun", details: "Summer Course Advising & Classes Begin", critical: false },
-  { semester: "Summer", date: "Mid Jun", details: "1st Installment Tuition Payment Deadline (40%)", critical: true },
-  { semester: "Summer", date: "Mid Jul", details: "Midterm Examinations & 2nd Installment (30%)", critical: true },
-  { semester: "Summer", date: "Late Aug", details: "Final Examinations & Grade Submission", critical: true },
-  { semester: "Fall", date: "Sep – Oct", details: "Fall Course Advising, Registration & Classes Begin", critical: false },
-  { semester: "Fall", date: "Mid Oct", details: "1st Installment Tuition Payment Deadline (40%)", critical: true },
-  { semester: "Fall", date: "Early Nov", details: "Midterm Examinations & 2nd Installment (30%)", critical: true },
-  { semester: "Fall", date: "Mid Dec", details: "Final Examinations & Semester Closing", critical: true },
-];
+interface CalendarEventItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  semester: "Spring" | "Summer" | "Fall";
+  title: string;
+  category: "Academic" | "Payment" | "Exam" | "Holiday";
+  critical?: boolean;
+}
+
+function buildTrimesterEvents(year: number): CalendarEventItem[] {
+  return [
+    // Spring Term
+    { id: `${year}-sp-1`, date: `${year}-01-12`, semester: "Spring", title: "Spring Course Advising & Registration", category: "Academic" },
+    { id: `${year}-sp-2`, date: `${year}-01-18`, semester: "Spring", title: "Spring Classes Begin", category: "Academic" },
+    { id: `${year}-sp-3`, date: `${year}-02-15`, semester: "Spring", title: "1st Installment Tuition Deadline (40%)", category: "Payment", critical: true },
+    { id: `${year}-sp-4`, date: `${year}-02-21`, semester: "Spring", title: "International Mother Language Day (Holiday)", category: "Holiday" },
+    { id: `${year}-sp-5`, date: `${year}-03-08`, semester: "Spring", title: "Spring Midterm Examinations Begin", category: "Exam", critical: true },
+    { id: `${year}-sp-6`, date: `${year}-03-20`, semester: "Spring", title: "2nd Installment Tuition Deadline (30%)", category: "Payment", critical: true },
+    { id: `${year}-sp-7`, date: `${year}-03-26`, semester: "Spring", title: "Independence Day of Bangladesh (Holiday)", category: "Holiday" },
+    { id: `${year}-sp-8`, date: `${year}-04-14`, semester: "Spring", title: "Pahela Baishakh — Bengali New Year (Holiday)", category: "Holiday" },
+    { id: `${year}-sp-9`, date: `${year}-04-20`, semester: "Spring", title: "Spring Final Examinations & 3rd Installment Clearance", category: "Exam", critical: true },
+    // Summer Term
+    { id: `${year}-su-1`, date: `${year}-05-10`, semester: "Summer", title: "Summer Course Advising & Registration", category: "Academic" },
+    { id: `${year}-su-2`, date: `${year}-05-18`, semester: "Summer", title: "Summer Classes Begin", category: "Academic" },
+    { id: `${year}-su-3`, date: `${year}-06-15`, semester: "Summer", title: "1st Installment Tuition Deadline (40%)", category: "Payment", critical: true },
+    { id: `${year}-su-4`, date: `${year}-07-12`, semester: "Summer", title: "Summer Midterm Examinations Begin", category: "Exam", critical: true },
+    { id: `${year}-su-5`, date: `${year}-07-25`, semester: "Summer", title: "2nd Installment Tuition Deadline (30%)", category: "Payment", critical: true },
+    { id: `${year}-su-6`, date: `${year}-08-22`, semester: "Summer", title: "Summer Final Examinations & Grade Submission", category: "Exam", critical: true },
+    // Fall Term
+    { id: `${year}-fa-1`, date: `${year}-09-12`, semester: "Fall", title: "Fall Course Advising & Registration", category: "Academic" },
+    { id: `${year}-fa-2`, date: `${year}-09-20`, semester: "Fall", title: "Fall Classes Begin", category: "Academic" },
+    { id: `${year}-fa-3`, date: `${year}-10-15`, semester: "Fall", title: "1st Installment Tuition Deadline (40%)", category: "Payment", critical: true },
+    { id: `${year}-fa-4`, date: `${year}-11-08`, semester: "Fall", title: "Fall Midterm Examinations Begin", category: "Exam", critical: true },
+    { id: `${year}-fa-5`, date: `${year}-11-22`, semester: "Fall", title: "2nd Installment Tuition Deadline (30%)", category: "Payment", critical: true },
+    { id: `${year}-fa-6`, date: `${year}-12-16`, semester: "Fall", title: "Victory Day of Bangladesh (Holiday)", category: "Holiday" },
+    { id: `${year}-fa-7`, date: `${year}-12-19`, semester: "Fall", title: "Fall Final Examinations & Semester Closing", category: "Exam", critical: true },
+  ];
+}
 
 const OFFICIAL_PORTALS = [
   {
@@ -65,10 +94,10 @@ const OFFICIAL_PORTALS = [
     tag: "Library",
   },
   {
-    name: "SEU Companion Live Bus Tracker",
-    desc: "Real-time GPS tracking and route schedules for Tejgaon permanent campus",
-    url: "/dashboard/bus",
-    tag: "Internal",
+    name: "SEU Bus Routes & Interactive Map",
+    desc: "Explore all 8 Dhaka shuttle routes, pickup times, and Tejgaon drop-off map — no sign-in needed",
+    url: "/tools/bus",
+    tag: "Public Map",
     internal: true,
   },
 ];
@@ -118,28 +147,150 @@ const CAMPUS_FACILITIES = [
   { title: "GPS Coordinates", desc: "23.7694° N, 90.4048° E (Near Nabisco / Love Road)" },
   { title: "Computing & Engineering Labs", desc: "Dedicated CSE programming, networking, VLSI, circuits, and textile labs" },
   { title: "Central Library & Study Zones", desc: "Quiet reading areas, group study spaces, and digital journal access" },
-  { title: "Student Shuttle Network", desc: "6+ Dhaka shuttle routes connecting Azimpur, Mirpur, Uttara, Tongi, and Signboard to Tejgaon" },
+  { title: "Student Shuttle Network", desc: "8 Dhaka shuttle routes connecting Azimpur, Mirpur, Uttara, Tongi, Signboard, Bosila & Nilkhet to Tejgaon" },
   { title: "Prayer Room & Cafeteria", desc: "Dedicated prayer facilities and multi-floor student cafeteria on campus" },
 ];
+
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function exportIcsCalendar(events: CalendarEventItem[], year: number) {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//SEU Companion//Academic Calendar//EN",
+    "CALSCALE:GREGORIAN",
+  ];
+  for (const ev of events) {
+    const dt = ev.date.replace(/-/g, "");
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${ev.id}@seu-companion.vercel.app`,
+      `DTSTART;VALUE=DATE:${dt}`,
+      `SUMMARY:[SEU ${ev.semester}] ${ev.title}`,
+      `DESCRIPTION:${ev.category} milestone for Southeast University (${ev.semester} ${year})`,
+      "END:VEVENT"
+    );
+  }
+  lines.push("END:VCALENDAR");
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `SEU_Academic_Calendar_${year}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast.success(`Downloaded SEU ${year} calendar (.ics) for Google / Apple Calendar!`);
+}
 
 export function SeuHubClient() {
   const [tab, setTab] = useState<HubTab>("calendar");
   const [semFilter, setSemFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [viewYear, setViewYear] = useState(2026);
+  const [viewMonth, setViewMonth] = useState(0); // 0-indexed
+  const [todayIso, setTodayIso] = useState("");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
-  const filteredMilestones = ACADEMIC_MILESTONES.filter(
-    (m) => semFilter === "ALL" || m.semester === semFilter
+  useEffect(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const d = String(now.getDate()).padStart(2, "0");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setViewYear(y);
+    setViewMonth(m);
+    setTodayIso(`${y}-${String(m + 1).padStart(2, "0")}-${d}`);
+  }, []);
+
+  const allEvents = useMemo(() => buildTrimesterEvents(viewYear), [viewYear]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, CalendarEventItem[]>();
+    for (const ev of allEvents) {
+      const list = map.get(ev.date) ?? [];
+      list.push(ev);
+      map.set(ev.date, list);
+    }
+    return map;
+  }, [allEvents]);
+
+  const filteredEvents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allEvents.filter((m) => {
+      if (semFilter !== "ALL" && m.semester !== semFilter) return false;
+      if (
+        q &&
+        !m.title.toLowerCase().includes(q) &&
+        !m.category.toLowerCase().includes(q) &&
+        !m.semester.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [allEvents, semFilter, search]);
+
+  const calendarCells = useMemo(() => {
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const cells: Array<{ day: number | null; iso: string | null }> = [];
+    for (let i = 0; i < firstDay; i++) cells.push({ day: null, iso: null });
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      cells.push({ day, iso });
+    }
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  const monthHeading = useMemo(
+    () =>
+      new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
+        month: "long",
+        year: "numeric",
+      }),
+    [viewYear, viewMonth]
   );
+
+  const selectedDayEvents = selectedDate ? eventsByDate.get(selectedDate) ?? [] : [];
+
+  const goPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const goNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const goToday = () => {
+    const now = new Date();
+    setViewYear(now.getFullYear());
+    setViewMonth(now.getMonth());
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setSelectedDate(iso);
+  };
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-          <Compass className="w-3.5 h-3.5" /> Official Southeast University Reference Hub
+          <Compass className="w-3.5 h-3.5" /> Interactive Southeast University Reference Hub
         </span>
         <h1 className="text-2xl sm:text-4xl font-bold">SEU Quick Hub</h1>
         <p className="text-sm text-text-secondary mt-1">
-          Academic calendar milestones, official UMS/Library links, department contacts, and Tejgaon
-          permanent campus guide—all in one place.
+          Interactive monthly academic calendar with .ics export, official UMS/Library links,
+          department contacts, and Tejgaon permanent campus guide.
         </p>
       </div>
 
@@ -169,46 +320,212 @@ export function SeuHubClient() {
         ))}
       </div>
 
-      {/* Tab 1: Academic Calendar */}
+      {/* Tab 1: Interactive Monthly Academic Calendar */}
       {tab === "calendar" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-text-secondary">
-              Standard SEU trimester schedule milestones (confirm exact dates each term on UMS /
-              seu.edu.bd).
-            </p>
-            <div className="flex gap-1.5">
-              {["ALL", "Spring", "Summer", "Fall"].map((s) => (
+        <div className="space-y-5">
+          <div className="grid lg:grid-cols-12 gap-5 items-start">
+            {/* Monthly Grid */}
+            <div className="lg:col-span-7 glass-card p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-text-primary">{monthHeading}</h2>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={goToday}
+                    className="px-2.5 py-1 rounded-lg border border-border text-[11px] font-semibold text-text-secondary hover:text-accent hover:border-accent"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goPrevMonth}
+                    aria-label="Previous month"
+                    className="p-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNextMonth}
+                    aria-label="Next month"
+                    className="p-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase text-text-muted">
+                {WEEKDAY_LABELS.map((w) => (
+                  <div key={w} className="py-1">
+                    {w}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {calendarCells.map((cell, idx) => {
+                  if (!cell.day || !cell.iso) {
+                    return <div key={`empty-${idx}`} className="aspect-square" />;
+                  }
+                  const dayEvents = eventsByDate.get(cell.iso) ?? [];
+                  const isToday = cell.iso === todayIso;
+                  const isSelected = cell.iso === selectedDate;
+                  const hasCritical = dayEvents.some((e) => e.critical);
+                  const hasHoliday = dayEvents.some((e) => e.category === "Holiday");
+
+                  return (
+                    <button
+                      key={cell.iso}
+                      type="button"
+                      onClick={() => setSelectedDate(cell.iso)}
+                      className={`aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-all border ${
+                        isSelected
+                          ? "bg-accent text-slate-950 border-accent font-bold"
+                          : isToday
+                            ? "border-accent/60 bg-accent/10 text-accent font-bold"
+                            : dayEvents.length > 0
+                              ? "border-border bg-bg-dark/60 text-text-primary hover:border-accent/50 font-semibold"
+                              : "border-transparent text-text-secondary hover:bg-bg-card-hover"
+                      }`}
+                    >
+                      <span>{cell.day}</span>
+                      {dayEvents.length > 0 && (
+                        <span className="flex gap-0.5">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isSelected
+                                ? "bg-slate-950"
+                                : hasCritical
+                                  ? "bg-danger"
+                                  : hasHoliday
+                                    ? "bg-success"
+                                    : "bg-accent"
+                            }`}
+                          />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-[11px] text-text-muted">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-danger" /> Exam / Tuition
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-accent" /> Academic
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-success" /> Holiday
+                  </span>
+                </div>
                 <button
-                  key={s}
                   type="button"
-                  onClick={() => setSemFilter(s)}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                    semFilter === s
-                      ? "bg-accent/15 border-accent text-accent"
-                      : "border-border text-text-muted hover:text-text-primary"
-                  }`}
+                  onClick={() => exportIcsCalendar(filteredEvents, viewYear)}
+                  className="inline-flex items-center gap-1 text-accent font-semibold hover:underline"
                 >
-                  {s === "ALL" ? "All Semesters" : s}
+                  <Download className="w-3.5 h-3.5" /> Export .ics
                 </button>
-              ))}
+              </div>
+            </div>
+
+            {/* Selected Day + Filters */}
+            <div className="lg:col-span-5 space-y-4">
+              {selectedDate && (
+                <div className="glass-card p-4 border-accent/40 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-accent">
+                    Selected Date · {selectedDate}
+                  </p>
+                  {selectedDayEvents.length === 0 ? (
+                    <p className="text-xs text-text-secondary">
+                      No scheduled SEU milestone on this date. Confirm live notices on{" "}
+                      <a
+                        href="https://www.seu.edu.bd/notice"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent underline"
+                      >
+                        seu.edu.bd/notice
+                      </a>
+                      .
+                    </p>
+                  ) : (
+                    selectedDayEvents.map((ev) => (
+                      <div key={ev.id} className="p-2.5 rounded-xl bg-bg-dark/60 border border-border">
+                        <span className="text-[10px] font-bold uppercase text-accent">
+                          {ev.semester} · {ev.category}
+                        </span>
+                        <p className="text-sm font-semibold text-text-primary">{ev.title}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              <div className="glass-card p-4 space-y-3">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search deadlines, exams, holidays..."
+                    className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {["ALL", "Spring", "Summer", "Fall"].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSemFilter(s)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                        semFilter === s
+                          ? "bg-accent/15 border-accent text-accent"
+                          : "border-border text-text-muted hover:text-text-primary"
+                      }`}
+                    >
+                      {s === "ALL" ? "All Terms" : s}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-text-muted">
+                  Standard SEU trimester dates for {viewYear}. Confirm term-specific circulars on
+                  UMS.
+                </p>
+              </div>
             </div>
           </div>
 
+          {/* Full Milestone List */}
           <div className="grid sm:grid-cols-2 gap-3">
-            {filteredMilestones.map((m, i) => (
-              <div
-                key={i}
-                className={`glass-card p-4 border-l-4 ${
-                  m.critical ? "border-l-danger" : "border-l-accent"
+            {filteredEvents.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  const [y, mo] = m.date.split("-").map(Number);
+                  setViewYear(y);
+                  setViewMonth(mo - 1);
+                  setSelectedDate(m.date);
+                }}
+                className={`text-left glass-card p-4 border-l-4 ${
+                  m.critical
+                    ? "border-l-danger"
+                    : m.category === "Holiday"
+                      ? "border-l-success"
+                      : "border-l-accent"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
-                    {m.semester} Term
+                    {m.semester} · {m.category}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full ${
+                    className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full ${
                       m.critical
                         ? "bg-danger/15 text-danger"
                         : "bg-bg-dark/60 text-text-secondary"
@@ -217,8 +534,8 @@ export function SeuHubClient() {
                     <Clock className="w-3 h-3" /> {m.date}
                   </span>
                 </div>
-                <p className="text-sm font-medium text-text-primary">{m.details}</p>
-              </div>
+                <p className="text-sm font-medium text-text-primary">{m.title}</p>
+              </button>
             ))}
           </div>
         </div>

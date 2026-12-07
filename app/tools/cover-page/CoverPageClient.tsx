@@ -1,8 +1,18 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { FileSpreadsheet, Printer, RotateCcw, GraduationCap } from "lucide-react";
+import {
+  FileSpreadsheet,
+  Printer,
+  RotateCcw,
+  Download,
+  Upload,
+  X,
+  Loader2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { SEU_DEPARTMENTS, SEU_PROGRAMS } from "@/lib/constants";
+import { downloadCoverPagePdf, type CoverTemplateKey } from "@/lib/pdf-export";
 
 export interface FacultyOption {
   name: string;
@@ -26,16 +36,56 @@ interface CoverData {
 
 const PROFILE_STORAGE_KEY = "seu_coverpage_student_v1";
 
-function todayFormatted(): string {
+function todayDhakaFormatted(): string {
   return new Date().toLocaleDateString("en-GB", {
+    timeZone: "Asia/Dhaka",
     day: "2-digit",
     month: "long",
     year: "numeric",
   });
 }
 
+function SeuAcademicCrest({ size = 76 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 120 120"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Southeast University Academic Crest"
+    >
+      <circle cx="60" cy="60" r="56" fill="#f8fafc" stroke="#1e3a5f" strokeWidth="4" />
+      <circle cx="60" cy="60" r="48" stroke="#d97706" strokeWidth="1.75" strokeDasharray="3 2" />
+      <path d="M60 22L92 36L60 50L28 36L60 22Z" fill="#1e3a5f" />
+      <path d="M38 43V57C38 63 48 68 60 68C72 68 82 63 82 57V43L60 53L38 43Z" fill="#2d5a8e" />
+      <line x1="88" y1="38" x2="88" y2="56" stroke="#d97706" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="88" cy="58" r="3" fill="#d97706" />
+      <text
+        x="60"
+        y="91"
+        textAnchor="middle"
+        fill="#1e3a5f"
+        fontSize="18"
+        fontWeight="800"
+        fontFamily="serif"
+        letterSpacing="2"
+      >
+        SEU
+      </text>
+    </svg>
+  );
+}
+
+const TEMPLATES: Array<{ key: CoverTemplateKey; label: string }> = [
+  { key: "classic", label: "Classic" },
+  { key: "modern", label: "Modern" },
+  { key: "minimal", label: "Minimal" },
+  { key: "lab", label: "Lab Report" },
+];
+
 export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOption[] }) {
-  const [template, setTemplate] = useState<"classic" | "modern">("classic");
+  const [template, setTemplate] = useState<CoverTemplateKey>("classic");
   const [data, setData] = useState<CoverData>({
     taskType: "Assignment",
     taskTitle: "Assignment 01: Normalization & ER Modeling",
@@ -46,14 +96,18 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
     program: "B.Sc in CSE",
     department: "Computer Science & Engineering",
     semester: "Fall 2026",
-    submissionDate: todayFormatted(),
+    submissionDate: "",
     studentName: "",
     studentCode: "",
   });
+  const [customLogo, setCustomLogo] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const idInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const today = todayDhakaFormatted();
     try {
       const saved = localStorage.getItem(PROFILE_STORAGE_KEY);
       if (saved) {
@@ -61,14 +115,17 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setData((prev) => ({
           ...prev,
-          studentName: typeof parsed.studentName === "string" ? parsed.studentName : prev.studentName,
-          studentCode: typeof parsed.studentCode === "string" ? parsed.studentCode : prev.studentCode,
-          program: typeof parsed.program === "string" ? parsed.program : prev.program,
-          department: typeof parsed.department === "string" ? parsed.department : prev.department,
+          submissionDate: prev.submissionDate || today,
+          studentName: typeof parsed?.studentName === "string" ? parsed.studentName : prev.studentName,
+          studentCode: typeof parsed?.studentCode === "string" ? parsed.studentCode : prev.studentCode,
+          program: typeof parsed?.program === "string" ? parsed.program : prev.program,
+          department: typeof parsed?.department === "string" ? parsed.department : prev.department,
         }));
+      } else {
+        setData((prev) => ({ ...prev, submissionDate: prev.submissionDate || today }));
       }
     } catch {
-      // Ignore storage errors
+      setData((prev) => ({ ...prev, submissionDate: prev.submissionDate || today }));
     }
     setHydrated(true);
   }, []);
@@ -135,6 +192,43 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
     }));
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      toast.error("Please upload a PNG or JPEG logo image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      toast.error("Logo must be under 1.5MB.");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setCustomLogo(reader.result);
+        toast.success("Custom university logo applied!");
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleDownloadPdf = async () => {
+    setExporting(true);
+    try {
+      await downloadCoverPagePdf(data, template, customLogo);
+      toast.success("Vector A4 PDF downloaded!");
+    } catch (err) {
+      console.error("Cover page PDF error:", err);
+      toast.error("Direct PDF failed — try Save / Print PDF.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const clearSavedStudent = () => {
     try {
       localStorage.removeItem(PROFILE_STORAGE_KEY);
@@ -142,52 +236,67 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
       // Ignore
     }
     setData((prev) => ({ ...prev, studentName: "", studentCode: "" }));
+    toast.info("Cleared saved student profile.");
   };
 
   return (
     <div className="space-y-6">
       {/* Header (hidden on print) */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-            <FileSpreadsheet className="w-3.5 h-3.5" /> Vector A4 PDF Export · 318 SEU Faculty Autofill
+            <FileSpreadsheet className="w-3.5 h-3.5" /> 100% Free Direct Vector A4 PDF · 318 SEU
+            Faculty Autofill
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Cover Page Generator</h1>
           <p className="text-sm text-text-secondary mt-1">
-            Generate print-ready Assignment or Lab Report cover pages. Your student profile is
-            remembered automatically on this device.
+            Generate print-ready Assignment, Lab Report, or Project cover pages in 4 academic
+            templates. Zero paywalls, instant direct PDF download.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1">
-            {(["classic", "modern"] as const).map((t) => (
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          <div className="inline-flex flex-wrap rounded-xl border border-border bg-bg-card p-1">
+            {TEMPLATES.map((t) => (
               <button
-                key={t}
+                key={t.key}
                 type="button"
-                onClick={() => setTemplate(t)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                  template === t
+                onClick={() => setTemplate(t.key)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  template === t.key
                     ? "bg-accent text-slate-950"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
-                {t}
+                {t.label}
               </button>
             ))}
           </div>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95"
+            disabled={exporting}
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
           >
-            <Printer className="w-4 h-4" /> Save / Print PDF
+            {exporting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            Download PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print
           </button>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
+      <div className="grid lg:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Form (hidden on print) */}
-        <div className="no-print lg:col-span-5 glass-card p-5 space-y-4">
+        <div className="no-print lg:col-span-5 glass-card p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-xs text-text-muted">Document Type</span>
@@ -234,7 +343,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 value={data.courseCode}
                 onChange={(e) => setData((p) => ({ ...p, courseCode: e.target.value }))}
                 placeholder="CSE384.2"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary font-mono"
               />
             </label>
             <label className="col-span-2 block">
@@ -272,7 +381,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 value={data.facultyInitial}
                 onChange={(e) => setData((p) => ({ ...p, facultyInitial: e.target.value }))}
                 placeholder="e.g. RIC"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase font-mono"
               />
             </label>
           </div>
@@ -308,15 +417,44 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
             </label>
           </div>
 
-          <label className="block">
-            <span className="text-xs text-text-muted">Submission Date</span>
-            <input
-              type="text"
-              value={data.submissionDate}
-              onChange={(e) => setData((p) => ({ ...p, submissionDate: e.target.value }))}
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-            />
-          </label>
+          <div className="grid grid-cols-2 gap-2.5 items-end">
+            <label className="block">
+              <span className="text-xs text-text-muted">Submission Date</span>
+              <input
+                type="text"
+                value={data.submissionDate}
+                onChange={(e) => setData((p) => ({ ...p, submissionDate: e.target.value }))}
+                placeholder="DD Month YYYY"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+              />
+            </label>
+            <div>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={handleLogoUpload}
+                className="hidden"
+              />
+              {customLogo ? (
+                <button
+                  type="button"
+                  onClick={() => setCustomLogo(null)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-danger/40 bg-danger/10 text-danger px-3 py-2 text-xs font-medium hover:bg-danger/15"
+                >
+                  <X className="w-3.5 h-3.5" /> Remove Logo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-bg-dark/60 text-text-secondary hover:text-text-primary hover:border-accent px-3 py-2 text-xs font-medium"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Custom Logo (PNG/JPG)
+                </button>
+              )}
+            </div>
+          </div>
 
           {/* Student Info */}
           <div className="pt-3 border-t border-border space-y-3">
@@ -347,7 +485,24 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
               <span className="text-xs text-text-muted block mb-1.5">
                 SEU 13-Digit Student ID
               </span>
-              <div className="grid grid-cols-13 gap-1">
+              {/* Mobile friendly single numeric input (< sm) */}
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={13}
+                value={data.studentCode}
+                onChange={(e) =>
+                  setData((p) => ({
+                    ...p,
+                    studentCode: e.target.value.replace(/\D/g, "").slice(0, 13),
+                  }))
+                }
+                placeholder="2023000000123"
+                aria-label="SEU 13-Digit Student ID"
+                className="sm:hidden w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-sm font-mono font-bold tracking-widest text-text-primary focus:outline-none focus:border-accent"
+              />
+              {/* Desktop 13-box ID strip (sm+) */}
+              <div className="hidden sm:grid grid-cols-13 gap-1">
                 {digits.map((digit, idx) => (
                   <input
                     key={idx}
@@ -369,106 +524,127 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
           </div>
         </div>
 
-        {/* Live 1:1 A4 Preview (Printed directly via .a4-print-sheet) */}
-        <div className="lg:col-span-7 flex justify-center">
+        {/* Live 1:1 A4 Preview */}
+        <div className="lg:col-span-7 print:block flex justify-center">
           <div
-            className={`a4-print-sheet w-full max-w-[680px] aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col justify-between p-10 sm:p-14 ${
-              template === "classic" ? "font-serif" : "font-sans"
+            className={`a4-print-sheet a4-single-page w-full max-w-[680px] sm:aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 flex flex-col justify-between p-6 sm:p-11 md:p-14 ${
+              template === "classic" || template === "minimal" ? "font-serif" : "font-sans"
             }`}
           >
-            {template === "classic" ? (
-              <>
-                <div className="space-y-8">
-                  <div className="text-center space-y-2 border-b-2 border-slate-900 pb-5">
-                    <p className="text-xs uppercase tracking-[0.25em] text-slate-600">
+            {template === "classic" || template === "minimal" ? (
+              <div
+                className={`flex-1 flex flex-col justify-between gap-6 ${
+                  template === "classic" ? "border-2 border-[#1e3a5f] p-5 sm:p-7" : ""
+                }`}
+              >
+                <div className="space-y-6">
+                  <div className="text-center space-y-2 border-b-2 border-[#1e3a5f] pb-5">
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-[#1e3a5f] font-bold">
                       Southeast University · Dhaka, Bangladesh
                     </p>
-                    <h2 className="text-2xl font-bold underline underline-offset-4">
+                    <div className="py-2 flex justify-center">
+                      {customLogo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={customLogo}
+                          alt="University logo"
+                          className="h-16 w-auto object-contain"
+                        />
+                      ) : (
+                        <SeuAcademicCrest size={72} />
+                      )}
+                    </div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">
+                      {data.taskType}
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
                       {data.taskTitle || `${data.taskType} Title`}
                     </h2>
                   </div>
 
-                  <table className="w-full text-sm border-collapse">
+                  <table className="w-full text-xs sm:text-sm border-collapse">
                     <tbody>
                       {[
-                        ["Faculty Initial", data.facultyInitial || "—"],
-                        ["Faculty Name", data.facultyName || "—"],
                         ["Course Code & Section", data.courseCode || "—"],
                         ["Course Title", data.courseTitle || "—"],
+                        ["Submitted To", data.facultyName || "—"],
+                        ["Faculty Initial", data.facultyInitial || "—"],
                         ["Program", data.program || "—"],
                         ["Department", data.department || "—"],
                         ["Semester", data.semester || "—"],
                         ["Submission Date", data.submissionDate || "—"],
                       ].map(([k, v]) => (
                         <tr key={k}>
-                          <td className="py-1.5 pr-3 font-semibold text-slate-800 w-[42%] align-top">
+                          <td className="py-1.5 pr-2 font-semibold text-slate-800 w-[44%] align-top">
                             {k}
                           </td>
-                          <td className="py-1.5 px-2 text-slate-600 w-4 align-top">:</td>
-                          <td className="py-1.5 text-slate-900">{v}</td>
+                          <td className="py-1.5 px-1.5 text-slate-500 w-4 align-top">:</td>
+                          <td className="py-1.5 text-slate-900 break-words">{v}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
 
-                {/* Centered University Crest */}
-                <div className="my-6 flex flex-col items-center justify-center gap-2">
-                  <div className="w-20 h-20 rounded-full border-4 border-[#1e3a5f] flex flex-col items-center justify-center text-[#1e3a5f]">
-                    <GraduationCap className="w-9 h-9" />
-                    <span className="text-[10px] font-bold tracking-widest">SEU</span>
-                  </div>
-                  <p className="text-xs font-bold tracking-widest uppercase text-[#1e3a5f]">
-                    Southeast University
-                  </p>
-                </div>
-
-                <div className="border-t-2 border-slate-900 pt-5 space-y-3">
-                  <h3 className="text-center text-base font-bold uppercase tracking-wider">
+                <div className="rounded-lg bg-slate-50 border border-[#1e3a5f]/30 p-4 space-y-2">
+                  <h3 className="text-center text-xs font-bold uppercase tracking-widest text-[#1e3a5f]">
                     Submitted By
                   </h3>
-                  <table className="w-full text-sm border-collapse">
+                  <table className="w-full text-xs sm:text-sm border-collapse">
                     <tbody>
                       <tr>
-                        <td className="py-1 font-semibold w-[42%]">Student Name</td>
-                        <td className="py-1 px-2 w-4">:</td>
-                        <td className="py-1 font-medium">{data.studentName || "—"}</td>
+                        <td className="py-1 font-semibold w-[40%] text-slate-700">Student Name</td>
+                        <td className="py-1 px-1.5 w-4">:</td>
+                        <td className="py-1 font-bold text-slate-900">{data.studentName || "—"}</td>
                       </tr>
                       <tr>
-                        <td className="py-1 font-semibold">Student ID</td>
-                        <td className="py-1 px-2">:</td>
-                        <td className="py-1 font-mono font-semibold tracking-wider">
+                        <td className="py-1 font-semibold text-slate-700">Student ID</td>
+                        <td className="py-1 px-1.5">:</td>
+                        <td className="py-1 font-mono font-bold tracking-wider text-[#1e3a5f]">
                           {data.studentCode || "0000000000000"}
                         </td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
-              </>
+              </div>
             ) : (
-              <>
+              <div className="flex-1 flex flex-col justify-between gap-6">
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between border-b-2 border-[#1e3a5f] pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-[#1e3a5f] text-amber-400 flex items-center justify-center">
-                        <GraduationCap className="w-7 h-7" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-[#1e3a5f] uppercase tracking-wide">
+                  <div
+                    className={`rounded-xl p-4 sm:p-5 text-white flex items-center justify-between gap-3 border-b-4 border-amber-500 ${
+                      template === "lab" ? "bg-cyan-800" : "bg-[#1e3a5f]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {customLogo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={customLogo}
+                          alt="University logo"
+                          className="w-12 h-12 rounded-lg bg-white p-1 object-contain flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center flex-shrink-0">
+                          <SeuAcademicCrest size={44} />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold uppercase tracking-wide">
                           Southeast University
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-200 truncate">
                           Department of {data.department}
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-[#1e3a5f]/10 text-[#1e3a5f]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 flex-shrink-0">
                       {data.taskType}
                     </span>
                   </div>
 
-                  <div className="py-2">
-                    <h2 className="text-2xl font-extrabold text-slate-900 leading-snug">
+                  <div className="py-1">
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
                       {data.taskTitle || `${data.taskType} Title`}
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
@@ -476,14 +652,16 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                     </p>
                   </div>
 
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-5 grid grid-cols-2 gap-4 text-xs">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                     <div>
-                      <p className="text-[10px] uppercase text-slate-400 font-semibold">Course</p>
-                      <p className="font-bold text-slate-900 mt-0.5">{data.courseCode || "—"}</p>
+                      <p className="text-[10px] uppercase text-slate-500 font-semibold">Course</p>
+                      <p className="font-bold font-mono text-slate-900 mt-0.5">
+                        {data.courseCode || "—"}
+                      </p>
                       <p className="text-slate-600">{data.courseTitle || "—"}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase text-slate-400 font-semibold">
+                      <p className="text-[10px] uppercase text-slate-500 font-semibold">
                         Submitted To
                       </p>
                       <p className="font-bold text-slate-900 mt-0.5">
@@ -494,24 +672,46 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase text-slate-400 font-semibold">Program</p>
+                      <p className="text-[10px] uppercase text-slate-500 font-semibold">Program</p>
                       <p className="font-medium text-slate-800 mt-0.5">{data.program || "—"}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase text-slate-400 font-semibold">
+                      <p className="text-[10px] uppercase text-slate-500 font-semibold">
                         Department
                       </p>
                       <p className="font-medium text-slate-800 mt-0.5">{data.department || "—"}</p>
                     </div>
                   </div>
+
+                  {template === "lab" && (
+                    <div className="rounded-xl border border-cyan-700/30 bg-cyan-50/60 p-4 text-[11px] text-slate-700 space-y-2">
+                      <p className="font-bold uppercase tracking-wider text-cyan-900 text-[10px]">
+                        Lab Evaluation &amp; Instructor Remarks
+                      </p>
+                      <div className="grid grid-cols-2 gap-4 pt-2">
+                        <p>Marks: ______ / ______</p>
+                        <p>Signature: ________________</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-4">
-                  <div className="rounded-xl bg-[#1e3a5f]/5 border border-[#1e3a5f]/20 p-5">
-                    <p className="text-[10px] uppercase tracking-wider font-bold text-[#1e3a5f] mb-2">
+                  <div
+                    className={`rounded-xl p-4 sm:p-5 border ${
+                      template === "lab"
+                        ? "bg-cyan-50/70 border-cyan-700/30"
+                        : "bg-[#1e3a5f]/5 border-[#1e3a5f]/25"
+                    }`}
+                  >
+                    <p
+                      className={`text-[10px] uppercase tracking-wider font-bold mb-2 ${
+                        template === "lab" ? "text-cyan-800" : "text-[#1e3a5f]"
+                      }`}
+                    >
                       Submitted By
                     </p>
-                    <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
                         <p className="text-[10px] text-slate-500">Student Name</p>
                         <p className="text-sm font-bold text-slate-900">
@@ -520,7 +720,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                       </div>
                       <div>
                         <p className="text-[10px] text-slate-500">Student ID</p>
-                        <p className="text-sm font-mono font-bold text-[#1e3a5f]">
+                        <p className="text-sm font-mono font-bold text-[#1e3a5f] tabular-nums">
                           {data.studentCode || "0000000000000"}
                         </p>
                       </div>
@@ -531,7 +731,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                     Tejgaon, Dhaka
                   </p>
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>

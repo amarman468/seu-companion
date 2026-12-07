@@ -178,7 +178,7 @@ export default function ForumPage() {
             setFormError("");
             setShowNewPost(true);
           }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           New Post
@@ -271,6 +271,7 @@ export default function ForumPage() {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => handleVote(post.id, "up")}
+                      aria-label="Upvote post"
                       className={`p-1.5 rounded-lg transition-all ${
                         post.userVoted === "up"
                           ? "bg-success/20 text-success"
@@ -284,6 +285,7 @@ export default function ForumPage() {
                     </span>
                     <button
                       onClick={() => handleVote(post.id, "down")}
+                      aria-label="Downvote post"
                       className={`p-1.5 rounded-lg transition-all ${
                         post.userVoted === "down"
                           ? "bg-danger/20 text-danger"
@@ -346,6 +348,7 @@ export default function ForumPage() {
               <h2 className="text-lg font-bold">Create New Post</h2>
               <button
                 onClick={() => setShowNewPost(false)}
+                aria-label="Close new post modal"
                 className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
               >
                 <X className="w-5 h-5" />
@@ -436,11 +439,14 @@ export default function ForumPage() {
                 </div>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={newPost.isAnonymous}
+                  aria-label="Post anonymously"
                   onClick={() =>
                     setNewPost({ ...newPost, isAnonymous: !newPost.isAnonymous })
                   }
-                  className={`w-10 h-6 rounded-full transition-colors relative ${
-                    newPost.isAnonymous ? "bg-accent" : "bg-bg-dark"
+                  className={`w-10 h-6 rounded-full border border-border transition-colors relative ${
+                    newPost.isAnonymous ? "bg-accent" : "bg-slate-300 dark:bg-bg-dark"
                   }`}
                 >
                   <div
@@ -463,7 +469,7 @@ export default function ForumPage() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSubmitPost}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-50"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isSubmitting ? "Posting..." : "Post"}

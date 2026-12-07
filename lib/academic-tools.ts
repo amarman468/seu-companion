@@ -35,7 +35,7 @@ export function calculateAttendance(
   }
 
   const percentage = Number(((attended / total) * 100).toFixed(2));
-  const isSafe = percentage >= clampedTarget;
+  const isSafe = attended * 100 >= clampedTarget * total - 1e-9;
 
   // Max future absences k such that attended / (total + k) >= targetRatio
   const safeSkips = isSafe
@@ -175,9 +175,16 @@ export function calculateMarksTarget(
 ): MarksTargetResult {
   const safeFinalMax = Math.max(10, Math.min(60, Number.isFinite(finalMax) ? finalMax : 30));
   const list = Object.values(components);
-  const nonFinalTotal = round2(list.reduce((sum, c) => sum + Math.max(0, c.total || 0), 0));
+  const safeTotal = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0);
+  const safeObtained = (v: number, cap: number) =>
+    Number.isFinite(v) ? Math.max(0, Math.min(v, cap)) : 0;
+
+  const nonFinalTotal = round2(list.reduce((sum, c) => sum + safeTotal(c.total), 0));
   const nonFinalObtained = round2(
-    list.reduce((sum, c) => sum + Math.max(0, Math.min(c.obtained || 0, Math.max(0, c.total || 0))), 0)
+    list.reduce((sum, c) => {
+      const cap = safeTotal(c.total);
+      return sum + safeObtained(c.obtained, cap);
+    }, 0)
   );
 
   const targetMinMarks = getGradeThreshold(targetGrade);

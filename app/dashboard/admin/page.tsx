@@ -512,7 +512,7 @@ export default function AdminDashboardPage() {
                         className="p-3.5 rounded-xl bg-bg-card-hover/50 border border-border/70 flex items-start justify-between gap-3"
                       >
                         <div className="space-y-1 min-w-0">
-                          <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-amber-500/20 text-amber-300">
+                          <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-amber-500/20 text-amber-700 dark:text-amber-300">
                             {item.type}
                           </span>
                           <h4 className="text-sm font-medium text-text-primary truncate">
@@ -523,13 +523,15 @@ export default function AdminDashboardPage() {
                         <div className="flex items-center gap-1 flex-shrink-0">
                           <button
                             onClick={() => handleModerationAction(item.id, "approved")}
+                            aria-label={`Approve ${item.title}`}
                             title="Approve"
-                            className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-all"
+                            className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 transition-all"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleModerationAction(item.id, "rejected")}
+                            aria-label={`Reject ${item.title}`}
                             title="Reject"
                             className="p-1.5 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all"
                           >
@@ -609,10 +611,10 @@ export default function AdminDashboardPage() {
                       <span
                         className={`px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider rounded-full flex-shrink-0 ${
                           item.type === "review"
-                            ? "bg-purple-500/20 text-purple-300"
+                            ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
                             : item.type === "post"
-                              ? "bg-blue-500/20 text-blue-300"
-                              : "bg-emerald-500/20 text-emerald-300"
+                              ? "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                              : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                         }`}
                       >
                         {item.type}
@@ -625,9 +627,9 @@ export default function AdminDashboardPage() {
                     <span
                       className={`px-2 py-0.5 text-xs font-medium rounded w-fit flex-shrink-0 ${
                         item.status === "pending"
-                          ? "bg-amber-500/20 text-amber-300"
+                          ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                           : item.status === "approved"
-                            ? "bg-emerald-500/20 text-emerald-300"
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                             : "bg-danger/20 text-danger"
                       }`}
                     >
@@ -710,7 +712,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => setCreateDriverOpen((v) => !v)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-bg-dark text-sm font-semibold hover:bg-accent-glow transition-all flex-shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-slate-950 text-sm font-semibold hover:bg-accent-glow transition-all flex-shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               Create Driver
@@ -718,7 +720,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {driverCreatedMsg && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
               {driverCreatedMsg}
             </div>
           )}
@@ -781,7 +783,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={isCreatingDriver}
-                  className="px-4 py-2 rounded-xl bg-accent text-bg-dark text-xs font-bold hover:bg-accent-glow disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold hover:bg-accent-glow disabled:opacity-50"
                 >
                   {isCreatingDriver ? "Creating..." : "Create Driver Account"}
                 </button>
@@ -817,7 +819,7 @@ export default function AdminDashboardPage() {
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-semibold flex-shrink-0 ${
                           user.status === "ACTIVE"
-                            ? "bg-emerald-500/20 text-emerald-300"
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                             : "bg-danger/20 text-danger"
                         }`}
                       >
@@ -835,8 +837,8 @@ export default function AdminDashboardPage() {
                             user.role === "ADMIN"
                               ? "bg-accent/20 text-accent"
                               : user.role === "DRIVER"
-                                ? "bg-cyan-500/20 text-cyan-300"
-                                : "bg-slate-700/50 text-slate-300"
+                                ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300"
+                                : "bg-slate-200 text-slate-700 dark:bg-slate-700/50 dark:text-slate-300"
                           }`}
                         >
                           {user.role}
@@ -847,7 +849,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => handleToggleUserRole(user.id, user.role)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all"
                           >
                             {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                           </button>
@@ -913,8 +915,8 @@ export default function AdminDashboardPage() {
                               user.role === "ADMIN"
                                 ? "bg-accent/20 text-accent"
                                 : user.role === "DRIVER"
-                                  ? "bg-cyan-500/20 text-cyan-300"
-                                  : "bg-slate-700/50 text-slate-300"
+                                  ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300"
+                                  : "bg-slate-200 text-slate-700 dark:bg-slate-700/50 dark:text-slate-300"
                             }`}
                           >
                             {user.role}
@@ -924,7 +926,7 @@ export default function AdminDashboardPage() {
                           <span
                             className={`px-2 py-0.5 rounded text-xs font-semibold ${
                               user.status === "ACTIVE"
-                                ? "bg-emerald-500/20 text-emerald-300"
+                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                                 : "bg-danger/20 text-danger"
                             }`}
                           >
@@ -937,7 +939,7 @@ export default function AdminDashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => handleToggleUserRole(user.id, user.role)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all"
                               >
                                 {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                               </button>
@@ -979,7 +981,7 @@ export default function AdminDashboardPage() {
             </p>
 
             {announcementSuccess && (
-              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-300 text-sm flex items-center gap-2">
+              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
                 Announcement published successfully!
               </div>
@@ -1015,7 +1017,7 @@ export default function AdminDashboardPage() {
                           ? type === "URGENT"
                             ? "bg-danger/20 border-danger text-danger"
                             : type === "EVENT"
-                              ? "bg-purple-500/20 border-purple-500 text-purple-300"
+                              ? "bg-purple-500/20 border-purple-500 text-purple-700 dark:text-purple-300"
                               : "bg-accent/20 border-accent text-accent"
                           : "border-border text-text-muted hover:bg-bg-card"
                       }`}
@@ -1042,10 +1044,11 @@ export default function AdminDashboardPage() {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
+                disabled={isPublishingAnnouncement}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
-                Publish Announcement
+                {isPublishingAnnouncement ? "Publishing..." : "Publish Announcement"}
               </button>
             </form>
           </div>
@@ -1068,7 +1071,7 @@ export default function AdminDashboardPage() {
                         className={`text-[10px] font-bold px-2 py-0.5 rounded ${
                           ann.type === "URGENT"
                             ? "bg-danger/20 text-danger"
-                            : "bg-blue-500/20 text-blue-300"
+                            : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
                         }`}
                       >
                         {ann.type}
@@ -1102,7 +1105,7 @@ export default function AdminDashboardPage() {
             </p>
 
             {busAlertSent && (
-              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-300 text-sm flex items-center gap-2">
+              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
                 Bus route alert broadcasted live!
               </div>
@@ -1142,10 +1145,11 @@ export default function AdminDashboardPage() {
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent/90 text-bg-dark font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
+                disabled={isSendingBusAlert}
+                className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent/90 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
-                Broadcast Route Alert
+                {isSendingBusAlert ? "Broadcasting..." : "Broadcast Route Alert"}
               </button>
             </form>
           </div>

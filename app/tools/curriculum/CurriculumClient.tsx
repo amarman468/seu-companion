@@ -2,7 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { GraduationCap, Search, X, CheckCircle2, Circle, Library, RotateCcw } from "lucide-react";
+import {
+  GraduationCap,
+  Search,
+  X,
+  CheckCircle2,
+  Circle,
+  Library,
+  RotateCcw,
+  BookOpen,
+  Sparkles,
+  GitBranch,
+} from "lucide-react";
+import { toast } from "sonner";
 
 interface CurriculumCourse {
   code: string;
@@ -31,10 +43,27 @@ function yearLabel(sem: number): string {
   return yr === 1 ? "1st Year" : yr === 2 ? "2nd Year" : yr === 3 ? "3rd Year" : "4th Year";
 }
 
-export function CurriculumClient({ data }: { data: CurriculumData }) {
+function extractCodes(raw: string): string[] {
+  if (!raw || raw.toLowerCase() === "nil") return [];
+  return [...raw.toUpperCase().matchAll(/\b[A-Z]{2,5}\s*\d{3,4}[A-Z]?\b/g)].map((m) =>
+    m[0].replace(/\s+/g, "")
+  );
+}
+
+export function CurriculumClient({
+  data,
+  topicsByCode = {},
+}: {
+  data: CurriculumData;
+  topicsByCode?: Record<string, string[]>;
+}) {
   const [query, setQuery] = useState("");
   const [yearFilter, setYearFilter] = useState<number>(0);
   const [completed, setCompleted] = useState<string[]>([]);
+  const [focusedCode, setFocusedCode] = useState<string | null>(null);
+  const [modalCourse, setModalCourse] = useState<(CurriculumCourse & { semester: number }) | null>(
+    null
+  );
   const [hydrated, setHydrated] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -43,8 +72,10 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (Array.isArray(parsed)) setCompleted(parsed);
+        if (Array.isArray(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setCompleted(parsed.filter((x): x is string => typeof x === "string"));
+        }
       }
     } catch {
       // Ignore storage errors
@@ -67,6 +98,8 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
         e.preventDefault();
         searchRef.current?.focus();
+      } else if (e.key === "Escape") {
+        setModalCourse(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -83,18 +116,37 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
     () =>
       data.semesters.flatMap((s) =>
         s.courses.map((c, idx) => ({
+          ...c,
+          semester: s.semester,
           key: `${s.semester}-${c.code}-${idx}`,
-          credits: c.credits,
+          normCode: c.code.replace(/\s+/g, "").toUpperCase(),
+          prereqCodes: extractCodes(c.prerequisite),
         }))
       ),
     [data]
   );
 
+  // Prerequisite & Unlocks adjacency for visual chain highlighting
+  const { prereqsOf, unlocksOf } = useMemo(() => {
+    const pMap = new Map<string, Set<string>>();
+    const uMap = new Map<string, Set<string>>();
+    for (const c of allCourses) {
+      if (!pMap.has(c.normCode)) pMap.set(c.normCode, new Set());
+      for (const req of c.prereqCodes) {
+        pMap.get(c.normCode)!.add(req);
+        if (!uMap.has(req)) uMap.set(req, new Set());
+        uMap.get(req)!.add(c.normCode);
+      }
+    }
+    return { prereqsOf: pMap, unlocksOf: uMap };
+  }, [allCourses]);
+
   const completedCredits = allCourses.reduce(
     (sum, item) => (completedSet.has(item.key) ? sum + item.credits : sum),
     0
   );
-  const pct = data.total_credits > 0 ? Math.min(100, Math.round((completedCredits / data.total_credits) * 100)) : 0;
+  const pct =
+    data.total_credits > 0 ? Math.min(100, Math.round((completedCredits / data.total_credits) * 100)) : 0;
 
   const filteredSemesters = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -103,7 +155,11 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       .map((s) => ({
         ...s,
         courses: s.courses
-          .map((c, idx) => ({ ...c, key: `${s.semester}-${c.code}-${idx}` }))
+          .map((c, idx) => ({
+            ...c,
+            key: `${s.semester}-${c.code}-${idx}`,
+            normCode: c.code.replace(/\s+/g, "").toUpperCase(),
+          }))
           .filter(
             (c) =>
               !q ||
@@ -115,6 +171,13 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       .filter((s) => !q || s.courses.length > 0);
   }, [data, query, yearFilter]);
 
+  const activePrereqs = focusedCode ? prereqsOf.get(focusedCode) : undefined;
+  const activeUnlocks = focusedCode ? unlocksOf.get(focusedCode) : undefined;
+
+  const modalNormCode = modalCourse ? modalCourse.code.replace(/\s+/g, "").toUpperCase() : "";
+  const modalTopics = modalNormCode ? topicsByCode[modalNormCode] || [] : [];
+  const modalUnlocks = modalNormCode ? [...(unlocksOf.get(modalNormCode) ?? [])] : [];
+
   return (
     <div className="space-y-6">
       {/* Header + Stats */}
@@ -125,32 +188,36 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">CSE Semester-Wise Curriculum</h1>
           <p className="text-sm text-text-secondary max-w-2xl">
-            Click any course to mark it completed and track your graduation credit progress on this
-            device.
+            Check off completed courses to track graduation progress, hover any course to highlight
+            its prerequisite chain, or click the syllabus icon to inspect full topics &amp; launch an
+            AI quiz.
           </p>
         </div>
 
         <div className="glass-card p-4 min-w-[260px] space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-text-muted">Degree Progress</span>
-            <span className="font-mono font-bold text-accent">
+            <span className="font-mono font-bold tabular-nums text-accent">
               {completedCredits} / {data.total_credits} cr ({pct}%)
             </span>
           </div>
-          <div className="h-2.5 rounded-full bg-bg-dark overflow-hidden">
+          <div className="h-2.5 rounded-full bg-bg-dark overflow-hidden border border-border/60">
             <div
               className="h-full bg-gradient-to-r from-primary-light to-accent transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span>
+            <span className="tabular-nums">
               {completed.length} / {allCourses.length} courses checked
             </span>
             {completed.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCompleted([])}
+                onClick={() => {
+                  setCompleted([]);
+                  toast.info("Cleared curriculum progress.");
+                }}
                 className="inline-flex items-center gap-1 hover:text-danger"
               >
                 <RotateCcw className="w-3 h-3" /> Reset
@@ -161,7 +228,7 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       </div>
 
       {/* Sticky Search & Year Filter */}
-      <div className="sticky top-14 sm:top-16 z-30 -mx-4 px-4 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border flex flex-col sm:flex-row gap-3">
+      <div className="sticky top-14 sm:top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -175,6 +242,7 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
           {query && (
             <button
               type="button"
+              aria-label="Clear search"
               onClick={() => setQuery("")}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
             >
@@ -197,6 +265,22 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
         </select>
       </div>
 
+      {/* Chain Legend */}
+      <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <GitBranch className="w-3.5 h-3.5 text-accent" />
+          Hover any course to trace dependencies:
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm border-2 border-amber-500 bg-amber-500/20" />
+          Prerequisite
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm border-2 border-cyan-500 bg-cyan-500/20" />
+          Unlocked Next Course
+        </span>
+      </div>
+
       {/* Semester Grid */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredSemesters.map((sem) => (
@@ -211,7 +295,7 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
                   <p className="text-[11px] text-text-muted">{yearLabel(sem.semester)}</p>
                 </div>
               </div>
-              <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-bg-dark/60 text-text-secondary">
+              <span className="text-xs font-mono font-semibold tabular-nums px-2.5 py-1 rounded-lg bg-bg-dark/60 text-text-secondary">
                 {sem.total_credits} cr
               </span>
             </div>
@@ -220,41 +304,68 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
               {sem.courses.map((c) => {
                 const isDone = completedSet.has(c.key);
                 const hasPrereq = c.prerequisite && c.prerequisite.toLowerCase() !== "nil";
+                const isPrereqHighlight = Boolean(activePrereqs?.has(c.normCode));
+                const isUnlockHighlight = Boolean(activeUnlocks?.has(c.normCode));
+
+                let cardStyle = isDone
+                  ? "bg-success/10 border-success/35"
+                  : "bg-bg-dark/45 border-border hover:border-border-hover";
+                if (isPrereqHighlight) {
+                  cardStyle = "bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40";
+                } else if (isUnlockHighlight) {
+                  cardStyle = "bg-cyan-500/15 border-cyan-500 ring-1 ring-cyan-500/40";
+                }
+
                 return (
-                  <button
+                  <div
                     key={c.key}
-                    type="button"
-                    onClick={() => toggleDone(c.key)}
-                    className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-start gap-2.5 ${
-                      isDone
-                        ? "bg-success/10 border-success/30"
-                        : "bg-bg-dark/45 border-border hover:border-border-hover"
-                    }`}
+                    onMouseEnter={() => setFocusedCode(c.normCode)}
+                    onMouseLeave={() => setFocusedCode(null)}
+                    className={`p-2.5 rounded-xl border transition-all flex items-start gap-2 ${cardStyle}`}
                   >
-                    {isDone ? (
-                      <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
-                    ) : (
-                      <Circle className="w-4 h-4 text-text-muted flex-shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-accent">{c.code}</span>
-                        <span className="text-[11px] font-mono text-text-muted">{c.credits} cr</span>
-                      </div>
-                      <p
-                        className={`text-xs mt-0.5 ${
-                          isDone ? "line-through text-text-muted" : "text-text-primary"
-                        }`}
-                      >
-                        {c.title}
-                      </p>
-                      {hasPrereq && (
-                        <p className="text-[10px] text-text-muted mt-0.5">
-                          Prereq: {c.prerequisite}
-                        </p>
+                    <button
+                      type="button"
+                      onClick={() => toggleDone(c.key)}
+                      aria-label={`Mark ${c.code} ${isDone ? "incomplete" : "completed"}`}
+                      className="flex items-start gap-2.5 flex-1 min-w-0 text-left"
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
+                      ) : (
+                        <Circle className="w-4 h-4 text-text-muted flex-shrink-0 mt-0.5" />
                       )}
-                    </div>
-                  </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-accent">{c.code}</span>
+                          <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                            {c.credits} cr
+                          </span>
+                        </div>
+                        <p
+                          className={`text-xs mt-0.5 ${
+                            isDone ? "line-through text-text-muted" : "text-text-primary"
+                          }`}
+                        >
+                          {c.title}
+                        </p>
+                        {hasPrereq && (
+                          <p className="text-[10px] text-text-muted mt-0.5">
+                            Prereq: {c.prerequisite}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalCourse({ ...c, semester: sem.semester })}
+                      aria-label={`View syllabus for ${c.code}`}
+                      title="Inspect syllabus & prerequisites"
+                      className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover flex-shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -265,7 +376,7 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
       {/* Footer Link to Catalog */}
       <div className="glass-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
         <p className="text-xs text-text-secondary">
-          Want full syllabus topics &amp; elective groups for every course?
+          Want full syllabus topics &amp; elective groups across all 111 CSE courses?
         </p>
         <Link
           href="/tools/course-catalog"
@@ -274,6 +385,97 @@ export function CurriculumClient({ data }: { data: CurriculumData }) {
           <Library className="w-3.5 h-3.5" /> Open Full Course Catalog
         </Link>
       </div>
+
+      {/* Deep Syllabus & Prerequisite Modal */}
+      {modalCourse && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setModalCourse(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 font-mono text-xs font-bold text-accent">
+                    {modalCourse.code}
+                  </span>
+                  <span className="text-xs text-text-muted">
+                    Semester {modalCourse.semester} · {modalCourse.credits} Credits
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-text-primary mt-1.5">
+                  {modalCourse.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close syllabus modal"
+                onClick={() => setModalCourse(null)}
+                className="p-1 text-text-muted hover:text-text-primary"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
+                  Prerequisites
+                </p>
+                <p className="font-mono text-text-primary">
+                  {modalCourse.prerequisite && modalCourse.prerequisite.toLowerCase() !== "nil"
+                    ? modalCourse.prerequisite
+                    : "None required"}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
+                  Unlocks Courses
+                </p>
+                <p className="font-mono text-text-primary">
+                  {modalUnlocks.length > 0 ? modalUnlocks.join(", ") : "Terminal / Elective"}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                Syllabus Topics ({modalTopics.length})
+              </p>
+              {modalTopics.length > 0 ? (
+                <ul className="list-disc pl-5 space-y-1 text-xs text-text-secondary leading-relaxed">
+                  {modalTopics.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-text-muted italic">
+                  This is a general/elective placeholder slot. Browse the Course Catalog to pick
+                  specific elective syllabi.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
+              <Link
+                href={`/tools/course-catalog?q=${encodeURIComponent(modalCourse.code)}`}
+                className="text-xs font-medium text-text-secondary hover:text-accent"
+              >
+                View in Course Catalog →
+              </Link>
+              <Link
+                href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(modalCourse.code)}&topic=${encodeURIComponent(modalCourse.title)}`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Practice AI Smart Quiz
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

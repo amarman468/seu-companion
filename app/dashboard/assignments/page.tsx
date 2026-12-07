@@ -183,7 +183,7 @@ export default function AssignmentsPage() {
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6">
               <div className="flex items-center justify-between mb-5 sm:mb-6">
                 <h2 className="text-lg sm:text-xl font-bold">New Assignment</h2>
-                <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-bg-card-hover rounded-xl transition-all">
+                <button onClick={() => setShowAddModal(false)} aria-label="Close modal" className="p-2 hover:bg-bg-card-hover rounded-xl transition-all">
                   <X className="w-5 h-5 text-text-muted" />
                 </button>
               </div>
@@ -199,7 +199,7 @@ export default function AssignmentsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Due Date</label>
-                    <input type="date" value={newTask.dueDateStr} onChange={(e) => setNewTask({ ...newTask, dueDateStr: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all [color-scheme:dark]" />
+                    <input type="date" value={newTask.dueDateStr} onChange={(e) => setNewTask({ ...newTask, dueDateStr: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" />
                   </div>
                 </div>
                 <button onClick={handleCreate} disabled={isSubmitting} className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">

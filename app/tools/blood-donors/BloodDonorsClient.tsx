@@ -12,29 +12,31 @@ import {
   AlertTriangle,
   X,
   Trash2,
+  Loader2,
+  Copy,
 } from "lucide-react";
+import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import {
   getBloodDonors,
   getMyDonorProfile,
   upsertBloodDonor,
   removeMyDonorProfile,
+  createPhoneChallenge,
+  revealDonorPhone,
   type PublicBloodDonor,
 } from "./actions";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 
 function groupBadgeClass(bg: string): string {
-  if (bg.startsWith("AB")) return "bg-purple-500/15 text-purple-400 border-purple-500/30";
-  if (bg.startsWith("A")) return "bg-red-500/15 text-red-400 border-red-500/30";
-  if (bg.startsWith("B")) return "bg-blue-500/15 text-blue-400 border-blue-500/30";
-  return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
-}
-
-function makeCaptcha() {
-  const a = Math.floor(Math.random() * 9) + 2;
-  const b = Math.floor(Math.random() * 9) + 1;
-  return { question: `${a} + ${b}`, answer: a + b };
+  if (bg.startsWith("AB"))
+    return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35";
+  if (bg.startsWith("A"))
+    return "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/35";
+  if (bg.startsWith("B"))
+    return "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35";
+  return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35";
 }
 
 export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloodDonor[] }) {
@@ -45,10 +47,13 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [visibleCount, setVisibleCount] = useState(9);
 
-  // Privacy Math CAPTCHA state
-  const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  // Server-signed Privacy Math CAPTCHA state (raw phone NEVER sent before verification!)
+  const [revealedPhones, setRevealedPhones] = useState<Record<string, string>>({});
   const [captchaDonor, setCaptchaDonor] = useState<PublicBloodDonor | null>(null);
-  const [captcha, setCaptcha] = useState(() => makeCaptcha());
+  const [challengeQuestion, setChallengeQuestion] = useState("");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [challengeLoading, setChallengeLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [captchaInput, setCaptchaInput] = useState("");
   const [captchaErr, setCaptchaErr] = useState("");
 
@@ -92,7 +97,12 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
     return donors.filter((d) => {
       if (onlyAvailable && (!d.isAvailable || !d.isEligibleByDate)) return false;
       if (selectedGroups.length > 0 && !selectedGroups.includes(d.bloodGroup)) return false;
-      if (q && !d.name.toLowerCase().includes(q) && !(d.department || "").toLowerCase().includes(q)) {
+      if (
+        q &&
+        !d.name.toLowerCase().includes(q) &&
+        !(d.department || "").toLowerCase().includes(q) &&
+        !(d.batch || "").toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -108,23 +118,62 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
     return map;
   }, [donors]);
 
-  const openCaptcha = (donor: PublicBloodDonor) => {
-    setCaptchaDonor(donor);
-    setCaptcha(makeCaptcha());
-    setCaptchaInput("");
+  const loadFreshChallenge = async (donorId: string) => {
+    setChallengeLoading(true);
     setCaptchaErr("");
+    setChallengeQuestion("");
+    setChallengeToken("");
+    try {
+      const res = await createPhoneChallenge(donorId);
+      if (res.error || !res.question || !res.token) {
+        setCaptchaErr(res.error || "Could not load verification check.");
+      } else {
+        setChallengeQuestion(res.question);
+        setChallengeToken(res.token);
+      }
+    } catch {
+      setCaptchaErr("Network error loading check.");
+    } finally {
+      setChallengeLoading(false);
+    }
   };
 
-  const submitCaptcha = (e: React.FormEvent) => {
+  const openCaptcha = (donor: PublicBloodDonor) => {
+    setCaptchaDonor(donor);
+    setCaptchaInput("");
+    setCaptchaErr("");
+    void loadFreshChallenge(donor.id);
+  };
+
+  const submitCaptcha = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!captchaDonor) return;
-    if (parseInt(captchaInput.trim(), 10) === captcha.answer) {
-      setRevealedIds((prev) => new Set(prev).add(captchaDonor.id));
-      setCaptchaDonor(null);
-    } else {
-      setCaptchaErr("Incorrect answer. Try again.");
-      setCaptcha(makeCaptcha());
-      setCaptchaInput("");
+    if (!captchaDonor || !challengeToken) return;
+    const numericAnswer = parseInt(captchaInput.trim(), 10);
+    if (Number.isNaN(numericAnswer)) {
+      setCaptchaErr("Please enter a valid number.");
+      return;
+    }
+    setVerifying(true);
+    setCaptchaErr("");
+    try {
+      const res = await revealDonorPhone({
+        donorId: captchaDonor.id,
+        token: challengeToken,
+        answer: numericAnswer,
+      });
+      if (res.phone) {
+        setRevealedPhones((prev) => ({ ...prev, [captchaDonor.id]: res.phone! }));
+        setCaptchaDonor(null);
+        toast.success(`Contact unlocked for ${captchaDonor.name}`);
+      } else {
+        setCaptchaErr(res.error || "Incorrect answer. Try again.");
+        setCaptchaInput("");
+        await loadFreshChallenge(captchaDonor.id);
+      }
+    } catch {
+      setCaptchaErr("Network error verifying answer.");
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -143,9 +192,11 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
     });
     if (res.error) {
       setFormStatus(res.error);
+      toast.error(res.error);
     } else {
       setHasProfile(true);
       setFormOpen(false);
+      toast.success("Donor profile saved! Thank you for helping SEU students.");
       const refreshed = await getBloodDonors();
       if (refreshed.data) setDonors(refreshed.data);
     }
@@ -154,12 +205,27 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
 
   const handleDeleteProfile = async () => {
     setSaving(true);
-    await removeMyDonorProfile();
-    setHasProfile(false);
-    setFormOpen(false);
-    const refreshed = await getBloodDonors();
-    if (refreshed.data) setDonors(refreshed.data);
+    const res = await removeMyDonorProfile();
+    if (res.error) {
+      setFormStatus(res.error);
+      toast.error(res.error);
+    } else {
+      setHasProfile(false);
+      setFormOpen(false);
+      toast.info("Removed your donor profile from the directory.");
+      const refreshed = await getBloodDonors();
+      if (refreshed.data) setDonors(refreshed.data);
+    }
     setSaving(false);
+  };
+
+  const copyPhone = async (num: string) => {
+    try {
+      await navigator.clipboard.writeText(num);
+      toast.success("Phone number copied!");
+    } catch {
+      toast.error("Could not copy number.");
+    }
   };
 
   return (
@@ -171,8 +237,8 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Blood Donor Directory</h1>
           <p className="text-sm text-text-secondary mt-1">
-            Find eligible Southeast University donors by blood group. Phone numbers are protected
-            with a quick math check to prevent scraper abuse.
+            Find eligible Southeast University donors by blood group. Phone numbers stay masked
+            server-side until verified to block scraper harvesting.
           </p>
         </div>
 
@@ -204,7 +270,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by donor name or department..."
+              placeholder="Search by donor name, department, or batch..."
               className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
             />
           </div>
@@ -234,7 +300,9 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
                 }`}
               >
                 {g}
-                <span className="text-[10px] font-mono opacity-75">({groupCounts[g] || 0})</span>
+                <span className="text-[10px] font-mono tabular-nums opacity-75">
+                  ({groupCounts[g] || 0})
+                </span>
               </button>
             );
           })}
@@ -265,7 +333,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
         <>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filtered.slice(0, visibleCount).map((d) => {
-              const revealed = revealedIds.has(d.id);
+              const revealedPhone = revealedPhones[d.id];
               const ready = d.isAvailable && d.isEligibleByDate;
               return (
                 <div key={d.id} className="glass-card p-5 space-y-3">
@@ -300,20 +368,30 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
                     </span>
                   </div>
 
-                  {revealed ? (
-                    <a
-                      href={`tel:${d.phone.replace(/\s+/g, "")}`}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20"
-                    >
-                      <Phone className="w-3.5 h-3.5" /> {d.phone}
-                    </a>
+                  {revealedPhone ? (
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={`tel:${revealedPhone.replace(/\s+/g, "")}`}
+                        className="flex-1 inline-flex items-center justify-center gap-2 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20"
+                      >
+                        <Phone className="w-3.5 h-3.5" /> {revealedPhone}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => copyPhone(revealedPhone)}
+                        aria-label={`Copy ${d.name}'s phone number`}
+                        className="p-2 rounded-xl border border-border bg-bg-dark/60 text-text-muted hover:text-accent"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"
                       onClick={() => openCaptcha(d)}
                       className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/60 text-xs font-medium text-text-primary hover:border-accent hover:text-accent transition-colors"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5" /> Reveal Phone Number
+                      <ShieldCheck className="w-3.5 h-3.5" /> Reveal {d.maskedPhone}
                     </button>
                   )}
                 </div>
@@ -345,7 +423,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
         </p>
       </div>
 
-      {/* Math CAPTCHA Modal */}
+      {/* Server-Signed Math CAPTCHA Modal */}
       {captchaDonor && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
@@ -354,12 +432,13 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
           <form
             onSubmit={submitCaptcha}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-text-primary">Quick Human Check</h3>
+              <h3 className="text-sm font-bold text-text-primary">Quick Human Verification</h3>
               <button
                 type="button"
+                aria-label="Close verification modal"
                 onClick={() => setCaptchaDonor(null)}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
@@ -367,11 +446,15 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
               </button>
             </div>
             <p className="text-xs text-text-secondary">
-              Solve this quick math check to view <strong>{captchaDonor.name}</strong>&apos;s phone
-              number:
+              Solve this server-signed math check to unlock <strong>{captchaDonor.name}</strong>
+              &apos;s phone number:
             </p>
             <div className="p-3 rounded-xl bg-bg-dark/60 border border-border text-center font-mono text-lg font-bold text-accent">
-              {captcha.question} = ?
+              {challengeLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin mx-auto" />
+              ) : (
+                `${challengeQuestion || "..."} = ?`
+              )}
             </div>
             <input
               type="number"
@@ -385,9 +468,10 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
             {captchaErr && <p className="text-xs text-danger text-center">{captchaErr}</p>}
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold"
+              disabled={verifying || challengeLoading || !challengeToken}
+              className="w-full py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-50"
             >
-              Verify &amp; Show Number
+              {verifying ? "Verifying..." : "Verify & Show Number"}
             </button>
           </form>
         </div>
@@ -402,7 +486,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
           <form
             onSubmit={handleSaveDonor}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-bg-card border border-border p-5 space-y-3.5 shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-3.5 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-text-primary">
@@ -410,6 +494,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
               </h3>
               <button
                 type="button"
+                aria-label="Close donor form"
                 onClick={() => setFormOpen(false)}
                 className="p-1 text-text-muted hover:text-text-primary"
               >

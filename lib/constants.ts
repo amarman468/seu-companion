@@ -25,7 +25,7 @@ export const SEU_DEPARTMENTS = [
 
 export const SEU_PROGRAMS = [
   // School of Engineering
-  { id: "B.Sc in CSE", name: "B.Sc in Computer Science & Engineering", departmentCode: "CSE", totalCredits: 141 },
+  { id: "B.Sc in CSE", name: "B.Sc in Computer Science & Engineering", departmentCode: "CSE", totalCredits: 150 },
   { id: "B.Sc in EEE", name: "B.Sc in Electrical & Electronic Engineering", departmentCode: "EEE", totalCredits: 140 },
   { id: "B.Sc in Textile Eng.", name: "B.Sc in Textile Engineering", departmentCode: "TEX", totalCredits: 149 },
   { id: "B. Architecture", name: "Bachelor of Architecture", departmentCode: "ARC", totalCredits: 169 },
@@ -166,7 +166,9 @@ function resolveEffectiveCourses<T extends GradeCourseLike>(
       continue;
     }
     const prev = bestByKey.get(key);
-    if (!prev || course.gradePoint >= prev.gradePoint) {
+    const curPt = Number.isFinite(course.gradePoint) ? course.gradePoint : 0;
+    const prevPt = prev && Number.isFinite(prev.gradePoint) ? prev.gradePoint : -1;
+    if (!prev || curPt >= prevPt) {
       bestByKey.set(key, course);
     }
   }
@@ -175,11 +177,17 @@ function resolveEffectiveCourses<T extends GradeCourseLike>(
 }
 
 export function calculateGPA(courses: GradeCourseLike[]): number {
-  const gpaCourses = courses.filter((c) => !isNonGpaGrade(c.grade) && c.credits > 0);
+  const gpaCourses = courses.filter(
+    (c) =>
+      !isNonGpaGrade(c.grade) &&
+      Number.isFinite(c.credits) &&
+      c.credits > 0 &&
+      Number.isFinite(c.gradePoint)
+  );
   const totalCredits = gpaCourses.reduce((sum, c) => sum + c.credits, 0);
-  if (totalCredits === 0) return 0;
+  if (totalCredits <= 0) return 0;
   const weightedSum = gpaCourses.reduce(
-    (sum, c) => sum + c.credits * c.gradePoint,
+    (sum, c) => sum + c.credits * Math.max(0, c.gradePoint),
     0
   );
   return Number((weightedSum / totalCredits).toFixed(2));
@@ -205,7 +213,14 @@ export function calculateEarnedCredits(
   const effective = resolveEffectiveCourses(semesters);
   return effective.reduce((sum, c) => {
     const normalized = c.grade?.trim().toUpperCase();
-    if (normalized === "F" || c.gradePoint <= 0) return sum;
+    if (
+      normalized === "F" ||
+      !Number.isFinite(c.gradePoint) ||
+      c.gradePoint <= 0 ||
+      !Number.isFinite(c.credits)
+    ) {
+      return sum;
+    }
     return sum + Math.max(0, c.credits);
   }, 0);
 }

@@ -28,7 +28,10 @@ export default function EventsPage() {
   useEffect(() => {
     getEvents().then((res) => {
       try {
-        const saved = JSON.parse(localStorage.getItem("seu_rsvp_events") || "[]") as string[];
+        const parsed = JSON.parse(localStorage.getItem("seu_rsvp_events") || "[]");
+        const saved = Array.isArray(parsed)
+          ? parsed.filter((x): x is string => typeof x === "string")
+          : [];
         setRsvpSet(new Set(saved));
       } catch {
         // ignore storage errors
@@ -122,7 +125,7 @@ export default function EventsPage() {
                       onClick={() => toggleRsvp(event.id)}
                       className={`w-full sm:w-auto justify-center px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 flex-shrink-0 ${
                         isGoing
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
                           : "bg-primary/15 text-primary-light hover:bg-primary/25"
                       }`}
                     >

@@ -2,7 +2,13 @@
 
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
-import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import {
+  generatePhoneChallenge,
+  maskPhoneNumber,
+  verifyPhoneChallenge,
+} from "@/lib/phone-challenge";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -21,11 +27,17 @@ const donorSchema = z.object({
   isAvailable: z.boolean().default(true),
 });
 
+const revealSchema = z.object({
+  donorId: z.string().trim().min(5).max(64),
+  token: z.string().trim().min(10).max(512),
+  answer: z.number().int().min(-100).max(200),
+});
+
 export interface PublicBloodDonor {
   id: string;
   name: string;
   bloodGroup: string;
-  phone: string;
+  maskedPhone: string;
   department: string | null;
   batch: string | null;
   lastDonateDate: string | null;
@@ -39,6 +51,37 @@ function isEligibleByLastDonation(lastDate: Date | null): boolean {
   return daysSince >= 90; // Standard 90-day donation interval
 }
 
+function parseStrictDonationDate(raw?: string): { ok: true; date: Date | null } | { ok: false; error: string } {
+  const trimmed = raw?.trim();
+  if (!trimmed) return { ok: true, date: null };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return { ok: false, error: "Invalid date format (expected YYYY-MM-DD)" };
+  }
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const candidate = new Date(Date.UTC(y, m - 1, d));
+  if (
+    Number.isNaN(candidate.getTime()) ||
+    candidate.getUTCFullYear() !== y ||
+    candidate.getUTCMonth() !== m - 1 ||
+    candidate.getUTCDate() !== d
+  ) {
+    return { ok: false, error: "Invalid calendar date" };
+  }
+  const now = Date.now();
+  if (candidate.getTime() > now + 24 * 60 * 60 * 1000) {
+    return { ok: false, error: "Last donation date cannot be in the future" };
+  }
+  if (y < 1990) {
+    return { ok: false, error: "Please enter a valid recent donation year" };
+  }
+  return { ok: true, date: candidate };
+}
+
+/**
+ * Returns public donor cards WITHOUT raw phone numbers (masked server-side).
+ * Raw phones are only ever delivered via `revealDonorPhone` after passing a
+ * server-signed math challenge + persistent IP rate limit.
+ */
 export async function getBloodDonors() {
   try {
     const donors = await prisma.bloodDonor.findMany({
@@ -50,7 +93,7 @@ export async function getBloodDonors() {
       id: d.id,
       name: d.name,
       bloodGroup: d.bloodGroup,
-      phone: d.phone,
+      maskedPhone: maskPhoneNumber(d.phone),
       department: d.department,
       batch: d.batch,
       lastDonateDate: d.lastDonateDate ? d.lastDonateDate.toISOString().slice(0, 10) : null,
@@ -62,6 +105,62 @@ export async function getBloodDonors() {
   } catch (err) {
     console.error("Failed to fetch blood donors:", err);
     return { error: "Failed to load blood donors", data: [] as PublicBloodDonor[] };
+  }
+}
+
+export async function createPhoneChallenge(donorId: string) {
+  if (!donorId || typeof donorId !== "string" || donorId.length > 64) {
+    return { error: "Invalid donor identifier" };
+  }
+  const reqHeaders = await headers();
+  const clientIp = resolveClientIp(reqHeaders) || "unknown";
+  const rl = await checkPersistentRateLimit(`blood-challenge:${clientIp}`, {
+    maxRequests: 30,
+    windowSeconds: 900,
+  });
+  if (!rl.success) {
+    return { error: "Too many verification requests. Please try again in a few minutes." };
+  }
+
+  const challenge = generatePhoneChallenge(donorId);
+  return { question: challenge.question, token: challenge.token };
+}
+
+export async function revealDonorPhone(raw: unknown) {
+  const parsed = revealSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { error: "Invalid verification submission." };
+  }
+
+  const reqHeaders = await headers();
+  const clientIp = resolveClientIp(reqHeaders) || "unknown";
+  const rl = await checkPersistentRateLimit(`blood-reveal:${clientIp}`, {
+    maxRequests: 10,
+    windowSeconds: 900,
+  });
+  if (!rl.success) {
+    return {
+      error: `Reveal limit reached for privacy protection. Try again in ${Math.ceil(rl.resetInSeconds / 60)} min.`,
+    };
+  }
+
+  const check = verifyPhoneChallenge(parsed.data.donorId, parsed.data.token, parsed.data.answer);
+  if (!check.ok) {
+    return { error: check.error };
+  }
+
+  try {
+    const donor = await prisma.bloodDonor.findUnique({
+      where: { id: parsed.data.donorId },
+      select: { phone: true },
+    });
+    if (!donor) {
+      return { error: "Donor profile no longer exists." };
+    }
+    return { phone: donor.phone };
+  } catch (err) {
+    console.error("Reveal phone error:", err);
+    return { error: "Unable to retrieve contact right now." };
   }
 }
 
@@ -104,13 +203,9 @@ export async function upsertBloodDonor(raw: unknown) {
     return { error: parsed.error.issues[0]?.message || "Invalid donor details" };
   }
 
-  let parsedDate: Date | null = null;
-  if (parsed.data.lastDonateDate && parsed.data.lastDonateDate.trim()) {
-    const candidate = new Date(`${parsed.data.lastDonateDate.trim()}T00:00:00Z`);
-    if (Number.isNaN(candidate.getTime())) {
-      return { error: "Invalid last donation date" };
-    }
-    parsedDate = candidate;
+  const dateRes = parseStrictDonationDate(parsed.data.lastDonateDate);
+  if (!dateRes.ok) {
+    return { error: dateRes.error };
   }
 
   try {
@@ -122,7 +217,7 @@ export async function upsertBloodDonor(raw: unknown) {
         phone: parsed.data.phone,
         department: parsed.data.department || null,
         batch: parsed.data.batch || null,
-        lastDonateDate: parsedDate,
+        lastDonateDate: dateRes.date,
         isAvailable: parsed.data.isAvailable,
       },
       create: {
@@ -132,7 +227,7 @@ export async function upsertBloodDonor(raw: unknown) {
         phone: parsed.data.phone,
         department: parsed.data.department || null,
         batch: parsed.data.batch || null,
-        lastDonateDate: parsedDate,
+        lastDonateDate: dateRes.date,
         isAvailable: parsed.data.isAvailable,
       },
     });
@@ -148,6 +243,13 @@ export async function upsertBloodDonor(raw: unknown) {
 export async function removeMyDonorProfile() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: "Unauthorized" };
+
+  const rl = await checkPersistentRateLimit(`blood-donor-del:${guard.user.id}`, {
+    maxRequests: 10,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return { error: "Too many requests. Please try again later." };
+
   try {
     await prisma.bloodDonor.deleteMany({ where: { userId: guard.user.id } });
     revalidatePath("/tools/blood-donors");

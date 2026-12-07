@@ -29,8 +29,8 @@ function normalizeRateLimitKey(identifier: string): string {
 /**
  * Extracts a client IP address from trusted proxy headers.
  * - On Vercel: uses the non-spoofable `x-vercel-forwarded-for` header.
- * - Outside Vercel: honors optional `TRUST_PROXY_IP_HEADER` (e.g. `cf-connecting-ip`,
- *   `x-real-ip`), falling back to `cf-connecting-ip` / `x-real-ip` / rightmost `x-forwarded-for`.
+ * - Outside Vercel: honors explicit `TRUST_PROXY_IP_HEADER` (e.g. `cf-connecting-ip`,
+ *   `x-real-ip`) or `TRUST_CLOUDFLARE=1`, falling back to rightmost `x-forwarded-for`.
  */
 export function resolveClientIp(reqHeaders: { get(name: string): string | null }): string | null {
   if (process.env.VERCEL) {
@@ -43,8 +43,12 @@ export function resolveClientIp(reqHeaders: { get(name: string): string | null }
     if (val) return val;
   }
 
+  if (process.env.TRUST_CLOUDFLARE === "1") {
+    const cfIp = reqHeaders.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+  }
+
   return (
-    reqHeaders.get("cf-connecting-ip")?.trim() ||
     reqHeaders.get("x-real-ip")?.trim() ||
     reqHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
     null

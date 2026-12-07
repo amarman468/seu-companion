@@ -412,7 +412,7 @@ export default function RoutinePage() {
             onClick={handleEnableNotifications}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${
               notifPermission === "granted"
-                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
                 : "bg-bg-card border-border text-text-secondary hover:text-text-primary"
             }`}
           >
@@ -537,7 +537,8 @@ export default function RoutinePage() {
                             e.stopPropagation();
                             void toggleAlarm(cls.id);
                           }}
-                          className="p-1.5 rounded-lg hover:bg-white/10 transition"
+                          aria-label={cls.alarmEnabled ? "Disable alarm" : "Enable alarm"}
+                          className="p-1.5 rounded-lg hover:bg-bg-card-hover transition"
                           title={cls.alarmEnabled ? "Disable alarm" : "Enable alarm"}
                         >
                           {cls.alarmEnabled ? (
@@ -551,6 +552,7 @@ export default function RoutinePage() {
                             e.stopPropagation();
                             void handleDelete(cls.id);
                           }}
+                          aria-label={`Delete ${cls.courseName}`}
                           className="p-1.5 rounded-lg hover:bg-danger/20 transition"
                           title="Delete class"
                         >
@@ -606,6 +608,7 @@ export default function RoutinePage() {
                 </h2>
                 <button
                   onClick={() => setShowModal(false)}
+                  aria-label="Close class modal"
                   className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
@@ -753,10 +756,11 @@ export default function RoutinePage() {
                       <button
                         key={color}
                         type="button"
+                        aria-label={`Choose color ${color}`}
                         onClick={() => setForm({ ...form, color })}
                         className={`w-8 h-8 rounded-lg transition-all ${
                           form.color === color
-                            ? "ring-2 ring-white ring-offset-2 ring-offset-bg-card scale-110"
+                            ? "ring-2 ring-text-primary ring-offset-2 ring-offset-bg-card scale-110"
                             : "hover:scale-110"
                         }`}
                         style={{ backgroundColor: color }}
@@ -788,14 +792,17 @@ export default function RoutinePage() {
                     </select>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={form.alarmEnabled}
+                      aria-label="Toggle class alarm"
                       onClick={() =>
                         setForm({
                           ...form,
                           alarmEnabled: !form.alarmEnabled,
                         })
                       }
-                      className={`w-10 h-6 rounded-full transition-colors relative ${
-                        form.alarmEnabled ? "bg-accent" : "bg-bg-dark"
+                      className={`w-10 h-6 rounded-full border border-border transition-colors relative ${
+                        form.alarmEnabled ? "bg-accent" : "bg-slate-300 dark:bg-bg-dark"
                       }`}
                     >
                       <div

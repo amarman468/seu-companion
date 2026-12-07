@@ -235,12 +235,13 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
           {slots.map((sl, idx) => (
             <div
               key={idx}
-              className="grid grid-cols-12 gap-2 items-center bg-[#0a0f1c] p-2 border border-gray-800 rounded-sm"
+              className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center bg-[#0a0f1c] p-2.5 border border-gray-800 rounded-sm"
             >
               <select
                 value={sl.day}
+                aria-label={`Slot ${idx + 1} day`}
                 onChange={(e) => updateSlot(idx, { day: e.target.value })}
-                className="col-span-3 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
+                className="col-span-1 sm:col-span-3 min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
               >
                 {WEEK_DAYS.map((d) => (
                   <option key={d} value={d}>
@@ -249,33 +250,38 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
                 ))}
               </select>
               <input
-                type="time"
-                value={sl.startTime}
-                onChange={(e) => updateSlot(idx, { startTime: e.target.value })}
-                className="col-span-3 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
-              />
-              <input
-                type="time"
-                value={sl.endTime}
-                onChange={(e) => updateSlot(idx, { endTime: e.target.value })}
-                className="col-span-3 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
-              />
-              <input
                 type="text"
                 value={sl.room}
+                aria-label={`Slot ${idx + 1} room`}
                 onChange={(e) => updateSlot(idx, { room: e.target.value })}
                 placeholder="Room"
-                className="col-span-2 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
+                className="col-span-1 sm:col-span-2 sm:order-4 min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
               />
-              <button
-                type="button"
-                disabled={slots.length === 1}
-                onClick={() => removeSlot(idx)}
-                aria-label="Remove slot"
-                className="col-span-1 flex justify-center text-gray-500 hover:text-red-400 disabled:opacity-30"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <input
+                type="time"
+                value={sl.startTime}
+                aria-label={`Slot ${idx + 1} start time`}
+                onChange={(e) => updateSlot(idx, { startTime: e.target.value })}
+                className="col-span-1 sm:col-span-3 sm:order-2 min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
+              />
+              <div className="col-span-1 sm:col-span-4 sm:order-3 flex items-center gap-1.5 min-w-0">
+                <input
+                  type="time"
+                  value={sl.endTime}
+                  aria-label={`Slot ${idx + 1} end time`}
+                  onChange={(e) => updateSlot(idx, { endTime: e.target.value })}
+                  className="flex-1 min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-1.5 py-1.5 text-gray-200"
+                />
+                <button
+                  type="button"
+                  disabled={slots.length === 1}
+                  onClick={() => removeSlot(idx)}
+                  aria-label="Remove slot"
+                  className="p-1.5 flex justify-center text-gray-500 hover:text-red-400 disabled:opacity-30 flex-shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

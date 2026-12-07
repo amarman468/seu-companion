@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "node:crypto";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
@@ -105,8 +106,25 @@ export async function syncSemesters(rawData: unknown) {
           where: { userId: authRes.user.id },
         });
 
+        const semesterRows: Array<{
+          id: string;
+          userId: string;
+          semesterName: string;
+          semesterNumber: number;
+          gpa: number;
+          totalCredits: number;
+        }> = [];
+        const gradeRows: Array<{
+          semesterId: string;
+          courseName: string;
+          credits: number;
+          grade: string;
+          gradePoint: number;
+        }> = [];
+
         for (let i = 0; i < semesters.length; i++) {
           const sem = semesters[i];
+          const semesterId = crypto.randomUUID();
 
           // Derive authoritative SEU grade points server-side and exclude non-GPA grades from denominator
           const normalizedCourses = sem.courses.map((c) => ({
@@ -126,27 +144,31 @@ export async function syncSemesters(rawData: unknown) {
           );
           const gpa = totalCredits > 0 ? weightedSum / totalCredits : 0;
 
-          const newSem = await tx.semesterRecord.create({
-            data: {
-              userId: authRes.user.id,
-              semesterName: sem.name,
-              semesterNumber: i + 1,
-              gpa: Number(gpa.toFixed(2)),
-              totalCredits,
-            },
+          semesterRows.push({
+            id: semesterId,
+            userId: authRes.user.id,
+            semesterName: sem.name,
+            semesterNumber: i + 1,
+            gpa: Number(gpa.toFixed(2)),
+            totalCredits,
           });
 
-          if (normalizedCourses.length > 0) {
-            await tx.courseGrade.createMany({
-              data: normalizedCourses.map((c) => ({
-                semesterId: newSem.id,
-                courseName: c.courseName,
-                credits: c.credits,
-                grade: c.grade,
-                gradePoint: c.gradePoint,
-              })),
+          for (const c of normalizedCourses) {
+            gradeRows.push({
+              semesterId,
+              courseName: c.courseName,
+              credits: c.credits,
+              grade: c.grade,
+              gradePoint: c.gradePoint,
             });
           }
+        }
+
+        if (semesterRows.length > 0) {
+          await tx.semesterRecord.createMany({ data: semesterRows });
+        }
+        if (gradeRows.length > 0) {
+          await tx.courseGrade.createMany({ data: gradeRows });
         }
       },
       { maxWait: 10_000, timeout: 20_000 }

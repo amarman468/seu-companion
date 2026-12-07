@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Library, Search, X, Clock, ChevronDown, BookOpen } from "lucide-react";
+import Link from "next/link";
+import { Library, Search, X, Clock, ChevronDown, BookOpen, Sparkles } from "lucide-react";
 
 export interface CatalogCourse {
   code: string;
@@ -28,6 +29,15 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    try {
+      const qParam = new URLSearchParams(window.location.search).get("q");
+      if (qParam) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setQuery(qParam);
+      }
+    } catch {
+      // Ignore
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
@@ -93,7 +103,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
       </div>
 
       {/* Sticky Search + Category Switcher */}
-      <div className="sticky top-14 sm:top-16 z-30 -mx-4 px-4 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border space-y-3">
+      <div className="sticky top-14 sm:top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -236,11 +246,19 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
                       />
                     </button>
                     {isOpen && (
-                      <ul className="mt-2 space-y-1 pl-4 list-disc text-xs text-text-secondary">
-                        {topics.map((topic, idx) => (
-                          <li key={idx}>{topic}</li>
-                        ))}
-                      </ul>
+                      <div className="mt-2 space-y-3">
+                        <ul className="space-y-1 pl-4 list-disc text-xs text-text-secondary">
+                          {topics.map((topic, idx) => (
+                            <li key={idx}>{topic}</li>
+                          ))}
+                        </ul>
+                        <Link
+                          href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(course.code)}&topic=${encodeURIComponent(course.title)}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/30 text-accent text-[11px] font-semibold hover:bg-accent/25 transition-colors"
+                        >
+                          <Sparkles className="w-3 h-3" /> Practice AI Smart Quiz
+                        </Link>
+                      </div>
                     )}
                   </div>
                 )}

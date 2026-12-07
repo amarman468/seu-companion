@@ -789,7 +789,7 @@ export default function AdvisingPlannerPage() {
             onBack={() => setViewMode("planner")}
           />
         ) : (
-          <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+          <div className="grid lg:grid-cols-12 print:block gap-5 lg:gap-6 items-start">
             {/* Left column: Import + Preferences + Courses */}
             <div className="lg:col-span-4 xl:col-span-3 min-w-0 space-y-5 no-print">
               {/* 1. Paste UMS Data or AI Image */}
@@ -903,7 +903,7 @@ export default function AdvisingPlannerPage() {
             </div>
 
             {/* Right column: Stats + Timetable Matrix + Actions + Legend */}
-            <div className="lg:col-span-8 xl:col-span-9 min-w-0 flex flex-col space-y-4 advising-print-area">
+            <div className="lg:col-span-8 xl:col-span-9 print:col-span-12 print:w-full min-w-0 flex flex-col space-y-4 advising-print-area">
               <RoutineStats
                 activeRoutine={activeRankedRoutine}
                 currentSections={displayedSections}

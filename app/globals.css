@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(:root:not(.light), :root:not(.light) *));
 
 :root {
   --surface-dark: #0f1724;
@@ -13,6 +14,10 @@
   --line-border-hover: rgba(148, 163, 184, 0.25);
   --glass-card-bg: linear-gradient(135deg, rgba(26, 35, 50, 0.8), rgba(15, 23, 36, 0.6));
   --glass-card-bg-hover: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
+  --brand-accent: #f59e0b;
+  --brand-accent-glow: #fbbf24;
+  --gradient-text-start: #f59e0b;
+  --gradient-text-end: #fbbf24;
 }
 
 :root.light {
@@ -24,18 +29,22 @@
   --ink-primary: #0f172a;
   --ink-secondary: #475569;
   --ink-muted: #64748b;
-  --line-border: rgba(15, 23, 42, 0.1);
-  --line-border-hover: rgba(15, 23, 42, 0.22);
-  --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.92));
+  --line-border: rgba(15, 23, 42, 0.12);
+  --line-border-hover: rgba(15, 23, 42, 0.24);
+  --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.94));
   --glass-card-bg-hover: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(241, 245, 249, 0.98));
+  --brand-accent: #d97706;
+  --brand-accent-glow: #b45309;
+  --gradient-text-start: #b45309;
+  --gradient-text-end: #d97706;
 }
 
 @theme inline {
   /* SEU Brand Colors */
   --color-primary: #1e3a5f;
   --color-primary-light: #2d5a8e;
-  --color-accent: #f59e0b;
-  --color-accent-glow: #fbbf24;
+  --color-accent: var(--brand-accent);
+  --color-accent-glow: var(--brand-accent-glow);
 
   /* Theme-adaptive Surfaces */
   --color-bg-dark: var(--surface-dark);
@@ -50,10 +59,10 @@
   --color-text-muted: var(--ink-muted);
 
   /* Status */
-  --color-success: #22c55e;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
-  --color-info: #3b82f6;
+  --color-success: #16a34a;
+  --color-danger: #dc2626;
+  --color-warning: #d97706;
+  --color-info: #2563eb;
 
   /* Borders */
   --color-border: var(--line-border);
@@ -61,7 +70,7 @@
 
   /* Fonts */
   --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* Base styles */
@@ -77,6 +86,13 @@ body {
   font-family: var(--font-sans);
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth theme view-transition */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 /* Prevent mobile browser auto-zoom when focusing form fields (< 640px) */
@@ -143,35 +159,70 @@ body {
     border-color: var(--color-border-hover);
     background: var(--glass-card-bg-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
   }
 }
 
 /* Gradient text */
 .gradient-text {
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-glow));
+  background: linear-gradient(135deg, var(--gradient-text-start), var(--gradient-text-end));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
-/* Print / Save as PDF rules for Advising Planner */
+/* Print / Save as PDF rules */
 @media print {
-  @page { margin: 10mm; }
+  @page {
+    margin: 10mm;
+  }
 
-  @page advising { size: landscape; margin: 10mm; }
+  @page advising {
+    size: landscape;
+    margin: 10mm;
+  }
+
+  @page a4sheet {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  @page a4resume {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  /* Default crisp white ink-saving print for Exam Routine & general pages */
+  :root,
+  :root.light {
+    --surface-dark: #ffffff;
+    --surface-card: #ffffff;
+    --surface-card-hover: #f8fafc;
+    --surface-sidebar: #ffffff;
+    --ink-primary: #0f172a;
+    --ink-secondary: #334155;
+    --ink-muted: #475569;
+    --line-border: #cbd5e1;
+    --glass-card-bg: #ffffff;
+  }
 
   body {
-    background: #0a0f1c !important;
-    color: #e2e8f0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
   aside,
-  header,
   nav,
+  footer,
   .no-print {
+    display: none !important;
+  }
+
+  /* Only hide top-level page headers, never semantic <header> inside printable sheets */
+  body > div > header,
+  main > header.no-print {
     display: none !important;
   }
 
@@ -181,16 +232,35 @@ body {
     max-width: 100% !important;
   }
 
+  /* Advising Landscape Print */
+  body:has(.advising-print-area) {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
   .advising-print-area {
     page: advising;
     display: block !important;
     width: 100% !important;
+    max-width: none !important;
+    grid-column: 1 / -1 !important;
     border: none !important;
     box-shadow: none !important;
   }
 
+  .advising-print-area .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .advising-print-area table,
+  .advising-print-area .min-w-\[760px\] {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  /* CGPA Transcript Print */
   body:has(.cgpa-transcript-overlay) {
-    background: white !important;
+    background: #ffffff !important;
     color: #0f172a !important;
   }
 
@@ -198,7 +268,7 @@ body {
     position: static !important;
     display: block !important;
     padding: 0 !important;
-    background: white !important;
+    background: #ffffff !important;
     backdrop-filter: none !important;
   }
 
@@ -209,6 +279,8 @@ body {
     overflow: visible !important;
     padding: 0 !important;
     border: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
     box-shadow: none !important;
   }
 
@@ -216,23 +288,27 @@ body {
     overflow: visible !important;
     border: 0 !important;
     padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
   }
 
   /* Clean A4 vector print for Cover Page Generator & ATS Resume Builder */
-  @page a4sheet {
-    size: A4 portrait;
-    margin: 0;
-  }
-
-  body:has(.a4-print-sheet) {
+  body:has(.a4-print-sheet),
+  body:has(.a4-print-sheet) > div,
+  body:has(.a4-print-sheet) main {
     background: #ffffff !important;
     color: #000000 !important;
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
   }
 
   .a4-print-sheet {
     page: a4sheet;
     width: 210mm !important;
-    min-height: 297mm !important;
+    max-width: none !important;
     margin: 0 auto !important;
     box-shadow: none !important;
     border: none !important;
@@ -240,5 +316,19 @@ body {
     transform: none !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  .a4-print-sheet.a4-single-page {
+    height: 296.5mm !important;
+    min-height: 0 !important;
+    aspect-ratio: auto !important;
+    overflow: hidden !important;
+  }
+
+  .a4-print-sheet.a4-multi-page {
+    page: a4resume;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
   }
 }

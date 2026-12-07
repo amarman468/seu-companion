@@ -93,6 +93,7 @@ export default function FacultyPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [failedPhotos, setFailedPhotos] = useState<Set<string>>(() => new Set());
   const [reviewForm, setReviewForm] = useState({
     teachingQuality: 0,
     gradingFairness: 0,
@@ -289,12 +290,15 @@ export default function FacultyPage() {
             >
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white font-bold flex-shrink-0 overflow-hidden shadow-sm">
-                  {member.photoUrl ? (
+                  {member.photoUrl && !failedPhotos.has(member.id) ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={member.photoUrl}
                       alt={member.name}
                       loading="lazy"
+                      onError={() =>
+                        setFailedPhotos((prev) => new Set(prev).add(member.id))
+                      }
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -348,7 +352,7 @@ export default function FacultyPage() {
                   <div key={item.label} className="flex items-center gap-2">
                     <item.icon className="w-3 h-3 text-text-muted flex-shrink-0" />
                     <span className="text-[11px] text-text-muted w-14">{item.label}</span>
-                    <div className="flex-1 h-1.5 rounded-full bg-bg-card overflow-hidden">
+                    <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-bg-dark overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -396,6 +400,7 @@ export default function FacultyPage() {
                     setSelectedFaculty(null);
                     setShowReviewForm(false);
                   }}
+                  aria-label="Close faculty modal"
                   className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted flex-shrink-0"
                 >
                   <X className="w-5 h-5" />
@@ -404,11 +409,14 @@ export default function FacultyPage() {
 
               <div className="flex items-center gap-3.5 sm:gap-4 mb-5">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white text-lg sm:text-xl font-bold overflow-hidden flex-shrink-0 shadow-md">
-                  {selectedFaculty.photoUrl ? (
+                  {selectedFaculty.photoUrl && !failedPhotos.has(selectedFaculty.id) ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={selectedFaculty.photoUrl}
                       alt={selectedFaculty.name}
+                      onError={() =>
+                        setFailedPhotos((prev) => new Set(prev).add(selectedFaculty.id))
+                      }
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -461,7 +469,7 @@ export default function FacultyPage() {
                     setReviewError("");
                     setShowReviewForm(true);
                   }}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all mb-5"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all mb-5"
                 >
                   <Star className="w-4 h-4" />
                   Write a Review
@@ -541,7 +549,7 @@ export default function FacultyPage() {
                           type="button"
                           disabled={isSubmitting}
                           onClick={handleSubmitReview}
-                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark text-sm font-semibold transition-all disabled:opacity-50"
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold transition-all disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5" />
                           {isSubmitting ? "Submitting..." : "Submit"}

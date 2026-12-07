@@ -1,4 +1,5 @@
 import { buildToolMetadata } from "@/lib/seo";
+import { ToolStructuredData } from "@/components/ToolStructuredData";
 import { getBloodDonors } from "./actions";
 import { BloodDonorsClient } from "./BloodDonorsClient";
 
@@ -7,5 +8,10 @@ export const dynamic = "force-dynamic";
 
 export default async function BloodDonorsPage() {
   const { data } = await getBloodDonors();
-  return <BloodDonorsClient initialDonors={data} />;
+  return (
+    <>
+      <ToolStructuredData slug="blood-donors" />
+      <BloodDonorsClient initialDonors={data} />
+    </>
+  );
 }

@@ -1,25 +1,39 @@
-import fs from "node:fs";
-import path from "node:path";
+import curriculumRaw from "@/records/cse-curriculum.json";
+import catalogRaw from "@/records/cse-catalog.json";
 import { buildToolMetadata } from "@/lib/seo";
+import { ToolStructuredData } from "@/components/ToolStructuredData";
 import { CurriculumClient, type CurriculumData } from "./CurriculumClient";
 
 export const metadata = buildToolMetadata("curriculum");
 
-function loadCurriculum(): CurriculumData {
-  try {
-    const raw = fs.readFileSync(path.join(process.cwd(), "records", "cse-curriculum.json"), "utf8");
-    return JSON.parse(raw) as CurriculumData;
-  } catch {
-    return {
-      program: "B.Sc. in Computer Science & Engineering",
-      total_semesters: 12,
-      total_credits: 150,
-      semesters: [],
-    };
+type RawCatalogEntry = { code: string; topics?: string[] };
+const catalogObj = catalogRaw as {
+  course_catalog: RawCatalogEntry[];
+  electives: {
+    group_A_without_lab: RawCatalogEntry[];
+    group_B_with_lab: RawCatalogEntry[];
+  };
+};
+
+const topicsByCode: Record<string, string[]> = {};
+for (const entry of [
+  ...catalogObj.course_catalog,
+  ...catalogObj.electives.group_A_without_lab,
+  ...catalogObj.electives.group_B_with_lab,
+]) {
+  if (entry.code && Array.isArray(entry.topics) && entry.topics.length > 0) {
+    topicsByCode[entry.code.toUpperCase()] = entry.topics;
   }
 }
 
 export default function CurriculumPage() {
-  const data = loadCurriculum();
-  return <CurriculumClient data={data} />;
+  return (
+    <>
+      <ToolStructuredData slug="curriculum" />
+      <CurriculumClient
+        data={curriculumRaw as CurriculumData}
+        topicsByCode={topicsByCode}
+      />
+    </>
+  );
 }

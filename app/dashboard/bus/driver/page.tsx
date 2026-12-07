@@ -412,7 +412,7 @@ export default function DriverPortal() {
               type="button"
               onClick={handleStartRoute}
               disabled={isLoading}
-              className="w-full mt-2 bg-accent text-bg-dark font-bold py-3 rounded-xl hover:bg-accent-glow transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              className="w-full mt-2 bg-accent text-slate-950 font-bold py-3 rounded-xl hover:bg-accent-glow transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
               {isLoading ? "Starting Trip..." : "Continue to Photo Check"}
               {!isLoading && <ArrowRight className="w-4 h-4" />}

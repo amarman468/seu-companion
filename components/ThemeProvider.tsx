@@ -1,18 +1,20 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { Moon, Sun } from "lucide-react";
 
 type Theme = "dark" | "light";
 
 interface ThemeContextValue {
   theme: Theme;
-  toggleTheme: () => void;
+  mounted: boolean;
+  toggleTheme: (e?: React.MouseEvent<HTMLElement>) => void;
   setTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "dark",
+  mounted: false,
   toggleTheme: () => {},
   setTheme: () => {},
 });
@@ -33,27 +35,27 @@ function applyThemeToDom(theme: Theme) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof document !== "undefined") {
-      return document.documentElement.classList.contains("light") ? "light" : "dark";
-    }
-    return "dark";
-  });
+  // Always initialize deterministically to "dark" so SSR and initial hydration match 100%.
+  const [theme, setThemeState] = useState<Theme>("dark");
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "light" || saved === "dark") {
-        applyThemeToDom(saved);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setThemeState(saved);
-      }
+      const initial: Theme =
+        saved === "light" || document.documentElement.classList.contains("light")
+          ? "light"
+          : "dark";
+      applyThemeToDom(initial);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setThemeState(initial);
     } catch {
       // Ignore storage errors
     }
+    setMounted(true);
   }, []);
 
-  const setTheme = (next: Theme) => {
+  const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
     applyThemeToDom(next);
     try {
@@ -61,12 +63,57 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage errors
     }
-  };
+  }, []);
 
-  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+  const toggleTheme = useCallback(
+    (e?: React.MouseEvent<HTMLElement>) => {
+      const next: Theme = theme === "dark" ? "light" : "dark";
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      };
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (!doc.startViewTransition || prefersReduced) {
+        setTheme(next);
+        return;
+      }
+
+      const x = e?.clientX ?? window.innerWidth - 40;
+      const y = e?.clientY ?? 32;
+      const maxRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      const transition = doc.startViewTransition(() => {
+        setTheme(next);
+      });
+
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${maxRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 420,
+              easing: "ease-in-out",
+              pseudoElement: "::view-transition-new(root)",
+            }
+          );
+        })
+        .catch(() => {});
+    },
+    [theme, setTheme]
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, mounted, toggleTheme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -77,16 +124,18 @@ export function useTheme() {
 }
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, mounted, toggleTheme } = useTheme();
+  const isLight = mounted && theme === "light";
+
   return (
     <button
       type="button"
-      onClick={toggleTheme}
-      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      onClick={(e) => toggleTheme(e)}
+      aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
+      title={isLight ? "Switch to dark mode" : "Switch to light mode"}
       className={`inline-flex items-center justify-center p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors ${className}`}
     >
-      {theme === "dark" ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+      {isLight ? <Moon className="w-4.5 h-4.5" /> : <Sun className="w-4.5 h-4.5" />}
     </button>
   );
 }

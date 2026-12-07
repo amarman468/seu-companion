@@ -137,7 +137,12 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             >
               {previewImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={previewImage} alt="Profile" className="w-full h-full object-cover" />
+                <img
+                  src={previewImage}
+                  alt="Profile"
+                  onError={() => setPreviewImage(null)}
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center">
                   {initials}
@@ -164,7 +169,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               type="button"
               aria-label="Upload new photo"
               onClick={() => fileInputRef.current?.click()}
-              className="sm:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-bg-dark shadow-md flex items-center justify-center border-2 border-bg-dark"
+              className="sm:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
             >
               {isUploading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

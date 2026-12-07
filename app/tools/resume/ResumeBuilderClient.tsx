@@ -1,7 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { FileUser, Printer, RotateCcw, Plus, Trash2 } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import {
+  FileUser,
+  Printer,
+  RotateCcw,
+  Plus,
+  Trash2,
+  Download,
+  Sparkles,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Eye,
+  PencilLine,
+} from "lucide-react";
+import { toast } from "sonner";
+import { downloadAtsResumePdf } from "@/lib/pdf-export";
 
 interface LinkItem {
   id: string;
@@ -67,6 +82,65 @@ const EMPTY_RESUME: ResumeData = {
   certifications: [],
 };
 
+const SAMPLE_SEU_RESUME: ResumeData = {
+  name: "Tahmid Hasan",
+  title: "B.Sc. in CSE Student · Full-Stack & Systems Developer",
+  email: "tahmid.cse@seu.edu.bd",
+  phone: "+880 1711-000000",
+  location: "Tejgaon, Dhaka, Bangladesh",
+  summary:
+    "Final-year Computer Science & Engineering undergraduate at Southeast University (CGPA 3.84/4.00) with strong foundations in data structures, distributed web apps, and relational databases.",
+  technicalSkills:
+    "TypeScript, Next.js, React, Node.js, PostgreSQL, Prisma, C++, Java, Python, Docker, Git",
+  softSkills: "Technical Writing, Problem Solving, Agile Teamwork",
+  languages: "Bangla (Native), English (Professional)",
+  links: [
+    { id: "s-l1", platform: "GitHub", url: "github.com/tahmid-seu" },
+    { id: "s-l2", platform: "LinkedIn", url: "linkedin.com/in/tahmid-seu" },
+  ],
+  education: [
+    {
+      id: "s-e1",
+      institute: "Southeast University, Dhaka",
+      degree: "B.Sc. in Computer Science & Engineering · CGPA 3.84 / 4.00",
+      year: "2023 – Present",
+    },
+  ],
+  projects: [
+    {
+      id: "s-p1",
+      name: "SEU Advising Clash Solver",
+      tools: "Next.js, TypeScript, PostgreSQL",
+      description:
+        "Built a zero-clash course timetable optimizer serving 500+ SEU students with UMS screenshot OCR and printable routine export.",
+      link: "https://seu-companion.vercel.app",
+    },
+    {
+      id: "s-p2",
+      name: "Campus Bus Telemetry API",
+      tools: "Node.js, Prisma, Leaflet",
+      description:
+        "Designed a real-time GPS shuttle tracker with HMAC-authenticated driver broadcasts and sub-second route polyline updates.",
+      link: "github.com/tahmid-seu/bus-telemetry",
+    },
+  ],
+  experience: [
+    {
+      id: "s-x1",
+      org: "SEU Computer Club (SEUCC)",
+      role: "Competitive Programming Coordinator",
+      duration: "Jan 2025 – Present",
+      details:
+        "Organized weekly ICPC practice contests for 120+ undergraduates and mentored junior batches on graph algorithms and dynamic programming.",
+    },
+  ],
+  achievements: [
+    "ICPC Dhaka Regionalist 2025 — Top 25% overall",
+    "SEU Merit Scholarship Recipient (50% tuition waiver across 6 semesters)",
+  ],
+  certifications: ["AWS Certified Cloud Practitioner", "Meta Front-End Developer Certificate"],
+};
+
 const TABS = [
   "Personal",
   "Skills",
@@ -78,12 +152,68 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number];
 
+function sanitizeLoadedResume(raw: unknown): ResumeData {
+  if (!raw || typeof raw !== "object") return EMPTY_RESUME;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const arr = <T,>(v: unknown, map: (item: Record<string, unknown>, idx: number) => T): T[] =>
+    Array.isArray(v)
+      ? v
+          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+          .map(map)
+      : [];
+
+  return {
+    name: str(r.name),
+    title: str(r.title),
+    email: str(r.email),
+    phone: str(r.phone),
+    location: str(r.location),
+    summary: str(r.summary),
+    technicalSkills: str(r.technicalSkills),
+    softSkills: str(r.softSkills),
+    languages: str(r.languages),
+    links: arr(r.links, (x, i) => ({
+      id: str(x.id) || `l-${i}`,
+      platform: str(x.platform),
+      url: str(x.url),
+    })),
+    education: arr(r.education, (x, i) => ({
+      id: str(x.id) || `ed-${i}`,
+      institute: str(x.institute),
+      degree: str(x.degree),
+      year: str(x.year),
+    })),
+    projects: arr(r.projects, (x, i) => ({
+      id: str(x.id) || `pr-${i}`,
+      name: str(x.name),
+      tools: str(x.tools),
+      description: str(x.description),
+      link: str(x.link),
+    })),
+    experience: arr(r.experience, (x, i) => ({
+      id: str(x.id) || `ex-${i}`,
+      org: str(x.org),
+      role: str(x.role),
+      duration: str(x.duration),
+      details: str(x.details),
+    })),
+    achievements: Array.isArray(r.achievements)
+      ? r.achievements.filter((x): x is string => typeof x === "string")
+      : [],
+    certifications: Array.isArray(r.certifications)
+      ? r.certifications.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+}
+
 function hasAnyContent(d: ResumeData): boolean {
   return Boolean(
     d.name ||
       d.title ||
       d.email ||
       d.phone ||
+      d.location ||
       d.summary ||
       d.technicalSkills ||
       d.education.length ||
@@ -95,15 +225,17 @@ function hasAnyContent(d: ResumeData): boolean {
 export function ResumeBuilderClient() {
   const [data, setData] = useState<ResumeData>(EMPTY_RESUME);
   const [activeTab, setActiveTab] = useState<TabKey>("Personal");
+  const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setData({ ...EMPTY_RESUME, ...parsed });
+        setData(sanitizeLoadedResume(JSON.parse(saved)));
       }
     } catch {
       // Ignore storage errors
@@ -122,40 +254,149 @@ export function ResumeBuilderClient() {
 
   const isGhost = !hasAnyContent(data);
 
+  const atsChecks = useMemo(() => {
+    const checks = [
+      { label: "Contact info (Name + Email)", ok: Boolean(data.name.trim() && data.email.trim()) },
+      { label: "Concise summary (50+ chars)", ok: data.summary.trim().length >= 50 },
+      { label: "Technical skills listed", ok: data.technicalSkills.trim().length >= 10 },
+      { label: "Education added", ok: data.education.length > 0 },
+      { label: "At least 1 Project or Experience", ok: data.projects.length + data.experience.length > 0 },
+      { label: "Portfolio / GitHub / LinkedIn link", ok: data.links.some((l) => l.url.trim().length > 3) },
+    ];
+    const score = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
+    return { checks, score };
+  }, [data]);
+
+  const handleDownloadPdf = async () => {
+    setExporting(true);
+    try {
+      await downloadAtsResumePdf(isGhost ? SAMPLE_SEU_RESUME : data);
+      toast.success("Selectable ATS vector PDF downloaded!");
+    } catch (err) {
+      console.error("Resume PDF error:", err);
+      toast.error("Direct PDF failed — try Print / Save PDF.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleConfirmReset = () => {
+    setData(EMPTY_RESUME);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setConfirmResetOpen(false);
+    toast.info("Resume cleared.");
+  };
+
+  const contactItems = isGhost
+    ? ["student@seu.edu.bd", "+880 1XXX-XXXXXX", "Dhaka, Bangladesh"]
+    : [
+        data.email.trim(),
+        data.phone.trim(),
+        data.location.trim(),
+        ...data.links
+          .filter((l) => l.url.trim())
+          .map((l) => (l.platform.trim() ? `${l.platform.trim()}: ${l.url.trim()}` : l.url.trim())),
+      ].filter(Boolean);
+
   return (
-    <div className="space-y-6">
-      <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="space-y-6 pb-16 lg:pb-0">
+      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-            <FileUser className="w-3.5 h-3.5" /> 100% ATS-Readable Selectable Vector A4 PDF
+            <FileUser className="w-3.5 h-3.5" /> 100% Free Selectable Vector ATS A4 PDF
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Student Resume Builder</h1>
           <p className="text-sm text-text-secondary mt-1">
-            Live A4 preview with automatic local saving. Click Print / Save PDF for crisp,
-            ATS-friendly vector text output.
+            True selectable-text vector PDF (passes real ATS parsers), live readiness score, and
+            automatic local saving—zero paywalls.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
           <button
             type="button"
-            onClick={() => setData(EMPTY_RESUME)}
+            onClick={() => {
+              setData(SAMPLE_SEU_RESUME);
+              toast.success("Loaded sample SEU CSE resume!");
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-bg-card text-xs font-medium text-text-secondary hover:text-accent hover:border-accent"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-accent" /> Load Sample
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmResetOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-xs text-text-muted hover:text-danger hover:border-danger/40"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reset
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95"
+            disabled={exporting}
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
           >
-            <Printer className="w-4 h-4" /> Export ATS PDF
+            {exporting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            Download ATS PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print
           </button>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
+      {/* ATS Readiness Bar */}
+      <div className="no-print glass-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="text-xl font-extrabold font-mono tabular-nums text-accent">
+            {atsChecks.score}%
+          </div>
+          <div>
+            <p className="text-xs font-bold text-text-primary">ATS Readiness Score</p>
+            <p className="text-[11px] text-text-muted">
+              Complete the key sections below for maximum recruiter &amp; ATS compatibility.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {atsChecks.checks.map((c) => (
+            <span
+              key={c.label}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                c.ok
+                  ? "bg-success/10 border-success/30 text-success"
+                  : "bg-bg-dark/60 border-border text-text-muted"
+              }`}
+            >
+              {c.ok ? (
+                <CheckCircle2 className="w-3 h-3" />
+              ) : (
+                <AlertCircle className="w-3 h-3" />
+              )}
+              {c.label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Panel */}
-        <div className="no-print lg:col-span-5 glass-card p-4 sm:p-5 space-y-4">
+        <div
+          className={`no-print lg:col-span-5 glass-card p-4 sm:p-5 space-y-4 ${
+            mobilePane === "preview" ? "hidden lg:block" : ""
+          }`}
+        >
           <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-bg-dark/60 border border-border">
             {TABS.map((t) => (
               <button
@@ -235,7 +476,7 @@ export function ResumeBuilderClient() {
                         }))
                       }
                       placeholder="GitHub"
-                      className="w-28 rounded-lg bg-bg-dark/60 border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-24 sm:w-28 rounded-lg bg-bg-dark/60 border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <input
                       type="text"
@@ -249,10 +490,11 @@ export function ResumeBuilderClient() {
                         }))
                       }
                       placeholder="github.com/username"
-                      className="flex-1 rounded-lg bg-bg-dark/60 border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="flex-1 min-w-0 rounded-lg bg-bg-dark/60 border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <button
                       type="button"
+                      aria-label={`Remove ${lk.platform || "link"}`}
                       onClick={() =>
                         setData((p) => ({ ...p, links: p.links.filter((x) => x.id !== lk.id) }))
                       }
@@ -338,10 +580,11 @@ export function ResumeBuilderClient() {
                         }))
                       }
                       placeholder="University / College"
-                      className="flex-1 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="flex-1 min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <button
                       type="button"
+                      aria-label={`Remove ${ed.institute || "education"}`}
                       onClick={() =>
                         setData((p) => ({ ...p, education: p.education.filter((x) => x.id !== ed.id) }))
                       }
@@ -417,10 +660,11 @@ export function ResumeBuilderClient() {
                         }))
                       }
                       placeholder="Project Name"
-                      className="flex-1 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="flex-1 min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <button
                       type="button"
+                      aria-label={`Remove ${pr.name || "project"}`}
                       onClick={() =>
                         setData((p) => ({ ...p, projects: p.projects.filter((x) => x.id !== pr.id) }))
                       }
@@ -429,20 +673,36 @@ export function ResumeBuilderClient() {
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    value={pr.tools}
-                    onChange={(e) =>
-                      setData((p) => ({
-                        ...p,
-                        projects: p.projects.map((x) =>
-                          x.id === pr.id ? { ...x, tools: e.target.value } : x
-                        ),
-                      }))
-                    }
-                    placeholder="Tech stack (Next.js, Prisma, PostgreSQL)"
-                    className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
-                  />
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={pr.tools}
+                      onChange={(e) =>
+                        setData((p) => ({
+                          ...p,
+                          projects: p.projects.map((x) =>
+                            x.id === pr.id ? { ...x, tools: e.target.value } : x
+                          ),
+                        }))
+                      }
+                      placeholder="Tech stack (Next.js, Prisma)"
+                      className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                    />
+                    <input
+                      type="text"
+                      value={pr.link}
+                      onChange={(e) =>
+                        setData((p) => ({
+                          ...p,
+                          projects: p.projects.map((x) =>
+                            x.id === pr.id ? { ...x, link: e.target.value } : x
+                          ),
+                        }))
+                      }
+                      placeholder="GitHub / Live URL (optional)"
+                      className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                    />
+                  </div>
                   <textarea
                     rows={2}
                     value={pr.description}
@@ -494,10 +754,11 @@ export function ResumeBuilderClient() {
                         }))
                       }
                       placeholder="Role / Title"
-                      className="flex-1 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="flex-1 min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <button
                       type="button"
+                      aria-label={`Remove ${ex.role || "experience"}`}
                       onClick={() =>
                         setData((p) => ({ ...p, experience: p.experience.filter((x) => x.id !== ex.id) }))
                       }
@@ -584,6 +845,7 @@ export function ResumeBuilderClient() {
                     />
                     <button
                       type="button"
+                      aria-label={`Remove achievement ${i + 1}`}
                       onClick={() =>
                         setData((p) => ({
                           ...p,
@@ -629,6 +891,7 @@ export function ResumeBuilderClient() {
                     />
                     <button
                       type="button"
+                      aria-label={`Remove certification ${i + 1}`}
                       onClick={() =>
                         setData((p) => ({
                           ...p,
@@ -647,30 +910,32 @@ export function ResumeBuilderClient() {
         </div>
 
         {/* Live A4 ATS Sheet Preview */}
-        <div className="lg:col-span-7 flex justify-center">
-          <div className="a4-print-sheet w-full max-w-[720px] min-h-[960px] bg-white text-black rounded-xl shadow-2xl border border-slate-200 p-8 sm:p-11 font-sans text-[12px] leading-relaxed space-y-5">
+        <div
+          className={`lg:col-span-7 print:block flex justify-center ${
+            mobilePane === "edit" ? "hidden lg:flex" : "flex"
+          }`}
+        >
+          <div className="a4-print-sheet a4-multi-page w-full max-w-[720px] min-h-[820px] sm:min-h-[960px] bg-white text-black rounded-xl shadow-2xl border border-slate-200 p-5 sm:p-11 font-sans text-[12px] leading-relaxed space-y-5">
             {/* Header */}
             <div className={`border-b-2 border-black pb-3 ${isGhost ? "opacity-40 italic" : ""}`}>
-              <h2 className="text-2xl font-bold tracking-tight">
-                {data.name || "Your Full Name"}
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+                {data.name || (isGhost ? "Your Full Name" : "Untitled Resume")}
               </h2>
-              <p className="text-sm font-medium text-neutral-700">
-                {data.title || "B.Sc. in CSE Student · Southeast University"}
-              </p>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-700 mt-1.5">
-                <span>{data.email || "student@seu.edu.bd"}</span>
-                <span>•</span>
-                <span>{data.phone || "+880 1XXX-XXXXXX"}</span>
-                <span>•</span>
-                <span>{data.location || "Dhaka, Bangladesh"}</span>
-                {data.links
-                  .filter((l) => l.url)
-                  .map((l) => (
-                    <span key={l.id}>
-                      • {l.platform}: {l.url}
+              {(data.title || isGhost) && (
+                <p className="text-sm font-medium text-neutral-700">
+                  {data.title || "B.Sc. in CSE Student · Southeast University"}
+                </p>
+              )}
+              {contactItems.length > 0 && (
+                <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-neutral-700 mt-1.5">
+                  {contactItems.map((item, idx) => (
+                    <span key={`${item}-${idx}`} className="break-all">
+                      {idx > 0 ? "• " : ""}
+                      {item}
                     </span>
                   ))}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Summary */}
@@ -731,7 +996,10 @@ export function ResumeBuilderClient() {
                     ]
                   : data.education
                 ).map((ed) => (
-                  <div key={ed.id} className="flex justify-between items-baseline mb-1.5">
+                  <div
+                    key={ed.id}
+                    className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 mb-1.5"
+                  >
                     <div>
                       <p className="font-bold">{ed.institute}</p>
                       <p className="text-neutral-700">{ed.degree}</p>
@@ -751,12 +1019,15 @@ export function ResumeBuilderClient() {
                 <div className="space-y-2">
                   {data.projects.map((pr) => (
                     <div key={pr.id}>
-                      <div className="flex justify-between items-baseline">
+                      <div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5">
                         <p className="font-bold">{pr.name || "Untitled Project"}</p>
                         {pr.tools && (
                           <span className="text-[11px] text-neutral-600">{pr.tools}</span>
                         )}
                       </div>
+                      {pr.link && (
+                        <p className="text-[11px] text-neutral-600 break-all">{pr.link}</p>
+                      )}
                       {pr.description && <p className="text-neutral-800">{pr.description}</p>}
                     </div>
                   ))}
@@ -773,7 +1044,7 @@ export function ResumeBuilderClient() {
                 <div className="space-y-2">
                   {data.experience.map((ex) => (
                     <div key={ex.id}>
-                      <div className="flex justify-between items-baseline">
+                      <div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5">
                         <p className="font-bold">
                           {ex.role} {ex.org ? `— ${ex.org}` : ""}
                         </p>
@@ -786,7 +1057,7 @@ export function ResumeBuilderClient() {
               </section>
             )}
 
-            {/* Achievements & Certifications */}
+            {/* Achievements */}
             {data.achievements.some((a) => a.trim()) && (
               <section>
                 <h3 className="text-xs font-bold uppercase tracking-wider border-b border-neutral-400 pb-0.5 mb-1.5">
@@ -802,6 +1073,7 @@ export function ResumeBuilderClient() {
               </section>
             )}
 
+            {/* Certifications */}
             {data.certifications.some((c) => c.trim()) && (
               <section>
                 <h3 className="text-xs font-bold uppercase tracking-wider border-b border-neutral-400 pb-0.5 mb-1.5">
@@ -819,6 +1091,62 @@ export function ResumeBuilderClient() {
           </div>
         </div>
       </div>
+
+      {/* Mobile sticky Edit / Preview switcher */}
+      <div className="no-print lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 inline-flex rounded-2xl border border-border bg-bg-card/95 backdrop-blur-md p-1 shadow-xl">
+        <button
+          type="button"
+          onClick={() => setMobilePane("edit")}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            mobilePane === "edit" ? "bg-accent text-slate-950" : "text-text-secondary"
+          }`}
+        >
+          <PencilLine className="w-3.5 h-3.5" /> Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane("preview")}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            mobilePane === "preview" ? "bg-accent text-slate-950" : "text-text-secondary"
+          }`}
+        >
+          <Eye className="w-3.5 h-3.5" /> Preview A4
+        </button>
+      </div>
+
+      {/* Reset Confirmation Modal */}
+      {confirmResetOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setConfirmResetOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-base font-bold text-text-primary">Reset Entire Resume?</h3>
+            <p className="text-xs text-text-secondary leading-relaxed">
+              This will erase all saved resume fields on this device. This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                className="px-4 py-2 rounded-xl border border-border text-xs font-medium text-text-secondary hover:text-text-primary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-90"
+              >
+                Yes, Reset All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

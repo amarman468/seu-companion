@@ -99,43 +99,47 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
     let extractedText = "";
 
     if (process.env.GEMINI_API_KEY) {
-      const geminiModel = encodeURIComponent(
-        process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
-      );
+      try {
+        const geminiModel = encodeURIComponent(
+          process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
+        );
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(18_000),
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": process.env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: promptText },
-                  {
-                    inlineData: {
-                      mimeType: parsedImage.contentType,
-                      data: parsedImage.buffer.toString("base64"),
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+          {
+            method: "POST",
+            signal: AbortSignal.timeout(18_000),
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": process.env.GEMINI_API_KEY,
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: promptText },
+                    {
+                      inlineData: {
+                        mimeType: parsedImage.contentType,
+                        data: parsedImage.buffer.toString("base64"),
+                      },
                     },
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
+                  ],
+                },
+              ],
+            }),
+          }
+        );
 
-      if (response.ok) {
-        const data = await response.json();
-        extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-      } else {
-        const errorData = await response.json().catch(() => ({}));
-        console.error("Gemini API error:", errorData);
+        if (response.ok) {
+          const data = await response.json();
+          extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+        } else {
+          const errorData = await response.json().catch(() => ({}));
+          console.error("Gemini API error:", errorData);
+        }
+      } catch (geminiErr) {
+        console.error("Gemini OCR request failed, falling back if configured:", geminiErr);
       }
     }
 

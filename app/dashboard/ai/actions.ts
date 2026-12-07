@@ -2,8 +2,11 @@
 
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 import { z } from "zod";
+
+const MAX_QUIZ_ATTEMPTS_PER_USER = 100;
 
 const saveAttemptSchema = z.object({
   courseCode: z.string().trim().max(30).optional(),
@@ -50,6 +53,14 @@ export async function saveQuizAttempt(raw: unknown) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
 
+  const rl = await checkPersistentRateLimit(`quiz-save:${guard.user.id}`, {
+    maxRequests: 30,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) {
+    return { error: "Too many saved quiz attempts. Please wait a bit." };
+  }
+
   const parsed = saveAttemptSchema.safeParse(raw);
   if (!parsed.success) return { error: "Invalid quiz attempt payload" };
 
@@ -63,6 +74,21 @@ export async function saveQuizAttempt(raw: unknown) {
         totalQuestions: parsed.data.totalQuestions,
       },
     });
+
+    // Keep per-user quiz history bounded to latest 100 rows
+    const oldRows = await prisma.smartQuizAttempt.findMany({
+      where: { userId: guard.user.id },
+      orderBy: { createdAt: "desc" },
+      skip: MAX_QUIZ_ATTEMPTS_PER_USER,
+      select: { id: true },
+      take: 50,
+    });
+    if (oldRows.length > 0) {
+      await prisma.smartQuizAttempt.deleteMany({
+        where: { id: { in: oldRows.map((r) => r.id) } },
+      });
+    }
+
     return {
       success: true,
       data: {

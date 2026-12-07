@@ -28,6 +28,10 @@ import {
   Sparkles,
   X,
   CornerDownLeft,
+  LayoutDashboard,
+  User,
+  Info,
+  Wrench,
 } from "lucide-react";
 
 interface CommandItem {
@@ -42,6 +46,24 @@ interface CommandItem {
 
 const COMMAND_ITEMS: CommandItem[] = [
   // Public Academic Tools
+  {
+    id: "tool-hub-all",
+    label: "All 13 Free SEU Student Tools",
+    description: "Browse every zero-login calculator, PDF maker & campus utility",
+    href: "/tools",
+    category: "Academic Tools",
+    keywords: ["tools", "all", "hub", "toolkit", "calculators"],
+    icon: Wrench,
+  },
+  {
+    id: "tool-bus",
+    label: "SEU Bus Routes & Interactive Map (Public)",
+    description: "8 Dhaka shuttle corridors, stop pickup times & Locate Me map",
+    href: "/tools/bus",
+    category: "Campus & Community",
+    keywords: ["bus", "shuttle", "route", "map", "bosila", "nilkhet", "uttara", "mirpur", "pickup"],
+    icon: Bus,
+  },
   {
     id: "tool-attendance",
     label: "Attendance Calculator",
@@ -145,13 +167,40 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "tool-cp",
     label: "SEU Codeforces CP Leaderboard",
-    description: "Live Codeforces ratings & activity for SEU programmers",
+    description: "Live Codeforces ratings, avatars & 90-day activity for SEU coders",
     href: "/tools/cp-leaderboard",
     category: "Campus & Community",
     keywords: ["cp", "codeforces", "competitive", "programming", "leaderboard", "rank"],
     icon: Trophy,
   },
   // Study & AI + Dashboard
+  {
+    id: "dash-home",
+    label: "Student Dashboard Home",
+    description: "Overview of today's classes, CGPA, deadlines & campus alerts",
+    href: "/dashboard",
+    category: "Dashboard",
+    keywords: ["dashboard", "home", "overview", "student"],
+    icon: LayoutDashboard,
+  },
+  {
+    id: "dash-profile",
+    label: "My Profile & Avatar",
+    description: "Manage your SEU profile, student ID, department & avatar",
+    href: "/dashboard/profile",
+    category: "Dashboard",
+    keywords: ["profile", "account", "avatar", "settings"],
+    icon: User,
+  },
+  {
+    id: "page-about",
+    label: "About SEU Companion",
+    description: "Mission, 100% free pledge, privacy & campus credits",
+    href: "/about",
+    category: "Campus & Community",
+    keywords: ["about", "mission", "privacy", "terms", "free"],
+    icon: Info,
+  },
   {
     id: "dash-ai",
     label: "AI Study Studio & Smart Quizzes",

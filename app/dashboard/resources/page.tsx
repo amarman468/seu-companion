@@ -155,7 +155,7 @@ export default function ResourcesPage() {
       </div>
 
       {shareNotice && (
-        <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-2">
+        <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
           <span>{shareNotice}</span>
         </div>
@@ -227,6 +227,7 @@ export default function ResourcesPage() {
               </div>
               <button
                 onClick={() => handleDownload(resource.id, resource.url)}
+                aria-label={`Open ${resource.title}`}
                 className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-primary/10 text-text-muted hover:text-primary-light transition-all flex-shrink-0"
                 title="Open resource"
               >
@@ -261,6 +262,7 @@ export default function ResourcesPage() {
                 <h2 className="text-lg font-bold">Share Study Resource</h2>
                 <button
                   onClick={() => setShowShareModal(false)}
+                  aria-label="Close share resource modal"
                   className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
@@ -372,7 +374,7 @@ export default function ResourcesPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-bg-dark font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isSubmitting ? "Submitting..." : "Submit Resource"}

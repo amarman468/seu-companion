@@ -49,6 +49,7 @@ model User {
   quizAttempts      SmartQuizAttempt[]
 
   @@index([departmentId])
+  @@index([createdAt])
 }
 
 model Account {
@@ -210,7 +211,7 @@ model PostVote {
 
   @@unique([userId, postId])
   @@index([userId])
-  @@index([postId])
+  @@index([postId, createdAt])
 }
 
 model Comment {
@@ -225,7 +226,7 @@ model Comment {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([postId])
+  @@index([postId, createdAt])
 }
 
 model Resource {
@@ -386,6 +387,7 @@ model FacultyReview {
   @@unique([facultyId, userId])
   @@index([userId])
   @@index([facultyId, isApproved])
+  @@index([isApproved, createdAt])
   @@index([isFlagged])
 }
 
@@ -419,16 +421,24 @@ model BloodDonor {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([bloodGroup, isAvailable])
+  @@index([isAvailable, updatedAt])
 }
 
 model CpProfile {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  handle      String   @unique
-  displayName String?
-  batch       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  handle       String    @unique
+  displayName  String?
+  batch        String?
+  rating       Int       @default(0)
+  maxRating    Int       @default(0)
+  cfRank       String    @default("unrated")
+  avatar       String?
+  recentSolved Int       @default(0)
+  lastOnlineAt Int?
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

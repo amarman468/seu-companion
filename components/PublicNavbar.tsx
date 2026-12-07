@@ -10,6 +10,7 @@ import { openCommandPalette } from "@/components/CommandPalette";
 
 const TOP_LINKS = [
   { href: "/tools", label: "All Tools" },
+  { href: "/tools/bus", label: "Bus Map" },
   { href: "/tools/course-catalog", label: "Catalog" },
   { href: "/tools/curriculum", label: "Curriculum" },
   { href: "/tools/seu-hub", label: "SEU Hub" },
@@ -30,12 +31,26 @@ export function PublicNavbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen]);
+
   return (
     <header
       className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe transition-all duration-200 ${
-        scrolled
-          ? "bg-bg-dark/90 backdrop-blur-md border-b border-border shadow-sm"
-          : "bg-bg-dark/60 backdrop-blur-sm border-b border-transparent"
+        scrolled || mobileOpen
+          ? "bg-bg-dark/95 backdrop-blur-md border-b border-border shadow-sm"
+          : "bg-bg-dark/65 backdrop-blur-sm border-b border-transparent"
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -51,7 +66,7 @@ export function PublicNavbar() {
           </Link>
 
           {/* Center Nav (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
             {TOP_LINKS.map((link) => {
               const active =
                 link.href === "/tools"
@@ -118,7 +133,8 @@ export function PublicNavbar() {
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label="Toggle navigation menu"
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileOpen}
               className="lg:hidden p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -127,15 +143,15 @@ export function PublicNavbar() {
         </div>
       </div>
 
-      {/* Mobile Menu */}
+      {/* Mobile Menu Sheet */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-border bg-bg-dark/95 backdrop-blur-md px-4 py-3 space-y-1">
+        <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 py-4 space-y-1.5 max-h-[calc(100dvh-3.5rem)] overflow-y-auto shadow-xl">
           {TOP_LINKS.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               onClick={() => setMobileOpen(false)}
-              className={`block px-3 py-2.5 rounded-xl text-sm font-medium ${
+              className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
                 pathname === link.href
                   ? "bg-primary/15 text-accent"
                   : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
@@ -144,13 +160,20 @@ export function PublicNavbar() {
               {link.label}
             </Link>
           ))}
+          <Link
+            href="/about"
+            onClick={() => setMobileOpen(false)}
+            className="block px-3.5 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+          >
+            About SEU Companion
+          </Link>
           {status !== "authenticated" && (
             <Link
               href="/login"
               onClick={() => setMobileOpen(false)}
-              className="block sm:hidden px-3 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:bg-bg-card-hover"
+              className="block sm:hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-accent hover:bg-bg-card-hover"
             >
-              Login
+              Login to Cloud Dashboard
             </Link>
           )}
         </div>

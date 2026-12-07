@@ -77,6 +77,7 @@ export default function DashboardLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pendingTasks, setPendingTasks] = useState(0);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const isDriverRole = userRole === "DRIVER";
   const isDriverPortal = isDriverPortalPath(pathname);
@@ -403,13 +404,14 @@ export default function DashboardLayout({
 
             <Link href="/dashboard/profile" aria-label="User profile" className="p-0.5">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:shadow-lg hover:shadow-accent/20 transition-all overflow-hidden">
-                {session?.user?.image ? (
+                {session?.user?.image && !avatarFailed ? (
                   <Image
                     src={session.user.image}
                     alt="Avatar"
                     width={32}
                     height={32}
                     unoptimized
+                    onError={() => setAvatarFailed(true)}
                     className="w-full h-full object-cover"
                   />
                 ) : (

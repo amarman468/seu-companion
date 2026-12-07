@@ -73,7 +73,10 @@ export default function PostDetailPage({
       setIsLoading(true);
       const res = await getPost(postId);
       try {
-        const saved = JSON.parse(localStorage.getItem("seu_saved_posts") || "[]") as string[];
+        const parsed = JSON.parse(localStorage.getItem("seu_saved_posts") || "[]");
+        const saved = Array.isArray(parsed)
+          ? parsed.filter((x): x is string => typeof x === "string")
+          : [];
         setIsBookmarked(saved.includes(postId));
       } catch {
         // ignore storage errors
@@ -98,8 +101,9 @@ export default function PostDetailPage({
     setIsBookmarked((prev) => {
       const next = !prev;
       try {
+        const parsed = JSON.parse(localStorage.getItem("seu_saved_posts") || "[]");
         const saved = new Set<string>(
-          JSON.parse(localStorage.getItem("seu_saved_posts") || "[]") as string[]
+          Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []
         );
         if (next) saved.add(postId);
         else saved.delete(postId);
@@ -319,10 +323,11 @@ export default function PostDetailPage({
           <div className="flex items-center gap-1 bg-bg-card border border-border rounded-xl p-1">
             <button
               onClick={() => handleVote("up")}
+              aria-label="Upvote post"
               className={`p-2 rounded-lg transition-all ${
                 votes.userVote === "up"
-                  ? "bg-emerald-500/20 text-emerald-400"
-                  : "text-text-muted hover:text-emerald-400"
+                  ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                  : "text-text-muted hover:text-emerald-600 dark:hover:text-emerald-400"
               }`}
             >
               <ThumbsUp className="w-4 h-4" />
@@ -332,6 +337,7 @@ export default function PostDetailPage({
             </span>
             <button
               onClick={() => handleVote("down")}
+              aria-label="Downvote post"
               className={`p-2 rounded-lg transition-all ${
                 votes.userVote === "down"
                   ? "bg-danger/20 text-danger"
@@ -369,7 +375,7 @@ export default function PostDetailPage({
               onClick={() => setIsAnonymous(!isAnonymous)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                 isAnonymous
-                  ? "bg-purple-500/20 border-purple-500/40 text-purple-300"
+                  ? "bg-purple-500/20 border-purple-500/40 text-purple-700 dark:text-purple-300"
                   : "bg-bg-card border-border text-text-muted hover:text-text-primary"
               }`}
             >

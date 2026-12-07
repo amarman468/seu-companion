@@ -13,6 +13,7 @@ import {
   Compass,
   Droplets,
   Trophy,
+  Bus,
   ArrowRight,
   Sparkles,
 } from "lucide-react";
@@ -20,13 +21,13 @@ import { PUBLIC_TOOLS } from "@/lib/seo";
 import { SITE_URL } from "@/lib/constants";
 
 export const metadata: Metadata = {
-  title: "SEU Student Toolkit — 12+ Free Tools (No Sign-In Needed)",
+  title: "SEU Student Toolkit — 13 Free Tools (No Sign-In Needed)",
   description:
-    "Free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, cover page PDF generator, CSE catalog & curriculum, exam routine, resume builder, blood donors, and CP leaderboard.",
+    "13 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page & ATS resume builders, 8-route interactive bus map, CSE catalog & curriculum, exam routine, blood donors, and CP leaderboard.",
   alternates: { canonical: "/tools" },
   openGraph: {
     title: "SEU Student Toolkit | SEU Companion",
-    description: "12+ free Southeast University student tools—no sign-in required.",
+    description: "13 free Southeast University student tools—zero paywalls, no sign-in required.",
     url: `${SITE_URL}/tools`,
   },
 };
@@ -41,6 +42,7 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string }>> 
   "course-catalog": Library,
   curriculum: GraduationCap,
   "exam-routine": CalendarCheck,
+  bus: Bus,
   "seu-hub": Compass,
   "blood-donors": Droplets,
   "cp-leaderboard": Trophy,

@@ -203,19 +203,27 @@ describe("Persistent Rate Limiter & Client IP Resolution", () => {
     expect(failedClosed.success).toBe(false);
   });
 
-  it("resolves client IP on both Vercel and non-Vercel hosts", () => {
+  it("resolves client IP on both Vercel and non-Vercel hosts and ignores untrusted cf-connecting-ip", () => {
     const h = new Headers({
       "x-vercel-forwarded-for": "1.2.3.4, 5.6.7.8",
+      "cf-connecting-ip": "8.8.8.8",
       "x-real-ip": "9.9.9.9",
     });
 
     const prevVercel = process.env.VERCEL;
+    const prevCf = process.env.TRUST_CLOUDFLARE;
     process.env.VERCEL = "1";
     expect(resolveClientIp(h)).toBe("5.6.7.8");
 
     delete process.env.VERCEL;
+    delete process.env.TRUST_CLOUDFLARE;
     expect(resolveClientIp(h)).toBe("9.9.9.9");
 
+    process.env.TRUST_CLOUDFLARE = "1";
+    expect(resolveClientIp(h)).toBe("8.8.8.8");
+
     if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
+    if (prevCf !== undefined) process.env.TRUST_CLOUDFLARE = prevCf;
+    else delete process.env.TRUST_CLOUDFLARE;
   });
 });

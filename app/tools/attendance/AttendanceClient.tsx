@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Percent, CheckCircle2, AlertTriangle, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { calculateAttendance } from "@/lib/academic-tools";
 
 interface TrackedCourse {
@@ -14,20 +15,33 @@ interface TrackedCourse {
 const STORAGE_KEY = "seu_attendance_courses_v1";
 
 export function AttendanceClient() {
-  const [attended, setAttended] = useState(18);
-  const [total, setTotal] = useState(22);
+  const [attendedStr, setAttendedStr] = useState("18");
+  const [totalStr, setTotalStr] = useState("22");
   const [target, setTarget] = useState(75);
   const [courses, setCourses] = useState<TrackedCourse[]>([]);
   const [newCourseName, setNewCourseName] = useState("");
   const [hydrated, setHydrated] = useState(false);
+
+  const total = Math.max(0, parseInt(totalStr, 10) || 0);
+  const attended = Math.max(0, Math.min(total, parseInt(attendedStr, 10) || 0));
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (Array.isArray(parsed)) setCourses(parsed);
+        if (Array.isArray(parsed)) {
+          const clean = parsed
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+            .map((x, idx) => ({
+              id: typeof x.id === "string" && x.id ? x.id : `att-${idx}`,
+              name: typeof x.name === "string" && x.name ? x.name : `Course ${idx + 1}`,
+              attended: typeof x.attended === "number" && Number.isFinite(x.attended) ? Math.max(0, Math.floor(x.attended)) : 0,
+              total: typeof x.total === "number" && Number.isFinite(x.total) ? Math.max(0, Math.floor(x.total)) : 0,
+            }));
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setCourses(clean);
+        }
       }
     } catch {
       // Ignore storage errors
@@ -55,6 +69,7 @@ export function AttendanceClient() {
       { id: `att-${Date.now()}`, name: trimmed, attended: 0, total: 0 },
     ]);
     setNewCourseName("");
+    toast.success(`Added ${trimmed} to attendance tracker.`);
   };
 
   const markCourse = (id: string, present: boolean) => {
@@ -94,25 +109,29 @@ export function AttendanceClient() {
               <span className="text-xs text-text-muted">Classes Attended</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={total}
-                value={attended}
-                onChange={(e) => setAttended(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-semibold text-text-primary focus:outline-none focus:border-accent"
+                value={attendedStr}
+                onChange={(e) => setAttendedStr(e.target.value)}
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-mono font-semibold tabular-nums text-text-primary focus:outline-none focus:border-accent"
               />
             </label>
             <label className="block">
               <span className="text-xs text-text-muted">Total Classes Held</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
-                value={total}
+                value={totalStr}
                 onChange={(e) => {
+                  setTotalStr(e.target.value);
                   const nextTotal = Math.max(0, parseInt(e.target.value, 10) || 0);
-                  setTotal(nextTotal);
-                  if (attended > nextTotal) setAttended(nextTotal);
+                  if (attended > nextTotal && e.target.value !== "") {
+                    setAttendedStr(String(nextTotal));
+                  }
                 }}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-semibold text-text-primary focus:outline-none focus:border-accent"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-mono font-semibold tabular-nums text-text-primary focus:outline-none focus:border-accent"
               />
             </label>
             <label className="block">

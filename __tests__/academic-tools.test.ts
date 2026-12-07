@@ -6,6 +6,8 @@ import {
   DEFAULT_MARKS_COMPONENTS,
   getCgpaRemark,
 } from "@/lib/academic-tools";
+import { calculateGPA, calculateEarnedCredits } from "@/lib/constants";
+import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 
 describe("SEU Academic Calculators", () => {
   it("calculates 75% attendance eligibility, safe skips, and consecutive classes needed", () => {
@@ -97,5 +99,54 @@ describe("SEU Academic Calculators", () => {
     expect(getCgpaRemark(3.78)).toEqual({ letter: "A", remark: "Excellent" });
     expect(getCgpaRemark(3.25)).toEqual({ letter: "B+", remark: "Very Good" });
     expect(getCgpaRemark(1.85).letter).toBe("F");
+  });
+
+  it("handles borderline attendance thresholds and non-finite inputs safely", () => {
+    // 15000 / 20001 = 74.99625% (rounds to 75.00% display, but strictly below 75%!)
+    const borderline = calculateAttendance(15000, 20001, 75);
+    expect(borderline.isSafe).toBe(false);
+    expect(borderline.classesNeeded).toBe(3);
+
+    // Non-finite numbers in marks and GPA must never poison outputs
+    const guardedMarks = calculateMarksTarget(
+      {
+        ...DEFAULT_MARKS_COMPONENTS,
+        midterm: { total: Number.POSITIVE_INFINITY, obtained: Number.NaN },
+      },
+      "A+",
+      30
+    );
+    expect(Number.isFinite(guardedMarks.nonFinalObtained)).toBe(true);
+    expect(guardedMarks.nonFinalObtained).toBe(0);
+
+    const safeGpa = calculateGPA([
+      { credits: 3, gradePoint: 3.75, grade: "A" },
+      { credits: Number.POSITIVE_INFINITY, gradePoint: 4.0, grade: "A+" },
+      { credits: 3, gradePoint: Number.NaN, grade: "B" },
+    ]);
+    expect(safeGpa).toBe(3.75);
+
+    const safeCredits = calculateEarnedCredits([
+      {
+        courses: [
+          { courseName: "CSE101", credits: 3, grade: "A", gradePoint: 3.75 },
+          { courseName: "CSE102", credits: Number.POSITIVE_INFINITY, grade: "A", gradePoint: 3.75 },
+        ],
+      },
+    ]);
+    expect(safeCredits).toBe(3);
+  });
+
+  it("provides 8 geocoded Dhaka bus routes with valid coordinates", () => {
+    expect(SEU_BUS_SCHEDULES.length).toBe(8);
+    for (const route of SEU_BUS_SCHEDULES) {
+      expect(route.stops.length).toBeGreaterThanOrEqual(6);
+      for (const stop of route.stops) {
+        expect(stop.lat).toBeGreaterThan(23.5);
+        expect(stop.lat).toBeLessThan(24.1);
+        expect(stop.lng).toBeGreaterThan(90.2);
+        expect(stop.lng).toBeLessThan(90.6);
+      }
+    }
   });
 });

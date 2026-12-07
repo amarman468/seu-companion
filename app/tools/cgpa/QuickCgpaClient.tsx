@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Calculator, Plus, Trash2, RotateCcw, Sparkles, ArrowRight } from "lucide-react";
+import { toast } from "sonner";
 import {
   CREDIT_OPTIONS,
   GRADING_SCALE,
@@ -33,6 +34,7 @@ export function QuickCgpaClient() {
   const [rows, setRows] = useState<QuickCourseRow[]>(INITIAL_ROWS);
   const [prevCgpa, setPrevCgpa] = useState("");
   const [prevCredits, setPrevCredits] = useState("");
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -40,12 +42,22 @@ export function QuickCgpaClient() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setRows(parsed.rows);
+        if (parsed && typeof parsed === "object") {
+          if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+            const validRows = parsed.rows
+              .filter((r: unknown): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+              .map((r: Record<string, unknown>, idx: number) => ({
+                id: typeof r.id === "string" && r.id ? r.id : `c-${idx}`,
+                name: typeof r.name === "string" ? r.name : "",
+                credits: typeof r.credits === "number" && Number.isFinite(r.credits) ? r.credits : 3,
+                grade: typeof r.grade === "string" ? r.grade : "A",
+              }));
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            if (validRows.length > 0) setRows(validRows);
+          }
+          if (typeof parsed.prevCgpa === "string") setPrevCgpa(parsed.prevCgpa);
+          if (typeof parsed.prevCredits === "string") setPrevCredits(parsed.prevCredits);
         }
-        if (typeof parsed.prevCgpa === "string") setPrevCgpa(parsed.prevCgpa);
-        if (typeof parsed.prevCredits === "string") setPrevCredits(parsed.prevCredits);
       }
     } catch {
       // Ignore storage errors
@@ -107,6 +119,8 @@ export function QuickCgpaClient() {
     setRows([{ id: `c-${Date.now()}`, name: "", credits: 3, grade: "A" }]);
     setPrevCgpa("");
     setPrevCredits("");
+    setConfirmClearOpen(false);
+    toast.info("Cleared CGPA calculator.");
   };
 
   return (
@@ -138,7 +152,7 @@ export function QuickCgpaClient() {
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Cumulative CGPA
           </p>
-          <p className="text-3xl sm:text-4xl font-bold gradient-text mt-1">
+          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text mt-1">
             {cumulativeCgpa.toFixed(2)}
           </p>
           <p className="text-xs text-text-secondary mt-1">
@@ -149,7 +163,7 @@ export function QuickCgpaClient() {
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             This Semester GPA
           </p>
-          <p className="text-3xl sm:text-4xl font-bold text-text-primary mt-1">
+          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {semesterGpa.toFixed(2)}
           </p>
           <p className="text-xs text-text-secondary mt-1">{semesterCredits} GPA credits</p>
@@ -158,7 +172,7 @@ export function QuickCgpaClient() {
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Total Credits
           </p>
-          <p className="text-3xl sm:text-4xl font-bold text-text-primary mt-1">
+          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {totalCredits}
           </p>
           <p className="text-xs text-text-secondary mt-1">
@@ -169,7 +183,7 @@ export function QuickCgpaClient() {
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Quality Points
           </p>
-          <p className="text-3xl sm:text-4xl font-bold text-text-primary mt-1">
+          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {semesterPoints.toFixed(2)}
           </p>
           <p className="text-xs text-text-secondary mt-1">Credits × Grade Point</p>
@@ -218,7 +232,7 @@ export function QuickCgpaClient() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={resetAll}
+              onClick={() => setConfirmClearOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-text-muted hover:text-danger hover:border-danger/40 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Clear All
@@ -316,6 +330,39 @@ export function QuickCgpaClient() {
           ))}
         </div>
       </div>
+      {/* Clear Confirmation Modal */}
+      {confirmClearOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setConfirmClearOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-base font-bold text-text-primary">Clear All Courses?</h3>
+            <p className="text-xs text-text-secondary">
+              This resets all courses and your previous CGPA entry on this device.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={resetAll}
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold"
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
