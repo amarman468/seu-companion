@@ -162,7 +162,7 @@ export function PublicBusClient() {
 
       {/* Route Summary + Interactive Map */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 min-w-0 space-y-3">
           <LiveRouteMap
             locations={[]}
             routePolyline={{
@@ -196,7 +196,7 @@ export function PublicBusClient() {
         </div>
 
         {/* Stop-by-Stop Timetable */}
-        <div className="lg:col-span-5 glass-card p-4 sm:p-5 space-y-3 lg:max-h-[505px] lg:overflow-y-auto">
+        <div className="lg:col-span-5 min-w-0 glass-card p-4 sm:p-5 space-y-3 lg:max-h-[505px] lg:overflow-y-auto">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <h2 className="text-sm font-bold text-text-primary">Stop-by-Stop Pickup Schedule</h2>
             <span className="text-[11px] font-mono text-accent font-semibold">

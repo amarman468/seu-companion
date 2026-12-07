@@ -220,7 +220,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className="flex-1 min-w-0 p-3.5 sm:p-6 px-safe pb-safe">
+        <main className="flex-1 min-w-0 pt-3.5 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))]">
           {isDriverPortal ? children : null}
         </main>
       </div>
@@ -437,10 +437,10 @@ export default function DashboardLayout({
         </header>
 
         <main
-          className={`flex-1 min-w-0 px-safe p-3.5 sm:p-5 lg:p-6 print:p-0 ${
+          className={`flex-1 min-w-0 pt-3.5 sm:pt-5 lg:pt-6 pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.25rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] lg:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] print:p-0 ${
             isDriverPortal
-              ? "pb-6"
-              : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6"
+              ? "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+              : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-6"
           }`}
         >
           {children}

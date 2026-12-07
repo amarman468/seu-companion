@@ -630,7 +630,7 @@ export default function RoutinePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 modal-safe"
             onClick={() => setShowModal(false)}
           >
             <motion.div
@@ -671,7 +671,7 @@ export default function RoutinePage() {
                 className="space-y-4"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="col-span-1 sm:col-span-2">
+                  <div className="col-span-1 sm:col-span-2 min-w-0">
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
                       Select Course (Auto-fills Code &amp; Name)
                     </label>

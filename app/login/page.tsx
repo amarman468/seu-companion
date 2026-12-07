@@ -110,7 +110,7 @@ function LoginForm() {
 
   return (
     <main className="min-h-dvh flex items-center justify-center relative px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:pt-[calc(3rem+env(safe-area-inset-top,0px))] sm:pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
-      <div className="fixed inset-0 -z-10 overflow-hidden">
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
         <div className="absolute -top-[30%] -left-[10%] w-[500px] h-[500px] rounded-full bg-primary/10 blur-[128px]" />
         <div className="absolute -bottom-[20%] -right-[10%] w-[400px] h-[400px] rounded-full bg-accent/8 blur-[128px]" />
       </div>

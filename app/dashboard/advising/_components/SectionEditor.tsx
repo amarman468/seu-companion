@@ -111,7 +111,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       role="dialog"
       aria-modal="true"
       aria-label={initialSection ? `Edit ${initialSection.id}` : "Add Course Section"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 pt-safe pb-safe backdrop-blur-xs no-print"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 modal-safe backdrop-blur-xs no-print"
       onClick={onClose}
     >
       <form
@@ -140,7 +140,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
         )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="col-span-2">
+          <div className="col-span-2 min-w-0">
             <label className="block text-[10px] uppercase text-gray-400 mb-1">Course Code *</label>
             <input
               type="text"
@@ -175,7 +175,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 min-w-0">
             <label className="block text-[10px] uppercase text-gray-400 mb-1">Course Title</label>
             <input
               type="text"
@@ -211,7 +211,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
               className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 min-w-0">
             <label className="block text-[10px] uppercase text-gray-400 mb-1">Faculty Name</label>
             <input
               type="text"

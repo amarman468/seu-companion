@@ -125,7 +125,7 @@ export function AttendanceClient() {
 
       {/* Instant Calculator */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-        <div className="lg:col-span-3 glass-card p-5 space-y-4">
+        <div className="lg:col-span-3 min-w-0 glass-card p-5 space-y-4">
           <h2 className="text-sm font-semibold text-text-primary">Quick Eligibility Check</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -205,7 +205,7 @@ export function AttendanceClient() {
 
         {/* Verdict Card */}
         <div
-          className={`lg:col-span-2 glass-card p-5 flex flex-col justify-between gap-4 border ${
+          className={`lg:col-span-2 min-w-0 glass-card p-5 flex flex-col justify-between gap-4 border ${
             result.total === 0
               ? "border-border"
               : result.isSafe

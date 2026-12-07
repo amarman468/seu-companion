@@ -288,7 +288,7 @@ export function FloatingAIWidget() {
     <div
       className={`no-print fixed right-[calc(1rem+env(safe-area-inset-right,0px))] sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] ${open ? "z-[60]" : "z-40"} ${
         isDashboard
-          ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5"
+          ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:bottom-5"
           : "bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
       }`}
     >

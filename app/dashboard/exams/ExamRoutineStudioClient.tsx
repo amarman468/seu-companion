@@ -1420,7 +1420,7 @@ export function ExamRoutineStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label={editingId ? "Edit Exam Slot" : "Add Exam Slot"}
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setModalOpen(false)}
         >
           <form
@@ -1583,7 +1583,7 @@ export function ExamRoutineStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label="Clear All Saved Exams"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmClearOpen(false)}
         >
           <div

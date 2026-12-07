@@ -989,7 +989,7 @@ export default function CGPAPage() {
       {showExportModal && (
         <div
           onClick={() => setShowExportModal(false)}
-          className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-4 pt-safe pb-safe"
+          className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm modal-safe"
         >
           <motion.div
             role="dialog"

@@ -205,7 +205,7 @@ export default function AssignmentsPage() {
               setShowAddModal(false);
               setModalError("");
             }}
-            className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-bg-dark/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center modal-safe bg-bg-dark/80 backdrop-blur-sm"
           >
             <motion.div
               role="dialog"

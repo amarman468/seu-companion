@@ -380,10 +380,10 @@ export function LandingClient() {
 
               <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-text-primary truncate">
+                  <p className="text-xs font-semibold text-text-primary line-clamp-2 sm:truncate">
                     Advising Solver + Multi-Screenshot UMS OCR
                   </p>
-                  <p className="text-[11px] text-text-secondary truncate">
+                  <p className="text-[11px] text-text-secondary line-clamp-2 sm:truncate">
                     Upload up to 10 UMS screenshots to build clash-free routines
                   </p>
                 </div>

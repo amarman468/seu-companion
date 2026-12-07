@@ -1828,7 +1828,7 @@ export function ResumeStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label="Reset Cloud Resume"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmResetOpen(false)}
         >
           <div

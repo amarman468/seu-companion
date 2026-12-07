@@ -281,7 +281,7 @@ function AIAssistantContent() {
     <div
       className={`max-w-4xl mx-auto ${
         studioMode === "chat"
-          ? "h-[calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-7rem)] min-h-[220px] lg:min-h-[360px] flex flex-col"
+          ? "h-[calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:h-[calc(100dvh-8.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-7rem)] min-h-[220px] lg:min-h-[360px] flex flex-col"
           : "space-y-4 pb-8"
       }`}
     >
