@@ -157,7 +157,7 @@ export default function AssignmentsPage() {
       {isLoading ? (
         <div className="flex justify-center p-12"><div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div></div>
       ) : (
-      <div className="grid md:grid-cols-3 gap-3 xl:gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 xl:gap-4">
         {columns.map((col) => {
           const config = statusConfig[col];
           const items = assignments.filter((a) => a.status === col);

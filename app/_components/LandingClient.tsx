@@ -79,16 +79,16 @@ export function LandingClient() {
   });
 
   return (
-    <main className="flex-1">
+    <main className="flex-1 min-w-0">
       {/* Hero Section */}
       <section className="pt-[calc(5.5rem+env(safe-area-inset-top,0px))] lg:pt-[calc(7.5rem+env(safe-area-inset-top,0px))] pb-14 sm:pb-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Copy */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45 }}
-            className="lg:col-span-7 space-y-6 text-center lg:text-left"
+            className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left"
           >
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-2xl sm:rounded-full glass text-xs font-medium text-text-secondary">
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px] flex-shrink-0 whitespace-nowrap">
@@ -142,7 +142,7 @@ export function LandingClient() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.1 }}
-            className="w-full max-w-lg mx-auto lg:max-w-none lg:col-span-5"
+            className="w-full min-w-0 max-w-lg mx-auto lg:max-w-none lg:col-span-5"
           >
             <div className="glass-card p-4 sm:p-5 space-y-4 border-border-hover shadow-2xl">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -430,7 +430,7 @@ export function LandingClient() {
             </button>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {displayedTools.map((tool) => {
               const Icon = TOOL_ICONS[tool.slug] || Calculator;
               const accentCls = TOOL_ACCENTS[tool.slug] || "text-accent bg-accent/15";
@@ -493,7 +493,7 @@ export function LandingClient() {
             </h2>
           </div>
 
-          <div className="grid md:grid-cols-6 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
             <Link
               href="/dashboard/advising"
               className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"

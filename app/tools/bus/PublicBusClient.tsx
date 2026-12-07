@@ -161,7 +161,7 @@ export function PublicBusClient() {
       </div>
 
       {/* Route Summary + Interactive Map */}
-      <div className="grid lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-3">
           <LiveRouteMap
             locations={[]}

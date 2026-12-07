@@ -124,11 +124,11 @@ export function AttendanceClient() {
       </div>
 
       {/* Instant Calculator */}
-      <div className="grid lg:grid-cols-5 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <div className="lg:col-span-3 glass-card p-5 space-y-4">
           <h2 className="text-sm font-semibold text-text-primary">Quick Eligibility Check</h2>
 
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block">
               <span className="text-xs text-text-muted">Classes Attended</span>
               <input
@@ -295,7 +295,7 @@ export function AttendanceClient() {
             No tracked courses yet. Add your current semester courses above to log attendance daily.
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {courses.map((c) => {
               const stats = calculateAttendance(c.attended, c.total, target);
               return (

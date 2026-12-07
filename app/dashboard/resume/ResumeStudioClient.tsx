@@ -739,7 +739,7 @@ export function ResumeStudioClient({
       )}
 
       {/* Template Switcher + ATS Readiness Bar */}
-      <div className="no-print grid xl:grid-cols-12 gap-4">
+      <div className="no-print grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-5 glass-card p-4 space-y-2.5 min-w-0">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-text-primary">
@@ -816,7 +816,7 @@ export function ResumeStudioClient({
       </div>
 
       {/* Main Split Editor + A4 Live Preview */}
-      <div className="grid xl:grid-cols-12 print:block gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Panel */}
         <div
           className={`no-print xl:col-span-5 min-w-0 glass-card p-4 sm:p-5 space-y-4 ${
@@ -1235,7 +1235,7 @@ export function ResumeStudioClient({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={pr.tools}

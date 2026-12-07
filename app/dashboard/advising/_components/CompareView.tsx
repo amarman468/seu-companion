@@ -148,7 +148,7 @@ export function CompareView({
       </div>
 
       {/* Slot selectors */}
-      <div className="grid xl:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {(["A", "B"] as const).map((slotKey) => {
           const current = slotKey === "A" ? slotA : slotB;
           const accent =

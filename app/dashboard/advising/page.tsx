@@ -802,7 +802,7 @@ export default function AdvisingPlannerPage() {
             onBack={() => setViewMode("planner")}
           />
         ) : (
-          <div className="grid xl:grid-cols-12 print:block gap-5 xl:gap-6 items-start">
+          <div className="grid grid-cols-1 xl:grid-cols-12 print:block gap-5 xl:gap-6 items-start">
             {/* Left column: Import + Preferences + Courses */}
             <div className="xl:col-span-4 2xl:col-span-3 min-w-0 space-y-5 no-print">
               {/* 1. Paste UMS Data or AI Image */}

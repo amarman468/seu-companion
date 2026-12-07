@@ -72,10 +72,10 @@ export function TuitionClient() {
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-5 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* Inputs */}
         <div className="lg:col-span-3 glass-card p-5 space-y-4">
-          <div className="grid sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <label className="block">
               <span className="text-xs text-text-muted">Per-Credit Tuition Fee (BDT ৳)</span>
               <input

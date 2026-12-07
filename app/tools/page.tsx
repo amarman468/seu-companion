@@ -67,7 +67,7 @@ export default function AllToolsPage() {
             <h2 className="text-sm font-bold uppercase tracking-wider text-text-muted">
               {category}
             </h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {items.map((tool) => {
                 const Icon = ICON_BY_SLUG[tool.slug] || Calculator;
                 return (
@@ -124,7 +124,7 @@ export default function AllToolsPage() {
             </p>
           </div>
         </div>
-        <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           <Link
             href="/dashboard/exams"
             className="p-3 sm:p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-2.5 sm:gap-3.5"

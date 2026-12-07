@@ -317,7 +317,7 @@ export default function FacultyPage() {
           <p className="text-text-secondary text-sm">No faculty found</p>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredFaculty.map((member, i) => (
             <motion.div
               key={member.id}

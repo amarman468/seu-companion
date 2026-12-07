@@ -232,7 +232,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
           </div>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {activeList.map((course) => {
             const prereqs = course.prerequisites.filter((p) => p && p.toLowerCase() !== "nil");
             const topics = course.topics || [];

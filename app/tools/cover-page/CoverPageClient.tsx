@@ -340,7 +340,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 print:block gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Form (hidden on print) */}
         <div className="no-print lg:col-span-5 min-w-0 glass-card p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">

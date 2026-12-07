@@ -222,7 +222,7 @@ export function QuickCgpaClient() {
         <h2 className="text-sm font-semibold text-text-primary mb-3">
           Previous Academic Record (Optional — for Cumulative CGPA)
         </h2>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
             <span className="text-xs text-text-muted">Previous CGPA (0.00 – 4.00)</span>
             <input

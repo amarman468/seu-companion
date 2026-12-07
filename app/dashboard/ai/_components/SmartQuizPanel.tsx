@@ -347,7 +347,7 @@ export function SmartQuizPanel({
                   <span className="text-accent font-mono mr-2">Q{qIdx + 1}.</span>
                   {q.question}
                 </p>
-                <div className="grid sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {q.options.map((opt, optIdx) => {
                     const isPicked = picked === optIdx;
                     const isCorrect = optIdx === q.correctIndex;

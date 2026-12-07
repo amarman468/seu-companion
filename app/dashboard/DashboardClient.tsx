@@ -254,7 +254,7 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
       </div>
 
       {/* Upcoming Exams & Pending Assignments */}
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="glass-card p-4 sm:p-5 space-y-3 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
