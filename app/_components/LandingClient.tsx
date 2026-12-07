@@ -26,11 +26,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  HelpCircle,
 } from "lucide-react";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 import { calculateAttendance, calculateSeuTuition } from "@/lib/academic-tools";
-import { LANDING_FAQ_ITEMS } from "./landing-data";
 
 const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   cgpa: Calculator,
@@ -66,7 +64,6 @@ export function LandingClient() {
   const [demoAttended, setDemoAttended] = useState(19);
   const [demoTotal, setDemoTotal] = useState(22);
   const [demoWaiver, setDemoWaiver] = useState(25);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const displayedTools = showAllTools ? PUBLIC_TOOLS : PUBLIC_TOOLS.slice(0, 8);
   const demoAtt = calculateAttendance(demoAttended, demoTotal, 75);
@@ -623,48 +620,8 @@ export function LandingClient() {
         </div>
       </section>
 
-      {/* SEU Student FAQ Accordion */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 border-t border-border">
-        <div className="max-w-3xl mx-auto space-y-6">
-          <div className="text-center space-y-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-accent">
-              <HelpCircle className="w-3.5 h-3.5" /> Quick Answers
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold">Frequently Asked Questions</h2>
-          </div>
-
-          <div className="space-y-2.5">
-            {LANDING_FAQ_ITEMS.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={item.q} className="glass-card overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    aria-expanded={isOpen}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left"
-                  >
-                    <span className="text-sm font-semibold text-text-primary">{item.q}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-text-muted flex-shrink-0 transition-transform ${
-                        isOpen ? "rotate-180 text-accent" : ""
-                      }`}
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 text-xs sm:text-sm text-text-secondary leading-relaxed border-t border-border/60 pt-3">
-                      {item.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
       {/* Final CTA */}
-      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8">
+      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 border-t border-border">
         <div className="max-w-4xl mx-auto glass-card p-5 sm:p-10 lg:p-12 text-center space-y-5">
           <GraduationCap className="w-11 h-11 text-accent mx-auto" />
           <h2 className="text-2xl sm:text-3xl font-bold">
