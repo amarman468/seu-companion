@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Library, Search, X, Clock, ChevronDown, BookOpen, Sparkles } from "lucide-react";
 
@@ -28,6 +28,7 @@ function normCode(code: string): string {
 
 export function CourseCatalogClient({ data }: { data: CatalogData }) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState<CategoryKey>("all");
   const [openCodes, setOpenCodes] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
@@ -95,28 +96,25 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
 
   const totalCount = normalizedCatalog.all.length;
 
-  const filterList = (list: CatalogCourse[]) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (c) =>
-        c.code.toLowerCase().includes(q) ||
-        c.title.toLowerCase().includes(q) ||
-        c.prerequisites.some((p) => p.toLowerCase().includes(q)) ||
-        (c.topics || []).some((t) => t.toLowerCase().includes(q))
-    );
-  };
-
-  const filtered = useMemo(
-    () => ({
+  const filtered = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    const filterList = (list: CatalogCourse[]) => {
+      if (!q) return list;
+      return list.filter(
+        (c) =>
+          c.code.toLowerCase().includes(q) ||
+          c.title.toLowerCase().includes(q) ||
+          c.prerequisites.some((p) => p.toLowerCase().includes(q)) ||
+          (c.topics || []).some((t) => t.toLowerCase().includes(q))
+      );
+    };
+    return {
       all: filterList(normalizedCatalog.all),
       core: filterList(normalizedCatalog.core),
       electiveA: filterList(normalizedCatalog.electiveA),
       electiveB: filterList(normalizedCatalog.electiveB),
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [normalizedCatalog, query]
-  );
+    };
+  }, [normalizedCatalog, deferredQuery]);
 
   const activeList = filtered[category];
 

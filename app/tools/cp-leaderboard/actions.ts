@@ -5,7 +5,8 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache, updateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes DB cache
@@ -204,157 +205,167 @@ function buildEntries(
     .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 }
 
-export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Promise<CpLeaderboardResponse> {
-  try {
-    const profiles = await prisma.cpProfile.findMany({
-      orderBy: [{ maxRating: "desc" }, { createdAt: "asc" }],
-      take: 100,
-    });
+async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLeaderboardResponse> {
+  const profiles = await prisma.cpProfile.findMany({
+    orderBy: [{ maxRating: "desc" }, { createdAt: "asc" }],
+    take: 100,
+  });
 
-    if (profiles.length === 0) {
-      return { data: [], lastSyncedAt: null, stale: false };
-    }
+  if (profiles.length === 0) {
+    return { data: [], lastSyncedAt: null, stale: false };
+  }
 
-    const nowMs = Date.now();
-    const oldestSync = profiles.reduce<number | null>((min, p) => {
-      if (!p.lastSyncedAt) return 0;
-      const ts = p.lastSyncedAt.getTime();
-      return min === null ? ts : Math.min(min, ts);
-    }, null);
+  const nowMs = Date.now();
+  const oldestSync = profiles.reduce<number | null>((min, p) => {
+    if (!p.lastSyncedAt) return 0;
+    const ts = p.lastSyncedAt.getTime();
+    return min === null ? ts : Math.min(min, ts);
+  }, null);
 
-    const needsSync =
-      Boolean(options?.forceRefresh) ||
-      oldestSync === null ||
-      oldestSync === 0 ||
-      nowMs - oldestSync > CACHE_TTL_MS;
+  const needsSync =
+    forceRefresh ||
+    oldestSync === null ||
+    oldestSync === 0 ||
+    nowMs - oldestSync > CACHE_TTL_MS;
 
-    let stale = false;
+  let stale = false;
 
-    const canAttemptSync =
-      Boolean(options?.forceRefresh) || nowMs - lastSyncAttemptMs > SYNC_COOLDOWN_MS;
+  const canAttemptSync = forceRefresh || nowMs - lastSyncAttemptMs > SYNC_COOLDOWN_MS;
 
-    if (needsSync && canAttemptSync) {
-      if (options?.forceRefresh) {
-        const reqHeaders = await headers();
-        const clientIp = resolveClientIp(reqHeaders) || "unknown";
-        const rl = await checkPersistentRateLimit(`cp-refresh:${clientIp}`, {
-          maxRequests: 4,
-          windowSeconds: 300,
-        });
-        if (!rl.success) {
-          const latest = profiles
-            .map((p) => p.lastSyncedAt?.getTime() ?? 0)
-            .reduce((a, b) => Math.max(a, b), 0);
-          return {
-            data: buildEntries(profiles),
-            lastSyncedAt: latest > 0 ? new Date(latest).toISOString() : null,
-            stale: true,
-            error: "Ratings were recently synced. Showing cached standings.",
-          };
-        }
-      }
+  if (needsSync && canAttemptSync) {
+    if (!activeSyncPromise) {
+      lastSyncAttemptMs = nowMs;
+      activeSyncPromise = (async () => {
+        try {
+          const cfMap = new Map<string, CfApiUser>();
+          for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
+            const chunkHandles = profiles.slice(i, i + CHUNK_SIZE).map((p) => p.handle);
+            const partial = await fetchCfUserChunk(chunkHandles);
+            for (const [k, v] of partial) cfMap.set(k, v);
+          }
 
-      if (!activeSyncPromise) {
-        lastSyncAttemptMs = nowMs;
-        activeSyncPromise = (async () => {
-          try {
-            const cfMap = new Map<string, CfApiUser>();
-            for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
-              const chunkHandles = profiles.slice(i, i + CHUNK_SIZE).map((p) => p.handle);
-              const partial = await fetchCfUserChunk(chunkHandles);
-              for (const [k, v] of partial) cfMap.set(k, v);
+          const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
+          // Rotate 90-day solved refreshes across the stalest profiles (not just top 12)
+          const solvedTargets = [...profiles]
+            .sort((a, b) => (a.lastSyncedAt?.getTime() ?? 0) - (b.lastSyncedAt?.getTime() ?? 0))
+            .slice(0, 8);
+          const solvedMap = new Map<string, number>();
+          for (const prof of solvedTargets) {
+            const cf = cfMap.get(prof.handle.toLowerCase());
+            if (!cf) continue;
+            const targetHandle = cf.handle || prof.handle;
+            const count = await fetchRecentSolvedCount(targetHandle, cutoffSec);
+            if (count !== null) {
+              solvedMap.set(prof.id, count);
             }
+          }
 
-            const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
-            // Rotate 90-day solved refreshes across the stalest profiles (not just top 12)
-            const solvedTargets = [...profiles]
-              .sort((a, b) => (a.lastSyncedAt?.getTime() ?? 0) - (b.lastSyncedAt?.getTime() ?? 0))
-              .slice(0, 8);
-            const solvedMap = new Map<string, number>();
-            for (const prof of solvedTargets) {
-              const cf = cfMap.get(prof.handle.toLowerCase());
-              if (!cf) continue;
-              const targetHandle = cf.handle || prof.handle;
-              const count = await fetchRecentSolvedCount(targetHandle, cutoffSec);
-              if (count !== null) {
-                solvedMap.set(prof.id, count);
-              }
-            }
-
-            const syncedAt = new Date();
-            // Chunk DB updates (10 at a time) & ALWAYS stamp lastSyncedAt so a deleted CF handle never poisons cache
-            const DB_BATCH = 10;
-            for (let i = 0; i < profiles.length; i += DB_BATCH) {
-              const slice = profiles.slice(i, i + DB_BATCH);
-              await Promise.all(
-                slice.map(async (p) => {
-                  const cf = cfMap.get(p.handle.toLowerCase());
-                  if (!cf) {
-                    p.lastSyncedAt = syncedAt;
-                    await prisma.cpProfile.update({
-                      where: { id: p.id },
-                      data: { lastSyncedAt: syncedAt },
-                    });
-                    return;
-                  }
-                  const safeRating = Number.isFinite(cf.rating) ? Math.max(0, Math.round(cf.rating!)) : 0;
-                  const safeMax = Number.isFinite(cf.maxRating)
-                    ? Math.max(safeRating, Math.round(cf.maxRating!))
-                    : safeRating;
-                  const safeOnline =
-                    typeof cf.lastOnlineTimeSeconds === "number" &&
-                    Number.isFinite(cf.lastOnlineTimeSeconds)
-                      ? Math.round(cf.lastOnlineTimeSeconds)
-                      : p.lastOnlineAt;
-                  const nextSolved = solvedMap.has(p.id) ? solvedMap.get(p.id)! : p.recentSolved;
-                  const nextAvatar = sanitizeCfAvatar(cf.titlePhoto) ?? p.avatar;
-
-                  p.rating = safeRating;
-                  p.maxRating = safeMax;
-                  p.cfRank = cf.rank || "unrated";
-                  p.avatar = nextAvatar;
-                  p.recentSolved = nextSolved;
-                  p.lastOnlineAt = safeOnline;
+          const syncedAt = new Date();
+          // Chunk DB updates (10 at a time) & ALWAYS stamp lastSyncedAt so a deleted CF handle never poisons cache
+          const DB_BATCH = 10;
+          for (let i = 0; i < profiles.length; i += DB_BATCH) {
+            const slice = profiles.slice(i, i + DB_BATCH);
+            await Promise.all(
+              slice.map(async (p) => {
+                const cf = cfMap.get(p.handle.toLowerCase());
+                if (!cf) {
                   p.lastSyncedAt = syncedAt;
-
                   await prisma.cpProfile.update({
                     where: { id: p.id },
-                    data: {
-                      rating: safeRating,
-                      maxRating: safeMax,
-                      cfRank: cf.rank || "unrated",
-                      avatar: nextAvatar,
-                      recentSolved: nextSolved,
-                      lastOnlineAt: safeOnline,
-                      lastSyncedAt: syncedAt,
-                    },
+                    data: { lastSyncedAt: syncedAt },
                   });
-                })
-              );
-            }
-            return false;
-          } catch (syncErr) {
-            console.warn("Codeforces sync fallback to cached ratings:", syncErr);
-            return true;
-          } finally {
-            activeSyncPromise = null;
+                  return;
+                }
+                const safeRating = Number.isFinite(cf.rating) ? Math.max(0, Math.round(cf.rating!)) : 0;
+                const safeMax = Number.isFinite(cf.maxRating)
+                  ? Math.max(safeRating, Math.round(cf.maxRating!))
+                  : safeRating;
+                const safeOnline =
+                  typeof cf.lastOnlineTimeSeconds === "number" &&
+                  Number.isFinite(cf.lastOnlineTimeSeconds)
+                    ? Math.round(cf.lastOnlineTimeSeconds)
+                    : p.lastOnlineAt;
+                const nextSolved = solvedMap.has(p.id) ? solvedMap.get(p.id)! : p.recentSolved;
+                const nextAvatar = sanitizeCfAvatar(cf.titlePhoto) ?? p.avatar;
+
+                p.rating = safeRating;
+                p.maxRating = safeMax;
+                p.cfRank = cf.rank || "unrated";
+                p.avatar = nextAvatar;
+                p.recentSolved = nextSolved;
+                p.lastOnlineAt = safeOnline;
+                p.lastSyncedAt = syncedAt;
+
+                await prisma.cpProfile.update({
+                  where: { id: p.id },
+                  data: {
+                    rating: safeRating,
+                    maxRating: safeMax,
+                    cfRank: cf.rank || "unrated",
+                    avatar: nextAvatar,
+                    recentSolved: nextSolved,
+                    lastOnlineAt: safeOnline,
+                    lastSyncedAt: syncedAt,
+                  },
+                });
+              })
+            );
           }
-        })();
-      }
-      stale = await activeSyncPromise;
-    } else if (needsSync) {
-      stale = true;
+          return false;
+        } catch (syncErr) {
+          console.warn("Codeforces sync fallback to cached ratings:", syncErr);
+          return true;
+        } finally {
+          activeSyncPromise = null;
+        }
+      })();
+    }
+    stale = await activeSyncPromise;
+  } else if (needsSync) {
+    stale = true;
+  }
+
+  const latestSyncMs = profiles
+    .map((p) => p.lastSyncedAt?.getTime() ?? 0)
+    .reduce((a, b) => Math.max(a, b), 0);
+
+  return {
+    data: buildEntries(profiles),
+    lastSyncedAt: latestSyncMs > 0 ? new Date(latestSyncMs).toISOString() : null,
+    stale,
+  };
+}
+
+const getCachedCpLeaderboardSnapshot = unstable_cache(
+  async () => loadCpLeaderboardFromSource(false),
+  ["cp-leaderboard-snapshot-v1"],
+  { tags: [CACHE_TAGS.cpLeaderboard], revalidate: 120 }
+);
+
+export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Promise<CpLeaderboardResponse> {
+  try {
+    if (!options?.forceRefresh) {
+      return await getCachedCpLeaderboardSnapshot();
     }
 
-    const latestSyncMs = profiles
-      .map((p) => p.lastSyncedAt?.getTime() ?? 0)
-      .reduce((a, b) => Math.max(a, b), 0);
+    const reqHeaders = await headers();
+    const clientIp = resolveClientIp(reqHeaders) || "unknown";
+    const rl = await checkPersistentRateLimit(`cp-refresh:${clientIp}`, {
+      maxRequests: 4,
+      windowSeconds: 300,
+    });
+    if (!rl.success) {
+      const cached = await getCachedCpLeaderboardSnapshot();
+      return {
+        ...cached,
+        stale: true,
+        error: "Ratings were recently synced. Showing cached standings.",
+      };
+    }
 
-    return {
-      data: buildEntries(profiles),
-      lastSyncedAt: latestSyncMs > 0 ? new Date(latestSyncMs).toISOString() : null,
-      stale,
-    };
+    const fresh = await loadCpLeaderboardFromSource(true);
+    updateTag(CACHE_TAGS.cpLeaderboard);
+    return fresh;
   } catch (err) {
     console.error("CP leaderboard error:", err);
     return { data: [], lastSyncedAt: null, stale: true, error: "Failed to load leaderboard" };
@@ -475,6 +486,7 @@ export async function linkCodeforcesHandle(raw: unknown) {
         lastSyncedAt: new Date(),
       },
     });
+    updateTag(CACHE_TAGS.cpLeaderboard);
     revalidatePath("/tools/cp-leaderboard");
     return { success: true, handle: canonicalHandle };
   } catch (err: unknown) {
@@ -497,6 +509,7 @@ export async function removeMyCpProfile() {
 
   try {
     await prisma.cpProfile.deleteMany({ where: { userId: guard.user.id } });
+    updateTag(CACHE_TAGS.cpLeaderboard);
     revalidatePath("/tools/cp-leaderboard");
     return { success: true };
   } catch {

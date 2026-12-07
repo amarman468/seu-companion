@@ -3,17 +3,15 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache, updateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 
 const cuidSchema = z.string().cuid();
 
-export async function getFacultyList() {
-  try {
-    const authRes = await requireStudentOrAdmin();
-    if (!authRes.ok) return { error: authRes.error };
-
+const getCachedFacultyDirectory = unstable_cache(
+  async () => {
     const faculty = await prisma.faculty.findMany({
       include: {
         departments: {
@@ -24,21 +22,31 @@ export async function getFacultyList() {
       take: 500,
     });
 
-    return {
-      data: faculty.map((f) => ({
-        id: f.id,
-        name: f.name,
-        designation: f.designation || "Faculty Member",
-        initials: f.initials,
-        department: f.departments.map((d) => d.code).join(", ") || "General",
-        photoUrl: f.photoUrl,
-        avgTeachingQuality: f.avgTeachingQuality,
-        avgGradingFairness: f.avgGradingFairness,
-        avgHelpfulness: f.avgHelpfulness,
-        overallRating: f.overallRating,
-        totalReviews: f.totalReviews,
-      })),
-    };
+    return faculty.map((f) => ({
+      id: f.id,
+      name: f.name,
+      designation: f.designation || "Faculty Member",
+      initials: f.initials,
+      department: f.departments.map((d) => d.code).join(", ") || "General",
+      photoUrl: f.photoUrl,
+      avgTeachingQuality: f.avgTeachingQuality,
+      avgGradingFairness: f.avgGradingFairness,
+      avgHelpfulness: f.avgHelpfulness,
+      overallRating: f.overallRating,
+      totalReviews: f.totalReviews,
+    }));
+  },
+  ["faculty-directory-v1"],
+  { tags: [CACHE_TAGS.faculty], revalidate: 300 }
+);
+
+export async function getFacultyList() {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const data = await getCachedFacultyDirectory();
+    return { data };
   } catch (err: unknown) {
     console.error("Failed to fetch faculty:", err);
     return { error: "Failed to fetch faculty" };
@@ -110,6 +118,7 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
       });
     });
 
+    updateTag(CACHE_TAGS.faculty);
     revalidatePath("/dashboard/faculty");
     return { success: true };
   } catch (err: unknown) {

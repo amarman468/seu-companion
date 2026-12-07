@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useDeferredValue, useMemo } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -67,6 +67,7 @@ export default function ForumPage() {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
   const [selectedDept, setSelectedDept] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
   const [showNewPost, setShowNewPost] = useState(false);
@@ -119,15 +120,18 @@ export default function ForumPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showNewPost]);
 
-  const filteredPosts = posts.filter((post) => {
-    const matchesSearch =
-      searchQuery === "" ||
-      post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      post.content.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDept = selectedDept === "all" || post.department === selectedDept;
-    const matchesTag = selectedTag === "all" || post.tags.includes(selectedTag);
-    return matchesSearch && matchesDept && matchesTag;
-  });
+  const filteredPosts = useMemo(() => {
+    const q = deferredSearch.toLowerCase().trim();
+    return posts.filter((post) => {
+      const matchesSearch =
+        q === "" ||
+        post.title.toLowerCase().includes(q) ||
+        post.content.toLowerCase().includes(q);
+      const matchesDept = selectedDept === "all" || post.department === selectedDept;
+      const matchesTag = selectedTag === "all" || post.tags.includes(selectedTag);
+      return matchesSearch && matchesDept && matchesTag;
+    });
+  }, [posts, deferredSearch, selectedDept, selectedTag]);
 
   const handleVote = async (id: string, type: "up" | "down") => {
     setPageError("");
@@ -277,8 +281,24 @@ export default function ForumPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
+        <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading posts">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="glass-card p-4 sm:p-5 space-y-3">
+              <div className="h-5 w-3/4 rounded-lg bg-bg-card-hover" />
+              <div className="space-y-2">
+                <div className="h-3.5 w-full rounded bg-bg-card-hover/70" />
+                <div className="h-3.5 w-5/6 rounded bg-bg-card-hover/60" />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <div className="h-5 w-14 rounded-lg bg-bg-card-hover" />
+                <div className="h-5 w-16 rounded-lg bg-bg-card-hover/70" />
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-border">
+                <div className="h-6 w-28 rounded bg-bg-card-hover/80" />
+                <div className="h-4 w-32 rounded bg-bg-card-hover/70" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
         <div className="space-y-4">

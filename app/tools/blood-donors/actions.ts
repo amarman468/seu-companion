@@ -9,7 +9,8 @@ import {
   verifyPhoneChallenge,
 } from "@/lib/phone-challenge";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache, updateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
@@ -52,11 +53,36 @@ export interface PublicBloodDonor {
   isEligibleByDate: boolean;
 }
 
-function isEligibleByLastDonation(lastDate: Date | null): boolean {
-  if (!lastDate) return true;
-  const daysSince = (Date.now() - lastDate.getTime()) / (1000 * 60 * 60 * 24);
+function isEligibleByLastDonationIso(lastDateIso: string | null): boolean {
+  if (!lastDateIso) return true;
+  const parsedMs = Date.parse(`${lastDateIso}T00:00:00Z`);
+  if (Number.isNaN(parsedMs)) return true;
+  const daysSince = (Date.now() - parsedMs) / (1000 * 60 * 60 * 24);
   return daysSince >= 90; // Standard 90-day donation interval
 }
+
+const getCachedPublicBloodDonors = unstable_cache(
+  async () => {
+    const donors = await prisma.bloodDonor.findMany({
+      orderBy: [{ isAvailable: "desc" }, { updatedAt: "desc" }],
+      take: 250,
+    });
+
+    // Only masked phone numbers and ISO date strings are ever cached.
+    return donors.map((d) => ({
+      id: d.id,
+      name: d.name,
+      bloodGroup: d.bloodGroup,
+      maskedPhone: maskPhoneNumber(d.phone),
+      department: d.department,
+      batch: d.batch,
+      lastDonateDate: d.lastDonateDate ? d.lastDonateDate.toISOString().slice(0, 10) : null,
+      isAvailable: d.isAvailable,
+    }));
+  },
+  ["public-blood-donors-v1"],
+  { tags: [CACHE_TAGS.bloodDonors], revalidate: 120 }
+);
 
 function parseStrictDonationDate(raw?: string): { ok: true; date: Date | null } | { ok: false; error: string } {
   const trimmed = raw?.trim();
@@ -91,21 +117,10 @@ function parseStrictDonationDate(raw?: string): { ok: true; date: Date | null } 
  */
 export async function getBloodDonors() {
   try {
-    const donors = await prisma.bloodDonor.findMany({
-      orderBy: [{ isAvailable: "desc" }, { updatedAt: "desc" }],
-      take: 250,
-    });
-
-    const formatted: PublicBloodDonor[] = donors.map((d) => ({
-      id: d.id,
-      name: d.name,
-      bloodGroup: d.bloodGroup,
-      maskedPhone: maskPhoneNumber(d.phone),
-      department: d.department,
-      batch: d.batch,
-      lastDonateDate: d.lastDonateDate ? d.lastDonateDate.toISOString().slice(0, 10) : null,
-      isAvailable: d.isAvailable,
-      isEligibleByDate: isEligibleByLastDonation(d.lastDonateDate),
+    const cached = await getCachedPublicBloodDonors();
+    const formatted: PublicBloodDonor[] = cached.map((d) => ({
+      ...d,
+      isEligibleByDate: isEligibleByLastDonationIso(d.lastDonateDate),
     }));
 
     return { data: formatted };
@@ -253,6 +268,7 @@ export async function upsertBloodDonor(raw: unknown) {
       },
     });
 
+    updateTag(CACHE_TAGS.bloodDonors);
     revalidatePath("/tools/blood-donors");
     return { success: true };
   } catch (err) {
@@ -273,6 +289,7 @@ export async function removeMyDonorProfile() {
 
   try {
     await prisma.bloodDonor.deleteMany({ where: { userId: guard.user.id } });
+    updateTag(CACHE_TAGS.bloodDonors);
     revalidatePath("/tools/blood-donors");
     return { success: true };
   } catch {

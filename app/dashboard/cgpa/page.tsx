@@ -660,6 +660,35 @@ export default function CGPAPage() {
       )}
 
       {/* CGPA Summary Card */}
+      {isLoadingData ? (
+        <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading transcript">
+          <div className="glass-card p-4 sm:p-6 flex items-center justify-between gap-4">
+            <div className="space-y-3 flex-1">
+              <div className="h-3.5 w-32 rounded bg-bg-card-hover" />
+              <div className="h-11 w-36 rounded-xl bg-bg-card-hover" />
+              <div className="h-4 w-48 rounded bg-bg-card-hover/70" />
+            </div>
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-bg-card-hover flex-shrink-0" />
+          </div>
+          {Array.from({ length: 2 }).map((_, idx) => (
+            <div key={idx} className="glass-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-bg-card-hover" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-32 rounded bg-bg-card-hover" />
+                    <div className="h-3 w-24 rounded bg-bg-card-hover/70" />
+                  </div>
+                </div>
+                <div className="h-6 w-14 rounded bg-bg-card-hover" />
+              </div>
+              <div className="h-10 w-full rounded-xl bg-bg-card-hover/60" />
+              <div className="h-10 w-full rounded-xl bg-bg-card-hover/50" />
+            </div>
+          ))}
+        </div>
+      ) : (
+      <>
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -959,6 +988,8 @@ export default function CGPAPage() {
           ))}
         </datalist>
       </div>
+      </>
+      )}
 
       {/* Grading Scale Reference */}
       <details className="glass-card p-4">

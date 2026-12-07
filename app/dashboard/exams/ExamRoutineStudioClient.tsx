@@ -30,11 +30,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  downloadExamRoutinePdf,
-  downloadExamRoutinePng,
-  hasUnsupportedPdfChars,
-} from "@/lib/pdf-export";
-import {
   buildExamIcs,
   detectExamConflicts,
   isValidIsoDate,
@@ -713,14 +708,20 @@ export function ExamRoutineStudioClient({
     toast.success("Downloaded .ics calendar with 1-hour exam reminders!");
   };
 
-  const handleExportPng = () => {
-    downloadExamRoutinePng(filteredFlat, "SEU Personal Exam Routine");
-    toast.success("Downloaded 2x PNG exam poster!");
+  const handleExportPng = async () => {
+    try {
+      const { downloadExamRoutinePng } = await import("@/lib/pdf-export");
+      downloadExamRoutinePng(filteredFlat, "SEU Personal Exam Routine");
+      toast.success("Downloaded 2x PNG exam poster!");
+    } catch {
+      toast.error("PNG export failed — try Print.");
+    }
   };
 
   const handleExportPdf = async () => {
     setExportingPdf(true);
     try {
+      const { downloadExamRoutinePdf, hasUnsupportedPdfChars } = await import("@/lib/pdf-export");
       const hasUnicode = hasUnsupportedPdfChars(
         filteredFlat.flatMap((ex) => [ex.courseCode, ex.courseTitle, ex.room, ex.seatNumber, ex.faculty])
       );

@@ -566,8 +566,31 @@ export default function AdminDashboardPage() {
           className="space-y-6"
         >
           {isLoading ? (
-            <div className="text-center py-10 text-text-muted animate-pulse">
-              Loading overview data...
+            <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading admin overview">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="glass-card p-3.5 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="h-3.5 w-20 rounded bg-bg-card-hover" />
+                      <div className="w-4 h-4 rounded bg-bg-card-hover" />
+                    </div>
+                    <div className="h-8 w-16 rounded-lg bg-bg-card-hover" />
+                    <div className="h-3 w-2/3 rounded bg-bg-card-hover/70" />
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {Array.from({ length: 2 }).map((_, idx) => (
+                  <div key={idx} className="glass-card p-4 sm:p-5 space-y-3">
+                    <div className="h-5 w-44 rounded bg-bg-card-hover" />
+                    <div className="space-y-2.5">
+                      {Array.from({ length: 3 }).map((__, rIdx) => (
+                        <div key={rIdx} className="h-10 w-full rounded-xl bg-bg-card-hover/60" />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">

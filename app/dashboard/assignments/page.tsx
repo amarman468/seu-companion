@@ -155,7 +155,29 @@ export default function AssignmentsPage() {
       )}
 
       {isLoading ? (
-        <div className="flex justify-center p-12"><div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div></div>
+        <div
+          className="grid grid-cols-1 md:grid-cols-3 gap-3 xl:gap-4 animate-pulse"
+          aria-busy="true"
+          aria-label="Loading assignments"
+        >
+          {columns.map((col) => (
+            <div key={col} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-4 w-24 rounded bg-bg-card-hover" />
+                <div className="h-4 w-6 rounded bg-bg-card-hover/70" />
+              </div>
+              {Array.from({ length: 2 }).map((_, idx) => (
+                <div key={idx} className="glass-card p-3.5 xl:p-4 space-y-2.5">
+                  <div className="h-4 w-4/5 rounded bg-bg-card-hover" />
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-16 rounded-md bg-bg-card-hover/70" />
+                    <div className="h-4 w-20 rounded bg-bg-card-hover/60" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 xl:gap-4">
         {columns.map((col) => {

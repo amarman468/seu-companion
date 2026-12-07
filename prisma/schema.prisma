@@ -281,6 +281,7 @@ model BusSession {
   locations BusLocation[]
 
   @@index([routeId, isActive])
+  @@index([isActive, createdAt])
   @@index([driverId])
 }
 
@@ -443,6 +444,9 @@ model CpProfile {
   updatedAt    DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([maxRating, createdAt])
+  @@index([rating])
 }
 
 model SmartQuizAttempt {

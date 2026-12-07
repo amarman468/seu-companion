@@ -2,7 +2,8 @@
 
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-guards";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
@@ -361,6 +362,9 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
       return { success: false, error: "Unsupported moderation item type" };
     }
 
+    if (type === "review") {
+      updateTag(CACHE_TAGS.faculty);
+    }
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/faculty");
     revalidatePath("/dashboard/forum");
@@ -511,6 +515,7 @@ export async function createAnnouncement(
       },
     });
 
+    updateTag(CACHE_TAGS.events);
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/events");
     return {

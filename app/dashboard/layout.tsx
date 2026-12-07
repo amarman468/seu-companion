@@ -34,7 +34,7 @@ import {
   Search,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { openCommandPalette } from "@/components/CommandPalette";
+import { openCommandPalette } from "@/lib/command-palette-trigger";
 import { getDashboardStats } from "./actions";
 import { getClasses } from "./routine/actions";
 import {

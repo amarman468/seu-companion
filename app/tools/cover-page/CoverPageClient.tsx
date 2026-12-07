@@ -12,11 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS, SEU_PROGRAMS } from "@/lib/constants";
-import {
-  downloadCoverPagePdf,
-  hasUnsupportedPdfChars,
-  type CoverTemplateKey,
-} from "@/lib/pdf-export";
+import type { CoverTemplateKey } from "@/lib/pdf-export";
 
 export interface FacultyOption {
   name: string;
@@ -250,6 +246,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
   const handleDownloadPdf = async () => {
     setExporting(true);
     try {
+      const { downloadCoverPagePdf, hasUnsupportedPdfChars } = await import("@/lib/pdf-export");
       const hasUnicode = hasUnsupportedPdfChars([
         data.taskTitle,
         data.courseCode,

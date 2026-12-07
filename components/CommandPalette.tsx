@@ -5,6 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { isDriverPortalPath } from "@/lib/role-access";
 import {
+  COMMAND_PALETTE_OPEN_EVENT,
+  openCommandPalette,
+} from "@/lib/command-palette-trigger";
+export { openCommandPalette };
+import {
   Search,
   Calculator,
   CalendarClock,
@@ -295,14 +300,8 @@ const COMMAND_ITEMS: CommandItem[] = [
   },
 ];
 
-export function openCommandPalette() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("seu:open-command-palette"));
-  }
-}
-
-export function CommandPalette() {
-  const [open, setOpen] = useState(false);
+export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -331,10 +330,10 @@ export function CommandPalette() {
     const onCustomOpen = () => setOpen(true);
 
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("seu:open-command-palette", onCustomOpen);
+    window.addEventListener(COMMAND_PALETTE_OPEN_EVENT, onCustomOpen);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("seu:open-command-palette", onCustomOpen);
+      window.removeEventListener(COMMAND_PALETTE_OPEN_EVENT, onCustomOpen);
     };
   }, [isDisabled]);
 

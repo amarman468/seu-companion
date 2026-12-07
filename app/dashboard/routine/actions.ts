@@ -3,7 +3,8 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, unstable_cache } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 
 const MAX_CLASSES_PER_USER = 100;
@@ -196,6 +197,34 @@ export async function deleteClass(id: string) {
   }
 }
 
+const getCachedCoursesByDepartment = unstable_cache(
+  async (departmentKey: string) => {
+    const departmentId = departmentKey === "ALL" ? undefined : departmentKey;
+    return prisma.course.findMany({
+      where: departmentId ? { departmentId } : undefined,
+      orderBy: { code: "asc" },
+      take: 500,
+    });
+  },
+  ["routine-courses-v1"],
+  { tags: [CACHE_TAGS.courses], revalidate: 3600 }
+);
+
+const getCachedRoutineFaculty = unstable_cache(
+  async () => {
+    return prisma.faculty.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+      },
+      take: 500,
+    });
+  },
+  ["routine-faculty-v1"],
+  { tags: [CACHE_TAGS.faculty], revalidate: 3600 }
+);
+
 export async function getCourses() {
   try {
     const authRes = await requireStudentOrAdmin();
@@ -205,13 +234,9 @@ export async function getCourses() {
       where: { id: authRes.user.id },
       select: { departmentId: true },
     });
-    const departmentId = user?.departmentId || undefined;
+    const departmentKey = user?.departmentId || "ALL";
 
-    const courses = await prisma.course.findMany({
-      where: departmentId ? { departmentId } : undefined,
-      orderBy: { code: "asc" },
-      take: 500,
-    });
+    const courses = await getCachedCoursesByDepartment(departmentKey);
     return { data: courses };
   } catch {
     return { error: "Failed to fetch courses" };
@@ -223,14 +248,7 @@ export async function getFacultyList() {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
-    const faculty = await prisma.faculty.findMany({
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-      },
-      take: 500,
-    });
+    const faculty = await getCachedRoutineFaculty();
     return { data: faculty };
   } catch {
     return { error: "Failed to fetch faculty list" };

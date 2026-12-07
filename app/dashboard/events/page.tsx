@@ -103,8 +103,22 @@ export default function EventsPage() {
       )}
 
       {isLoading ? (
-        <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
+        <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading events">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="glass-card p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4">
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-bg-card-hover flex-shrink-0" />
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <div className="h-4 w-16 rounded-md bg-bg-card-hover" />
+                <div className="h-5 w-2/3 rounded bg-bg-card-hover" />
+                <div className="h-3.5 w-full rounded bg-bg-card-hover/70" />
+                <div className="h-3.5 w-3/4 rounded bg-bg-card-hover/60" />
+                <div className="flex gap-3 pt-1">
+                  <div className="h-3.5 w-28 rounded bg-bg-card-hover/70" />
+                  <div className="h-3.5 w-32 rounded bg-bg-card-hover/60" />
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
         <div className="space-y-4">

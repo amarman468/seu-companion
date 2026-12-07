@@ -28,7 +28,11 @@ const cspDirectives = [
 
 const nextConfig: NextConfig = {
   ...(isDev ? { allowedDevOrigins: ["localhost", ...devHostnames] } : {}),
+  poweredByHeader: false,
+  compress: true,
   images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 86400,
     remotePatterns: [
       {
         protocol: "https",
@@ -41,6 +45,7 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
     serverActions: {
       bodySizeLimit: "6mb",
       ...(isDev && devActionOrigins.length > 0
@@ -81,6 +86,15 @@ const nextConfig: NextConfig = {
                 },
               ]
             : []),
+        ],
+      },
+      {
+        source: "/faculty_extracted/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=2592000, stale-while-revalidate=86400",
+          },
         ],
       },
       {

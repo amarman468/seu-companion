@@ -27,7 +27,6 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { downloadAtsResumePdf, hasUnsupportedPdfChars } from "@/lib/pdf-export";
 import { formatDhakaTime } from "@/lib/timezone";
 import {
   EMPTY_RESUME,
@@ -382,6 +381,7 @@ export function ResumeStudioClient({
   const handleDownloadPdf = async () => {
     setExporting(true);
     try {
+      const { downloadAtsResumePdf, hasUnsupportedPdfChars } = await import("@/lib/pdf-export");
       const payload = isGhost ? SAMPLE_SEU_RESUME : data;
       const hasUnicode = hasUnsupportedPdfChars([
         payload.name,

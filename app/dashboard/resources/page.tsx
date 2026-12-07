@@ -13,7 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useDeferredValue, useMemo } from "react";
 import { getResources, downloadResource, createResource } from "./actions";
 
 interface Resource {
@@ -47,6 +47,7 @@ function isSafeOpenUrl(rawUrl: string): boolean {
 
 export default function ResourcesPage() {
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [dept, setDept] = useState("all");
   const [resources, setResources] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -146,15 +147,17 @@ export default function ResourcesPage() {
     }
   };
 
-  const filtered = resources.filter((r) => {
-    const q = search.toLowerCase().trim();
-    const matchSearch =
-      q === "" ||
-      r.title.toLowerCase().includes(q) ||
-      r.course.toLowerCase().includes(q);
-    const matchDept = dept === "all" || r.department.toLowerCase() === dept.toLowerCase();
-    return matchSearch && matchDept;
-  });
+  const filtered = useMemo(() => {
+    const q = deferredSearch.toLowerCase().trim();
+    return resources.filter((r) => {
+      const matchSearch =
+        q === "" ||
+        r.title.toLowerCase().includes(q) ||
+        r.course.toLowerCase().includes(q);
+      const matchDept = dept === "all" || r.department.toLowerCase() === dept.toLowerCase();
+      return matchSearch && matchDept;
+    });
+  }, [resources, deferredSearch, dept]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -219,8 +222,21 @@ export default function ResourcesPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
+        <div className="space-y-3 animate-pulse" aria-busy="true" aria-label="Loading resources">
+          {Array.from({ length: 5 }).map((_, idx) => (
+            <div key={idx} className="glass-card p-3 sm:p-4 flex items-center gap-3 sm:gap-4">
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-bg-card-hover flex-shrink-0" />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="h-4 w-2/3 rounded bg-bg-card-hover" />
+                <div className="h-3 w-1/2 rounded bg-bg-card-hover/70" />
+                <div className="flex gap-2">
+                  <div className="h-4 w-16 rounded bg-bg-card-hover/70" />
+                  <div className="h-4 w-10 rounded bg-bg-card-hover/60" />
+                </div>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-bg-card-hover flex-shrink-0" />
+            </div>
+          ))}
         </div>
       ) : (
         <div className="space-y-3">

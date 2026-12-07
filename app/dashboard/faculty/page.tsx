@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useDeferredValue } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Star,
@@ -12,6 +12,7 @@ import {
   Award,
   Heart,
   Flag,
+  ChevronDown,
 } from "lucide-react";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
@@ -82,12 +83,16 @@ function StarRating({
   );
 }
 
+const FACULTY_PAGE_SIZE = 36;
+
 export default function FacultyPage() {
   const [faculty, setFaculty] = useState<FacultyMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
   const [selectedDept, setSelectedDept] = useState("ALL");
+  const [visibleCount, setVisibleCount] = useState(FACULTY_PAGE_SIZE);
   const [selectedFaculty, setSelectedFaculty] = useState<FacultyMember | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
@@ -162,20 +167,28 @@ export default function FacultyPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedFacultyId]);
 
-  const filteredFaculty = faculty.filter((f) => {
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      f.name.toLowerCase().includes(q) ||
-      (f.initials ? f.initials.toLowerCase().includes(q) : false);
-    const matchesDept =
-      selectedDept === "ALL" ||
-      f.department
-        .split(",")
-        .map((d) => d.trim())
-        .includes(selectedDept);
-    return matchesSearch && matchesDept;
-  });
+  const filteredFaculty = useMemo(() => {
+    const q = deferredSearch.toLowerCase().trim();
+    return faculty.filter((f) => {
+      const matchesSearch =
+        !q ||
+        f.name.toLowerCase().includes(q) ||
+        (f.initials ? f.initials.toLowerCase().includes(q) : false);
+      const matchesDept =
+        selectedDept === "ALL" ||
+        f.department
+          .split(",")
+          .map((d) => d.trim())
+          .includes(selectedDept);
+      return matchesSearch && matchesDept;
+    });
+  }, [faculty, deferredSearch, selectedDept]);
+
+  const visibleFaculty = useMemo(
+    () => filteredFaculty.slice(0, visibleCount),
+    [filteredFaculty, visibleCount]
+  );
+  const remainingCount = Math.max(0, filteredFaculty.length - visibleFaculty.length);
 
   const getRatingColor = (rating: number, totalReviews?: number) => {
     if (totalReviews === 0 || rating <= 0) return "#64748b";
@@ -288,14 +301,20 @@ export default function FacultyPage() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setVisibleCount(FACULTY_PAGE_SIZE);
+            }}
             placeholder="Search faculty by name or initials..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
           />
         </div>
         <select
           value={selectedDept}
-          onChange={(e) => setSelectedDept(e.target.value)}
+          onChange={(e) => {
+            setSelectedDept(e.target.value);
+            setVisibleCount(FACULTY_PAGE_SIZE);
+          }}
           className="min-w-0 px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
         >
           <option value="ALL">All Departments</option>
@@ -308,8 +327,36 @@ export default function FacultyPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center p-12">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mx-auto" />
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 animate-pulse"
+          aria-busy="true"
+          aria-label="Loading faculty directory"
+        >
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="glass-card p-4 sm:p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-bg-card-hover flex-shrink-0" />
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="h-4 w-3/4 rounded bg-bg-card-hover" />
+                  <div className="h-3 w-1/2 rounded bg-bg-card-hover/70" />
+                  <div className="h-4 w-12 rounded bg-bg-card-hover/60" />
+                </div>
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="h-7 w-28 rounded bg-bg-card-hover" />
+                <div className="h-3.5 w-16 rounded bg-bg-card-hover/70" />
+              </div>
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((__, barIdx) => (
+                  <div key={barIdx} className="flex items-center gap-2">
+                    <div className="h-3 w-16 rounded bg-bg-card-hover/70" />
+                    <div className="flex-1 h-1.5 rounded-full bg-bg-card-hover/60" />
+                    <div className="h-3 w-6 rounded bg-bg-card-hover/70" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       ) : filteredFaculty.length === 0 ? (
         <div className="glass-card p-8 text-center">
@@ -317,102 +364,146 @@ export default function FacultyPage() {
           <p className="text-text-secondary text-sm">No faculty found</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredFaculty.map((member, i) => (
-            <motion.div
-              key={member.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(i * 0.015, 0.3) }}
-              onClick={() => {
-                setReviewError("");
-                setSelectedFaculty(member);
-              }}
-              className="glass-card p-4 sm:p-5 cursor-pointer group min-w-0"
-            >
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white font-bold flex-shrink-0 overflow-hidden shadow-sm">
-                  {member.photoUrl && !failedPhotos.has(member.id) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={member.photoUrl}
-                      alt={member.name}
-                      loading="lazy"
-                      onError={() =>
-                        setFailedPhotos((prev) => new Set(prev).add(member.id))
-                      }
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-sm font-bold tracking-wider">
-                      {member.initials ||
-                        member.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .slice(0, 2)
-                          .join("")}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-semibold text-sm truncate">{member.name}</h3>
-                  <p className="text-xs text-text-muted truncate">
-                    {member.designation}
-                    {member.initials && (
-                      <span className="text-primary-light font-medium ml-1">
-                        ({member.initials})
+        <div className="space-y-5">
+          <div className="flex items-center justify-between text-xs text-text-muted px-0.5">
+            <span>
+              Showing <strong className="text-text-primary">{visibleFaculty.length}</strong> of{" "}
+              <strong className="text-text-primary">{filteredFaculty.length}</strong> faculty members
+            </span>
+            {selectedDept !== "ALL" && (
+              <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">
+                {selectedDept}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {visibleFaculty.map((member) => (
+              <div
+                key={member.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setReviewError("");
+                  setSelectedFaculty(member);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setReviewError("");
+                    setSelectedFaculty(member);
+                  }
+                }}
+                className="glass-card p-4 sm:p-5 cursor-pointer group min-w-0 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [content-visibility:auto] [contain-intrinsic-size:210px]"
+              >
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white font-bold flex-shrink-0 overflow-hidden shadow-sm">
+                    {member.photoUrl && !failedPhotos.has(member.id) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={member.photoUrl}
+                        alt={member.name}
+                        width={48}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedPhotos((prev) => new Set(prev).add(member.id))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-sm font-bold tracking-wider">
+                        {member.initials ||
+                          member.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join("")}
                       </span>
                     )}
-                  </p>
-                  {member.department && (
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium mt-0.5">
-                      {member.department}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="text-2xl font-bold"
-                    style={{ color: getRatingColor(member.overallRating, member.totalReviews) }}
-                  >
-                    {member.overallRating.toFixed(1)}
-                  </span>
-                  <StarRating value={Math.round(member.overallRating)} readonly />
-                </div>
-                <span className="text-xs text-text-muted whitespace-nowrap">
-                  {member.totalReviews} reviews
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {[
-                  { label: "Teaching", value: member.avgTeachingQuality, icon: BookOpen },
-                  { label: "Grading", value: member.avgGradingFairness, icon: Award },
-                  { label: "Helpful", value: member.avgHelpfulness, icon: Heart },
-                ].map((item) => (
-                  <div key={item.label} className="flex items-center gap-2">
-                    <item.icon className="w-3 h-3 text-text-muted flex-shrink-0" />
-                    <span className="text-[11px] text-text-muted w-14 flex-shrink-0">{item.label}</span>
-                    <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-bg-dark overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${(item.value / 5) * 100}%`,
-                          backgroundColor: getRatingColor(item.value, member.totalReviews),
-                        }}
-                      />
-                    </div>
-                    <span className="text-[11px] text-text-secondary w-6 text-right flex-shrink-0 tabular-nums">
-                      {item.value.toFixed(1)}
-                    </span>
                   </div>
-                ))}
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm truncate">{member.name}</h3>
+                    <p className="text-xs text-text-muted truncate">
+                      {member.designation}
+                      {member.initials && (
+                        <span className="text-primary-light font-medium ml-1">
+                          ({member.initials})
+                        </span>
+                      )}
+                    </p>
+                    {member.department && (
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium mt-0.5">
+                        {member.department}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-2xl font-bold"
+                      style={{ color: getRatingColor(member.overallRating, member.totalReviews) }}
+                    >
+                      {member.overallRating.toFixed(1)}
+                    </span>
+                    <StarRating value={Math.round(member.overallRating)} readonly />
+                  </div>
+                  <span className="text-xs text-text-muted whitespace-nowrap">
+                    {member.totalReviews} reviews
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {[
+                    { label: "Teaching", value: member.avgTeachingQuality, icon: BookOpen },
+                    { label: "Grading", value: member.avgGradingFairness, icon: Award },
+                    { label: "Helpful", value: member.avgHelpfulness, icon: Heart },
+                  ].map((item) => (
+                    <div key={item.label} className="flex items-center gap-2">
+                      <item.icon className="w-3 h-3 text-text-muted flex-shrink-0" />
+                      <span className="text-[11px] text-text-muted w-14 flex-shrink-0">{item.label}</span>
+                      <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-bg-dark overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${(item.value / 5) * 100}%`,
+                            backgroundColor: getRatingColor(item.value, member.totalReviews),
+                          }}
+                        />
+                      </div>
+                      <span className="text-[11px] text-text-secondary w-6 text-right flex-shrink-0 tabular-nums">
+                        {item.value.toFixed(1)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </motion.div>
-          ))}
+            ))}
+          </div>
+
+          {remainingCount > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + FACULTY_PAGE_SIZE)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-bg-card-hover text-sm font-medium text-text-primary transition-all"
+              >
+                <ChevronDown className="w-4 h-4" />
+                Show More Faculty ({remainingCount} remaining)
+              </button>
+              {remainingCount > FACULTY_PAGE_SIZE && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(filteredFaculty.length)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-text-muted hover:text-text-primary transition-colors"
+                >
+                  Show All ({filteredFaculty.length})
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -463,6 +554,9 @@ export default function FacultyPage() {
                     <img
                       src={selectedFaculty.photoUrl}
                       alt={selectedFaculty.name}
+                      width={64}
+                      height={64}
+                      decoding="async"
                       onError={() =>
                         setFailedPhotos((prev) => new Set(prev).add(selectedFaculty.id))
                       }
@@ -623,8 +717,20 @@ export default function FacultyPage() {
                   Reviews ({selectedFaculty.totalReviews})
                 </h3>
                 {isLoadingReviews ? (
-                  <div className="flex justify-center p-4">
-                    <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                  <div className="space-y-3 animate-pulse" aria-busy="true">
+                    {Array.from({ length: 2 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="p-4 rounded-xl bg-bg-card border border-border space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="h-4 w-28 rounded bg-bg-card-hover" />
+                          <div className="h-3 w-14 rounded bg-bg-card-hover/70" />
+                        </div>
+                        <div className="h-3.5 w-full rounded bg-bg-card-hover/80" />
+                        <div className="h-3.5 w-4/5 rounded bg-bg-card-hover/60" />
+                      </div>
+                    ))}
                   </div>
                 ) : reviews.length === 0 ? (
                   <p className="text-sm text-text-muted text-center p-4">

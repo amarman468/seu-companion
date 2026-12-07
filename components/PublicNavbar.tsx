@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { GraduationCap, Search, Menu, X, LayoutDashboard } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { openCommandPalette } from "@/components/CommandPalette";
+import { openCommandPalette } from "@/lib/command-palette-trigger";
 
 const TOP_LINKS = [
   { href: "/tools", label: "All Tools" },

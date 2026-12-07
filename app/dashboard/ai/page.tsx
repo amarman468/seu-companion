@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState, useRef, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
@@ -21,7 +22,22 @@ import {
   X,
   Image as ImageIcon,
 } from "lucide-react";
-import { SmartQuizPanel } from "./_components/SmartQuizPanel";
+const SmartQuizPanel = dynamic(
+  () => import("./_components/SmartQuizPanel").then((m) => m.SmartQuizPanel),
+  {
+    loading: () => (
+      <div className="glass-card p-5 space-y-4 animate-pulse">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-3">
+          <div className="col-span-2 md:col-span-3 h-9 rounded-xl bg-bg-dark/60" />
+          <div className="col-span-2 md:col-span-5 h-9 rounded-xl bg-bg-dark/60" />
+          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-dark/60" />
+          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-dark/60" />
+        </div>
+        <div className="h-10 rounded-xl bg-bg-dark/50" />
+      </div>
+    ),
+  }
+);
 
 interface Message {
   id: string;
