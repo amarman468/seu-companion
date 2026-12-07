@@ -85,12 +85,14 @@ function StarRating({
 export default function FacultyPage() {
   const [faculty, setFaculty] = useState<FacultyMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("ALL");
   const [selectedFaculty, setSelectedFaculty] = useState<FacultyMember | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [flaggingId, setFlaggingId] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [failedPhotos, setFailedPhotos] = useState<Set<string>>(() => new Set());
@@ -105,9 +107,13 @@ export default function FacultyPage() {
     let cancelled = false;
     getFacultyList()
       .then((res) => {
-        if (!cancelled && res.data) setFaculty(res.data);
+        if (cancelled) return;
+        if (res.data) setFaculty(res.data);
+        else if (res.error) setLoadError(res.error);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load faculty directory. Please refresh.");
+      })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
@@ -116,13 +122,15 @@ export default function FacultyPage() {
     };
   }, []);
 
+  const selectedFacultyId = selectedFaculty?.id ?? null;
+
   useEffect(() => {
-    if (!selectedFaculty) return;
+    if (!selectedFacultyId) return;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoadingReviews(true);
     setReviewError("");
-    getFacultyReviews(selectedFaculty.id)
+    getFacultyReviews(selectedFacultyId)
       .then((res) => {
         if (cancelled) return;
         if (res.data) {
@@ -140,7 +148,19 @@ export default function FacultyPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedFaculty]);
+  }, [selectedFacultyId]);
+
+  useEffect(() => {
+    if (!selectedFacultyId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedFaculty(null);
+        setShowReviewForm(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedFacultyId]);
 
   const filteredFaculty = faculty.filter((f) => {
     const q = searchQuery.toLowerCase().trim();
@@ -157,7 +177,8 @@ export default function FacultyPage() {
     return matchesSearch && matchesDept;
   });
 
-  const getRatingColor = (rating: number) => {
+  const getRatingColor = (rating: number, totalReviews?: number) => {
+    if (totalReviews === 0 || rating <= 0) return "#64748b";
     if (rating >= 4.5) return "#22c55e";
     if (rating >= 3.5) return "#3b82f6";
     if (rating >= 2.5) return "#f59e0b";
@@ -179,54 +200,66 @@ export default function FacultyPage() {
       return;
     }
 
-    if (!selectedFaculty) return;
+    if (!selectedFaculty || isSubmitting) return;
 
     setReviewError("");
     setIsSubmitting(true);
-    const res = await submitReview({
-      facultyId: selectedFaculty.id,
-      teachingQuality: reviewForm.teachingQuality,
-      gradingFairness: reviewForm.gradingFairness,
-      helpfulness: reviewForm.helpfulness,
-      reviewText: reviewForm.reviewText,
-    });
-
-    setIsSubmitting(false);
-
-    if (res.success) {
-      setShowReviewForm(false);
-      setReviewForm({
-        teachingQuality: 0,
-        gradingFairness: 0,
-        helpfulness: 0,
-        reviewText: "",
+    try {
+      const res = await submitReview({
+        facultyId: selectedFaculty.id,
+        teachingQuality: reviewForm.teachingQuality,
+        gradingFairness: reviewForm.gradingFairness,
+        helpfulness: reviewForm.helpfulness,
+        reviewText: reviewForm.reviewText,
       });
-      const [revRes, facRes] = await Promise.all([
-        getFacultyReviews(selectedFaculty.id),
-        getFacultyList(),
-      ]);
-      if (revRes.data) {
-        setReviews(revRes.data);
+
+      if (res.success) {
+        setShowReviewForm(false);
+        setReviewForm({
+          teachingQuality: 0,
+          gradingFairness: 0,
+          helpfulness: 0,
+          reviewText: "",
+        });
+        const [revRes, facRes] = await Promise.all([
+          getFacultyReviews(selectedFaculty.id),
+          getFacultyList(),
+        ]);
+        if (revRes.data) {
+          setReviews(revRes.data);
+        }
+        if (facRes.data) {
+          setFaculty(facRes.data);
+          const updatedMember = facRes.data.find((m) => m.id === selectedFaculty.id);
+          if (updatedMember) setSelectedFaculty(updatedMember);
+        }
+      } else {
+        setReviewError(res.error || "Failed to submit review");
       }
-      if (facRes.data) {
-        setFaculty(facRes.data);
-        const updatedMember = facRes.data.find((m) => m.id === selectedFaculty.id);
-        if (updatedMember) setSelectedFaculty(updatedMember);
-      }
-    } else {
-      setReviewError(res.error || "Failed to submit review");
+    } catch {
+      setReviewError("Network error while submitting review. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleFlagReview = async (reviewId: string) => {
+    if (flaggingId === reviewId) return;
     setReviewError("");
-    const res = await flagFacultyReview(reviewId);
-    if (res.success) {
-      setReviews((prev) =>
-        prev.map((r) => (r.id === reviewId ? { ...r, isFlagged: true } : r))
-      );
-    } else if (res.error) {
-      setReviewError(res.error);
+    setFlaggingId(reviewId);
+    try {
+      const res = await flagFacultyReview(reviewId);
+      if (res.success) {
+        setReviews((prev) =>
+          prev.map((r) => (r.id === reviewId ? { ...r, isFlagged: true } : r))
+        );
+      } else if (res.error) {
+        setReviewError(res.error);
+      }
+    } catch {
+      setReviewError("Network error while reporting review. Please try again.");
+    } finally {
+      setFlaggingId(null);
     }
   };
 
@@ -238,6 +271,15 @@ export default function FacultyPage() {
           Anonymous ratings and reviews for SEU teachers
         </p>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+        >
+          {loadError}
+        </div>
+      )}
 
       {/* Search & Department Filter */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -334,7 +376,7 @@ export default function FacultyPage() {
                 <div className="flex items-center gap-2">
                   <span
                     className="text-2xl font-bold"
-                    style={{ color: getRatingColor(member.overallRating) }}
+                    style={{ color: getRatingColor(member.overallRating, member.totalReviews) }}
                   >
                     {member.overallRating.toFixed(1)}
                   </span>
@@ -357,7 +399,7 @@ export default function FacultyPage() {
                         className="h-full rounded-full transition-all duration-500"
                         style={{
                           width: `${(item.value / 5) * 100}%`,
-                          backgroundColor: getRatingColor(item.value),
+                          backgroundColor: getRatingColor(item.value, member.totalReviews),
                         }}
                       />
                     </div>
@@ -385,6 +427,9 @@ export default function FacultyPage() {
             }}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Reviews for ${selectedFaculty.name}`}
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -447,7 +492,12 @@ export default function FacultyPage() {
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <span
                       className="text-lg sm:text-xl font-bold"
-                      style={{ color: getRatingColor(selectedFaculty.overallRating) }}
+                      style={{
+                        color: getRatingColor(
+                          selectedFaculty.overallRating,
+                          selectedFaculty.totalReviews
+                        ),
+                      }}
                     >
                       {selectedFaculty.overallRating.toFixed(1)}
                     </span>
@@ -463,13 +513,22 @@ export default function FacultyPage() {
                 </div>
               </div>
 
+              {reviewError && (
+                <div
+                  role="alert"
+                  className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs"
+                >
+                  {reviewError}
+                </div>
+              )}
+
               {!showReviewForm && (
                 <button
                   onClick={() => {
                     setReviewError("");
                     setShowReviewForm(true);
                   }}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all mb-5"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-amber-500/25 transition-all mb-5"
                 >
                   <Star className="w-4 h-4" />
                   Write a Review
@@ -488,12 +547,6 @@ export default function FacultyPage() {
                       <h3 className="text-sm font-semibold text-accent">
                         Your Review (Anonymous)
                       </h3>
-
-                      {reviewError && (
-                        <div className="p-2.5 rounded-lg bg-danger/10 border border-danger/20 text-danger text-xs">
-                          {reviewError}
-                        </div>
-                      )}
 
                       {[
                         { key: "teachingQuality", label: "Teaching Quality" },
@@ -532,6 +585,7 @@ export default function FacultyPage() {
                             reviewText: e.target.value,
                           })
                         }
+                        maxLength={2000}
                         placeholder="Write your review (min. 20 characters)..."
                         rows={3}
                         className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
@@ -549,7 +603,7 @@ export default function FacultyPage() {
                           type="button"
                           disabled={isSubmitting}
                           onClick={handleSubmitReview}
-                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold transition-all disabled:opacity-50"
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold transition-all disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5" />
                           {isSubmitting ? "Submitting..." : "Submit"}
@@ -595,13 +649,19 @@ export default function FacultyPage() {
                         </div>
                         <button
                           type="button"
-                          disabled={review.isFlagged}
+                          disabled={review.isFlagged || flaggingId === review.id}
                           onClick={() => handleFlagReview(review.id)}
                           title="Report inappropriate review"
                           className="text-xs text-text-muted hover:text-danger disabled:opacity-40 flex items-center gap-1 transition-colors"
                         >
                           <Flag className="w-3 h-3" />
-                          <span>{review.isFlagged ? "Reported" : "Report"}</span>
+                          <span>
+                            {review.isFlagged
+                              ? "Reported"
+                              : flaggingId === review.id
+                                ? "Reporting..."
+                                : "Report"}
+                          </span>
                         </button>
                       </div>
                       <p className="text-sm text-text-secondary leading-relaxed break-words">

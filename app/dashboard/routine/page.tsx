@@ -77,8 +77,18 @@ export default function RoutinePage() {
   const [notifPermission, setNotifPermission] = useState<string>("default");
   const [alarmTested, setAlarmTested] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [modalError, setModalError] = useState("");
   const [pageError, setPageError] = useState("");
+
+  useEffect(() => {
+    if (!showModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showModal]);
 
   useEffect(() => {
     registerServiceWorker();
@@ -235,7 +245,9 @@ export default function RoutinePage() {
   };
 
   const handleDelete = async (id: string): Promise<boolean> => {
+    if (busyIds.has(id)) return false;
     setPageError("");
+    setBusyIds((prev) => new Set(prev).add(id));
     try {
       const res = await deleteClass(id);
       if (res.success) {
@@ -248,16 +260,24 @@ export default function RoutinePage() {
     } catch {
       setPageError("Network error while deleting class.");
       return false;
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const toggleAlarm = async (id: string) => {
+    if (busyIds.has(id)) return;
     const target = classes.find((c) => c.id === id);
     if (!target) return;
     const willEnable = !target.alarmEnabled;
     if (willEnable) {
       void playAlarmSound();
     }
+    setBusyIds((prev) => new Set(prev).add(id));
     setClasses((prev) =>
       prev.map((c) => (c.id === id ? { ...c, alarmEnabled: willEnable } : c))
     );
@@ -276,6 +296,12 @@ export default function RoutinePage() {
         prev.map((c) => (c.id === id ? { ...c, alarmEnabled: !willEnable } : c))
       );
       setPageError("Network error while updating alarm setting");
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -397,8 +423,8 @@ export default function RoutinePage() {
           >
             {alarmTested ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-emerald-400">Chime Ringing!</span>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-emerald-600 dark:text-emerald-400">Chime Ringing!</span>
               </>
             ) : (
               <>
@@ -509,7 +535,7 @@ export default function RoutinePage() {
                   >
                     <div className="flex items-start justify-between gap-1.5 h-full">
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-xs sm:text-sm truncate" style={{ color: cls.color }}>
+                        <p className="font-semibold text-xs sm:text-sm truncate text-text-primary">
                           {cls.courseName}
                         </p>
                         <p className="text-[11px] sm:text-xs text-text-secondary mt-0.5 truncate">
@@ -533,12 +559,14 @@ export default function RoutinePage() {
 
                       <div className="flex items-center gap-0.5 sm:gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                         <button
+                          type="button"
+                          disabled={busyIds.has(cls.id)}
                           onClick={(e) => {
                             e.stopPropagation();
                             void toggleAlarm(cls.id);
                           }}
                           aria-label={cls.alarmEnabled ? "Disable alarm" : "Enable alarm"}
-                          className="p-1.5 rounded-lg hover:bg-bg-card-hover transition"
+                          className="p-1.5 rounded-lg hover:bg-bg-card-hover transition disabled:opacity-40"
                           title={cls.alarmEnabled ? "Disable alarm" : "Enable alarm"}
                         >
                           {cls.alarmEnabled ? (
@@ -548,12 +576,14 @@ export default function RoutinePage() {
                           )}
                         </button>
                         <button
+                          type="button"
+                          disabled={busyIds.has(cls.id)}
                           onClick={(e) => {
                             e.stopPropagation();
                             void handleDelete(cls.id);
                           }}
                           aria-label={`Delete ${cls.courseName}`}
-                          className="p-1.5 rounded-lg hover:bg-danger/20 transition"
+                          className="p-1.5 rounded-lg hover:bg-danger/20 transition disabled:opacity-40"
                           title="Delete class"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-danger" />
@@ -596,6 +626,9 @@ export default function RoutinePage() {
             onClick={() => setShowModal(false)}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={editingClass ? "Edit Class" : "Add New Class"}
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -607,6 +640,7 @@ export default function RoutinePage() {
                   {editingClass ? "Edit Class" : "Add New Class"}
                 </h2>
                 <button
+                  type="button"
                   onClick={() => setShowModal(false)}
                   aria-label="Close class modal"
                   className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
@@ -616,12 +650,18 @@ export default function RoutinePage() {
               </div>
 
               {modalError && (
-                <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
+                <div role="alert" className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
                   {modalError}
                 </div>
               )}
 
-              <div className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSave();
+                }}
+                className="space-y-4"
+              >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="col-span-1 sm:col-span-2">
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
@@ -654,6 +694,7 @@ export default function RoutinePage() {
                       type="text"
                       value={form.courseCode}
                       onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
+                      maxLength={20}
                       placeholder="CSE 203"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
@@ -666,6 +707,7 @@ export default function RoutinePage() {
                       type="text"
                       value={form.courseName}
                       onChange={(e) => setForm({ ...form, courseName: e.target.value })}
+                      maxLength={100}
                       placeholder="e.g. Data Structures"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
@@ -681,6 +723,7 @@ export default function RoutinePage() {
                       type="text"
                       value={form.teacher}
                       onChange={(e) => setForm({ ...form, teacher: e.target.value })}
+                      maxLength={100}
                       placeholder="Dr. Rahman"
                       list="faculty-list"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
@@ -699,6 +742,7 @@ export default function RoutinePage() {
                       type="text"
                       value={form.room}
                       onChange={(e) => setForm({ ...form, room: e.target.value })}
+                      maxLength={50}
                       placeholder="Room 401"
                       className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                     />
@@ -836,15 +880,14 @@ export default function RoutinePage() {
                     Cancel
                   </button>
                   <button
-                    type="button"
-                    onClick={handleSave}
+                    type="submit"
                     disabled={isSaving}
                     className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50"
                   >
                     {isSaving ? "Saving..." : editingClass ? "Save Changes" : "Add Class"}
                   </button>
                 </div>
-              </div>
+              </form>
             </motion.div>
           </motion.div>
         )}

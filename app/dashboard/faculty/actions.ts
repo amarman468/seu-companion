@@ -180,14 +180,22 @@ export async function getFacultyReviews(facultyId: string) {
         gradingFairness: true,
         helpfulness: true,
         reviewText: true,
-        isFlagged: true,
         createdAt: true,
+        flags: {
+          where: { userId: authRes.user.id },
+          select: { id: true },
+        },
       },
     });
 
     return {
       data: reviews.map((r) => ({
-        ...r,
+        id: r.id,
+        teachingQuality: r.teachingQuality,
+        gradingFairness: r.gradingFairness,
+        helpfulness: r.helpfulness,
+        reviewText: r.reviewText,
+        isFlagged: r.flags.length > 0,
         createdAt: formatDhakaDate(r.createdAt),
       })),
     };

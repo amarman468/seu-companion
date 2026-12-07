@@ -75,25 +75,31 @@ export async function addClass(rawData: unknown) {
   if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
 
   try {
-    const currentCount = await prisma.classSchedule.count({
-      where: { userId: authRes.user.id },
-    });
-    if (currentCount >= MAX_CLASSES_PER_USER) {
-      return { error: `Maximum limit of ${MAX_CLASSES_PER_USER} classes reached.` };
-    }
+    const newClass = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${authRes.user.id} FOR UPDATE`;
+      const currentCount = await tx.classSchedule.count({
+        where: { userId: authRes.user.id },
+      });
+      if (currentCount >= MAX_CLASSES_PER_USER) {
+        throw new Error("LIMIT_EXCEEDED");
+      }
 
-    const newClass = await prisma.classSchedule.create({
-      data: {
-        ...parsed.data,
-        userId: authRes.user.id,
-      },
-      select: classSelect,
+      return tx.classSchedule.create({
+        data: {
+          ...parsed.data,
+          userId: authRes.user.id,
+        },
+        select: classSelect,
+      });
     });
 
     revalidatePath("/dashboard/routine");
     revalidatePath("/dashboard");
     return { success: true, data: newClass };
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === "LIMIT_EXCEEDED") {
+      return { error: `Maximum limit of ${MAX_CLASSES_PER_USER} classes reached.` };
+    }
     return { error: "Failed to add class" };
   }
 }
@@ -105,6 +111,12 @@ export async function updateClass(id: string, rawData: unknown) {
 
   const parsed = classSchema.safeParse(rawData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const rl = await checkPersistentRateLimit(`class-update:${authRes.user.id}`, {
+    maxRequests: 40,
+    windowSeconds: 300,
+  });
+  if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
 
   try {
     const updated = await prisma.classSchedule.updateMany({
@@ -135,6 +147,12 @@ export async function toggleClassAlarm(id: string, alarmEnabled: boolean) {
     return { error: "Invalid alarm update" };
   }
 
+  const rl = await checkPersistentRateLimit(`class-alarm:${authRes.user.id}`, {
+    maxRequests: 60,
+    windowSeconds: 300,
+  });
+  if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
+
   try {
     const updated = await prisma.classSchedule.updateMany({
       where: { id, userId: authRes.user.id },
@@ -155,6 +173,12 @@ export async function deleteClass(id: string) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid class ID" };
+
+  const rl = await checkPersistentRateLimit(`class-delete:${authRes.user.id}`, {
+    maxRequests: 40,
+    windowSeconds: 300,
+  });
+  if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
 
   try {
     const deleted = await prisma.classSchedule.deleteMany({

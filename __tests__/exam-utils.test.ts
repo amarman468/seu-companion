@@ -40,12 +40,18 @@ describe("exam-utils", () => {
     expect(normalizeClockTo24h("invalid", "10:00")).toBe("10:00");
   });
 
-  it("normalizes ISO, DD/MM/YYYY, and natural English dates to YYYY-MM-DD", () => {
+  it("normalizes ISO, DD/MM/YYYY, and natural English dates to YYYY-MM-DD and rejects impossible calendar dates", () => {
     expect(normalizeDateToIso("2026-12-18")).toBe("2026-12-18");
     expect(normalizeDateToIso("18/12/2026")).toBe("2026-12-18");
+    expect(normalizeDateToIso("18/12/26")).toBe("2026-12-18");
     expect(normalizeDateToIso("18 Dec 2026")).toBe("2026-12-18");
+    expect(normalizeDateToIso("18-Dec-2026")).toBe("2026-12-18");
+    expect(normalizeDateToIso("18th Dec 2026")).toBe("2026-12-18");
     expect(normalizeDateToIso("Dec 18, 2026")).toBe("2026-12-18");
     expect(normalizeDateToIso("5 January 2027")).toBe("2027-01-05");
+    expect(normalizeDateToIso("2026-02-31")).toBeNull();
+    expect(normalizeDateToIso("31/04/2026")).toBeNull();
+    expect(normalizeDateToIso("30 Feb 2026")).toBeNull();
     expect(normalizeDateToIso("no date here")).toBeNull();
   });
 
@@ -100,14 +106,44 @@ describe("exam-utils", () => {
     });
   });
 
-  it("exports valid RFC-5545 .ics calendar payload with Dhaka timezone and 1h VALARM", () => {
-    const ics = buildExamIcs([baseExam({})]);
+  it("parses bulk text without misclassifying lab titles or years as rooms and propagates trailing AM/PM", () => {
+    const raw = `
+      CSE346.1, Algorithm Lab, Dec 18, 2026, 2:00 - 4:00 PM
+      CSE261.2 | Numerical Methods | 19-Dec-2026 | 9:30 - 11:30 AM | Room 502
+    `;
+    const parsed = parseBulkExamText(raw, "Final");
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({
+      courseCode: "CSE346.1",
+      courseTitle: "Algorithm Lab",
+      date: "2026-12-18",
+      startTime: "14:00",
+      endTime: "16:00",
+      room: "TBA",
+    });
+    expect(parsed[1]).toMatchObject({
+      courseCode: "CSE261.2",
+      courseTitle: "Numerical Methods",
+      date: "2026-12-19",
+      startTime: "09:30",
+      endTime: "11:30",
+      room: "502",
+    });
+  });
+
+  it("exports valid RFC-5545 .ics calendar payload with VTIMEZONE, DTSTAMP, and 1h VALARM", () => {
+    const ics = buildExamIcs([baseExam({ notes: "Bring calculator\r\nID card" })]);
     expect(ics).toContain("BEGIN:VCALENDAR");
+    expect(ics).toContain("BEGIN:VTIMEZONE");
+    expect(ics).toContain("TZID:Asia/Dhaka");
+    expect(ics).toContain("END:VTIMEZONE");
     expect(ics).toContain("X-WR-TIMEZONE:Asia/Dhaka");
+    expect(ics).toMatch(/DTSTAMP:\d{8}T\d{6}Z/);
     expect(ics).toContain("DTSTART;TZID=Asia/Dhaka:20261218T090000");
     expect(ics).toContain("DTEND;TZID=Asia/Dhaka:20261218T110000");
     expect(ics).toContain("SUMMARY:[Final] CSE261.1 — Numerical Methods");
     expect(ics).toContain("TRIGGER:-PT1H");
     expect(ics).toContain("END:VCALENDAR");
+    expect(ics).not.toContain("calculator\r\\n");
   });
 });

@@ -32,6 +32,10 @@ function applyThemeToDom(theme: Theme) {
     root.classList.add("dark");
     root.style.colorScheme = "dark";
   }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", theme === "light" ? "#f8fafc" : "#0f1724");
+  }
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -80,8 +84,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const x = e?.clientX ?? window.innerWidth - 40;
-      const y = e?.clientY ?? 32;
+      let x = e?.clientX ?? window.innerWidth - 40;
+      let y = e?.clientY ?? 32;
+      if (e && e.clientX === 0 && e.clientY === 0 && e.currentTarget) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        x = rect.left + rect.width / 2;
+        y = rect.top + rect.height / 2;
+      }
       const maxRadius = Math.hypot(
         Math.max(x, window.innerWidth - x),
         Math.max(y, window.innerHeight - y)

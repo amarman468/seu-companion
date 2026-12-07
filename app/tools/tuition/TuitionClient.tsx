@@ -130,7 +130,7 @@ export function TuitionClient() {
                 type="button"
                 onClick={() => setWaiverPercent(String(w))}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  Number(waiverPercent) === w
+                  waiverPercent.trim() !== "" && Number(waiverPercent) === w
                     ? "bg-accent/15 border-accent text-accent"
                     : "border-border text-text-muted hover:text-text-primary"
                 }`}
@@ -139,6 +139,11 @@ export function TuitionClient() {
               </button>
             ))}
           </div>
+          {waiverPercent.trim() !== "" && (Number(waiverPercent) < 0 || Number(waiverPercent) > 100) && (
+            <p className="text-[11px] text-warning">
+              Waiver percentage is clamped between 0% and 100% (using {clampedWaiver}%).
+            </p>
+          )}
 
           {/* Bus Fee Toggle */}
           <div className="p-3.5 rounded-xl bg-bg-dark/50 border border-border space-y-2.5">

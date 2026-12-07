@@ -20,10 +20,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0f1724" },
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-  ],
+  themeColor: "#0f1724",
   colorScheme: "dark light",
   interactiveWidget: "resizes-content",
 };
@@ -50,9 +47,6 @@ export const metadata: Metadata = {
     "Southeast University Dhaka",
     "student app",
   ],
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,

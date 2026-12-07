@@ -53,14 +53,14 @@ export function PublicNavbar() {
           : "bg-bg-dark/65 backdrop-blur-sm border-b border-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
           {/* Brand */}
-          <Link href="/" className="flex items-center gap-2 min-w-0 flex-shrink-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
+          <Link href="/" className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
-            <span className="text-base sm:text-lg font-bold text-text-primary truncate">
+            <span className="text-sm sm:text-lg font-bold text-text-primary truncate">
               SEU <span className="gradient-text">Companion</span>
             </span>
           </Link>
@@ -108,10 +108,11 @@ export function PublicNavbar() {
             {status === "authenticated" ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white hover:shadow-md transition-all"
+                aria-label="Go to Dashboard"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white hover:shadow-md transition-all"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Dashboard</span>
+                <span className="sr-only sm:not-sr-only">Dashboard</span>
               </Link>
             ) : (
               <>
@@ -123,7 +124,7 @@ export function PublicNavbar() {
                 </Link>
                 <Link
                   href="/register"
-                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs sm:text-sm font-semibold hover:opacity-95 transition-opacity"
+                  className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity"
                 >
                   Sign Up
                 </Link>

@@ -48,11 +48,7 @@ export function resolveClientIp(reqHeaders: { get(name: string): string | null }
     if (cfIp) return cfIp;
   }
 
-  return (
-    reqHeaders.get("x-real-ip")?.trim() ||
-    reqHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
-    null
-  );
+  return reqHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
 }
 
 /** Atomic database-backed limiter shared across serverless instances. Fail closed on DB errors. */

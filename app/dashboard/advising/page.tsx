@@ -36,6 +36,13 @@ import { SavedRoutines, SavedRoutineRecord } from "./_components/SavedRoutines";
 import { CompareView, CompareOption } from "./_components/CompareView";
 import { SectionEditor } from "./_components/SectionEditor";
 
+const ALLOWED_IMAGE_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 const STORAGE_KEYS = {
   catalog: "seu-advising:v1:catalog",
   prefs: "seu-advising:v1:prefs",
@@ -120,8 +127,13 @@ export default function AdvisingPlannerPage() {
   );
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const hydratedRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
+  const coursesRef = useRef<ParsedCourse[]>([]);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    coursesRef.current = courses;
+  }, [courses]);
 
   useEffect(() => {
     return () => {
@@ -203,38 +215,38 @@ export default function AdvisingPlannerPage() {
     } catch {
       // Ignore corrupt localStorage entries
     } finally {
-      hydratedRef.current = true;
+      setHydrated(true);
     }
   }, []);
 
   // Persist catalog, preferences, included courses, and bookmarks to localStorage
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.catalog, JSON.stringify(courses));
       localStorage.setItem(STORAGE_KEYS.included, JSON.stringify(Array.from(includedCodes)));
     } catch {
       // Ignore quota errors
     }
-  }, [courses, includedCodes]);
+  }, [hydrated, courses, includedCodes]);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.prefs, JSON.stringify(preferences));
     } catch {
       // Ignore quota errors
     }
-  }, [preferences]);
+  }, [hydrated, preferences]);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedRoutines));
     } catch {
       // Ignore quota errors
     }
-  }, [savedRoutines]);
+  }, [hydrated, savedRoutines]);
 
   const activeCourses = useMemo(
     () => courses.filter((c) => includedCodes.has(c.courseCode)),
@@ -294,12 +306,11 @@ export default function AdvisingPlannerPage() {
       }
 
       const totalSections = parsed.reduce((sum, c) => sum + c.sections.length, 0);
+      const nextCatalog = mode === "merge" ? mergeCatalogs(coursesRef.current, parsed) : parsed;
+      coursesRef.current = nextCatalog;
 
-      setCourses((prevCourses) => {
-        const nextCatalog = mode === "merge" ? mergeCatalogs(prevCourses, parsed) : parsed;
-        setManualSections((prevManual) => defaultSelectionFor(nextCatalog, prevManual));
-        return nextCatalog;
-      });
+      setCourses(nextCatalog);
+      setManualSections((prevManual) => defaultSelectionFor(nextCatalog, prevManual));
       setIncludedCodes((prev) => {
         if (mode === "replace") return new Set(parsed.map((c) => c.courseCode));
         const next = new Set(prev);
@@ -359,7 +370,9 @@ export default function AdvisingPlannerPage() {
 
     const validFiles: File[] = [];
     for (const file of filesToProcess) {
-      if (file.size > 3 * 1024 * 1024) {
+      if (file.type && !ALLOWED_IMAGE_MIMES.has(file.type)) {
+        warnings.push(`"${file.name}" skipped (only JPEG, PNG, WebP, or GIF images are supported).`);
+      } else if (file.size > 3 * 1024 * 1024) {
         warnings.push(`"${file.name}" skipped (exceeds 3MB limit).`);
       } else {
         validFiles.push(file);
@@ -394,7 +407,7 @@ export default function AdvisingPlannerPage() {
             warnings.push(
               `"${file.name}": ${data.error || "failed to extract routine text."}`
             );
-            if (res.status === 429) {
+            if (res.status === 429 || res.status === 503) {
               break;
             }
           }
@@ -528,7 +541,7 @@ export default function AdvisingPlannerPage() {
         if (!prev.has(previousId)) return prev;
         const next = new Set(prev);
         next.delete(previousId);
-        if (section.isLocked) next.add(section.id);
+        next.add(section.id);
         return next;
       });
     }
@@ -683,7 +696,7 @@ export default function AdvisingPlannerPage() {
   const displayedError = rankResult?.unsolvable || error;
 
   return (
-    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3.5 sm:p-5 lg:p-8 rounded-2xl border border-gray-800/70 relative overflow-hidden">
+    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3.5 sm:p-5 lg:p-8 rounded-2xl border border-gray-800/70 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none">
       <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
 
       <div className="max-w-[1440px] mx-auto relative z-10 space-y-5">

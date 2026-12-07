@@ -20,7 +20,14 @@ const donorSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^[+\d][\d\s-]{7,18}$/, "Enter a valid Bangladesh phone number"),
+    .refine(
+      (raw) => {
+        if (!/^[+\d][\d\s-]{7,19}$/.test(raw)) return false;
+        const compact = raw.replace(/[\s-]/g, "");
+        return /^(?:\+?880|0)1[3-9]\d{8}$/.test(compact) || /^\+?\d{10,15}$/.test(compact);
+      },
+      { message: "Enter a valid Bangladesh phone number (e.g. 017XXXXXXXX)" }
+    ),
   department: z.string().trim().max(20).optional(),
   batch: z.string().trim().max(20).optional(),
   lastDonateDate: z.string().optional(),
@@ -122,8 +129,13 @@ export async function createPhoneChallenge(donorId: string) {
     return { error: "Too many verification requests. Please try again in a few minutes." };
   }
 
-  const challenge = generatePhoneChallenge(donorId);
-  return { question: challenge.question, token: challenge.token };
+  try {
+    const challenge = generatePhoneChallenge(donorId);
+    return { question: challenge.question, token: challenge.token };
+  } catch (err) {
+    console.error("Failed to create phone verification challenge:", err);
+    return { error: "Verification service is temporarily unavailable." };
+  }
 }
 
 export async function revealDonorPhone(raw: unknown) {
@@ -144,7 +156,13 @@ export async function revealDonorPhone(raw: unknown) {
     };
   }
 
-  const check = verifyPhoneChallenge(parsed.data.donorId, parsed.data.token, parsed.data.answer);
+  let check: { ok: boolean; error?: string };
+  try {
+    check = verifyPhoneChallenge(parsed.data.donorId, parsed.data.token, parsed.data.answer);
+  } catch (err) {
+    console.error("Phone verification service error:", err);
+    return { error: "Verification service is temporarily unavailable." };
+  }
   if (!check.ok) {
     return { error: check.error };
   }
@@ -152,10 +170,13 @@ export async function revealDonorPhone(raw: unknown) {
   try {
     const donor = await prisma.bloodDonor.findUnique({
       where: { id: parsed.data.donorId },
-      select: { phone: true },
+      select: { phone: true, isAvailable: true },
     });
     if (!donor) {
       return { error: "Donor profile no longer exists." };
+    }
+    if (!donor.isAvailable) {
+      return { error: "This donor is currently unavailable." };
     }
     return { phone: donor.phone };
   } catch (err) {

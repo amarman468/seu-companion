@@ -14,45 +14,76 @@ interface CampusEvent {
   type: string;
 }
 
-function getTypeColor(type: string) {
-  if (type === "URGENT") return "#ef4444";
-  if (type === "EVENT") return "#f59e0b";
-  return "#3b82f6";
+function getTypeClasses(type: string) {
+  if (type === "URGENT") {
+    return {
+      iconBox: "bg-danger/15 text-danger",
+      badge: "bg-danger/15 text-danger",
+    };
+  }
+  if (type === "EVENT") {
+    return {
+      iconBox: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+      badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    };
+  }
+  return {
+    iconBox: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+    badge: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+  };
 }
 
 export default function EventsPage() {
   const [events, setEvents] = useState<CampusEvent[]>([]);
   const [rsvpSet, setRsvpSet] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    getEvents().then((res) => {
-      try {
-        const parsed = JSON.parse(localStorage.getItem("seu_rsvp_events") || "[]");
-        const saved = Array.isArray(parsed)
-          ? parsed.filter((x): x is string => typeof x === "string")
-          : [];
-        setRsvpSet(new Set(saved));
-      } catch {
-        // ignore storage errors
-      }
-      if (res.data) setEvents(res.data);
-      setIsLoading(false);
-    });
+    let cancelled = false;
+    try {
+      const parsed = JSON.parse(localStorage.getItem("seu_rsvp_events") || "[]");
+      const saved = Array.isArray(parsed)
+        ? parsed.filter((x): x is string => typeof x === "string")
+        : [];
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRsvpSet(new Set(saved));
+    } catch {
+      // ignore storage errors
+    }
+
+    getEvents()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data) {
+          setEvents(res.data);
+          setLoadError("");
+        } else if (res.error) {
+          setLoadError(res.error);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load campus events. Please refresh.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const toggleRsvp = (id: string) => {
-    setRsvpSet((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      try {
-        localStorage.setItem("seu_rsvp_events", JSON.stringify([...next]));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    const next = new Set(rsvpSet);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setRsvpSet(next);
+    try {
+      localStorage.setItem("seu_rsvp_events", JSON.stringify([...next]));
+    } catch {
+      // ignore storage errors
+    }
   };
 
   return (
@@ -62,6 +93,15 @@ export default function EventsPage() {
         <p className="text-text-secondary text-sm mt-1">Stay updated with campus happenings</p>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+        >
+          {loadError}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex items-center justify-center p-12">
           <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
@@ -70,34 +110,30 @@ export default function EventsPage() {
         <div className="space-y-4">
           {events.map((event, i) => {
             const isGoing = rsvpSet.has(event.id);
+            const styles = getTypeClasses(event.type);
             return (
               <motion.div
                 key={event.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
+                transition={{ delay: Math.min(i * 0.03, 0.24) }}
                 className="glass-card p-4 sm:p-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4">
                   <div className="flex items-start gap-3.5 flex-1 min-w-0">
                     <div
-                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0"
-                      style={{ backgroundColor: `${getTypeColor(event.type)}15` }}
+                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${styles.iconBox}`}
                     >
                       {event.type === "EVENT" ? (
-                        <Calendar className="w-5 h-5" style={{ color: getTypeColor(event.type) }} />
+                        <Calendar className="w-5 h-5" />
                       ) : (
-                        <Bell className="w-5 h-5" style={{ color: getTypeColor(event.type) }} />
+                        <Bell className="w-5 h-5" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span
-                          className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
-                          style={{
-                            backgroundColor: `${getTypeColor(event.type)}20`,
-                            color: getTypeColor(event.type),
-                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${styles.badge}`}
                         >
                           {event.type}
                         </span>

@@ -137,6 +137,23 @@ export function MarksTrackerClient() {
   }, []);
 
   useEffect(() => {
+    if (!modalOpen && !confirmDeleteCourse) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModalOpen(false);
+        setConfirmDeleteCourse(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modalOpen, confirmDeleteCourse]);
+
+  useEffect(() => {
     if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
@@ -352,6 +369,9 @@ export function MarksTrackerClient() {
       {/* Add/Edit Modal */}
       {modalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId ? "Edit Course Marks" : "Track New Course"}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setModalOpen(false)}
         >
@@ -428,7 +448,10 @@ export function MarksTrackerClient() {
                     100.
                   </p>
                 )}
-                {COMPONENT_LABELS.map(({ key, label }) => (
+                {COMPONENT_LABELS.map(({ key, label }) => {
+                  const parsedTotal = parseFloat(drafts[key].total);
+                  const maxObtained = Number.isFinite(parsedTotal) ? Math.max(0, parsedTotal) : 100;
+                  return (
                   <div
                     key={key}
                     className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center text-xs bg-bg-dark/45 p-2.5 rounded-xl border border-border"
@@ -442,8 +465,8 @@ export function MarksTrackerClient() {
                         type="number"
                         inputMode="decimal"
                         min={0}
-                        max={parseFloat(drafts[key].total) || 100}
-                        step="0.5"
+                        max={maxObtained}
+                        step="any"
                         value={drafts[key].obtained}
                         onChange={(e) =>
                           setDrafts((prev) => ({
@@ -461,7 +484,7 @@ export function MarksTrackerClient() {
                         inputMode="decimal"
                         min={0}
                         max={70}
-                        step="0.5"
+                        step="any"
                         value={drafts[key].total}
                         onChange={(e) =>
                           setDrafts((prev) => ({
@@ -473,7 +496,8 @@ export function MarksTrackerClient() {
                       />
                     </label>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Live Calculation Preview */}
@@ -516,6 +540,9 @@ export function MarksTrackerClient() {
       {/* Delete Course Confirmation Modal */}
       {confirmDeleteCourse && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Remove Course Marks"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmDeleteCourse(null)}
         >

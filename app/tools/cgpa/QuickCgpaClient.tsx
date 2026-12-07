@@ -44,13 +44,20 @@ export function QuickCgpaClient() {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === "object") {
           if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+            const validGrades = new Set<string>(VALID_TRANSCRIPT_GRADES);
             const validRows = parsed.rows
               .filter((r: unknown): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
               .map((r: Record<string, unknown>, idx: number) => ({
                 id: typeof r.id === "string" && r.id ? r.id : `c-${idx}`,
                 name: typeof r.name === "string" ? r.name : "",
-                credits: typeof r.credits === "number" && Number.isFinite(r.credits) ? r.credits : 3,
-                grade: typeof r.grade === "string" ? r.grade : "A",
+                credits:
+                  typeof r.credits === "number" && Number.isFinite(r.credits)
+                    ? Math.max(0, Math.min(12, r.credits))
+                    : 3,
+                grade:
+                  typeof r.grade === "string" && validGrades.has(r.grade.toUpperCase())
+                    ? r.grade.toUpperCase()
+                    : "A",
               }));
             // eslint-disable-next-line react-hooks/set-state-in-effect
             if (validRows.length > 0) setRows(validRows);
@@ -74,6 +81,20 @@ export function QuickCgpaClient() {
     }
   }, [rows, prevCgpa, prevCredits, hydrated]);
 
+  useEffect(() => {
+    if (!confirmClearOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmClearOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmClearOpen]);
+
   const semesterGpa = calculateGPA(
     rows.map((r) => ({
       courseName: r.name,
@@ -88,13 +109,15 @@ export function QuickCgpaClient() {
     0
   );
   const semesterPoints = rows.reduce(
-    (s, r) => (isNonGpaGrade(r.grade) ? s : s + r.credits * getGradePoint(r.grade)),
+    (s, r) => (isNonGpaGrade(r.grade) ? s : s + Math.max(0, r.credits) * getGradePoint(r.grade)),
     0
   );
 
-  const pCgpa = Math.max(0, Math.min(4, parseFloat(prevCgpa) || 0));
-  const pCreds = Math.max(0, parseFloat(prevCredits) || 0);
-  const totalCredits = pCreds + semesterCredits;
+  const hasPriorBoth = prevCgpa.trim() !== "" && prevCredits.trim() !== "";
+  const hasPriorPartial = (prevCgpa.trim() !== "") !== (prevCredits.trim() !== "");
+  const pCgpa = hasPriorBoth ? Math.max(0, Math.min(4, parseFloat(prevCgpa) || 0)) : 0;
+  const pCreds = hasPriorBoth ? Math.max(0, parseFloat(prevCredits) || 0) : 0;
+  const totalCredits = Number((pCreds + semesterCredits).toFixed(2));
   const cumulativeCgpa =
     totalCredits > 0 ? Number(((pCgpa * pCreds + semesterPoints) / totalCredits).toFixed(2)) : 0;
 
@@ -153,10 +176,10 @@ export function QuickCgpaClient() {
             Cumulative CGPA
           </p>
           <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text mt-1">
-            {cumulativeCgpa.toFixed(2)}
+            {totalCredits > 0 ? cumulativeCgpa.toFixed(2) : "—"}
           </p>
           <p className="text-xs text-text-secondary mt-1">
-            {remarkInfo.letter} · {remarkInfo.remark}
+            {totalCredits > 0 ? `${remarkInfo.letter} · ${remarkInfo.remark}` : "No GPA credits yet"}
           </p>
         </div>
         <div className="glass-card p-4 sm:p-5">
@@ -164,9 +187,11 @@ export function QuickCgpaClient() {
             This Semester GPA
           </p>
           <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
-            {semesterGpa.toFixed(2)}
+            {semesterCredits > 0 ? semesterGpa.toFixed(2) : "—"}
           </p>
-          <p className="text-xs text-text-secondary mt-1">{semesterCredits} GPA credits</p>
+          <p className="text-xs text-text-secondary mt-1">
+            {Number(semesterCredits.toFixed(2))} GPA credits
+          </p>
         </div>
         <div className="glass-card p-4 sm:p-5">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
@@ -176,17 +201,19 @@ export function QuickCgpaClient() {
             {totalCredits}
           </p>
           <p className="text-xs text-text-secondary mt-1">
-            {pCreds > 0 ? `${pCreds} prior + ${semesterCredits} new` : "Current semester"}
+            {pCreds > 0
+              ? `${Number(pCreds.toFixed(2))} prior + ${Number(semesterCredits.toFixed(2))} new`
+              : "Current semester"}
           </p>
         </div>
         <div className="glass-card p-4 sm:p-5">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-            Quality Points
+            Semester Quality Points
           </p>
           <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {semesterPoints.toFixed(2)}
           </p>
-          <p className="text-xs text-text-secondary mt-1">Credits × Grade Point</p>
+          <p className="text-xs text-text-secondary mt-1">This semester (Cr × GP)</p>
         </div>
       </div>
 
@@ -223,6 +250,11 @@ export function QuickCgpaClient() {
             />
           </label>
         </div>
+        {hasPriorPartial && (
+          <p className="text-[11px] text-warning mt-2">
+            Enter both Previous CGPA and Completed Credits to include your prior academic record.
+          </p>
+        )}
       </div>
 
       {/* Courses Table */}
@@ -254,20 +286,20 @@ export function QuickCgpaClient() {
             return (
               <div
                 key={row.id}
-                className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-bg-dark/45 border border-border"
+                className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-bg-dark/45 border border-border"
               >
                 <input
                   type="text"
                   value={row.name}
                   onChange={(e) => updateRow(row.id, { name: e.target.value })}
                   placeholder={`Course ${idx + 1} (optional)`}
-                  className="col-span-12 sm:col-span-5 rounded-lg bg-bg-card border border-border px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  className="col-span-2 sm:col-span-5 rounded-lg bg-bg-card border border-border px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                 />
                 <select
                   aria-label="Course credits"
                   value={row.credits}
                   onChange={(e) => updateRow(row.id, { credits: parseFloat(e.target.value) })}
-                  className="col-span-4 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="col-span-1 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
                 >
                   {CREDIT_OPTIONS.map((c) => (
                     <option key={c} value={c}>
@@ -279,7 +311,7 @@ export function QuickCgpaClient() {
                   aria-label="Course grade"
                   value={row.grade}
                   onChange={(e) => updateRow(row.id, { grade: e.target.value })}
-                  className="col-span-4 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="col-span-1 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
                 >
                   {VALID_TRANSCRIPT_GRADES.map((g) => (
                     <option key={g} value={g}>
@@ -287,11 +319,13 @@ export function QuickCgpaClient() {
                     </option>
                   ))}
                 </select>
-                <div className="col-span-3 sm:col-span-2 text-right pr-1">
+                <div className="col-span-1 sm:col-span-2 sm:text-right pr-1">
                   <p className="text-xs font-mono font-semibold text-accent">
-                    {contrib.toFixed(2)} pts
+                    {isNonGpaGrade(row.grade) ? "Non-GPA" : `${contrib.toFixed(2)} pts`}
                   </p>
-                  <p className="text-[10px] text-text-muted">GP {gp.toFixed(2)}</p>
+                  <p className="text-[10px] text-text-muted">
+                    {isNonGpaGrade(row.grade) ? "Excluded" : `GP ${gp.toFixed(2)}`}
+                  </p>
                 </div>
                 <div className="col-span-1 flex justify-end">
                   <button
@@ -333,6 +367,9 @@ export function QuickCgpaClient() {
       {/* Clear Confirmation Modal */}
       {confirmClearOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Clear All Courses"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmClearOpen(false)}
         >

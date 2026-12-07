@@ -4,19 +4,22 @@
       "code": "ACT141",
       "title": "Introduction to Accounting",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Financial Accounting: objectives/importance, accounting as information system, computerized applications, double entry, accounts & classification, accounting equation, cycle, journal/ledger/trial balance, financial statements, concepts & conventions",
         "Cost & Management Accounting: cost concepts/classification, overheads & recovery, job order costing, job cost sheet & quotation price, inventory valuation, absorption vs marginal costing, CVP analysis, contribution-margin, sensitivity analysis",
         "Investment decisions: short-term (relevant/differential costs), long-term (capital budgeting, evaluation techniques)"
       ]
     },
-
     {
       "code": "CSE141",
       "title": "Computer Fundamentals",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Intro to computers, data representation",
         "Input/output devices (keyboard, mouse, monitor, printer)",
@@ -32,7 +35,9 @@
       "code": "CSE161",
       "title": "Programming Language I",
       "credits": 3,
-      "prerequisites": ["CSE141"],
+      "prerequisites": [
+        "CSE141"
+      ],
       "topics": [
         "C fundamentals, data types, operators, expressions",
         "Basic I/O, if-else, loops (for/while/do-while)",
@@ -46,15 +51,21 @@
       "code": "CSE162",
       "title": "Programming Language I (C) Lab",
       "credits": 1,
-      "prerequisites": ["Nil"],
-      "topics": ["Laboratory work based on CSE161"]
+      "prerequisites": [
+        "Nil"
+      ],
+      "topics": [
+        "Laboratory work based on CSE161"
+      ]
     },
-
     {
       "code": "CSE181",
       "title": "Discrete Mathematics",
       "credits": 3,
-      "prerequisites": ["CSE161", "CSE162"],
+      "prerequisites": [
+        "CSE161",
+        "CSE162"
+      ],
       "topics": [
         "Logic (propositional/predicate), quantifiers, proofs",
         "Sets, functions, growth of functions, algorithm complexity",
@@ -66,12 +77,13 @@
         "Graphs (models/connectivity/coloring), trees and traversal"
       ]
     },
-
     {
       "code": "CSE241",
       "title": "Data Structures",
       "credits": 3,
-      "prerequisites": ["CSE181"],
+      "prerequisites": [
+        "CSE181"
+      ],
       "topics": [
         "Elementary data types, structures, arrays, pointers",
         "Intro to OOP",
@@ -87,15 +99,22 @@
       "code": "CSE242",
       "title": "Data Structures Lab",
       "credits": 1,
-      "prerequisites": ["CSE181"],
-      "topics": ["Laboratory work based on CSE241"]
+      "prerequisites": [
+        "CSE181"
+      ],
+      "topics": [
+        "Laboratory work based on CSE241"
+      ]
     },
-
     {
       "code": "CSE261",
       "title": "Numerical Methods",
       "credits": 3,
-      "prerequisites": ["CSE161", "CSE162", "MAT161"],
+      "prerequisites": [
+        "CSE161",
+        "CSE162",
+        "MAT161"
+      ],
       "topics": [
         "Numeric representation, floating-point arithmetic, precision error",
         "Root finding (bracketing and open methods)",
@@ -106,12 +125,13 @@
         "Runge–Kutta methods"
       ]
     },
-
     {
       "code": "CSE263",
       "title": "Digital Logic Design",
       "credits": 3,
-      "prerequisites": ["CSE181"],
+      "prerequisites": [
+        "CSE181"
+      ],
       "topics": [
         "Binary systems",
         "Boolean algebra and logic gates",
@@ -126,15 +146,21 @@
       "code": "CSE264",
       "title": "Digital Logic Design Lab",
       "credits": 1,
-      "prerequisites": ["CSE181"],
-      "topics": ["Laboratory work based on CSE263"]
+      "prerequisites": [
+        "CSE181"
+      ],
+      "topics": [
+        "Laboratory work based on CSE263"
+      ]
     },
-
     {
       "code": "CSE281",
       "title": "Programming Language II (OOP in Java and C++)",
       "credits": 3,
-      "prerequisites": ["CSE161", "CSE162"],
+      "prerequisites": [
+        "CSE161",
+        "CSE162"
+      ],
       "topics": [
         "OOP concepts; classes/objects/methods/variables",
         "Operators/expressions/statements/blocks, control statements",
@@ -150,15 +176,22 @@
       "code": "CSE282",
       "title": "Programming Language II Lab (OOP in Java and C++)",
       "credits": 1,
-      "prerequisites": ["CSE161", "CSE162"],
-      "topics": ["Laboratory work based on CSE281"]
+      "prerequisites": [
+        "CSE161",
+        "CSE162"
+      ],
+      "topics": [
+        "Laboratory work based on CSE281"
+      ]
     },
-
     {
       "code": "CSE265",
       "title": "Algorithm",
       "credits": 3,
-      "prerequisites": ["CSE241", "CSE242"],
+      "prerequisites": [
+        "CSE241",
+        "CSE242"
+      ],
       "topics": [
         "Sorting (insertion/selection/merge/quick/counting/radix)",
         "Growth of function, divide and conquer, solving recurrences",
@@ -172,15 +205,21 @@
       "code": "CSE266",
       "title": "Algorithm Lab",
       "credits": 1,
-      "prerequisites": ["CSE241", "CSE242"],
-      "topics": ["Laboratory work based on CSE265"]
+      "prerequisites": [
+        "CSE241",
+        "CSE242"
+      ],
+      "topics": [
+        "Laboratory work based on CSE265"
+      ]
     },
-
     {
       "code": "CSE375",
       "title": "Advanced Algorithm",
       "credits": 3,
-      "prerequisites": ["CSE265"],
+      "prerequisites": [
+        "CSE265"
+      ],
       "topics": [
         "Design/analysis of efficient algorithms, models of computation",
         "Advanced sorting/searching, algebraic algorithms, graph algorithms",
@@ -195,15 +234,22 @@
       "code": "CSE376",
       "title": "Advanced Algorithm Lab",
       "credits": 1,
-      "prerequisites": ["CSE265", "CSE266"],
-      "topics": ["Laboratory work based on CSE375"]
+      "prerequisites": [
+        "CSE265",
+        "CSE266"
+      ],
+      "topics": [
+        "Laboratory work based on CSE375"
+      ]
     },
-
     {
       "code": "CSE383",
       "title": "Database Design",
       "credits": 3,
-      "prerequisites": ["CSE281", "CSE282"],
+      "prerequisites": [
+        "CSE281",
+        "CSE282"
+      ],
       "topics": [
         "Database concepts; ER/EER modeling; integrity constraints",
         "Relational algebra and SQL",
@@ -218,15 +264,22 @@
       "code": "CSE384",
       "title": "Database Design Lab",
       "credits": 1,
-      "prerequisites": ["CSE281", "CSE282"],
-      "topics": ["Laboratory work based on CSE383"]
+      "prerequisites": [
+        "CSE281",
+        "CSE282"
+      ],
+      "topics": [
+        "Laboratory work based on CSE383"
+      ]
     },
-
     {
       "code": "CSE363",
       "title": "Microprocessor Design & Assembly Language Programming",
       "credits": 3,
-      "prerequisites": ["CSE161", "CSE263"],
+      "prerequisites": [
+        "CSE161",
+        "CSE263"
+      ],
       "topics": [
         "HW/SW architecture, instruction formats, assembly format and process",
         "Interrupts/system services, addressing modes",
@@ -242,15 +295,21 @@
       "code": "CSE364",
       "title": "Microprocessor Design & Assembly Language Programming Lab",
       "credits": 1,
-      "prerequisites": ["CSE162", "CSE264"],
-      "topics": ["Laboratory work based on CSE363"]
+      "prerequisites": [
+        "CSE162",
+        "CSE264"
+      ],
+      "topics": [
+        "Laboratory work based on CSE363"
+      ]
     },
-
     {
       "code": "CSE343",
       "title": "Computer Architecture",
       "credits": 3,
-      "prerequisites": ["CSE263"],
+      "prerequisites": [
+        "CSE263"
+      ],
       "topics": [
         "Performance and quantitative principles, memory hierarchy",
         "Instruction set principles and encoding",
@@ -261,12 +320,13 @@
         "Computer arithmetic, vector processors, RISC and Intel 80x86 survey"
       ]
     },
-
     {
       "code": "CSE349",
       "title": "Mathematical Analysis for Computer Science",
       "credits": 3,
-      "prerequisites": ["CSE181"],
+      "prerequisites": [
+        "CSE181"
+      ],
       "topics": [
         "Proof techniques and notation",
         "Sums/recurrences, modular arithmetic, basic number theory",
@@ -275,12 +335,13 @@
         "Domino theory"
       ]
     },
-
     {
       "code": "CSE441",
       "title": "Theory of Computing",
       "credits": 3,
-      "prerequisites": ["CSE265"],
+      "prerequisites": [
+        "CSE265"
+      ],
       "topics": [
         "Finite automata (DFA/NFA), regular languages, minimization",
         "Regular expressions, pumping lemma, non-regular languages",
@@ -290,12 +351,13 @@
         "Time complexity and classes P, NP, NPC"
       ]
     },
-
     {
       "code": "CSE361",
       "title": "Operating Systems",
       "credits": 3,
-      "prerequisites": ["CSE363"],
+      "prerequisites": [
+        "CSE363"
+      ],
       "topics": [
         "Computer system & OS overview (Windows/UNIX/Linux)",
         "Processes: states, control, security issues",
@@ -311,7 +373,9 @@
       "code": "CSE362",
       "title": "Operating Systems Lab",
       "credits": 1,
-      "prerequisites": ["CSE363"],
+      "prerequisites": [
+        "CSE363"
+      ],
       "topics": [
         "Linux shell and system overview",
         "Linux file I/O and system calls",
@@ -324,12 +388,14 @@
         "Lab work based on CSE361"
       ]
     },
-
     {
       "code": "CSE345",
       "title": "Information System Design & Software Engineering",
       "credits": 3,
-      "prerequisites": ["CSE281", "CSE383"],
+      "prerequisites": [
+        "CSE281",
+        "CSE383"
+      ],
       "topics": [
         "Information systems, analysis & fact-finding (interviews, questionnaires, JAD), prototyping",
         "Design tools (DFD, data dictionary, ER/state diagrams, flowcharts, HIPO, structure charts)",
@@ -338,12 +404,13 @@
         "Software quality, process models, requirements, design methods, testing, maintenance, patterns, RUP/UML, project work"
       ]
     },
-
     {
       "code": "CSE341",
       "title": "Computer Networking",
       "credits": 3,
-      "prerequisites": ["ETE281"],
+      "prerequisites": [
+        "ETE281"
+      ],
       "topics": [
         "OSI model overview, topology, MAC layer services/protocols",
         "IEEE LAN standards; LLC protocols; HDLC; ALOHA",
@@ -356,15 +423,21 @@
       "code": "CSE342",
       "title": "Computer Networking Lab",
       "credits": 1,
-      "prerequisites": ["ETE281"],
-      "topics": ["Laboratory work based on CSE341"]
+      "prerequisites": [
+        "ETE281"
+      ],
+      "topics": [
+        "Laboratory work based on CSE341"
+      ]
     },
-
     {
       "code": "CSE443",
       "title": "Computer Graphics & Animation",
       "credits": 3,
-      "prerequisites": ["CSE281", "MAT261"],
+      "prerequisites": [
+        "CSE281",
+        "MAT261"
+      ],
       "topics": [
         "Mesh modeling, affine transformations",
         "3D viewing, lighting and shading",
@@ -376,15 +449,22 @@
       "code": "CSE444",
       "title": "Computer Graphics & Animation Lab",
       "credits": 1,
-      "prerequisites": ["CSE281", "MAT261"],
-      "topics": ["Lab work based on CSE443 (OpenGL, Blender)"]
+      "prerequisites": [
+        "CSE281",
+        "MAT261"
+      ],
+      "topics": [
+        "Lab work based on CSE443 (OpenGL, Blender)"
+      ]
     },
-
     {
       "code": "CSE469",
       "title": "Compiler Construction",
       "credits": 3,
-      "prerequisites": ["CSE363", "CSE441"],
+      "prerequisites": [
+        "CSE363",
+        "CSE441"
+      ],
       "topics": [
         "Lexical analysis",
         "Parsing (LL/LR)",
@@ -394,12 +474,13 @@
         "Implementation using tools (flex, bison)"
       ]
     },
-
     {
       "code": "CSE365",
       "title": "Artificial Intelligence",
       "credits": 3,
-      "prerequisites": ["CSE265"],
+      "prerequisites": [
+        "CSE265"
+      ],
       "topics": [
         "Graph search (A*, IDA*), local search (hill climbing, simulated annealing)",
         "Constraint satisfaction",
@@ -408,12 +489,14 @@
         "Artificial neural networks"
       ]
     },
-
     {
       "code": "CSE467",
       "title": "E-Commerce & E-Governance",
       "credits": 3,
-      "prerequisites": ["CSE383", "SOC341"],
+      "prerequisites": [
+        "CSE383",
+        "SOC341"
+      ],
       "topics": [
         "Electronic commerce foundations, evolution and environment",
         "Technology infrastructure: Internet/WWW protocols, HTML/XML, intranet/extranet",
@@ -425,12 +508,13 @@
         "Enterprise architecture: frameworks, governance, process and maturity"
       ]
     },
-
     {
       "code": "CSE477",
       "title": "Cloud Computing",
       "credits": 3,
-      "prerequisites": ["CSE361"],
+      "prerequisites": [
+        "CSE361"
+      ],
       "topics": [
         "SaaS/PaaS/IaaS, MapReduce, gossip/membership",
         "Key-value stores, ordering/snapshots/multicast, Paxos/leader election",
@@ -440,12 +524,13 @@
         "Security, data-center outages, deployment/maintenance"
       ]
     },
-
     {
       "code": "CSE359",
       "title": "Graph Theory",
       "credits": 3,
-      "prerequisites": ["CSE265"],
+      "prerequisites": [
+        "CSE265"
+      ],
       "topics": [
         "Graphs/digraphs, incidence/adjacency matrices, isomorphism",
         "Trees/forests, spanning trees",
@@ -457,12 +542,13 @@
         "Selected topics (dominating sets, perfect graphs, random graphs)"
       ]
     },
-
     {
       "code": "CSE347",
       "title": "Advanced Networking",
       "credits": 3,
-      "prerequisites": ["CSE341"],
+      "prerequisites": [
+        "CSE341"
+      ],
       "topics": [
         "Internet addressing, routing",
         "NAT/PAT, subnetting/VLSM, VLAN",
@@ -476,15 +562,22 @@
       "code": "CSE348",
       "title": "Advanced Networking Lab",
       "credits": 1,
-      "prerequisites": ["CSE341", "CSE342"],
-      "topics": ["Lab work based on CSE347"]
+      "prerequisites": [
+        "CSE341",
+        "CSE342"
+      ],
+      "topics": [
+        "Lab work based on CSE347"
+      ]
     },
-
     {
       "code": "CSE355",
       "title": "Image Processing",
       "credits": 3,
-      "prerequisites": ["CSE281", "CSE265"],
+      "prerequisites": [
+        "CSE281",
+        "CSE265"
+      ],
       "topics": [
         "Image fundamentals and representation",
         "Transforms: FFT, DCT, KLT, wavelets/sub-band decomposition",
@@ -492,12 +585,13 @@
         "Compression techniques and standards (JPEG, MPEG, H.261, H.263)"
       ]
     },
-
     {
       "code": "CSE471",
       "title": "Web and Internet Programming",
       "credits": 3,
-      "prerequisites": ["CSE345"],
+      "prerequisites": [
+        "CSE345"
+      ],
       "topics": [
         "HTML/CSS, basic web programming",
         "PHP basics and OOP in PHP",
@@ -511,15 +605,20 @@
       "code": "CSE472",
       "title": "Web and Internet Programming Lab",
       "credits": 1,
-      "prerequisites": ["CSE345"],
-      "topics": ["Lab work based on CSE471"]
+      "prerequisites": [
+        "CSE345"
+      ],
+      "topics": [
+        "Lab work based on CSE471"
+      ]
     },
-
     {
       "code": "CSE473",
       "title": "Software Development and Project Management",
       "credits": 3,
-      "prerequisites": ["CSE345"],
+      "prerequisites": [
+        "CSE345"
+      ],
       "topics": [
         "Software project management foundations, staffing, leadership, conflict management",
         "Proposal and client management, planning/scheduling",
@@ -532,15 +631,20 @@
       "code": "CSE474",
       "title": "Software Development and Project Management Lab",
       "credits": 1,
-      "prerequisites": ["CSE345"],
-      "topics": ["Lab work based on CSE473"]
+      "prerequisites": [
+        "CSE345"
+      ],
+      "topics": [
+        "Lab work based on CSE473"
+      ]
     },
-
     {
       "code": "CSE479",
       "title": "Cryptography & Network Security",
       "credits": 3,
-      "prerequisites": ["CSE341"],
+      "prerequisites": [
+        "CSE341"
+      ],
       "topics": [
         "Classical cryptography and cryptanalysis; Shannon theory",
         "DES and differential cryptanalysis",
@@ -551,12 +655,13 @@
         "Secret sharing, pseudorandom generation, zero-knowledge proofs"
       ]
     },
-
     {
       "code": "CSE475",
       "title": "Management Information System",
       "credits": 3,
-      "prerequisites": ["Successful completion of 110 or more credits"],
+      "prerequisites": [
+        "Successful completion of 110 or more credits"
+      ],
       "topics": [
         "MIS components and integration for control/decision support",
         "Functional applications and impact on society",
@@ -564,12 +669,13 @@
         "Motivation, teamwork, group dynamics, leadership"
       ]
     },
-
     {
       "code": "CSE353",
       "title": "Introduction to Data Mining",
       "credits": 3,
-      "prerequisites": ["CSE265"],
+      "prerequisites": [
+        "CSE265"
+      ],
       "topics": [
         "Data warehousing/OLAP",
         "Classification (decision trees, evaluation, alternatives)",
@@ -580,12 +686,13 @@
         "Advanced topics: PageRank, web/stream mining, sequence mining, event discovery"
       ]
     },
-
     {
       "code": "CSE351",
       "title": "Advanced Java",
       "credits": 3,
-      "prerequisites": ["CSE281"],
+      "prerequisites": [
+        "CSE281"
+      ],
       "topics": [
         "Threads, generics, reflection API",
         "Java network programming, advanced JDBC",
@@ -597,15 +704,22 @@
       "code": "CSE352",
       "title": "Advanced Java Lab",
       "credits": 1,
-      "prerequisites": ["CSE282"],
-      "topics": ["Laboratory work based on Advanced Java"]
+      "prerequisites": [
+        "CSE282"
+      ],
+      "topics": [
+        "Laboratory work based on Advanced Java"
+      ]
     },
-
     {
       "code": "CSE465",
       "title": "Parallel and Distributed Computing",
       "credits": 3,
-      "prerequisites": ["CSE375", "CSE361", "CSE347"],
+      "prerequisites": [
+        "CSE375",
+        "CSE361",
+        "CSE347"
+      ],
       "topics": [
         "HPC issues and multi-core; clusters/grids/cloud",
         "Parallel architectures (Flynn taxonomy, GPU, interconnects, coherence)",
@@ -618,15 +732,21 @@
       "code": "CSE466",
       "title": "Parallel and Distributed Computing Lab",
       "credits": 1,
-      "prerequisites": ["CSE361", "CSE381"],
-      "topics": ["Laboratory work associated with CSE465 (per elective list)"]
+      "prerequisites": [
+        "CSE361",
+        "CSE381"
+      ],
+      "topics": [
+        "Laboratory work associated with CSE465 (per elective list)"
+      ]
     },
-
     {
       "code": "CSE445",
       "title": "Smart Device App Development",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Mobile development environment and constraints",
         "App lifecycle and process states",
@@ -638,12 +758,13 @@
         "Graphics/animation, security/permissions, localization"
       ]
     },
-
     {
       "code": "ECO461",
       "title": "Principle of Economics",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Economic systems and fundamental problems",
         "Demand/supply, elasticity, consumer behavior, utility approaches",
@@ -653,12 +774,13 @@
         "Inflation/monetary/fiscal/trade policy (Bangladesh context), development/planning"
       ]
     },
-
     {
       "code": "EEE181",
       "title": "Electrical Circuit Design I",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "DC sources, resistance/conductance, Ohm’s law, power/energy",
         "Series/parallel/series-parallel circuits",
@@ -671,15 +793,21 @@
       "code": "EEE182",
       "title": "Electrical Circuit Design I Lab",
       "credits": 1,
-      "prerequisites": ["Nil"],
-      "topics": ["Laboratory work based on EEE181"]
+      "prerequisites": [
+        "Nil"
+      ],
+      "topics": [
+        "Laboratory work based on EEE181"
+      ]
     },
-
     {
       "code": "EEE241",
       "title": "Electronic Devices and Circuits I",
       "credits": 3,
-      "prerequisites": ["EEE181", "EEE182"],
+      "prerequisites": [
+        "EEE181",
+        "EEE182"
+      ],
       "topics": [
         "Semiconductors, p-n junction diode (biasing, ideal vs real, load line, equivalent circuits)",
         "Diode applications and types",
@@ -692,18 +820,23 @@
       "code": "EEE242",
       "title": "Electronic Devices and Circuits Lab",
       "credits": 1,
-      "prerequisites": ["EEE181", "EEE182"],
+      "prerequisites": [
+        "EEE181",
+        "EEE182"
+      ],
       "topics": [
         "Lab work based on EEE241",
         "Practical studies: DC/AC circuits, motors, generators, transformers, starters, rectifiers, transistor amplifier, IC applications, wiring/layout"
       ]
     },
-
     {
       "code": "EEE425",
       "title": "VLSI Design",
       "credits": 3,
-      "prerequisites": ["CSE263", "CSE264"],
+      "prerequisites": [
+        "CSE263",
+        "CSE264"
+      ],
       "topics": [
         "MOS characteristics/equations, fabrication",
         "NMOS/CMOS inverters (DC/transient), pass transistor/gates",
@@ -718,15 +851,22 @@
       "code": "EEE456",
       "title": "VLSI Design Lab",
       "credits": 1,
-      "prerequisites": ["CSE263", "CSE264"],
-      "topics": ["Associated lab work for VLSI Design (per elective list)"]
+      "prerequisites": [
+        "CSE263",
+        "CSE264"
+      ],
+      "topics": [
+        "Associated lab work for VLSI Design (per elective list)"
+      ]
     },
-
     {
       "code": "ETE281",
       "title": "Communication Theory",
       "credits": 3,
-      "prerequisites": ["MAT241", "EEE241"],
+      "prerequisites": [
+        "MAT241",
+        "EEE241"
+      ],
       "topics": [
         "Communication system overview, noise, information theory, channel capacity",
         "Analog/digital comm; AM/SSB/VSB/QAM detection; FM/PM demodulation",
@@ -740,15 +880,22 @@
       "code": "ETE282",
       "title": "Communication Theory Lab",
       "credits": 1,
-      "prerequisites": ["MAT241", "EEE241"],
-      "topics": ["Laboratory work based on ETE281"]
+      "prerequisites": [
+        "MAT241",
+        "EEE241"
+      ],
+      "topics": [
+        "Laboratory work based on ETE281"
+      ]
     },
-
     {
       "code": "ETE357",
       "title": "Telecommunication Engineering",
       "credits": 3,
-      "prerequisites": ["EEE241", "ETE281"],
+      "prerequisites": [
+        "EEE241",
+        "ETE281"
+      ],
       "topics": [
         "Telecom principles/evolution/networks/regulatory bodies",
         "Telephone apparatus and features",
@@ -762,15 +909,21 @@
       "code": "ETE358",
       "title": "Telecommunication Engineering Lab",
       "credits": 1,
-      "prerequisites": ["EEE242", "ETE282"],
-      "topics": ["Laboratory work based on ETE357"]
+      "prerequisites": [
+        "EEE242",
+        "ETE282"
+      ],
+      "topics": [
+        "Laboratory work based on ETE357"
+      ]
     },
-
     {
       "code": "ETE451",
       "title": "Digital Signal Processing",
       "credits": 3,
-      "prerequisites": ["ETE357"],
+      "prerequisites": [
+        "ETE357"
+      ],
       "topics": [
         "Sampling, aliasing, discrete-time LTI systems",
         "Convolution and correlation, Z-transform, poles/zeros",
@@ -783,15 +936,20 @@
       "code": "ETE452",
       "title": "Digital Signal Processing Lab",
       "credits": 1,
-      "prerequisites": ["ETE358"],
-      "topics": ["Associated lab work for DSP (per elective list)"]
+      "prerequisites": [
+        "ETE358"
+      ],
+      "topics": [
+        "Associated lab work for DSP (per elective list)"
+      ]
     },
-
     {
       "code": "ENG101",
       "title": "Basic Composition",
       "credits": 0,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Foundation English (reading/writing focus)",
         "Grammar review and common issues",
@@ -803,7 +961,9 @@
       "code": "ENG102",
       "title": "Intermediate Composition",
       "credits": 3,
-      "prerequisites": ["ENG101"],
+      "prerequisites": [
+        "ENG101"
+      ],
       "topics": [
         "Tertiary-level reading and writing skills",
         "Composition and grammar support for accuracy",
@@ -811,12 +971,13 @@
         "Journal writing for creative/free writing"
       ]
     },
-
     {
       "code": "MAT141",
       "title": "Differential and Integral Calculus",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Limits/continuity/differentiability, successive differentiation",
         "Mean value theorems, Taylor expansion, L'Hospital",
@@ -829,7 +990,9 @@
       "code": "MAT161",
       "title": "Coordinate Geometry and Vector Analysis",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Coordinate transformations, straight lines",
         "Intervals, inequalities, absolute value",
@@ -841,7 +1004,10 @@
       "code": "MAT241",
       "title": "Complex Variables and Transforms (Laplace & Fourier)",
       "credits": 3,
-      "prerequisites": ["MAT161", "MAT141"],
+      "prerequisites": [
+        "MAT161",
+        "MAT141"
+      ],
       "topics": [
         "Complex numbers, limits/continuity, differentiation, C-R equations, mappings",
         "Complex integration, Cauchy theorems, Taylor/Laurent, residues, contour integration",
@@ -853,7 +1019,9 @@
       "code": "MAT261",
       "title": "Linear Algebra and Matrices",
       "credits": 3,
-      "prerequisites": ["MAT241"],
+      "prerequisites": [
+        "MAT241"
+      ],
       "topics": [
         "Matrices: types, algebra, inverse, transformations, rank, canonical forms",
         "Linear systems and applications",
@@ -861,12 +1029,13 @@
         "Eigenvalues/eigenvectors, diagonalization, Cayley-Hamilton"
       ]
     },
-
     {
       "code": "MGT281",
       "title": "Introduction to Business and Management",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Business concepts and classifications, national/international business",
         "Group dynamics and leadership",
@@ -874,12 +1043,13 @@
         "Management in engineering"
       ]
     },
-
     {
       "code": "PHY161",
       "title": "Physics I",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Mechanics (kinematics, Newton’s laws, energy, momentum, rotation, gravitation)",
         "Waves & oscillations (SHM, damping/forced/resonance, wave properties)",
@@ -890,7 +1060,9 @@
       "code": "PHY181",
       "title": "Physics II",
       "credits": 3,
-      "prerequisites": ["PHY161"],
+      "prerequisites": [
+        "PHY161"
+      ],
       "topics": [
         "Electricity & magnetism (fields, Gauss law, potential, capacitance, current, Ampere/Biot-Savart)",
         "Optics (aberrations, interference, diffraction, polarization) with listed references"
@@ -900,15 +1072,20 @@
       "code": "PHY182",
       "title": "Physics Lab",
       "credits": 1,
-      "prerequisites": ["PHY161"],
-      "topics": ["Laboratory work based on PHY161 and PHY 1031"]
+      "prerequisites": [
+        "PHY161"
+      ],
+      "topics": [
+        "Laboratory work based on PHY161 and PHY 1031"
+      ]
     },
-
     {
       "code": "SOC341",
       "title": "Engineering Ethics",
       "credits": 3,
-      "prerequisites": ["Completion of 80 Credits"],
+      "prerequisites": [
+        "Completion of 80 Credits"
+      ],
       "topics": [
         "Ethics and professionalism; moral reasoning; codes of ethics",
         "Rights/duties/virtue/utilitarian ethics",
@@ -918,12 +1095,13 @@
         "Environmental ethics; global justice; case studies"
       ]
     },
-
     {
       "code": "STA281",
       "title": "Statistical Methods and Probability",
       "credits": 3,
-      "prerequisites": ["Nil"],
+      "prerequisites": [
+        "Nil"
+      ],
       "topics": [
         "Descriptive statistics, probability, random variables and distributions",
         "Expectation/MGF, joint & marginal distributions, independence, CLT",
@@ -933,81 +1111,398 @@
         "Hypothesis testing (large/small sample), non-parametric tests"
       ]
     },
-
     {
       "code": "ETE399",
       "title": "Digital Communication",
       "credits": 3,
-      "prerequisites": ["ETE281", "MAT261"],
-      "topics": ["(Detailed topics not listed in elective table)"]
+      "prerequisites": [
+        "ETE281",
+        "MAT261"
+      ],
+      "topics": [
+        "(Detailed topics not listed in elective table)"
+      ]
     },
-
     {
       "code": "CSE457",
       "title": "Advanced Embedded Systems",
       "credits": 3,
-      "prerequisites": ["CSE361", "CSE381"],
-      "topics": ["(Detailed topics provided in course description; ARM Cortex-M3/M4 oriented)"]
+      "prerequisites": [
+        "CSE361",
+        "CSE381"
+      ],
+      "topics": [
+        "(Detailed topics provided in course description; ARM Cortex-M3/M4 oriented)"
+      ]
     },
     {
       "code": "CSE458",
       "title": "Advanced Embedded Systems Lab",
       "credits": 1,
-      "prerequisites": ["CSE381"],
-      "topics": ["Associated lab work for CSE457 (per elective list)"]
+      "prerequisites": [
+        "CSE381"
+      ],
+      "topics": [
+        "Associated lab work for CSE457 (per elective list)"
+      ]
     },
-
     {
       "code": "CSE459",
       "title": "Research Methodology",
       "credits": 3,
-      "prerequisites": ["Completion of 110 credit hours"],
-      "topics": ["(Listed in semester plan; detailed topics not shown in the captured catalog snippet)"]
+      "prerequisites": [
+        "Completion of 110 credit hours"
+      ],
+      "topics": [
+        "(Listed in semester plan; detailed topics not shown in the captured catalog snippet)"
+      ]
     },
     {
       "code": "CSE489",
       "title": "Project OR Internship",
       "credits": 3,
-      "prerequisites": ["CSE459"],
-      "topics": ["Capstone project or internship (as per semester 12 plan)"]
+      "prerequisites": [
+        "CSE459"
+      ],
+      "topics": [
+        "Capstone project or internship (as per semester 12 plan)"
+      ]
+    },
+    {
+      "code": "ENG103",
+      "title": "Advanced English Skills",
+      "credits": 3,
+      "prerequisites": [
+        "ENG102"
+      ],
+      "topics": [
+        "Academic reading and critical comprehension",
+        "Argumentative and research essay writing",
+        "Technical presentation skills",
+        "Professional correspondence and report writing"
+      ]
+    },
+    {
+      "code": "ENG105",
+      "title": "Public Speaking",
+      "credits": 3,
+      "prerequisites": [
+        "ENG103"
+      ],
+      "topics": [
+        "Speech structure and audience analysis",
+        "Persuasive and informative speaking",
+        "Voice projection, posture, and non-verbal delivery",
+        "Handling Q&A and impromptu speaking"
+      ]
+    },
+    {
+      "code": "CSE346",
+      "title": "ISD & Software Engineering Lab",
+      "credits": 1,
+      "prerequisites": [
+        "CSE281"
+      ],
+      "topics": [
+        "Requirements engineering and SRS documentation",
+        "UML diagrams: use-case, class, sequence, and activity",
+        "Agile sprint planning, Git workflow, and CI testing",
+        "System architecture prototype and QA evaluation"
+      ]
+    },
+    {
+      "code": "CSE381",
+      "title": "Introduction to Embedded Systems",
+      "credits": 3,
+      "prerequisites": [
+        "CSE363"
+      ],
+      "topics": [
+        "Microcontroller architecture, GPIO, timers, and interrupts",
+        "Serial communication protocols (UART, SPI, I2C)",
+        "Analog-to-digital conversion and sensor interfacing",
+        "Real-time scheduling and low-power embedded design"
+      ]
+    },
+    {
+      "code": "CSE382",
+      "title": "Embedded Systems Lab",
+      "credits": 1,
+      "prerequisites": [
+        "CSE364"
+      ],
+      "topics": [
+        "Microcontroller programming and GPIO control labs",
+        "Interrupt-driven timers and PWM motor control",
+        "Sensor interfacing with ADC, I2C, and UART",
+        "Mini embedded IoT hardware integration project"
+      ]
     }
   ],
-
   "electives": {
     "group_A_without_lab": [
-      {"code": "CSE349", "title": "Mathematical Analysis for Computer Science (theory)", "credits": 3, "prerequisites": ["STA281", "CSE181"]},
-      {"code": "CSE469", "title": "Compiler Construction", "credits": 3, "prerequisites": ["CSE441"]},
-      {"code": "CSE467", "title": "E-Commerce & E-Governance", "credits": 3, "prerequisites": ["CSE383", "SOC341"]},
-      {"code": "CSE359", "title": "Graph Theory", "credits": 3, "prerequisites": ["CSE265"]},
-      {"code": "CSE355", "title": "Image Processing", "credits": 3, "prerequisites": ["CSE281", "CSE265"]},
-      {"code": "CSE479", "title": "Cryptography & Network Security", "credits": 3, "prerequisites": ["CSE341"]},
-      {"code": "CSE477", "title": "Cloud Computing", "credits": 3, "prerequisites": ["CSE361"]},
-      {"code": "CSE475", "title": "Management Information System", "credits": 3, "prerequisites": ["After completion of 110 credit hours"]},
-      {"code": "CSE445", "title": "Smart Device App Development", "credits": 3, "prerequisites": ["CSE281", "CSE341"]},
-      {"code": "CSE353", "title": "Introduction to Data Mining", "credits": 3, "prerequisites": ["CSE265"]},
-      {"code": "ETE399", "title": "Digital Communication", "credits": 3, "prerequisites": ["ETE281", "MAT261"]}
+      {
+        "code": "CSE349",
+        "title": "Mathematical Analysis for Computer Science (theory)",
+        "credits": 3,
+        "prerequisites": [
+          "STA281",
+          "CSE181"
+        ]
+      },
+      {
+        "code": "CSE469",
+        "title": "Compiler Construction",
+        "credits": 3,
+        "prerequisites": [
+          "CSE441"
+        ]
+      },
+      {
+        "code": "CSE467",
+        "title": "E-Commerce & E-Governance",
+        "credits": 3,
+        "prerequisites": [
+          "CSE383",
+          "SOC341"
+        ]
+      },
+      {
+        "code": "CSE359",
+        "title": "Graph Theory",
+        "credits": 3,
+        "prerequisites": [
+          "CSE265"
+        ]
+      },
+      {
+        "code": "CSE355",
+        "title": "Image Processing",
+        "credits": 3,
+        "prerequisites": [
+          "CSE281",
+          "CSE265"
+        ]
+      },
+      {
+        "code": "CSE479",
+        "title": "Cryptography & Network Security",
+        "credits": 3,
+        "prerequisites": [
+          "CSE341"
+        ]
+      },
+      {
+        "code": "CSE477",
+        "title": "Cloud Computing",
+        "credits": 3,
+        "prerequisites": [
+          "CSE361"
+        ]
+      },
+      {
+        "code": "CSE475",
+        "title": "Management Information System",
+        "credits": 3,
+        "prerequisites": [
+          "After completion of 110 credit hours"
+        ]
+      },
+      {
+        "code": "CSE445",
+        "title": "Smart Device App Development",
+        "credits": 3,
+        "prerequisites": [
+          "CSE281",
+          "CSE341"
+        ]
+      },
+      {
+        "code": "CSE353",
+        "title": "Introduction to Data Mining",
+        "credits": 3,
+        "prerequisites": [
+          "CSE265"
+        ]
+      },
+      {
+        "code": "ETE399",
+        "title": "Digital Communication",
+        "credits": 3,
+        "prerequisites": [
+          "ETE281",
+          "MAT261"
+        ]
+      }
     ],
     "group_B_with_lab": [
-      {"code": "ETE357", "title": "Telecommunication Engineering", "credits": 3, "prerequisites": ["EEE241", "ETE281"]},
-      {"code": "ETE358", "title": "Telecommunication Engineering Lab", "credits": 1, "prerequisites": ["EEE242", "ETE282"]},
-      {"code": "ETE451", "title": "Digital Signal Processing", "credits": 3, "prerequisites": ["ETE357"]},
-      {"code": "ETE452", "title": "Digital Signal Processing Lab", "credits": 1, "prerequisites": ["ETE358"]},
-      {"code": "EEE425", "title": "VLSI Design", "credits": 3, "prerequisites": ["CSE263", "CSE264"]},
-      {"code": "EEE456", "title": "VLSI Design Lab", "credits": 1, "prerequisites": ["CSE263", "CSE264"]},
-      {"code": "CSE347", "title": "Advanced Networking", "credits": 3, "prerequisites": ["CSE341"]},
-      {"code": "CSE348", "title": "Advanced Networking Lab", "credits": 1, "prerequisites": ["CSE341", "CSE342"]},
-      {"code": "CSE375", "title": "Advanced Algorithm", "credits": 3, "prerequisites": ["CSE265"]},
-      {"code": "CSE376", "title": "Advanced Algorithm Lab", "credits": 1, "prerequisites": ["CSE266"]},
-      {"code": "CSE457", "title": "Advanced Embedded Systems", "credits": 3, "prerequisites": ["CSE381"]},
-      {"code": "CSE458", "title": "Advanced Embedded Systems Lab", "credits": 1, "prerequisites": ["CSE381"]},
-      {"code": "CSE471", "title": "Web and Internet Programming", "credits": 3, "prerequisites": ["CSE345"]},
-      {"code": "CSE472", "title": "Web and Internet Programming Lab", "credits": 1, "prerequisites": ["CSE345"]},
-      {"code": "CSE473", "title": "Software Development and Project Management", "credits": 3, "prerequisites": ["CSE345"]},
-      {"code": "CSE474", "title": "Software Development and Project Management Lab", "credits": 1, "prerequisites": ["CSE345"]},
-      {"code": "CSE465", "title": "Parallel and Distributed Computing", "credits": 3, "prerequisites": ["CSE361", "CSE381"]},
-      {"code": "CSE466", "title": "Parallel and Distributed Computing Lab", "credits": 1, "prerequisites": ["CSE361", "CSE381"]},
-      {"code": "CSE351", "title": "Advanced Java", "credits": 3, "prerequisites": ["CSE281"]},
-      {"code": "CSE352", "title": "Advanced Java Lab", "credits": 1, "prerequisites": ["CSE281"]}
+      {
+        "code": "ETE357",
+        "title": "Telecommunication Engineering",
+        "credits": 3,
+        "prerequisites": [
+          "EEE241",
+          "ETE281"
+        ]
+      },
+      {
+        "code": "ETE358",
+        "title": "Telecommunication Engineering Lab",
+        "credits": 1,
+        "prerequisites": [
+          "EEE242",
+          "ETE282"
+        ]
+      },
+      {
+        "code": "ETE451",
+        "title": "Digital Signal Processing",
+        "credits": 3,
+        "prerequisites": [
+          "ETE357"
+        ]
+      },
+      {
+        "code": "ETE452",
+        "title": "Digital Signal Processing Lab",
+        "credits": 1,
+        "prerequisites": [
+          "ETE358"
+        ]
+      },
+      {
+        "code": "EEE425",
+        "title": "VLSI Design",
+        "credits": 3,
+        "prerequisites": [
+          "CSE263",
+          "CSE264"
+        ]
+      },
+      {
+        "code": "EEE456",
+        "title": "VLSI Design Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE263",
+          "CSE264"
+        ]
+      },
+      {
+        "code": "CSE347",
+        "title": "Advanced Networking",
+        "credits": 3,
+        "prerequisites": [
+          "CSE341"
+        ]
+      },
+      {
+        "code": "CSE348",
+        "title": "Advanced Networking Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE341",
+          "CSE342"
+        ]
+      },
+      {
+        "code": "CSE375",
+        "title": "Advanced Algorithm",
+        "credits": 3,
+        "prerequisites": [
+          "CSE265"
+        ]
+      },
+      {
+        "code": "CSE376",
+        "title": "Advanced Algorithm Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE266"
+        ]
+      },
+      {
+        "code": "CSE457",
+        "title": "Advanced Embedded Systems",
+        "credits": 3,
+        "prerequisites": [
+          "CSE381"
+        ]
+      },
+      {
+        "code": "CSE458",
+        "title": "Advanced Embedded Systems Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE381"
+        ]
+      },
+      {
+        "code": "CSE471",
+        "title": "Web and Internet Programming",
+        "credits": 3,
+        "prerequisites": [
+          "CSE345"
+        ]
+      },
+      {
+        "code": "CSE472",
+        "title": "Web and Internet Programming Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE345"
+        ]
+      },
+      {
+        "code": "CSE473",
+        "title": "Software Development and Project Management",
+        "credits": 3,
+        "prerequisites": [
+          "CSE345"
+        ]
+      },
+      {
+        "code": "CSE474",
+        "title": "Software Development and Project Management Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE345"
+        ]
+      },
+      {
+        "code": "CSE465",
+        "title": "Parallel and Distributed Computing",
+        "credits": 3,
+        "prerequisites": [
+          "CSE361",
+          "CSE381"
+        ]
+      },
+      {
+        "code": "CSE466",
+        "title": "Parallel and Distributed Computing Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE361",
+          "CSE381"
+        ]
+      },
+      {
+        "code": "CSE351",
+        "title": "Advanced Java",
+        "credits": 3,
+        "prerequisites": [
+          "CSE281"
+        ]
+      },
+      {
+        "code": "CSE352",
+        "title": "Advanced Java Lab",
+        "credits": 1,
+        "prerequisites": [
+          "CSE281"
+        ]
+      }
     ]
   }
 }

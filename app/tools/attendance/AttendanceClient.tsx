@@ -22,8 +22,17 @@ export function AttendanceClient() {
   const [newCourseName, setNewCourseName] = useState("");
   const [hydrated, setHydrated] = useState(false);
 
+  const rawAttended = Math.max(0, parseInt(attendedStr, 10) || 0);
   const total = Math.max(0, parseInt(totalStr, 10) || 0);
-  const attended = Math.max(0, Math.min(total, parseInt(attendedStr, 10) || 0));
+  const attendedExceedsTotal = total > 0 && rawAttended > total;
+  const attended = Math.min(total, rawAttended);
+
+  const formatSafePercent = (pct: number, isSafe: boolean, decimals: number) => {
+    const factor = 10 ** decimals;
+    // Never round a failing attendance (e.g. 74.67%) up to 75% inside a red badge
+    const adjusted = isSafe ? pct : Math.floor(pct * factor) / factor;
+    return adjusted.toFixed(decimals);
+  };
 
   useEffect(() => {
     try {
@@ -82,6 +91,21 @@ export function AttendanceClient() {
     );
   };
 
+  const undoCourse = (id: string, present: boolean) => {
+    setCourses((prev) =>
+      prev.map((c) => {
+        if (c.id !== id || c.total <= 0) return c;
+        if (present) {
+          if (c.attended <= 0) return c;
+          return { ...c, total: c.total - 1, attended: c.attended - 1 };
+        }
+        const absences = c.total - c.attended;
+        if (absences <= 0) return c;
+        return { ...c, total: c.total - 1 };
+      })
+    );
+  };
+
   const removeCourse = (id: string) => {
     setCourses((prev) => prev.filter((c) => c.id !== id));
   };
@@ -124,13 +148,7 @@ export function AttendanceClient() {
                 inputMode="numeric"
                 min={0}
                 value={totalStr}
-                onChange={(e) => {
-                  setTotalStr(e.target.value);
-                  const nextTotal = Math.max(0, parseInt(e.target.value, 10) || 0);
-                  if (attended > nextTotal && e.target.value !== "") {
-                    setAttendedStr(String(nextTotal));
-                  }
-                }}
+                onChange={(e) => setTotalStr(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-mono font-semibold tabular-nums text-text-primary focus:outline-none focus:border-accent"
               />
             </label>
@@ -149,20 +167,27 @@ export function AttendanceClient() {
             </label>
           </div>
 
+          {attendedExceedsTotal && (
+            <p role="alert" className="text-xs text-warning bg-warning/10 border border-warning/30 rounded-xl px-3 py-2">
+              Classes attended ({rawAttended}) exceeds total classes held ({total}) — capped at{" "}
+              {total}/{total} for calculation.
+            </p>
+          )}
+
           {/* Progress Bar */}
           <div className="space-y-1.5 pt-1">
             <div className="flex justify-between text-xs">
               <span className="text-text-secondary">Current Attendance</span>
               <span className="font-mono font-bold text-text-primary">
-                {result.percentage.toFixed(2)}%
+                {total === 0 ? "—" : `${formatSafePercent(result.percentage, result.isSafe, 2)}%`}
               </span>
             </div>
             <div className="h-3 rounded-full bg-bg-dark overflow-hidden relative">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  result.isSafe ? "bg-success" : "bg-danger"
+                  total === 0 ? "bg-border" : result.isSafe ? "bg-success" : "bg-danger"
                 }`}
-                style={{ width: `${Math.min(100, result.percentage)}%` }}
+                style={{ width: `${total === 0 ? 0 : Math.min(100, result.percentage)}%` }}
               />
               <div
                 className="absolute top-0 bottom-0 w-0.5 bg-accent"
@@ -181,21 +206,33 @@ export function AttendanceClient() {
         {/* Verdict Card */}
         <div
           className={`lg:col-span-2 glass-card p-5 flex flex-col justify-between gap-4 border ${
-            result.isSafe ? "border-success/30" : "border-danger/30"
+            result.total === 0
+              ? "border-border"
+              : result.isSafe
+                ? "border-success/30"
+                : "border-danger/30"
           }`}
         >
           <div className="flex items-start gap-3">
-            {result.isSafe ? (
+            {result.total === 0 ? (
+              <Percent className="w-7 h-7 text-text-muted flex-shrink-0 mt-0.5" />
+            ) : result.isSafe ? (
               <CheckCircle2 className="w-7 h-7 text-success flex-shrink-0 mt-0.5" />
             ) : (
               <AlertTriangle className="w-7 h-7 text-danger flex-shrink-0 mt-0.5" />
             )}
             <div>
               <p className="text-xs uppercase tracking-wider font-semibold text-text-muted">
-                {result.isSafe ? "Eligible for Exams" : "Below Minimum"}
+                {result.total === 0
+                  ? "No Classes Logged"
+                  : result.isSafe
+                    ? "Eligible for Exams"
+                    : "Below Minimum"}
               </p>
-              <p className="text-3xl font-bold text-text-primary mt-1">
-                {result.percentage.toFixed(1)}%
+              <p className="text-3xl font-bold text-text-primary mt-1 font-mono tabular-nums">
+                {result.total === 0
+                  ? "—"
+                  : `${formatSafePercent(result.percentage, result.isSafe, 1)}%`}
               </p>
             </div>
           </div>
@@ -276,12 +313,14 @@ export function AttendanceClient() {
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                          stats.isSafe
-                            ? "bg-success/15 text-success"
-                            : "bg-danger/15 text-danger"
+                          c.total === 0
+                            ? "bg-bg-card text-text-muted"
+                            : stats.isSafe
+                              ? "bg-success/15 text-success"
+                              : "bg-danger/15 text-danger"
                         }`}
                       >
-                        {c.total === 0 ? "—" : `${stats.percentage.toFixed(0)}%`}
+                        {c.total === 0 ? "—" : `${formatSafePercent(stats.percentage, stats.isSafe, 0)}%`}
                       </span>
                       <button
                         type="button"
@@ -301,20 +340,44 @@ export function AttendanceClient() {
                         : `Must attend next ${stats.classesNeeded} in a row`}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => markCourse(c.id, true)}
-                      className="py-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 text-xs font-semibold transition-colors"
-                    >
-                      + Present
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => markCourse(c.id, false)}
-                      className="py-1.5 rounded-lg bg-danger/15 text-danger hover:bg-danger/25 text-xs font-semibold transition-colors"
-                    >
-                      + Absent
-                    </button>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => markCourse(c.id, true)}
+                        className="flex-1 py-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 text-xs font-semibold transition-colors"
+                      >
+                        + Present
+                      </button>
+                      <button
+                        type="button"
+                        disabled={c.attended <= 0}
+                        onClick={() => undoCourse(c.id, true)}
+                        title="Undo 1 Present"
+                        aria-label={`Undo 1 present class for ${c.name}`}
+                        className="px-2 py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30"
+                      >
+                        -1
+                      </button>
+                    </div>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => markCourse(c.id, false)}
+                        className="flex-1 py-1.5 rounded-lg bg-danger/15 text-danger hover:bg-danger/25 text-xs font-semibold transition-colors"
+                      >
+                        + Absent
+                      </button>
+                      <button
+                        type="button"
+                        disabled={c.total - c.attended <= 0}
+                        onClick={() => undoCourse(c.id, false)}
+                        title="Undo 1 Absent"
+                        aria-label={`Undo 1 absent class for ${c.name}`}
+                        className="px-2 py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30"
+                      >
+                        -1
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

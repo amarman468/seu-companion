@@ -50,6 +50,7 @@ export default function ResourcesPage() {
   const [dept, setDept] = useState("all");
   const [resources, setResources] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showShareModal, setShowShareModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [shareError, setShareError] = useState("");
@@ -67,9 +68,18 @@ export default function ResourcesPage() {
     getResources(deptFilter)
       .then((res) => {
         if (isCancelled?.()) return;
-        if (res.data) setResources(res.data);
+        if (res.data) {
+          setResources(res.data);
+          setLoadError("");
+        } else if (res.error) {
+          setLoadError(res.error);
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!isCancelled?.()) {
+          setLoadError("Failed to load study resources. Please refresh.");
+        }
+      })
       .finally(() => {
         if (!isCancelled?.()) setIsLoading(false);
       });
@@ -83,11 +93,24 @@ export default function ResourcesPage() {
     };
   }, [dept, fetchResources]);
 
+  useEffect(() => {
+    if (!showShareModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowShareModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showShareModal]);
+
   const handleDownload = async (id: string, url: string) => {
     if (!isSafeOpenUrl(url)) return;
     window.open(url, "_blank", "noopener,noreferrer");
-    await downloadResource(id);
-    fetchResources(dept);
+    try {
+      await downloadResource(id);
+      fetchResources(dept);
+    } catch {
+      // Non-fatal download count tracking error
+    }
   };
 
   const handleShareSubmit = async (e: React.FormEvent) => {
@@ -154,6 +177,15 @@ export default function ResourcesPage() {
         </button>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+        >
+          {loadError}
+        </div>
+      )}
+
       {shareNotice && (
         <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
@@ -197,7 +229,7 @@ export default function ResourcesPage() {
               key={resource.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
+              transition={{ delay: Math.min(i * 0.03, 0.24) }}
               className="glass-card p-3.5 sm:p-4 flex items-center gap-3 sm:gap-4"
             >
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
@@ -252,6 +284,9 @@ export default function ResourcesPage() {
             onClick={() => setShowShareModal(false)}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Share Study Resource"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -374,7 +409,7 @@ export default function ResourcesPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isSubmitting ? "Submitting..." : "Submit Resource"}

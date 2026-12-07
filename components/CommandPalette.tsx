@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { isDriverPortalPath } from "@/lib/role-access";
 import {
   Search,
   Calculator,
@@ -85,7 +87,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "tool-coverpage",
     label: "Assignment Cover Page Generator",
-    description: "Classic & Modern SEU cover pages with PDF print",
+    description: "4 SEU cover page styles with 318 faculty autofill & direct PDF export",
     href: "/tools/cover-page",
     category: "Academic Tools",
     keywords: ["cover", "page", "assignment", "lab", "report", "pdf"],
@@ -112,7 +114,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "tool-catalog",
     label: "Course Catalog",
-    description: "Browse 111+ SEU CSE core & elective courses with topics",
+    description: "Browse 80+ SEU CSE core & elective courses with syllabus topics",
     href: "/tools/course-catalog",
     category: "Academic Tools",
     keywords: ["course", "catalog", "syllabus", "topics", "prerequisites", "electives"],
@@ -131,10 +133,10 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "tool-hub",
     label: "SEU Quick Hub & Academic Calendar",
-    description: "Academic calendar, UMS/LMS portals, contacts & campus info",
+    description: "Academic calendar, UMS/Library portals, contacts & campus info",
     href: "/tools/seu-hub",
     category: "Campus & Community",
-    keywords: ["calendar", "contacts", "portals", "ums", "lms", "campus", "tejgaon", "phone"],
+    keywords: ["calendar", "contacts", "portals", "ums", "library", "campus", "tejgaon", "phone"],
     icon: Compass,
   },
   {
@@ -304,9 +306,20 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const pathname = usePathname();
+  const { data: session } = useSession();
+
+  const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const isDisabled = userRole === "DRIVER" || isDriverPortalPath(pathname);
 
   useEffect(() => {
+    if (isDisabled) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOpen(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -323,15 +336,20 @@ export function CommandPalette() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("seu:open-command-palette", onCustomOpen);
     };
-  }, []);
+  }, [isDisabled]);
 
   useEffect(() => {
-    if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setQuery("");
-      setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 10);
-    }
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setQuery("");
+    setActiveIndex(0);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 10);
+    return () => {
+      window.clearTimeout(t);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   const filtered = useMemo(() => {
@@ -348,12 +366,18 @@ export function CommandPalette() {
 
   const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
 
+  useEffect(() => {
+    if (!open) return;
+    const activeEl = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [safeIndex, open]);
+
   const handleSelect = (href: string) => {
     setOpen(false);
     router.push(href);
   };
 
-  if (!open) return null;
+  if (!open || isDisabled) return null;
 
   return (
     <div
@@ -372,6 +396,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search SEU tools, calculators, curriculum, and dashboard pages"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -404,7 +429,7 @@ export function CommandPalette() {
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-2 space-y-1">
+        <div ref={listRef} className="max-h-[55vh] overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-sm text-text-muted">
               No matching tools found for &ldquo;{query}&rdquo;
@@ -417,6 +442,7 @@ export function CommandPalette() {
                 <button
                   key={item.id}
                   type="button"
+                  data-active={isSelected ? "true" : undefined}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(item.href)}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors ${

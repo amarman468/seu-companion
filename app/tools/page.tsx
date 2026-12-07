@@ -18,20 +18,14 @@ import {
   Sparkles,
   Lock,
 } from "lucide-react";
-import { PUBLIC_TOOLS } from "@/lib/seo";
-import { SITE_URL } from "@/lib/constants";
+import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "SEU Student Toolkit — 11 Free Instant Tools (No Sign-In Needed)",
   description:
-    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, CSE catalog & curriculum, blood donors, and CP leaderboard.",
-  alternates: { canonical: "/tools" },
-  openGraph: {
-    title: "SEU Student Toolkit | SEU Companion",
-    description: "11 free Southeast University student tools—zero paywalls, no sign-in required.",
-    url: `${SITE_URL}/tools`,
-  },
-};
+    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, CSE catalog & curriculum, SEU Quick Hub, blood donors, and CP leaderboard.",
+  path: "/tools",
+});
 
 const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string }>> = {
   cgpa: Calculator,

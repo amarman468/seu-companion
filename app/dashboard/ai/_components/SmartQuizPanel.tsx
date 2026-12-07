@@ -21,6 +21,14 @@ interface QuizQuestion {
   explanation: string;
 }
 
+const ALLOWED_QUIZ_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+]);
+
 const QUICK_TOPICS = [
   { code: "CSE261", topic: "Binary Search Trees & Tree Traversals" },
   { code: "CSE383", topic: "Database Normalization (1NF, 2NF, 3NF, BCNF)" },
@@ -45,17 +53,23 @@ export function SmartQuizPanel({
   const [savedOk, setSavedOk] = useState<boolean | null>(null);
 
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [activeQuizMeta, setActiveQuizMeta] = useState<{ courseCode: string; topic: string } | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [history, setHistory] = useState<QuizHistoryItem[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     getQuizHistory()
-      .then((res) => setHistory(res.data))
+      .then((res) => {
+        if (!cancelled) setHistory(res.data);
+      })
       .catch(() => {});
     return () => {
+      cancelled = true;
       abortRef.current?.abort();
     };
   }, []);
@@ -63,6 +77,11 @@ export function SmartQuizPanel({
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.type && !ALLOWED_QUIZ_MIMES.has(file.type)) {
+      setError("Allowed attachment types: JPEG, PNG, WebP, GIF, or PDF.");
+      e.target.value = "";
+      return;
+    }
     if (file.size > 3 * 1024 * 1024) {
       setError("Attachment must be under 3MB.");
       e.target.value = "";
@@ -74,6 +93,9 @@ export function SmartQuizPanel({
         setFileAttachment({ base64: reader.result, name: file.name });
         setError("");
       }
+    };
+    reader.onerror = () => {
+      setError("Could not read the selected file. Please try another file.");
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -121,6 +143,10 @@ export function SmartQuizPanel({
         toast.error(msg);
       } else if (Array.isArray(data.questions)) {
         setQuestions(data.questions);
+        setActiveQuizMeta({
+          courseCode: activeCode.slice(0, 40),
+          topic: activeTopic.slice(0, 200),
+        });
         toast.success(`Generated ${data.questions.length} MCQs!`);
       }
     } catch (err) {
@@ -135,24 +161,35 @@ export function SmartQuizPanel({
   };
 
   const handleSubmitAnswers = async () => {
+    if (submitted || submitting || questions.length === 0) return;
+    setSubmitting(true);
     setSubmitted(true);
     const computedScore = questions.reduce(
       (sum, q, idx) => sum + (answers[idx] === q.correctIndex ? 1 : 0),
       0
     );
-    const saved = await saveQuizAttempt({
-      courseCode: courseCode.trim() || undefined,
-      topic: topic.trim(),
-      score: computedScore,
-      totalQuestions: questions.length,
-    });
-    if (saved.success && saved.data) {
-      setSavedOk(true);
-      setHistory((prev) => [saved.data!, ...prev].slice(0, 20));
-      toast.success(`Quiz graded: ${computedScore}/${questions.length} saved to history!`);
-    } else {
+    const quizCode = activeQuizMeta?.courseCode || courseCode.trim() || undefined;
+    const quizTopic = activeQuizMeta?.topic || topic.trim() || "General Study Quiz";
+    try {
+      const saved = await saveQuizAttempt({
+        courseCode: quizCode,
+        topic: quizTopic,
+        score: computedScore,
+        totalQuestions: questions.length,
+      });
+      if (saved.success && saved.data) {
+        setSavedOk(true);
+        setHistory((prev) => [saved.data!, ...prev].slice(0, 20));
+        toast.success(`Quiz graded: ${computedScore}/${questions.length} saved to history!`);
+      } else {
+        setSavedOk(false);
+        toast.error(saved.error || "Graded locally, but could not save attempt.");
+      }
+    } catch {
       setSavedOk(false);
-      toast.error(saved.error || "Graded locally, but could not save attempt.");
+      toast.error("Graded locally, but could not sync attempt due to a network error.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -172,6 +209,7 @@ export function SmartQuizPanel({
             type="text"
             value={courseCode}
             onChange={(e) => setCourseCode(e.target.value)}
+            maxLength={40}
             placeholder="Course (CSE261)"
             className="sm:col-span-3 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase"
           />
@@ -179,6 +217,7 @@ export function SmartQuizPanel({
             type="text"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
+            maxLength={200}
             placeholder="Topic or Week (e.g. Week 4 — Graph BFS & DFS)"
             className="sm:col-span-5 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
           />
@@ -209,7 +248,7 @@ export function SmartQuizPanel({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
               onChange={handleFile}
               className="hidden"
             />
@@ -234,7 +273,7 @@ export function SmartQuizPanel({
             type="button"
             disabled={loading}
             onClick={() => generateQuiz()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -356,11 +395,13 @@ export function SmartQuizPanel({
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={!allAnswered}
+                disabled={!allAnswered || submitting}
                 onClick={handleSubmitAnswers}
-                className="px-6 py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-40"
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold disabled:opacity-40"
               >
-                Submit &amp; Grade Quiz ({Object.keys(answers).length}/{questions.length})
+                {submitting
+                  ? "Grading..."
+                  : `Submit & Grade Quiz (${Object.keys(answers).length}/${questions.length})`}
               </button>
             </div>
           )}

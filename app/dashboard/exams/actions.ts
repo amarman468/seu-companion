@@ -5,7 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { ExamItem, ExamType } from "@/lib/exam-utils";
+import { isValidIsoDate, type ExamItem, type ExamType } from "@/lib/exam-utils";
 
 const MAX_EXAMS_PER_USER = 100;
 const cuidSchema = z.string().cuid();
@@ -17,7 +17,10 @@ const examEntrySchema = z
     courseCode: z.string().trim().min(1, "Course code is required").max(40),
     courseTitle: z.string().trim().max(140).optional().default(""),
     examType: z.enum(EXAM_TYPES).optional().default("Final"),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+      .refine((v) => isValidIsoDate(v), "Enter a valid calendar date"),
     startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid start time"),
     endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid end time"),
     room: z.string().trim().max(60).optional().default("TBA"),
@@ -29,7 +32,7 @@ const examEntrySchema = z
     message: "End time must be after start time",
   });
 
-const batchImportSchema = z.array(examEntrySchema).min(1).max(60);
+const batchImportSchema = z.array(examEntrySchema).min(1).max(100);
 
 function mapRow(r: {
   id: string;
@@ -148,15 +151,9 @@ export async function updateExamSchedule(id: string, raw: unknown) {
   }
 
   try {
-    const existing = await prisma.examSchedule.findFirst({
-      where: { id, userId: guard.user.id },
-      select: { id: true },
-    });
-    if (!existing) return { error: "Exam not found" };
-
     const code = parsed.data.courseCode.toUpperCase();
-    const updated = await prisma.examSchedule.update({
-      where: { id },
+    const res = await prisma.examSchedule.updateMany({
+      where: { id, userId: guard.user.id },
       data: {
         courseCode: code,
         courseTitle: parsed.data.courseTitle || code,
@@ -170,6 +167,12 @@ export async function updateExamSchedule(id: string, raw: unknown) {
         notes: parsed.data.notes || null,
       },
     });
+    if (res.count === 0) return { error: "Exam not found" };
+
+    const updated = await prisma.examSchedule.findFirst({
+      where: { id, userId: guard.user.id },
+    });
+    if (!updated) return { error: "Exam not found" };
 
     revalidatePath("/dashboard/exams");
     return { success: true, data: mapRow(updated) };
@@ -183,6 +186,12 @@ export async function deleteExamSchedule(id: string) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid exam ID" };
+
+  const rl = await checkPersistentRateLimit(`exam-write:${guard.user.id}`, {
+    maxRequests: 60,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return { error: "Too many exam changes. Please wait a moment." };
 
   try {
     await prisma.examSchedule.deleteMany({
@@ -199,6 +208,8 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
   success?: boolean;
   added?: number;
   skipped?: number;
+  skippedDuplicates?: number;
+  skippedLimit?: number;
   data?: ExamItem[];
   error?: string;
 }> {
@@ -243,12 +254,20 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
       }> = [];
 
       const availableSlots = Math.max(0, MAX_EXAMS_PER_USER - existing.length);
+      let skippedDuplicates = 0;
+      let skippedLimit = 0;
 
       for (const row of parsed.data) {
-        if (toInsert.length >= availableSlots) break;
         const code = row.courseCode.toUpperCase();
         const key = `${code}|${row.date}|${row.startTime}`;
-        if (existingKeys.has(key)) continue;
+        if (existingKeys.has(key)) {
+          skippedDuplicates++;
+          continue;
+        }
+        if (toInsert.length >= availableSlots) {
+          skippedLimit++;
+          continue;
+        }
         existingKeys.add(key);
         toInsert.push({
           userId: guard.user.id,
@@ -277,7 +296,9 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
 
       return {
         added: toInsert.length,
-        skipped: parsed.data.length - toInsert.length,
+        skipped: skippedDuplicates + skippedLimit,
+        skippedDuplicates,
+        skippedLimit,
         data: all.map(mapRow),
       };
     });
@@ -293,6 +314,12 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
 export async function clearAllExamSchedules() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+
+  const rl = await checkPersistentRateLimit(`exam-write:${guard.user.id}`, {
+    maxRequests: 60,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return { error: "Too many exam changes. Please wait a moment." };
 
   try {
     await prisma.examSchedule.deleteMany({ where: { userId: guard.user.id } });

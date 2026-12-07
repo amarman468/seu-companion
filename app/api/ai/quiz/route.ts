@@ -5,27 +5,22 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/read-json-body";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
-import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import { getGeminiModel, isTimeoutError } from "@/lib/gemini-helpers";
 
 const quizRequestSchema = z.object({
   topic: z.string().trim().min(2).max(200),
-  courseCode: z.string().trim().max(30).optional(),
+  courseCode: z.string().trim().max(40).optional(),
   difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
   questionCount: z.number().int().min(3).max(10).default(5),
   fileBase64: z.string().optional(),
 });
 
-const quizResponseSchema = z
-  .array(
-    z.object({
-      question: z.string().trim().min(5).max(1000),
-      options: z.array(z.string().trim().min(1).max(400)).length(4),
-      correctIndex: z.number().int().min(0).max(3),
-      explanation: z.string().trim().min(3).max(1000),
-    })
-  )
-  .min(1)
-  .max(10);
+const quizQuestionSchema = z.object({
+  question: z.string().trim().min(5).max(1000),
+  options: z.array(z.string().trim().min(1).max(400)).length(4),
+  correctIndex: z.coerce.number().int().min(0).max(3),
+  explanation: z.string().trim().min(3).max(1000),
+});
 
 function parseQuizAttachment(
   fileBase64: string
@@ -106,7 +101,7 @@ export async function POST(req: NextRequest) {
     }
 
     const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 20_000 } });
-    const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+    const model = getGeminiModel();
 
     const prompt = `Generate exactly ${questionCount} multiple-choice quiz questions for a Southeast University (SEU) undergraduate student.
 Course: ${courseCode || "General University Course"}
@@ -164,17 +159,35 @@ Return ONLY a valid raw JSON array (no markdown fences, no commentary) matching 
       }
     }
 
-    const validated = quizResponseSchema.safeParse(json);
-    if (!validated.success || validated.data.length === 0) {
+    if (!Array.isArray(json)) {
       return NextResponse.json(
         { error: "Could not validate generated quiz questions. Try a clearer topic." },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({ questions: validated.data.slice(0, questionCount) });
+    const validQuestions = json
+      .slice(0, 20)
+      .map((item) => quizQuestionSchema.safeParse(item))
+      .filter((r) => r.success)
+      .map((r) => r.data);
+
+    if (validQuestions.length === 0) {
+      return NextResponse.json(
+        { error: "Could not validate generated quiz questions. Try a clearer topic." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ questions: validQuestions.slice(0, questionCount) });
   } catch (err) {
     console.error("Smart quiz API error:", err);
-    return NextResponse.json({ error: "Failed to generate quiz right now." }, { status: 500 });
+    if (isTimeoutError(err)) {
+      return NextResponse.json(
+        { error: "Quiz generation timed out. Please try again." },
+        { status: 504 }
+      );
+    }
+    return NextResponse.json({ error: "Failed to generate quiz right now." }, { status: 502 });
   }
 }

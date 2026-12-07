@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -70,6 +70,7 @@ export default function ForumPage() {
   const [selectedDept, setSelectedDept] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
   const [showNewPost, setShowNewPost] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newPost, setNewPost] = useState({
@@ -80,16 +81,43 @@ export default function ForumPage() {
     isAnonymous: false,
   });
 
-  const fetchPosts = () => {
-    getPosts().then((res) => {
-      if (res.data) setPosts(res.data);
-      setIsLoading(false);
-    });
-  };
+  const fetchPosts = useCallback((isCancelled?: () => boolean) => {
+    getPosts()
+      .then((res) => {
+        if (isCancelled?.()) return;
+        if (res.data) {
+          setPosts(res.data);
+          setPageError("");
+        } else if (res.error) {
+          setPageError(res.error);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled?.()) {
+          setPageError("Failed to load community discussions. Please refresh.");
+        }
+      })
+      .finally(() => {
+        if (!isCancelled?.()) setIsLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    fetchPosts();
-  }, []);
+    let cancelled = false;
+    fetchPosts(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchPosts]);
+
+  useEffect(() => {
+    if (!showNewPost) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowNewPost(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showNewPost]);
 
   const filteredPosts = posts.filter((post) => {
     const matchesSearch =
@@ -102,24 +130,31 @@ export default function ForumPage() {
   });
 
   const handleVote = async (id: string, type: "up" | "down") => {
+    setPageError("");
     setPosts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...computeOptimisticVote(p, type) } : p))
     );
-    const res = type === "up" ? await upvotePost(id) : await downvotePost(id);
-    if ("success" in res && res.success) {
-      setPosts((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? {
-                ...p,
-                upvotes: res.upvotes,
-                downvotes: res.downvotes,
-                userVoted: res.userVote,
-              }
-            : p
-        )
-      );
-    } else {
+    try {
+      const res = type === "up" ? await upvotePost(id) : await downvotePost(id);
+      if ("success" in res && res.success) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? {
+                  ...p,
+                  upvotes: res.upvotes,
+                  downvotes: res.downvotes,
+                  userVoted: res.userVote,
+                }
+              : p
+          )
+        );
+      } else {
+        if ("error" in res && res.error) setPageError(res.error);
+        fetchPosts();
+      }
+    } catch {
+      setPageError("Network error while voting. Please try again.");
       fetchPosts();
     }
   };
@@ -136,31 +171,39 @@ export default function ForumPage() {
   };
 
   const handleSubmitPost = async () => {
-    if (!newPost.title.trim() || !newPost.content.trim()) return;
+    if (isSubmitting) return;
+    if (!newPost.title.trim() || !newPost.content.trim()) {
+      setFormError("Please enter both a title and content for your post.");
+      return;
+    }
     setFormError("");
     setIsSubmitting(true);
-    const res = await createPost({
-      title: newPost.title,
-      content: newPost.content,
-      tags: newPost.tags,
-      isAnonymous: newPost.isAnonymous,
-      departmentCode: newPost.departmentCode,
-    });
-
-    setIsSubmitting(false);
-
-    if (res.success) {
-      setNewPost({
-        title: "",
-        content: "",
-        departmentCode: "all",
-        tags: [],
-        isAnonymous: false,
+    try {
+      const res = await createPost({
+        title: newPost.title,
+        content: newPost.content,
+        tags: newPost.tags,
+        isAnonymous: newPost.isAnonymous,
+        departmentCode: newPost.departmentCode,
       });
-      setShowNewPost(false);
-      fetchPosts();
-    } else {
-      setFormError(res.error || "Failed to create post");
+
+      if (res.success) {
+        setNewPost({
+          title: "",
+          content: "",
+          departmentCode: "all",
+          tags: [],
+          isAnonymous: false,
+        });
+        setShowNewPost(false);
+        fetchPosts();
+      } else {
+        setFormError(res.error || "Failed to create post");
+      }
+    } catch {
+      setFormError("Network error while publishing post. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -178,12 +221,21 @@ export default function ForumPage() {
             setFormError("");
             setShowNewPost(true);
           }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           New Post
         </button>
       </div>
+
+      {pageError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+        >
+          {pageError}
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
         <div className="relative flex-1">
@@ -235,7 +287,7 @@ export default function ForumPage() {
               key={post.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
+              transition={{ delay: Math.min(i * 0.03, 0.24) }}
               className="glass-card p-4 sm:p-5"
             >
               <div className="flex items-start justify-between gap-4">
@@ -339,6 +391,9 @@ export default function ForumPage() {
           onClick={() => setShowNewPost(false)}
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create New Post"
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             onClick={(e) => e.stopPropagation()}
@@ -368,6 +423,7 @@ export default function ForumPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={150}
                   value={newPost.title}
                   onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
                   placeholder="What's on your mind?"
@@ -398,6 +454,7 @@ export default function ForumPage() {
                   Content *
                 </label>
                 <textarea
+                  maxLength={5000}
                   value={newPost.content}
                   onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
                   placeholder="Describe your question, idea, or discussion topic..."
@@ -469,7 +526,7 @@ export default function ForumPage() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSubmitPost}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-50"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-amber-500/25 transition-all disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isSubmitting ? "Posting..." : "Post"}

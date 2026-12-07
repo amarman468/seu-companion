@@ -211,6 +211,9 @@ export function hasResumeContent(d: ResumeData): boolean {
       d.location.trim() ||
       d.summary.trim() ||
       d.technicalSkills.trim() ||
+      d.softSkills.trim() ||
+      d.languages.trim() ||
+      d.links.some((l) => l.url.trim()) ||
       d.education.length ||
       d.projects.length ||
       d.experience.length ||

@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "node:crypto";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
@@ -8,8 +9,24 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes DB cache
+const SYNC_COOLDOWN_MS = 60 * 1000; // Prevent concurrent/burst CF sync storms
 const NINETY_DAYS_SEC = 90 * 24 * 60 * 60;
 const CHUNK_SIZE = 40;
+
+let activeSyncPromise: Promise<boolean> | null = null;
+let lastSyncAttemptMs = 0;
+
+function computeVerificationCode(userId: string): string {
+  const secret =
+    process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "seu-companion-dev-cp-verify";
+  const digest = crypto
+    .createHmac("sha256", secret)
+    .update(`cp-verify:${userId}`)
+    .digest("hex")
+    .slice(0, 8)
+    .toUpperCase();
+  return `SEU-${digest}`;
+}
 
 const handleSchema = z.object({
   handle: z
@@ -45,6 +62,9 @@ export interface CpLeaderboardResponse {
 
 interface CfApiUser {
   handle?: string;
+  firstName?: string;
+  lastName?: string;
+  organization?: string;
   rating?: number;
   maxRating?: number;
   rank?: string;
@@ -210,7 +230,10 @@ export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Pr
 
     let stale = false;
 
-    if (needsSync) {
+    const canAttemptSync =
+      Boolean(options?.forceRefresh) || nowMs - lastSyncAttemptMs > SYNC_COOLDOWN_MS;
+
+    if (needsSync && canAttemptSync) {
       if (options?.forceRefresh) {
         const reqHeaders = await headers();
         const clientIp = resolveClientIp(reqHeaders) || "unknown";
@@ -231,71 +254,96 @@ export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Pr
         }
       }
 
-      try {
-        const cfMap = new Map<string, CfApiUser>();
-        for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
-          const chunkHandles = profiles.slice(i, i + CHUNK_SIZE).map((p) => p.handle);
-          const partial = await fetchCfUserChunk(chunkHandles);
-          for (const [k, v] of partial) cfMap.set(k, v);
-        }
+      if (!activeSyncPromise) {
+        lastSyncAttemptMs = nowMs;
+        activeSyncPromise = (async () => {
+          try {
+            const cfMap = new Map<string, CfApiUser>();
+            for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
+              const chunkHandles = profiles.slice(i, i + CHUNK_SIZE).map((p) => p.handle);
+              const partial = await fetchCfUserChunk(chunkHandles);
+              for (const [k, v] of partial) cfMap.set(k, v);
+            }
 
-        const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
-        // Fetch 3-month solved activity for up to 12 profiles whose cache is stale (keeps latency & CF rate safe)
-        const solvedTargets = profiles.slice(0, 12);
-        const solvedMap = new Map<string, number>();
-        for (const prof of solvedTargets) {
-          const cf = cfMap.get(prof.handle.toLowerCase());
-          const targetHandle = cf?.handle || prof.handle;
-          const count = await fetchRecentSolvedCount(targetHandle, cutoffSec);
-          if (count !== null) {
-            solvedMap.set(prof.id, count);
+            const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
+            // Rotate 90-day solved refreshes across the stalest profiles (not just top 12)
+            const solvedTargets = [...profiles]
+              .sort((a, b) => (a.lastSyncedAt?.getTime() ?? 0) - (b.lastSyncedAt?.getTime() ?? 0))
+              .slice(0, 8);
+            const solvedMap = new Map<string, number>();
+            for (const prof of solvedTargets) {
+              const cf = cfMap.get(prof.handle.toLowerCase());
+              if (!cf) continue;
+              const targetHandle = cf.handle || prof.handle;
+              const count = await fetchRecentSolvedCount(targetHandle, cutoffSec);
+              if (count !== null) {
+                solvedMap.set(prof.id, count);
+              }
+            }
+
+            const syncedAt = new Date();
+            // Chunk DB updates (10 at a time) & ALWAYS stamp lastSyncedAt so a deleted CF handle never poisons cache
+            const DB_BATCH = 10;
+            for (let i = 0; i < profiles.length; i += DB_BATCH) {
+              const slice = profiles.slice(i, i + DB_BATCH);
+              await Promise.all(
+                slice.map(async (p) => {
+                  const cf = cfMap.get(p.handle.toLowerCase());
+                  if (!cf) {
+                    p.lastSyncedAt = syncedAt;
+                    await prisma.cpProfile.update({
+                      where: { id: p.id },
+                      data: { lastSyncedAt: syncedAt },
+                    });
+                    return;
+                  }
+                  const safeRating = Number.isFinite(cf.rating) ? Math.max(0, Math.round(cf.rating!)) : 0;
+                  const safeMax = Number.isFinite(cf.maxRating)
+                    ? Math.max(safeRating, Math.round(cf.maxRating!))
+                    : safeRating;
+                  const safeOnline =
+                    typeof cf.lastOnlineTimeSeconds === "number" &&
+                    Number.isFinite(cf.lastOnlineTimeSeconds)
+                      ? Math.round(cf.lastOnlineTimeSeconds)
+                      : p.lastOnlineAt;
+                  const nextSolved = solvedMap.has(p.id) ? solvedMap.get(p.id)! : p.recentSolved;
+                  const nextAvatar = sanitizeCfAvatar(cf.titlePhoto) ?? p.avatar;
+
+                  p.rating = safeRating;
+                  p.maxRating = safeMax;
+                  p.cfRank = cf.rank || "unrated";
+                  p.avatar = nextAvatar;
+                  p.recentSolved = nextSolved;
+                  p.lastOnlineAt = safeOnline;
+                  p.lastSyncedAt = syncedAt;
+
+                  await prisma.cpProfile.update({
+                    where: { id: p.id },
+                    data: {
+                      rating: safeRating,
+                      maxRating: safeMax,
+                      cfRank: cf.rank || "unrated",
+                      avatar: nextAvatar,
+                      recentSolved: nextSolved,
+                      lastOnlineAt: safeOnline,
+                      lastSyncedAt: syncedAt,
+                    },
+                  });
+                })
+              );
+            }
+            return false;
+          } catch (syncErr) {
+            console.warn("Codeforces sync fallback to cached ratings:", syncErr);
+            return true;
+          } finally {
+            activeSyncPromise = null;
           }
-        }
-
-        const syncedAt = new Date();
-        await Promise.all(
-          profiles.map(async (p) => {
-            const cf = cfMap.get(p.handle.toLowerCase());
-            if (!cf) return;
-            const safeRating = Number.isFinite(cf.rating) ? Math.max(0, Math.round(cf.rating!)) : 0;
-            const safeMax = Number.isFinite(cf.maxRating)
-              ? Math.max(safeRating, Math.round(cf.maxRating!))
-              : safeRating;
-            const safeOnline =
-              typeof cf.lastOnlineTimeSeconds === "number" &&
-              Number.isFinite(cf.lastOnlineTimeSeconds)
-                ? Math.round(cf.lastOnlineTimeSeconds)
-                : p.lastOnlineAt;
-            const nextSolved = solvedMap.has(p.id) ? solvedMap.get(p.id)! : p.recentSolved;
-            const nextAvatar = sanitizeCfAvatar(cf.titlePhoto) ?? p.avatar;
-
-            // Update local object for immediate response
-            p.rating = safeRating;
-            p.maxRating = safeMax;
-            p.cfRank = cf.rank || "unrated";
-            p.avatar = nextAvatar;
-            p.recentSolved = nextSolved;
-            p.lastOnlineAt = safeOnline;
-            p.lastSyncedAt = syncedAt;
-
-            await prisma.cpProfile.update({
-              where: { id: p.id },
-              data: {
-                rating: safeRating,
-                maxRating: safeMax,
-                cfRank: cf.rank || "unrated",
-                avatar: nextAvatar,
-                recentSolved: nextSolved,
-                lastOnlineAt: safeOnline,
-                lastSyncedAt: syncedAt,
-              },
-            });
-          })
-        );
-      } catch (syncErr) {
-        console.warn("Codeforces sync fallback to cached ratings:", syncErr);
-        stale = true;
+        })();
       }
+      stale = await activeSyncPromise;
+    } else if (needsSync) {
+      stale = true;
     }
 
     const latestSyncMs = profiles
@@ -315,15 +363,16 @@ export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Pr
 
 export async function getMyCpProfile() {
   const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { data: null };
+  if (!guard.ok) return { data: null, verificationCode: null };
+  const verificationCode = computeVerificationCode(guard.user.id);
   try {
     const mine = await prisma.cpProfile.findUnique({
       where: { userId: guard.user.id },
       select: { handle: true, batch: true },
     });
-    return { data: mine };
+    return { data: mine, verificationCode };
   } catch {
-    return { data: null };
+    return { data: null, verificationCode };
   }
 }
 
@@ -364,6 +413,26 @@ export async function linkCodeforcesHandle(raw: unknown) {
   }
 
   const canonicalHandle = verified.handle!;
+
+  // Require Codeforces profile ownership check when linking a new or changed handle (prevents handle hijacking/squatting)
+  const existingMine = await prisma.cpProfile.findUnique({
+    where: { userId: guard.user.id },
+    select: { handle: true },
+  });
+  const isChangingHandle =
+    !existingMine || existingMine.handle.toLowerCase() !== canonicalHandle.toLowerCase();
+
+  if (isChangingHandle && guard.user.role !== "ADMIN") {
+    const expectedCode = computeVerificationCode(guard.user.id);
+    const cfProfileFields = [verified.firstName, verified.lastName, verified.organization]
+      .filter((s): s is string => typeof s === "string")
+      .join(" ");
+    if (!cfProfileFields.toUpperCase().includes(expectedCode)) {
+      return {
+        error: `Verify ownership of "${canonicalHandle}": temporarily put ${expectedCode} in your Codeforces First Name or Organization (Settings -> Social), click Verify & Join, then remove it.`,
+      };
+    }
+  }
   const safeRating = Number.isFinite(verified.rating) ? Math.max(0, Math.round(verified.rating!)) : 0;
   const safeMax = Number.isFinite(verified.maxRating)
     ? Math.max(safeRating, Math.round(verified.maxRating!))

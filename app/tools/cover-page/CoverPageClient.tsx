@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS, SEU_PROGRAMS } from "@/lib/constants";
-import { downloadCoverPagePdf, type CoverTemplateKey } from "@/lib/pdf-export";
+import {
+  downloadCoverPagePdf,
+  hasUnsupportedPdfChars,
+  type CoverTemplateKey,
+} from "@/lib/pdf-export";
 
 export interface FacultyOption {
   name: string;
@@ -103,6 +107,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
   const [customLogo, setCustomLogo] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [idSlots, setIdSlots] = useState<string[]>(() => Array.from({ length: 13 }, () => ""));
   const idInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
@@ -112,15 +117,22 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
       const saved = localStorage.getItem(PROFILE_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        const savedCode =
+          typeof parsed?.studentCode === "string"
+            ? parsed.studentCode.replace(/\D/g, "").slice(0, 13)
+            : "";
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setData((prev) => ({
           ...prev,
           submissionDate: prev.submissionDate || today,
           studentName: typeof parsed?.studentName === "string" ? parsed.studentName : prev.studentName,
-          studentCode: typeof parsed?.studentCode === "string" ? parsed.studentCode : prev.studentCode,
+          studentCode: savedCode || prev.studentCode,
           program: typeof parsed?.program === "string" ? parsed.program : prev.program,
           department: typeof parsed?.department === "string" ? parsed.department : prev.department,
         }));
+        if (savedCode) {
+          setIdSlots(Array.from({ length: 13 }, (_, i) => savedCode[i] || ""));
+        }
       } else {
         setData((prev) => ({ ...prev, submissionDate: prev.submissionDate || today }));
       }
@@ -147,33 +159,52 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
     }
   }, [data.studentName, data.studentCode, data.program, data.department, hydrated]);
 
-  const digits = Array.from({ length: 13 }, (_, i) => data.studentCode[i] || "");
+  const syncStudentCodeFromSlots = (slots: string[]) => {
+    setIdSlots(slots);
+    const compacted = slots.map((d) => (/\d/.test(d) ? d : "")).join("").slice(0, 13);
+    setData((prev) => ({ ...prev, studentCode: compacted }));
+  };
+
+  const digits = idSlots;
 
   const setDigitAt = (index: number, raw: string) => {
     const cleaned = raw.replace(/\D/g, "");
-    if (cleaned.length > 1) {
-      const pasted = cleaned.slice(0, 13);
-      setData((prev) => ({ ...prev, studentCode: pasted }));
-      const nextIdx = Math.min(12, pasted.length);
-      idInputRefs.current[nextIdx]?.focus();
-      return;
-    }
-    const nextDigits = [...digits];
-    nextDigits[index] = cleaned;
-    const joined = nextDigits.join("").replace(/\s+/g, "").slice(0, 13);
-    setData((prev) => ({ ...prev, studentCode: joined }));
-    if (cleaned && index < 12) {
+    const nextSlots = [...idSlots];
+    // Take only the newly typed digit (last char) so editing an already-filled box never wipes the ID
+    const digit = cleaned.slice(-1);
+    nextSlots[index] = digit;
+    syncStudentCodeFromSlots(nextSlots);
+    if (digit && index < 12) {
       idInputRefs.current[index + 1]?.focus();
     }
   };
 
+  const handleDigitPaste = (index: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 13);
+    if (!pasted) return;
+    e.preventDefault();
+    const nextSlots = [...idSlots];
+    const start = pasted.length >= 13 ? 0 : index;
+    for (let i = 0; i < pasted.length && start + i < 13; i++) {
+      nextSlots[start + i] = pasted[i];
+    }
+    syncStudentCodeFromSlots(nextSlots);
+    const focusIdx = Math.min(12, start + pasted.length);
+    idInputRefs.current[focusIdx]?.focus();
+  };
+
   const handleDigitKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
+    if (e.key === "Backspace") {
       e.preventDefault();
-      const nextDigits = [...digits];
-      nextDigits[index - 1] = "";
-      setData((prev) => ({ ...prev, studentCode: nextDigits.join("") }));
-      idInputRefs.current[index - 1]?.focus();
+      const nextSlots = [...idSlots];
+      if (nextSlots[index]) {
+        nextSlots[index] = "";
+        syncStudentCodeFromSlots(nextSlots);
+      } else if (index > 0) {
+        nextSlots[index - 1] = "";
+        syncStudentCodeFromSlots(nextSlots);
+        idInputRefs.current[index - 1]?.focus();
+      }
     } else if (e.key === "ArrowLeft" && index > 0) {
       idInputRefs.current[index - 1]?.focus();
     } else if (e.key === "ArrowRight" && index < 12) {
@@ -219,8 +250,22 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
   const handleDownloadPdf = async () => {
     setExporting(true);
     try {
+      const hasUnicode = hasUnsupportedPdfChars([
+        data.taskTitle,
+        data.courseCode,
+        data.courseTitle,
+        data.facultyName,
+        data.program,
+        data.department,
+        data.semester,
+        data.studentName,
+      ]);
       await downloadCoverPagePdf(data, template, customLogo);
-      toast.success("Vector A4 PDF downloaded!");
+      if (hasUnicode) {
+        toast.info("PDF downloaded — for Bengali or special Unicode text, use Print -> Save as PDF.");
+      } else {
+        toast.success("Vector A4 PDF downloaded!");
+      }
     } catch (err) {
       console.error("Cover page PDF error:", err);
       toast.error("Direct PDF failed — try Save / Print PDF.");
@@ -236,6 +281,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
       // Ignore
     }
     setData((prev) => ({ ...prev, studentName: "", studentCode: "" }));
+    setIdSlots(Array.from({ length: 13 }, () => ""));
     toast.info("Cleared saved student profile.");
   };
 
@@ -275,7 +321,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
             type="button"
             disabled={exporting}
             onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
           >
             {exporting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -491,12 +537,14 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 inputMode="numeric"
                 maxLength={13}
                 value={data.studentCode}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/\D/g, "").slice(0, 13);
                   setData((p) => ({
                     ...p,
-                    studentCode: e.target.value.replace(/\D/g, "").slice(0, 13),
-                  }))
-                }
+                    studentCode: cleaned,
+                  }));
+                  setIdSlots(Array.from({ length: 13 }, (_, i) => cleaned[i] || ""));
+                }}
                 placeholder="2023000000123"
                 aria-label="SEU 13-Digit Student ID"
                 className="sm:hidden w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-sm font-mono font-bold tracking-widest text-text-primary focus:outline-none focus:border-accent"
@@ -511,9 +559,11 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                     }}
                     type="text"
                     inputMode="numeric"
-                    maxLength={13}
+                    maxLength={2}
                     value={digit}
                     aria-label={`Student ID digit ${idx + 1}`}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onPaste={(e) => handleDigitPaste(idx, e)}
                     onChange={(e) => setDigitAt(idx, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(idx, e)}
                     className="w-full aspect-square text-center rounded-md bg-bg-dark/60 border border-border text-xs font-mono font-bold text-text-primary focus:outline-none focus:border-accent"

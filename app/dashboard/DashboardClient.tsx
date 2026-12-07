@@ -92,6 +92,26 @@ interface DashboardStats {
   cgpa?: { value: string; credits: number } | null;
   pendingTasks?: number;
   forumPosts?: number;
+  upcomingExams?: Array<{
+    id: string;
+    courseCode: string;
+    examType: string;
+    date: string;
+    startTime: string;
+    room: string;
+  }>;
+  upcomingAssignments?: Array<{
+    id: string;
+    title: string;
+    courseCode: string | null;
+    dueDate: string | null;
+    status: string;
+  }>;
+}
+
+function formatRoom(room: string): string {
+  const cleaned = (room || "TBA").trim();
+  return /^room\s+/i.test(cleaned) ? cleaned : `Room ${cleaned}`;
 }
 
 export default function DashboardClient({ stats }: { stats: DashboardStats }) {
@@ -137,7 +157,9 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
           {
             label: "Next Class",
             value: stats?.nextClass?.course || "None",
-            sub: stats?.nextClass ? `Room ${stats.nextClass.room} • ${stats.nextClass.time}` : "No classes today",
+            sub: stats?.nextClass
+              ? `${formatRoom(stats.nextClass.room)} • ${stats.nextClass.time}`
+              : "No classes today",
             icon: Clock,
             color: "#3b82f6",
             href: "/dashboard/routine",
@@ -231,16 +253,92 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
         </motion.div>
       </div>
 
-      {/* Recent Activity Placeholder */}
-      <div>
-        <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
-        <div className="glass-card p-6 text-center">
-          <p className="text-text-secondary text-sm">
-            Start using the app to see your recent activity here!
-          </p>
-          <p className="text-text-muted text-xs mt-1">
-            Your class schedule, forum posts, and AI chats will appear here.
-          </p>
+      {/* Upcoming Exams & Pending Assignments */}
+      <div className="grid md:grid-cols-2 gap-4">
+        <div className="glass-card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+              <CalendarCheck className="w-4 h-4 text-accent" /> Upcoming Exams
+            </h2>
+            <Link href="/dashboard/exams" className="text-xs text-accent font-medium hover:underline">
+              Open Studio →
+            </Link>
+          </div>
+          {stats?.upcomingExams && stats.upcomingExams.length > 0 ? (
+            <div className="space-y-2">
+              {stats.upcomingExams.map((ex) => (
+                <Link
+                  key={ex.id}
+                  href="/dashboard/exams"
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-text-primary truncate">
+                      {ex.courseCode}{" "}
+                      <span className="font-normal text-text-muted">({ex.examType})</span>
+                    </p>
+                    <p className="text-[11px] text-text-muted truncate">
+                      {formatRoom(ex.room)} · {ex.startTime}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono font-semibold text-accent flex-shrink-0">
+                    {ex.date}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-text-muted py-3">
+              No upcoming exams scheduled yet. Upload exam routine screenshots in{" "}
+              <Link href="/dashboard/exams" className="text-accent underline">
+                Exam Routine Studio
+              </Link>
+              .
+            </p>
+          )}
+        </div>
+
+        <div className="glass-card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+              <Bell className="w-4 h-4 text-accent" /> Pending Deadlines
+            </h2>
+            <Link
+              href="/dashboard/assignments"
+              className="text-xs text-accent font-medium hover:underline"
+            >
+              View All →
+            </Link>
+          </div>
+          {stats?.upcomingAssignments && stats.upcomingAssignments.length > 0 ? (
+            <div className="space-y-2">
+              {stats.upcomingAssignments.map((a) => (
+                <Link
+                  key={a.id}
+                  href="/dashboard/assignments"
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-text-primary truncate">{a.title}</p>
+                    <p className="text-[11px] text-text-muted truncate">
+                      {a.courseCode || "General"} · {a.status}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono text-text-secondary flex-shrink-0">
+                    {a.dueDate || "No due date"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-text-muted py-3">
+              You&apos;re all caught up! Add tasks or lab deadlines in{" "}
+              <Link href="/dashboard/assignments" className="text-accent underline">
+                Assignments
+              </Link>
+              .
+            </p>
+          )}
         </div>
       </div>
     </div>

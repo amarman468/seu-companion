@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/read-json-body";
-import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import { getGeminiModel, isTimeoutError } from "@/lib/gemini-helpers";
 
 const polishSchema = z.object({
   fieldType: z.enum(["summary", "project", "experience"]),
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
           : "Rewrite this role/experience description into 2 concise, STAR-style ATS sentences starting with strong action verbs without inventing metrics.";
 
     const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 15_000 } });
-    const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+    const model = getGeminiModel();
 
     const response = await genAI.models.generateContent({
       model,
@@ -93,6 +93,12 @@ ${text}`,
     return NextResponse.json({ polished });
   } catch (err) {
     console.error("Polish resume API error:", err);
-    return NextResponse.json({ error: "Failed to polish resume text." }, { status: 500 });
+    if (isTimeoutError(err)) {
+      return NextResponse.json(
+        { error: "AI Polisher timed out. Please try again." },
+        { status: 504 }
+      );
+    }
+    return NextResponse.json({ error: "AI Polisher is temporarily busy. Try again shortly." }, { status: 502 });
   }
 }

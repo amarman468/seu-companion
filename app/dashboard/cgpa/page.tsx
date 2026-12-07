@@ -22,6 +22,7 @@ import {
   NON_GPA_GRADES,
   CREDIT_OPTIONS,
   getGradePoint,
+  isNonGpaGrade,
   normalizeTranscriptGrade,
   calculateGPA,
   calculateExactCGPA,
@@ -29,6 +30,13 @@ import {
 } from "@/lib/constants";
 import { getSemesters, syncSemesters } from "./actions";
 import { getCourses } from "../routine/actions";
+
+const ALLOWED_IMAGE_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
 
 interface CourseGrade {
   id: string;
@@ -62,6 +70,7 @@ export default function CGPAPage() {
     null
   );
   const [isLoadingData, setIsLoadingData] = useState(true);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: "success" | "error"; text: string } | null>(
     null
@@ -85,6 +94,7 @@ export default function CGPAPage() {
           { id: Date.now().toString(), name: "Semester 1", isOpen: true, courses: [] },
         ]);
       }
+      setHasUnsavedChanges(false);
       if (semRes.student) {
         setStudentInfo(semRes.student);
       }
@@ -131,6 +141,27 @@ export default function CGPAPage() {
       if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
     };
   }, []);
+
+  // Warn before leaving with unsaved transcript edits
+  useEffect(() => {
+    if (!hasUnsavedChanges || whatIfMode) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges, whatIfMode]);
+
+  // Escape key closes transcript modal
+  useEffect(() => {
+    if (!showExportModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowExportModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showExportModal]);
 
   const toggleWhatIfMode = () => {
     if (!whatIfMode) {
@@ -190,6 +221,7 @@ export default function CGPAPage() {
       if (res.error) {
         setStatusBanner({ type: "error", text: res.error });
       } else {
+        setHasUnsavedChanges(false);
         setStatusBanner({ type: "success", text: "Grades saved successfully!" });
         if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = window.setTimeout(() => {
@@ -224,6 +256,14 @@ export default function CGPAPage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (selectedFiles.length === 0) return;
 
+    if (whatIfMode) {
+      setStatusBanner({
+        type: "error",
+        text: "Exit What-If Mode before importing UMS screenshots so imported grades are not discarded.",
+      });
+      return;
+    }
+
     const MAX_BATCH = 10;
     const filesToProcess = selectedFiles.slice(0, MAX_BATCH);
     const warnings: string[] = [];
@@ -233,7 +273,9 @@ export default function CGPAPage() {
 
     const validFiles: File[] = [];
     for (const file of filesToProcess) {
-      if (file.size > 3 * 1024 * 1024) {
+      if (file.type && !ALLOWED_IMAGE_MIMES.has(file.type)) {
+        warnings.push(`"${file.name}" skipped (only JPEG, PNG, WebP, or GIF images are supported).`);
+      } else if (file.size > 3 * 1024 * 1024) {
         warnings.push(`"${file.name}" skipped (exceeds 3MB limit).`);
       } else {
         validFiles.push(file);
@@ -280,7 +322,7 @@ export default function CGPAPage() {
             warnings.push(
               `"${file.name}": ${result.error || "could not extract grades from this image."}`
             );
-            if (res.status === 429) break;
+            if (res.status === 429 || res.status === 503) break;
           }
         } catch (error: unknown) {
           console.error("Extraction error:", error);
@@ -370,6 +412,7 @@ export default function CGPAPage() {
           return next;
         });
 
+        setHasUnsavedChanges(true);
         setStatusBanner({
           type: "success",
           text:
@@ -397,6 +440,7 @@ export default function CGPAPage() {
       isOpen: true,
     };
     setSemesters((prev) => [...prev, newSemester]);
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const addCourse = (semesterId: string) => {
@@ -419,10 +463,12 @@ export default function CGPAPage() {
           : s
       )
     );
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const updateSemesterName = (semesterId: string, name: string) => {
     setSemesters((prev) => prev.map((s) => (s.id === semesterId ? { ...s, name } : s)));
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const updateCourse = (
@@ -448,6 +494,7 @@ export default function CGPAPage() {
           : s
       )
     );
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const deleteCourse = (semesterId: string, courseId: string) => {
@@ -458,10 +505,12 @@ export default function CGPAPage() {
           : s
       )
     );
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const deleteSemester = (semesterId: string) => {
     setSemesters((prev) => prev.filter((s) => s.id !== semesterId));
+    if (!whatIfMode) setHasUnsavedChanges(true);
   };
 
   const toggleSemester = (semesterId: string) => {
@@ -510,7 +559,7 @@ export default function CGPAPage() {
             }
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-medium hover:shadow-lg hover:shadow-emerald-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isSaving ? "Saving..." : "Save Grades"}
+            {isSaving ? "Saving..." : hasUnsavedChanges && !whatIfMode ? "Save Grades *" : "Save Grades"}
           </button>
           <button
             onClick={() => setShowExportModal(true)}
@@ -541,9 +590,13 @@ export default function CGPAPage() {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            disabled={isExtracting}
-            title="Select 1 or multiple UMS transcript screenshots (up to 10)"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-sm font-medium hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50"
+            disabled={isExtracting || whatIfMode || Boolean(loadError) || isLoadingData}
+            title={
+              whatIfMode
+                ? "Exit What-If Mode to import UMS screenshots"
+                : "Select 1 or multiple UMS transcript screenshots (up to 10)"
+            }
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-sm font-medium hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isExtracting ? (
               <>
@@ -689,14 +742,19 @@ export default function CGPAPage() {
       <div className="space-y-4">
         {semesters.map((semester, si) => {
           const semGPA = getSemesterGPA(semester.courses);
-          const semCredits = semester.courses.reduce((sum, c) => sum + c.credits, 0);
+          const semCredits = Number(
+            semester.courses
+              .filter((c) => !isNonGpaGrade(c.grade) && c.credits > 0)
+              .reduce((sum, c) => sum + c.credits, 0)
+              .toFixed(2)
+          );
 
           return (
             <motion.div
               key={semester.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: si * 0.05 }}
+              transition={{ delay: Math.min(si * 0.04, 0.24) }}
               className="glass-card overflow-hidden"
             >
               <div className="w-full flex items-center justify-between p-3.5 sm:p-4 hover:bg-bg-card-hover/50 transition-colors gap-2">
@@ -750,7 +808,7 @@ export default function CGPAPage() {
                         <span className="col-span-5">Course</span>
                         <span className="col-span-2 text-center">Credits</span>
                         <span className="col-span-2 text-center">Grade</span>
-                        <span className="col-span-2 text-center">Points</span>
+                        <span className="col-span-2 text-center">Grade Pt</span>
                         <span className="col-span-1" />
                       </div>
 
@@ -843,14 +901,20 @@ export default function CGPAPage() {
                               </div>
                               <div className="sm:col-span-2 text-center">
                                 <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
-                                  Points
+                                  Grade Pt
                                 </span>
-                                <span
-                                  className="inline-block py-2 sm:py-0 text-sm font-semibold"
-                                  style={{ color: getGPAColor(course.gradePoint) }}
-                                >
-                                  {course.gradePoint.toFixed(2)}
-                                </span>
+                                {isNonGpaGrade(course.grade) ? (
+                                  <span className="inline-block py-2 sm:py-0 text-sm font-semibold text-text-muted">
+                                    —
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="inline-block py-2 sm:py-0 text-sm font-semibold"
+                                    style={{ color: getGPAColor(course.gradePoint) }}
+                                  >
+                                    {course.gradePoint.toFixed(2)}
+                                  </span>
+                                )}
                               </div>
                               <div className="hidden sm:block sm:col-span-1 text-center">
                                 <button
@@ -928,6 +992,9 @@ export default function CGPAPage() {
           className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Academic Grade Report"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             onClick={(e) => e.stopPropagation()}
@@ -992,7 +1059,7 @@ export default function CGPAPage() {
                             <th className="py-1 pr-2">Course Title</th>
                             <th className="py-1 px-1 text-center">Credits</th>
                             <th className="py-1 px-1 text-center">Grade</th>
-                            <th className="py-1 pl-1 text-right">Points</th>
+                            <th className="py-1 pl-1 text-right">Quality Pts</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/20">
@@ -1006,7 +1073,7 @@ export default function CGPAPage() {
                                 {c.grade}
                               </td>
                               <td className="py-1.5 pl-1 text-right font-mono text-accent">
-                                {(c.credits * c.gradePoint).toFixed(2)}
+                                {isNonGpaGrade(c.grade) ? "—" : (c.credits * c.gradePoint).toFixed(2)}
                               </td>
                             </tr>
                           ))}

@@ -20,6 +20,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getDhakaIsoDate } from "@/lib/timezone";
 
 type HubTab = "calendar" | "portals" | "contacts" | "campus";
 
@@ -153,7 +154,23 @@ const CAMPUS_FACILITIES = [
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+function nextCalendarDayCompact(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${next.getUTCFullYear()}${String(next.getUTCMonth() + 1).padStart(2, "0")}${String(
+    next.getUTCDate()
+  ).padStart(2, "0")}`;
+}
+
 function exportIcsCalendar(events: CalendarEventItem[], year: number) {
+  if (events.length === 0) {
+    toast.info("No matching calendar events to export.");
+    return;
+  }
+  const nowStamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -162,12 +179,15 @@ function exportIcsCalendar(events: CalendarEventItem[], year: number) {
   ];
   for (const ev of events) {
     const dt = ev.date.replace(/-/g, "");
+    const dtEnd = nextCalendarDayCompact(ev.date);
     lines.push(
       "BEGIN:VEVENT",
       `UID:${ev.id}@seu-companion.vercel.app`,
+      `DTSTAMP:${nowStamp}`,
       `DTSTART;VALUE=DATE:${dt}`,
+      `DTEND;VALUE=DATE:${dtEnd}`,
       `SUMMARY:[SEU ${ev.semester}] ${ev.title}`,
-      `DESCRIPTION:${ev.category} milestone for Southeast University (${ev.semester} ${year})`,
+      `DESCRIPTION:Estimated/indicative ${ev.category} milestone for Southeast University (${ev.semester} ${year}). Confirm exact date on UMS.`,
       "END:VEVENT"
     );
   }
@@ -181,7 +201,7 @@ function exportIcsCalendar(events: CalendarEventItem[], year: number) {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  toast.success(`Downloaded SEU ${year} calendar (.ics) for Google / Apple Calendar!`);
+  toast.success(`Downloaded ${events.length} SEU ${year} calendar event(s) (.ics)!`);
 }
 
 export function SeuHubClient() {
@@ -194,14 +214,12 @@ export function SeuHubClient() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   useEffect(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = now.getMonth();
-    const d = String(now.getDate()).padStart(2, "0");
+    const iso = getDhakaIsoDate();
+    const [y, m] = iso.split("-").map(Number);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setViewYear(y);
-    setViewMonth(m);
-    setTodayIso(`${y}-${String(m + 1).padStart(2, "0")}-${d}`);
+    setViewMonth(m - 1);
+    setTodayIso(iso);
   }, []);
 
   const allEvents = useMemo(() => buildTrimesterEvents(viewYear), [viewYear]);
@@ -259,6 +277,7 @@ export function SeuHubClient() {
     if (viewMonth === 0) {
       setViewYear((y) => y - 1);
       setViewMonth(11);
+      setSelectedDate(null);
     } else {
       setViewMonth((m) => m - 1);
     }
@@ -268,16 +287,18 @@ export function SeuHubClient() {
     if (viewMonth === 11) {
       setViewYear((y) => y + 1);
       setViewMonth(0);
+      setSelectedDate(null);
     } else {
       setViewMonth((m) => m + 1);
     }
   };
 
   const goToday = () => {
-    const now = new Date();
-    setViewYear(now.getFullYear());
-    setViewMonth(now.getMonth());
-    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const iso = getDhakaIsoDate();
+    const [y, m] = iso.split("-").map(Number);
+    setViewYear(y);
+    setViewMonth(m - 1);
+    setTodayIso(iso);
     setSelectedDate(iso);
   };
 
@@ -424,8 +445,9 @@ export function SeuHubClient() {
                 </div>
                 <button
                   type="button"
+                  disabled={filteredEvents.length === 0}
                   onClick={() => exportIcsCalendar(filteredEvents, viewYear)}
-                  className="inline-flex items-center gap-1 text-accent font-semibold hover:underline"
+                  className="inline-flex items-center gap-1 text-accent font-semibold hover:underline disabled:opacity-40 disabled:no-underline"
                 >
                   <Download className="w-3.5 h-3.5" /> Export .ics
                 </button>
@@ -493,14 +515,32 @@ export function SeuHubClient() {
                   ))}
                 </div>
                 <p className="text-[11px] text-text-muted">
-                  Standard SEU trimester dates for {viewYear}. Confirm term-specific circulars on
-                  UMS.
+                  Estimated / indicative SEU trimester milestones for {viewYear}. Always confirm
+                  exact circular dates on UMS.
                 </p>
               </div>
             </div>
           </div>
 
           {/* Full Milestone List */}
+          {filteredEvents.length === 0 ? (
+            <div className="glass-card p-8 text-center space-y-2.5">
+              <p className="text-sm font-semibold text-text-primary">No matching calendar milestones</p>
+              <p className="text-xs text-text-secondary">
+                Try clearing your search text or selecting All Terms.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setSemFilter("ALL");
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+              >
+                Clear Filter
+              </button>
+            </div>
+          ) : (
           <div className="grid sm:grid-cols-2 gap-3">
             {filteredEvents.map((m) => (
               <button
@@ -538,6 +578,7 @@ export function SeuHubClient() {
               </button>
             ))}
           </div>
+          )}
         </div>
       )}
 

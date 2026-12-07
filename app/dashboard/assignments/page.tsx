@@ -21,6 +21,19 @@ export default function AssignmentsPage() {
   const [newTask, setNewTask] = useState({ title: "", course: "", dueDateStr: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [modalError, setModalError] = useState("");
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowAddModal(false);
+        setModalError("");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showAddModal]);
 
   const fetchAssignments = async () => {
     try {
@@ -76,24 +89,26 @@ export default function AssignmentsPage() {
     }
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!newTask.title.trim() || !newTask.dueDateStr) {
-      setErrorMsg("Please enter a title and due date.");
+      setModalError("Please enter a title and due date.");
       return;
     }
-    setErrorMsg("");
+    setModalError("");
     setIsSubmitting(true);
     try {
       const res = await createAssignment(newTask);
       if (res.success) {
         setShowAddModal(false);
+        setModalError("");
         setNewTask({ title: "", course: "", dueDateStr: "" });
         void fetchAssignments();
       } else {
-        setErrorMsg(res.error || "Failed to create assignment");
+        setModalError(res.error || "Failed to create assignment");
       }
     } catch {
-      setErrorMsg("Network error while creating assignment");
+      setModalError("Network error while creating assignment");
     } finally {
       setIsSubmitting(false);
     }
@@ -119,7 +134,13 @@ export default function AssignmentsPage() {
           <h1 className="text-2xl font-bold">Assignments</h1>
           <p className="text-text-secondary text-sm mt-1">Track your deadlines</p>
         </div>
-        <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5">
+        <button
+          onClick={() => {
+            setModalError("");
+            setShowAddModal(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5"
+        >
           <Plus className="w-4 h-4" />Add Task
         </button>
       </div>
@@ -149,7 +170,7 @@ export default function AssignmentsPage() {
               </div>
               <div className="space-y-3">
                 {items.map((item, i) => (
-                  <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-card p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
+                  <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.24) }} className="glass-card p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
                     <h3 className="font-medium text-sm mb-1.5 pr-8 break-words">{item.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {item.course && (
@@ -179,33 +200,64 @@ export default function AssignmentsPage() {
       {/* Add Task Modal */}
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-bg-dark/80 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6">
+          <div
+            onClick={() => {
+              setShowAddModal(false);
+              setModalError("");
+            }}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-bg-dark/80 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="New Assignment"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6"
+            >
               <div className="flex items-center justify-between mb-5 sm:mb-6">
                 <h2 className="text-lg sm:text-xl font-bold">New Assignment</h2>
-                <button onClick={() => setShowAddModal(false)} aria-label="Close modal" className="p-2 hover:bg-bg-card-hover rounded-xl transition-all">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setModalError("");
+                  }}
+                  aria-label="Close modal"
+                  className="p-2 hover:bg-bg-card-hover rounded-xl transition-all"
+                >
                   <X className="w-5 h-5 text-text-muted" />
                 </button>
               </div>
-              <div className="space-y-4">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs"
+                >
+                  {modalError}
+                </div>
+              )}
+              <form onSubmit={handleCreate} className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-text-secondary mb-1.5">Title</label>
-                  <input type="text" value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. Lab Report 1" />
+                  <input type="text" maxLength={150} value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. Lab Report 1" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Course Code</label>
-                    <input type="text" value={newTask.course} onChange={(e) => setNewTask({ ...newTask, course: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. CSE 101" />
+                    <input type="text" maxLength={30} value={newTask.course} onChange={(e) => setNewTask({ ...newTask, course: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. CSE 101" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Due Date</label>
                     <input type="date" value={newTask.dueDateStr} onChange={(e) => setNewTask({ ...newTask, dueDateStr: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" />
                   </div>
                 </div>
-                <button onClick={handleCreate} disabled={isSubmitting} className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">
+                <button type="submit" disabled={isSubmitting} className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">
                   {isSubmitting ? "Saving..." : "Add Assignment"}
                 </button>
-              </div>
+              </form>
             </motion.div>
           </div>
         )}

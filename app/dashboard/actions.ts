@@ -2,7 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
-import { getDhakaNow } from "@/lib/timezone";
+import { getDhakaIsoDate, getDhakaNow } from "@/lib/timezone";
 import { calculateExactCGPA, calculateEarnedCredits } from "@/lib/constants";
 
 export async function getDashboardStats() {
@@ -13,29 +13,43 @@ export async function getDashboardStats() {
 
     // 1. Next Class (evaluated in Dhaka campus time, UTC+6)
     const { dayOfWeek: today, timeStr: nowTimeStr } = getDhakaNow();
+    const todayIso = getDhakaIsoDate();
 
-    const [nextClass, semesters, pendingTasks, forumPosts] = await Promise.all([
-      prisma.classSchedule.findFirst({
-        where: {
-          userId,
-          dayOfWeek: today,
-          startTime: { gt: nowTimeStr },
-        },
-        orderBy: { startTime: "asc" },
-      }),
-      prisma.semesterRecord.findMany({
-        where: { userId },
-        include: { courseGrades: true },
-        orderBy: { semesterNumber: "asc" },
-        take: 30,
-      }),
-      prisma.assignment.count({
-        where: { userId, status: { not: "DONE" } },
-      }),
-      prisma.post.count({
-        where: { userId },
-      }),
-    ]);
+    const [nextClass, semesters, pendingTasks, forumPosts, upcomingExams, upcomingAssignments] =
+      await Promise.all([
+        prisma.classSchedule.findFirst({
+          where: {
+            userId,
+            dayOfWeek: today,
+            startTime: { gt: nowTimeStr },
+          },
+          orderBy: { startTime: "asc" },
+        }),
+        prisma.semesterRecord.findMany({
+          where: { userId },
+          include: { courseGrades: true },
+          orderBy: { semesterNumber: "asc" },
+          take: 30,
+        }),
+        prisma.assignment.count({
+          where: { userId, status: { not: "DONE" } },
+        }),
+        prisma.post.count({
+          where: { userId },
+        }),
+        prisma.examSchedule.findMany({
+          where: { userId, date: { gte: todayIso } },
+          orderBy: [{ date: "asc" }, { startTime: "asc" }],
+          take: 3,
+          select: { id: true, courseCode: true, examType: true, date: true, startTime: true, room: true },
+        }),
+        prisma.assignment.findMany({
+          where: { userId, status: { not: "DONE" } },
+          orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+          take: 3,
+          select: { id: true, title: true, courseCode: true, dueDate: true, status: true },
+        }),
+      ]);
 
     const nextClassData = nextClass
       ? {
@@ -70,6 +84,14 @@ export async function getDashboardStats() {
         cgpa: cgpaData,
         pendingTasks,
         forumPosts,
+        upcomingExams,
+        upcomingAssignments: upcomingAssignments.map((a) => ({
+          id: a.id,
+          title: a.title,
+          courseCode: a.courseCode,
+          dueDate: a.dueDate ? a.dueDate.toISOString().slice(0, 10) : null,
+          status: a.status,
+        })),
       },
     };
   } catch (err) {

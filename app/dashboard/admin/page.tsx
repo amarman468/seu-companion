@@ -79,8 +79,13 @@ export default function AdminDashboardPage() {
   const [currentAdminId, setCurrentAdminId] = useState<string | undefined>();
   const [userSearch, setUserSearch] = useState("");
   const [selectedDept, setSelectedDept] = useState("ALL");
+  const [totalMatchedUsers, setTotalMatchedUsers] = useState<number | null>(null);
+  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [actionError, setActionError] = useState("");
+  const [busyModerationIds, setBusyModerationIds] = useState<Set<string>>(new Set());
+  const [busyUserIds, setBusyUserIds] = useState<Set<string>>(new Set());
+  const [busyBusIds, setBusyBusIds] = useState<Set<string>>(new Set());
 
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -92,6 +97,7 @@ export default function AdminDashboardPage() {
 
   const [announcementTitle, setAnnouncementTitle] = useState("");
   const [announcementContent, setAnnouncementContent] = useState("");
+  const [announcementEventDate, setAnnouncementEventDate] = useState("");
   const [announcementType, setAnnouncementType] = useState<"GENERAL" | "EVENT" | "URGENT">(
     "GENERAL"
   );
@@ -137,6 +143,9 @@ export default function AdminDashboardPage() {
         if (usersRes.success && usersRes.data) {
           setUsers(usersRes.data as StudentUser[]);
           setCurrentAdminId(usersRes.currentAdminId);
+          if (typeof usersRes.totalMatched === "number") {
+            setTotalMatchedUsers(usersRes.totalMatched);
+          }
         } else if (usersRes.error) {
           errors.push(usersRes.error);
         }
@@ -182,21 +191,98 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
+  // Server-side user search so admins can find any user even beyond the initial 200-row fetch
+  useEffect(() => {
+    if (isLoading) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setIsSearchingUsers(true);
+      try {
+        const res = await getAdminUsers({
+          pageSize: 200,
+          search: userSearch.trim() || undefined,
+          departmentCode: selectedDept !== "ALL" ? selectedDept : undefined,
+        });
+        if (!cancelled && res.success && res.data) {
+          setUsers(res.data as StudentUser[]);
+          if (typeof res.totalMatched === "number") {
+            setTotalMatchedUsers(res.totalMatched);
+          }
+        }
+      } catch {
+        // Retain current rows on transient search error
+      } finally {
+        if (!cancelled) setIsSearchingUsers(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [userSearch, selectedDept, isLoading]);
+
+  const refreshStats = async () => {
+    try {
+      const statsRes = await getAdminStats();
+      if (statsRes.success && statsRes.data) {
+        setStats({
+          totalUsers: statsRes.data.totalUsers,
+          activePosts: statsRes.data.activePosts,
+          activeDrivers: statsRes.data.activeDrivers,
+        });
+        setDeptShares(statsRes.data.departmentShares);
+        setActiveFleet(statsRes.data.activeFleet);
+      }
+    } catch {
+      // Non-fatal stats refresh error
+    }
+  };
+
   const handleModerationAction = async (id: string, action: "approved" | "rejected") => {
+    if (busyModerationIds.has(id)) return;
+    const targetItem = moderationItems.find((item) => item.id === id);
+    if (
+      action === "rejected" &&
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Permanently remove "${targetItem?.title || "this item"}"? This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
     setActionError("");
-    setModerationItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: action } : item))
-    );
-    const res = await moderateItem(id, action);
-    if (!res.success) {
-      setActionError(res.error || "Failed to moderate item");
-      setModerationItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status: "pending" } : item))
-      );
+    setBusyModerationIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await moderateItem(id, action);
+      if (res.success) {
+        if (action === "rejected") {
+          setModerationItems((prev) => prev.filter((item) => item.id !== id));
+        } else {
+          setModerationItems((prev) =>
+            prev.map((item) => (item.id === id ? { ...item, status: "approved" } : item))
+          );
+          if (targetItem?.type === "post") {
+            setStats((prev) => ({ ...prev, activePosts: prev.activePosts + 1 }));
+          }
+        }
+      } else {
+        setActionError(res.error || "Failed to moderate item");
+      }
+    } catch {
+      setActionError("Network error while applying moderation action.");
+    } finally {
+      setBusyModerationIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const handleToggleUserStatus = async (id: string) => {
+    if (busyUserIds.has(id)) return;
     const targetUser = users.find((user) => user.id === id);
     const targetBanned = targetUser?.status !== "BANNED";
     if (
@@ -207,21 +293,35 @@ export default function AdminDashboardPage() {
       return;
     }
     setActionError("");
-    const res = await toggleUserBan(id, targetBanned);
-    if (res.success) {
-      setUsers((prev) =>
-        prev.map((user) => {
-          if (user.id !== id) return user;
-          return { ...user, status: res.isBanned ? "BANNED" : "ACTIVE" };
-        })
-      );
-    } else {
-      setActionError(res.error || "Failed to update user status");
+    setBusyUserIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await toggleUserBan(id, targetBanned);
+      if (res.success) {
+        setUsers((prev) =>
+          prev.map((user) => {
+            if (user.id !== id) return user;
+            return { ...user, status: res.isBanned ? "BANNED" : "ACTIVE" };
+          })
+        );
+        if (targetBanned && targetUser?.role === "DRIVER") {
+          void refreshStats();
+        }
+      } else {
+        setActionError(res.error || "Failed to update user status");
+      }
+    } catch {
+      setActionError("Network error while updating user status.");
+    } finally {
+      setBusyUserIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const handleToggleUserRole = async (id: string, currentRole: "STUDENT" | "DRIVER" | "ADMIN") => {
-    if (currentRole === "ADMIN") return;
+    if (currentRole === "ADMIN" || busyUserIds.has(id)) return;
     const nextRole = currentRole === "DRIVER" ? "STUDENT" : "DRIVER";
     const targetUser = users.find((user) => user.id === id);
     if (
@@ -231,13 +331,27 @@ export default function AdminDashboardPage() {
       return;
     }
     setActionError("");
-    const res = await setUserRole(id, nextRole);
-    if (res.success && res.role) {
-      setUsers((prev) =>
-        prev.map((user) => (user.id === id ? { ...user, role: res.role as StudentUser["role"] } : user))
-      );
-    } else {
-      setActionError(res.error || "Failed to update user role");
+    setBusyUserIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await setUserRole(id, nextRole);
+      if (res.success && res.role) {
+        setUsers((prev) =>
+          prev.map((user) => (user.id === id ? { ...user, role: res.role as StudentUser["role"] } : user))
+        );
+        if (currentRole === "DRIVER") {
+          void refreshStats();
+        }
+      } else {
+        setActionError(res.error || "Failed to update user role");
+      }
+    } catch {
+      setActionError("Network error while updating user role.");
+    } finally {
+      setBusyUserIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -272,18 +386,31 @@ export default function AdminDashboardPage() {
   };
 
   const handleForceStopBus = async (sessionId: string) => {
+    if (busyBusIds.has(sessionId)) return;
     if (
       typeof window !== "undefined" &&
       !window.confirm("Force-stop this live bus GPS session?")
     ) {
       return;
     }
-    const res = await forceEndBusSession(sessionId);
-    if (res.success) {
-      setActiveFleet((prev) => prev.filter((f) => f.sessionId !== sessionId));
-      setStats((prev) => ({ ...prev, activeDrivers: Math.max(0, prev.activeDrivers - 1) }));
-    } else {
-      setActionError(res.error || "Failed to stop session");
+    setActionError("");
+    setBusyBusIds((prev) => new Set(prev).add(sessionId));
+    try {
+      const res = await forceEndBusSession(sessionId);
+      if (res.success) {
+        setActiveFleet((prev) => prev.filter((f) => f.sessionId !== sessionId));
+        setStats((prev) => ({ ...prev, activeDrivers: Math.max(0, prev.activeDrivers - 1) }));
+      } else {
+        setActionError(res.error || "Failed to stop session");
+      }
+    } catch {
+      setActionError("Network error while stopping bus session.");
+    } finally {
+      setBusyBusIds((prev) => {
+        const next = new Set(prev);
+        next.delete(sessionId);
+        return next;
+      });
     }
   };
 
@@ -296,7 +423,8 @@ export default function AdminDashboardPage() {
       const res = await createAnnouncement(
         announcementTitle,
         announcementContent,
-        announcementType
+        announcementType,
+        announcementType === "EVENT" && announcementEventDate ? announcementEventDate : undefined
       );
       if (res.success && res.data) {
         setAnnouncementsList((prev) => [
@@ -304,7 +432,7 @@ export default function AdminDashboardPage() {
             id: res.data.id,
             title: res.data.title,
             type: res.data.type,
-            date: "Just now",
+            date: res.data.eventDate || "Just now",
             target: "All Departments",
           },
           ...prev,
@@ -312,6 +440,7 @@ export default function AdminDashboardPage() {
 
         setAnnouncementTitle("");
         setAnnouncementContent("");
+        setAnnouncementEventDate("");
         setAnnouncementSuccess(true);
         window.setTimeout(() => setAnnouncementSuccess(false), 3000);
       } else {
@@ -522,18 +651,20 @@ export default function AdminDashboardPage() {
                         </div>
                         <div className="flex items-center gap-1 flex-shrink-0">
                           <button
+                            disabled={busyModerationIds.has(item.id)}
                             onClick={() => handleModerationAction(item.id, "approved")}
                             aria-label={`Approve ${item.title}`}
                             title="Approve"
-                            className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 transition-all"
+                            className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 transition-all disabled:opacity-40"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                           </button>
                           <button
+                            disabled={busyModerationIds.has(item.id)}
                             onClick={() => handleModerationAction(item.id, "rejected")}
                             aria-label={`Reject ${item.title}`}
                             title="Reject"
-                            className="p-1.5 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all"
+                            className="p-1.5 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all disabled:opacity-40"
                           >
                             <XCircle className="w-4 h-4" />
                           </button>
@@ -648,7 +779,7 @@ export default function AdminDashboardPage() {
                         {item.authorId})
                       </span>
                       <span>•</span>
-                      <span className="text-amber-400">Flag: {item.flagReason}</span>
+                      <span className="text-amber-700 dark:text-amber-400">Flag: {item.flagReason}</span>
                       <span>•</span>
                       <span>{item.date}</span>
                     </div>
@@ -656,15 +787,15 @@ export default function AdminDashboardPage() {
                     <div className="flex items-center gap-2 w-full sm:w-auto">
                       <button
                         onClick={() => handleModerationAction(item.id, "approved")}
-                        disabled={item.status === "approved"}
+                        disabled={item.status === "approved" || busyModerationIds.has(item.id)}
                         className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Approve
+                        {busyModerationIds.has(item.id) ? "Working..." : "Approve"}
                       </button>
                       <button
                         onClick={() => handleModerationAction(item.id, "rejected")}
-                        disabled={item.status === "rejected"}
+                        disabled={item.status === "rejected" || busyModerationIds.has(item.id)}
                         className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-danger/80 hover:bg-danger text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
                       >
                         <XCircle className="w-3.5 h-3.5" />
@@ -712,11 +843,20 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => setCreateDriverOpen((v) => !v)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-slate-950 text-sm font-semibold hover:bg-accent-glow transition-all flex-shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-md transition-all flex-shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               Create Driver
             </button>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-text-muted">
+            <span>
+              Showing {filteredUsers.length}
+              {totalMatchedUsers !== null ? ` of ${totalMatchedUsers}` : ""} user
+              {(totalMatchedUsers ?? filteredUsers.length) === 1 ? "" : "s"}
+            </span>
+            {isSearchingUsers && <span>Searching directory...</span>}
           </div>
 
           {driverCreatedMsg && (
@@ -783,7 +923,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={isCreatingDriver}
-                  className="px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold hover:bg-accent-glow disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:shadow-md disabled:opacity-50"
                 >
                   {isCreatingDriver ? "Creating..." : "Create Driver Account"}
                 </button>
@@ -848,14 +988,15 @@ export default function AdminDashboardPage() {
                         {!isProtected && (
                           <button
                             type="button"
+                            disabled={busyUserIds.has(user.id)}
                             onClick={() => handleToggleUserRole(user.id, user.role)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all disabled:opacity-40"
                           >
                             {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                           </button>
                         )}
                         <button
-                          disabled={isProtected}
+                          disabled={isProtected || busyUserIds.has(user.id)}
                           title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                           onClick={() => handleToggleUserStatus(user.id)}
                           className="px-3 py-1.5 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed"
@@ -938,14 +1079,15 @@ export default function AdminDashboardPage() {
                             {!isProtected && (
                               <button
                                 type="button"
+                                disabled={busyUserIds.has(user.id)}
                                 onClick={() => handleToggleUserRole(user.id, user.role)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all"
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all disabled:opacity-40"
                               >
                                 {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                               </button>
                             )}
                             <button
-                              disabled={isProtected}
+                              disabled={isProtected || busyUserIds.has(user.id)}
                               title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                               onClick={() => handleToggleUserStatus(user.id)}
                               className="px-2.5 py-1 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1027,6 +1169,20 @@ export default function AdminDashboardPage() {
                   ))}
                 </div>
               </div>
+
+              {announcementType === "EVENT" && (
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1">
+                    Event Date &amp; Time (BST — Optional)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={announcementEventDate}
+                    onChange={(e) => setAnnouncementEventDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-text-secondary mb-1">
@@ -1146,7 +1302,7 @@ export default function AdminDashboardPage() {
               <button
                 type="submit"
                 disabled={isSendingBusAlert}
-                className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent/90 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 {isSendingBusAlert ? "Broadcasting..." : "Broadcast Route Alert"}
@@ -1178,10 +1334,11 @@ export default function AdminDashboardPage() {
                       </p>
                     </div>
                     <button
+                      disabled={busyBusIds.has(b.sessionId)}
                       onClick={() => handleForceStopBus(b.sessionId)}
-                      className="self-start sm:self-auto px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-danger/15 hover:bg-danger text-danger hover:text-white text-xs font-semibold border border-danger/30 transition-all flex-shrink-0"
+                      className="self-start sm:self-auto px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-danger/15 hover:bg-danger text-danger hover:text-white text-xs font-semibold border border-danger/30 transition-all flex-shrink-0 disabled:opacity-40"
                     >
-                      End Session
+                      {busyBusIds.has(b.sessionId) ? "Stopping..." : "End Session"}
                     </button>
                   </div>
                 ))}

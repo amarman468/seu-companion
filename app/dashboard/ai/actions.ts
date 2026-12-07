@@ -9,7 +9,7 @@ import { z } from "zod";
 const MAX_QUIZ_ATTEMPTS_PER_USER = 100;
 
 const saveAttemptSchema = z.object({
-  courseCode: z.string().trim().max(30).optional(),
+  courseCode: z.string().trim().max(40).optional(),
   topic: z.string().trim().min(1).max(200),
   score: z.number().int().min(0).max(50),
   totalQuestions: z.number().int().min(1).max(50),

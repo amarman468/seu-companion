@@ -27,6 +27,23 @@ export function formatDhakaTime(date: Date): string {
   }).format(date);
 }
 
+export function getDhakaIsoDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const m = parts.find((p) => p.type === "month")?.value ?? "01";
+  const d = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${y}-${m}-${d}`;
+}
+
+export function getDhakaYear(now: Date = new Date()): number {
+  return Number.parseInt(getDhakaIsoDate(now).slice(0, 4), 10);
+}
+
 interface DhakaWallClock {
   dayOfWeek: number;
   hour: number;

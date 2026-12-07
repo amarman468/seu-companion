@@ -32,6 +32,7 @@ function mapAuthErrorCode(code: string | null): string {
       return "Your verification link has expired or is invalid.";
     case "rate_limited":
       return "Too many login attempts. Please wait a few minutes and try again.";
+    case "credentials":
     case "CredentialsSignin":
       return "Invalid email or password.";
     default:
@@ -39,16 +40,31 @@ function mapAuthErrorCode(code: string | null): string {
   }
 }
 
+function getSafeCallbackUrl(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return null;
+  }
+  if (trimmed.startsWith("/login") || trimmed.startsWith("/register")) {
+    return null;
+  }
+  return trimmed;
+}
+
 function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const searchParams = useSearchParams();
-  const urlError = mapAuthErrorCode(searchParams.get("error"));
+  const urlError = mapAuthErrorCode(searchParams.get("code") || searchParams.get("error"));
+  const justRegistered = searchParams.get("registered") === "1";
+  const safeCallbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
+  const [dismissedUrlError, setDismissedUrlError] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
 
-  const displayedError = error || urlError;
+  const displayedError = error || (dismissedUrlError ? "" : urlError);
 
   useEffect(() => {
     getAuthProviders()
@@ -60,6 +76,7 @@ function LoginForm() {
     e.preventDefault();
     setIsLoading(true);
     setError("");
+    setDismissedUrlError(true);
 
     const formData = new FormData(e.currentTarget);
     const email = (formData.get("email") as string)?.trim().toLowerCase();
@@ -72,11 +89,16 @@ function LoginForm() {
         redirect: false,
       });
 
-      if (res?.error) {
-        setError(mapAuthErrorCode(res.code || "CredentialsSignin"));
+      if (!res || res.error || !res.ok) {
+        setError(mapAuthErrorCode(res?.code || res?.error || "CredentialsSignin"));
       } else {
         const session = await getSession();
-        router.push(getHomePathForRole(session?.user?.role));
+        const role = session?.user?.role;
+        const destination =
+          role === "DRIVER"
+            ? getHomePathForRole("DRIVER")
+            : safeCallbackUrl || getHomePathForRole(role);
+        router.push(destination);
         router.refresh();
       }
     } catch {
@@ -87,7 +109,7 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+    <main className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -left-[10%] w-[500px] h-[500px] rounded-full bg-primary/10 blur-[128px]" />
         <div className="absolute -bottom-[20%] -right-[10%] w-[400px] h-[400px] rounded-full bg-accent/8 blur-[128px]" />
@@ -108,12 +130,22 @@ function LoginForm() {
               SEU <span className="gradient-text">Companion</span>
             </span>
           </Link>
-          <p className="text-text-secondary text-sm mt-3">
-            Welcome back! Sign in to continue.
+          <h1 className="text-lg font-bold text-text-primary mt-3">Sign in to SEU Companion</h1>
+          <p className="text-text-secondary text-sm mt-1">
+            Welcome back! Sign in to continue to your cloud workspace.
           </p>
         </div>
 
         <div className="glass-card p-5 sm:p-8">
+          {justRegistered && !displayedError && (
+            <div
+              role="status"
+              className="mb-4 p-3 rounded-lg bg-success/10 border border-success/25 text-success text-sm text-center"
+            >
+              Account created successfully! Please sign in with your email and password.
+            </div>
+          )}
+
           {displayedError && (
             <div
               role="alert"
@@ -127,7 +159,7 @@ function LoginForm() {
             <>
               <button
                 type="button"
-                onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+                onClick={() => signIn("google", { callbackUrl: safeCallbackUrl || "/dashboard" })}
                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-primary text-sm font-medium transition-all mb-4"
               >
                 Continue with Google
@@ -154,6 +186,7 @@ function LoginForm() {
                   id="email"
                   name="email"
                   type="email"
+                  autoComplete="email"
                   required
                   placeholder="you@seu.edu.bd"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -174,6 +207,7 @@ function LoginForm() {
                   id="password"
                   name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   required
                   placeholder="••••••••"
                   className="w-full pl-10 pr-12 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -220,7 +254,7 @@ function LoginForm() {
           </Link>
         </p>
       </motion.div>
-    </div>
+    </main>
   );
 }
 

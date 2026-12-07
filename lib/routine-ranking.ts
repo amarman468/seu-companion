@@ -237,7 +237,25 @@ export function rankRoutines(courses: ParsedCourse[], prefs: PlannerPreferences,
     });
   }
 
-  let combos = generateAllConflictFreeRoutines(pool, maxGenerate);
+  // Soft constraint: time preference pre-filter so large catalogs don't starve matching slots at maxGenerate
+  let combos: ParsedSection[][] = [];
+  if (prefs.timePreference !== "any") {
+    const timePool = pool.map((c) => {
+      if (c.sections.some((s) => s.isLocked)) return c;
+      const matching = c.sections.filter((s) => sectionFitsTime(s, prefs.timePreference));
+      return matching.length ? { ...c, sections: matching } : c;
+    });
+    const allCoursesHaveTimeMatch = timePool.every((c) =>
+      c.sections.some((s) => sectionFitsTime(s, prefs.timePreference))
+    );
+    if (allCoursesHaveTimeMatch) {
+      combos = generateAllConflictFreeRoutines(timePool, maxGenerate);
+    }
+  }
+
+  if (combos.length === 0) {
+    combos = generateAllConflictFreeRoutines(pool, maxGenerate);
+  }
   if (combos.length === 0 && hasFavs) {
     notices.push("Your favourite faculty can't all fit together, so other faculty are included.");
     combos = generateAllConflictFreeRoutines(dayFiltered, maxGenerate);

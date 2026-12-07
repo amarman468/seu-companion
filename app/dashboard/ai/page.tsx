@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { Suspense, useState, useRef, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -55,6 +56,7 @@ const SUGGESTIONS = [
 
 const MAX_CLIENT_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 const MAX_CHAT_MESSAGE_CHARS = 7800;
+const MAX_TOTAL_HISTORY_CHARS = 30_000;
 const ALLOWED_ATTACHMENT_MIMES = new Set([
   "image/jpeg",
   "image/png",
@@ -63,7 +65,27 @@ const ALLOWED_ATTACHMENT_MIMES = new Set([
   "application/pdf",
 ]);
 
-export default function AIAssistantPage() {
+function trimHistoryToBudget(history: Message[]): Array<{ role: "user" | "assistant"; content: string }> {
+  const result: Array<{ role: "user" | "assistant"; content: string }> = [];
+  let totalChars = 0;
+
+  for (let i = history.length - 1; i >= 0; i--) {
+    const raw = history[i].content.slice(0, MAX_CHAT_MESSAGE_CHARS);
+    if (result.length === 0) {
+      result.push({ role: history[i].role, content: raw.slice(0, MAX_TOTAL_HISTORY_CHARS) });
+      totalChars = result[0].content.length;
+      continue;
+    }
+    if (totalChars + raw.length > MAX_TOTAL_HISTORY_CHARS) break;
+    result.push({ role: history[i].role, content: raw });
+    totalChars += raw.length;
+  }
+
+  return result.reverse();
+}
+
+function AIAssistantContent() {
+  const searchParams = useSearchParams();
   const [studioMode, setStudioMode] = useState<"chat" | "quiz">("chat");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -85,21 +107,22 @@ export default function AIAssistantPage() {
   const [initialQuizCode, setInitialQuizCode] = useState("");
   const [initialQuizTopic, setInitialQuizTopic] = useState("");
 
+  const tabParam = searchParams.get("tab");
+  const codeParam = searchParams.get("code")?.trim() || "";
+  const topicParam = searchParams.get("topic")?.trim() || "";
+
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get("tab");
-      const code = params.get("code")?.trim() || "";
-      const topic = params.get("topic")?.trim() || "";
-      if (tab === "quiz" || code || topic) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (tab === "quiz") setStudioMode("quiz");
-        if (code) setInitialQuizCode(code);
-        if (topic) setInitialQuizTopic(topic);
-      }
-    } catch {
-      // Ignore URL parsing issues
+    if (tabParam === "quiz" || codeParam || topicParam) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (tabParam === "quiz" || codeParam || topicParam) setStudioMode("quiz");
+      if (codeParam) setInitialQuizCode(codeParam);
+      if (topicParam) setInitialQuizTopic(topicParam);
+    } else if (tabParam === "chat") {
+      setStudioMode("chat");
     }
+  }, [tabParam, codeParam, topicParam]);
+
+  useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -182,11 +205,8 @@ export default function AIAssistantPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fileBase64: userMessage.attachment?.base64,
-          // Truncate historical turns to server schema cap so a long assistant reply never causes permanent 400 lockout
-          messages: nextHistory.map((m) => ({
-            role: m.role,
-            content: m.content.slice(0, MAX_CHAT_MESSAGE_CHARS),
-          })),
+          // Trim oldest turns so total payload always stays under the server 32k character cap
+          messages: trimHistoryToBudget(nextHistory),
         }),
       });
 
@@ -261,7 +281,7 @@ export default function AIAssistantPage() {
     <div
       className={`max-w-4xl mx-auto ${
         studioMode === "chat"
-          ? "h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-7rem)] min-h-[380px] flex flex-col"
+          ? "h-[calc(100dvh-11.5rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)] min-h-[360px] flex flex-col"
           : "space-y-4 pb-8"
       }`}
     >
@@ -283,7 +303,7 @@ export default function AIAssistantPage() {
               onClick={() => setStudioMode("chat")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                 studioMode === "chat"
-                  ? "bg-accent text-slate-950"
+                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
                   : "text-text-secondary hover:text-text-primary"
               }`}
             >
@@ -294,7 +314,7 @@ export default function AIAssistantPage() {
               onClick={() => setStudioMode("quiz")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                 studioMode === "quiz"
-                  ? "bg-accent text-slate-950"
+                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
                   : "text-text-secondary hover:text-text-primary"
               }`}
             >
@@ -391,32 +411,55 @@ export default function AIAssistantPage() {
                     </div>
                   )}
                   {message.content && (
-                    <div
-                      className={`text-sm whitespace-pre-wrap break-words overflow-x-auto leading-relaxed max-w-none ${
-                        message.isError ? "text-danger" : "text-text-primary"
-                      }`}
-                    >
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        disallowedElements={["img"]}
-                        unwrapDisallowed
-                        components={{
-                          a: ({ href, children }) => (
-                            <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">
-                              {children}
-                            </a>
-                          ),
-                          p: ({ children }) => <p className="my-2 leading-6">{children}</p>,
-                          ul: ({ children }) => <ul className="my-2 list-disc pl-5">{children}</ul>,
-                          ol: ({ children }) => <ol className="my-2 list-decimal pl-5">{children}</ol>,
-                          li: ({ children }) => <li className="my-1">{children}</li>,
-                          code: ({ children }) => <code className="rounded bg-bg-dark px-1 py-0.5 font-mono text-xs">{children}</code>,
-                          pre: ({ children }) => <pre className="my-3 overflow-x-auto rounded-xl bg-bg-dark p-3">{children}</pre>,
-                        }}
-                      >
+                    message.role === "user" ? (
+                      <div className="text-sm whitespace-pre-wrap break-words leading-relaxed text-text-primary">
                         {message.content}
-                      </ReactMarkdown>
-                    </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={`text-sm break-words overflow-x-auto leading-relaxed max-w-none space-y-2 ${
+                          message.isError ? "text-danger" : "text-text-primary"
+                        }`}
+                      >
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          disallowedElements={["img"]}
+                          unwrapDisallowed
+                          components={{
+                            a: ({ href, children }) => (
+                              <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">
+                                {children}
+                              </a>
+                            ),
+                            h1: ({ children }) => <h1 className="text-base font-bold mt-3 mb-1.5 text-text-primary">{children}</h1>,
+                            h2: ({ children }) => <h2 className="text-sm font-bold mt-3 mb-1 text-text-primary">{children}</h2>,
+                            h3: ({ children }) => <h3 className="text-sm font-semibold mt-2.5 mb-1 text-text-primary">{children}</h3>,
+                            p: ({ children }) => <p className="my-1.5 leading-6">{children}</p>,
+                            ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
+                            ol: ({ children }) => <ol className="my-2 list-decimal pl-5 space-y-1">{children}</ol>,
+                            li: ({ children }) => <li className="leading-6">{children}</li>,
+                            blockquote: ({ children }) => (
+                              <blockquote className="my-2 border-l-2 border-accent/60 pl-3 text-text-secondary italic">
+                                {children}
+                              </blockquote>
+                            ),
+                            table: ({ children }) => (
+                              <div className="my-2.5 overflow-x-auto rounded-lg border border-border">
+                                <table className="w-full text-xs text-left border-collapse">{children}</table>
+                              </div>
+                            ),
+                            thead: ({ children }) => <thead className="bg-bg-dark/60 text-text-secondary">{children}</thead>,
+                            th: ({ children }) => <th className="px-2.5 py-1.5 font-semibold border-b border-border">{children}</th>,
+                            td: ({ children }) => <td className="px-2.5 py-1.5 border-b border-border/50 align-top">{children}</td>,
+                            hr: () => <hr className="my-3 border-border" />,
+                            code: ({ children }) => <code className="rounded bg-bg-dark px-1 py-0.5 font-mono text-xs">{children}</code>,
+                            pre: ({ children }) => <pre className="my-2.5 overflow-x-auto rounded-xl bg-bg-dark p-3">{children}</pre>,
+                          }}
+                        >
+                          {message.content}
+                        </ReactMarkdown>
+                      </div>
+                    )
                   )}
                   {message.role === "assistant" && !message.isError && (
                     <div className="mt-1 sm:mt-2 flex items-center gap-2">
@@ -543,7 +586,7 @@ export default function AIAssistantPage() {
             onClick={() => handleSend()}
             disabled={(!input.trim() && !attachment) || isLoading}
             aria-label="Send message"
-            className="p-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 hover:shadow-lg hover:shadow-accent/25 transition-all disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
+            className="p-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:shadow-lg hover:shadow-amber-500/25 transition-all disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
           >
             <Send className="w-5 h-5" />
           </button>
@@ -552,5 +595,19 @@ export default function AIAssistantPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function AIAssistantPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-4xl mx-auto py-12 text-center text-sm text-text-muted">
+          Loading AI Study Studio...
+        </div>
+      }
+    >
+      <AIAssistantContent />
+    </Suspense>
   );
 }

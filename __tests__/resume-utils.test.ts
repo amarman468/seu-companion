@@ -32,6 +32,14 @@ describe("resume-utils", () => {
     expect(cleaned.achievements).toEqual(["ICPC"]);
     expect(hasResumeContent(cleaned)).toBe(true);
     expect(hasResumeContent(EMPTY_RESUME)).toBe(false);
+    expect(hasResumeContent({ ...EMPTY_RESUME, softSkills: "Leadership" })).toBe(true);
+    expect(hasResumeContent({ ...EMPTY_RESUME, languages: "Bengali, English" })).toBe(true);
+    expect(
+      hasResumeContent({
+        ...EMPTY_RESUME,
+        links: [{ id: "l-0", platform: "GitHub", url: "https://github.com/student" }],
+      })
+    ).toBe(true);
   });
 
   it("reorders array items cleanly within bounds", () => {

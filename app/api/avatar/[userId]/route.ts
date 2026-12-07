@@ -6,7 +6,6 @@ import { requireAuthenticatedUser } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { z } from "zod";
 
-const ALLOWED_AVATAR_HOSTS = new Set(["lh3.googleusercontent.com"]);
 const PRIVATE_AVATAR_KEY_RE = /^private:avatars\/[a-zA-Z0-9._-]+$/;
 const userIdSchema = z.string().cuid();
 
@@ -14,7 +13,11 @@ function isAllowedRemoteAvatar(rawUrl: string): boolean {
   if (isAllowedVercelBlobUrl(rawUrl)) return true;
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" && ALLOWED_AVATAR_HOSTS.has(parsed.hostname);
+    if (parsed.protocol !== "https:") return false;
+    return (
+      parsed.hostname === "lh3.googleusercontent.com" ||
+      /^lh[3-6]\.googleusercontent\.com$/i.test(parsed.hostname)
+    );
   } catch {
     return false;
   }
@@ -42,6 +45,11 @@ export async function GET(
     const parsedId = userIdSchema.safeParse(userId);
     if (!parsedId.success) {
       return new NextResponse("Invalid user ID", { status: 400 });
+    }
+
+    // Enforce strict object-level ownership: users (including DRIVER) may only read their own avatar unless ADMIN
+    if (guard.user.id !== parsedId.data && guard.user.role !== "ADMIN") {
+      return new NextResponse("Forbidden", { status: 403 });
     }
 
     const user = await prisma.user.findUnique({

@@ -100,6 +100,7 @@ export function FloatingAIWidget() {
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const openRef = useRef(open);
   const idRef = useRef(0);
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
@@ -110,12 +111,22 @@ export function FloatingAIWidget() {
   const isDashboard = pathname.startsWith("/dashboard");
 
   useEffect(() => {
+    openRef.current = open;
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasUnread(false);
       endRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [open, messages]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     return () => {
@@ -165,7 +176,15 @@ export function FloatingAIWidget() {
       content: trimmed,
     };
     const assistantId = `w-${idRef.current++}`;
-    const nextHistory = [...messages, userMsg].slice(-16);
+    const rawHistory = [...messages, userMsg]
+      .slice(-16)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 7800) }));
+    // Keep total history payload safely under the 32,000-char API ceiling
+    let totalChars = rawHistory.reduce((sum, m) => sum + m.content.length, 0);
+    while (rawHistory.length > 1 && totalChars > 30_000) {
+      const removed = rawHistory.shift();
+      totalChars -= removed?.content.length ?? 0;
+    }
 
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: "assistant", content: "" }]);
     if (!text) setInput("");
@@ -181,10 +200,7 @@ export function FloatingAIWidget() {
         signal: controller.signal,
         body: JSON.stringify({
           stream: true,
-          messages: nextHistory.map((m) => ({
-            role: m.role,
-            content: m.content.slice(0, 7800),
-          })),
+          messages: rawHistory,
         }),
       });
 
@@ -245,7 +261,7 @@ export function FloatingAIWidget() {
         );
       }
 
-      if (!open) setHasUnread(true);
+      if (!openRef.current) setHasUnread(true);
     } catch (err) {
       if ((err as Error)?.name === "AbortError") {
         setMessages((prev) =>
@@ -270,7 +286,7 @@ export function FloatingAIWidget() {
 
   return (
     <div
-      className={`no-print fixed right-4 sm:right-5 z-40 ${
+      className={`no-print fixed right-4 sm:right-5 ${open ? "z-[60]" : "z-40"} ${
         isDashboard
           ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5"
           : "bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
@@ -279,11 +295,17 @@ export function FloatingAIWidget() {
       <AnimatePresence>
         {open && (
           <motion.div
+            role="dialog"
+            aria-label="SEU AI Assistant chat"
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.18 }}
-            className="mb-3 w-[calc(100vw-2rem)] sm:w-[390px] h-[510px] max-h-[calc(100dvh-9rem)] rounded-2xl bg-bg-card border border-border shadow-2xl flex flex-col overflow-hidden"
+            className={`mb-3 w-[calc(100vw-2rem)] sm:w-[390px] h-[510px] rounded-2xl bg-bg-card border border-border shadow-2xl flex flex-col overflow-hidden ${
+              isDashboard
+                ? "max-h-[calc(100dvh-13.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:max-h-[calc(100dvh-7rem)]"
+                : "max-h-[calc(100dvh-10rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))]"
+            }`}
           >
             {/* Header */}
             <div className="px-4 py-3 border-b border-border bg-bg-sidebar/95 flex items-center justify-between gap-2">
@@ -437,6 +459,7 @@ export function FloatingAIWidget() {
               <textarea
                 ref={textareaRef}
                 rows={1}
+                aria-label="Ask SEU AI a question"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -463,7 +486,7 @@ export function FloatingAIWidget() {
                   type="submit"
                   disabled={!input.trim()}
                   aria-label="Send message"
-                  className="p-2 rounded-xl bg-accent text-slate-950 disabled:opacity-40 hover:opacity-90 transition-opacity flex-shrink-0"
+                  className="p-2 rounded-xl bg-amber-400 text-slate-950 disabled:opacity-40 hover:opacity-90 transition-opacity flex-shrink-0"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -476,6 +499,7 @@ export function FloatingAIWidget() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         aria-label={open ? "Close SEU AI Assistant" : "Open SEU AI Assistant"}
         className="relative w-13 h-13 rounded-full bg-gradient-to-br from-primary-light to-amber-500 text-white shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform flex items-center justify-center ml-auto"
       >

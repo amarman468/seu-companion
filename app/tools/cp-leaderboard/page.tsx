@@ -15,6 +15,7 @@ export default async function CpLeaderboardPage() {
         initialEntries={res.data}
         initialLastSyncedAt={res.lastSyncedAt}
         initialStale={res.stale}
+        initialError={res.error ?? null}
       />
     </>
   );

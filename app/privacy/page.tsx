@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { SITE_URL } from "@/lib/constants";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Privacy Policy",
-  description: "How SEU Companion protects student data, local calculations, and voluntary community profiles.",
-  alternates: { canonical: "/privacy" },
-  openGraph: { url: `${SITE_URL}/privacy` },
-};
+  description:
+    "How SEU Companion protects student data, local-first calculators, cloud dashboard studios, and voluntary community profiles.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
@@ -24,20 +24,23 @@ export default function PrivacyPage() {
           <section className="space-y-1.5">
             <h2 className="text-base font-bold text-text-primary">1. Local-First Public Tools</h2>
             <p>
-              Our public calculators and document generators (CGPA, Attendance, Tuition, Marks
-              Tracker, Cover Page Generator, ATS Resume Builder, Exam Routine, and CSE Curriculum
-              checklist) store your inputs locally in your browser&apos;s{" "}
+              Our unsigned public calculators and document tools (CGPA, Attendance, Tuition, Marks
+              Tracker, Cover Page Generator, and CSE Curriculum checklist) store your inputs locally
+              in your browser&apos;s{" "}
               <code className="font-mono text-xs">localStorage</code>. We do not collect or transmit
-              your resume, cover page, or calculator entries to our servers.
+              your cover page or public calculator entries to our servers.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">2. Optional Cloud Accounts</h2>
+            <h2 className="text-base font-bold text-text-primary">2. Optional Cloud Accounts &amp; Studios</h2>
             <p>
               When you choose to create a free account, we store your name, email, hashed password
-              (bcrypt), optional SEU student ID/department/batch, and the schedules, grades, quiz
-              attempts, or posts you explicitly save. Passwords are never stored in plaintext.
+              (bcrypt), optional SEU student ID/department/batch, and the content you explicitly
+              save in your Cloud Dashboard—including your Class Routine, Cloud Exam Routine, Cloud
+              ATS Resume, CGPA transcript records, quiz attempts, assignments, and forum posts.
+              Passwords are never stored in plaintext, and you can reset or delete saved resume and
+              exam records directly from their studios at any time.
             </p>
           </section>
 
@@ -45,18 +48,20 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-text-primary">3. Blood Donor Phone Protection</h2>
             <p>
               Voluntary blood donor phone numbers are never embedded in public HTML responses.
-              Numbers remain masked server-side and are only disclosed after passing a rate-limited,
-              server-signed human verification check. Donors may update availability or opt out and
-              permanently delete their donor profile at any time.
+              Numbers remain masked server-side, cannot be revealed while a donor marks themselves
+              unavailable, and are only disclosed after passing a rate-limited, server-signed human
+              verification check. Donors may update availability or opt out and permanently delete
+              their donor profile at any time.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">4. AI Study Assistant &amp; Uploads</h2>
+            <h2 className="text-base font-bold text-text-primary">4. AI Study Assistant, Resume Polish &amp; OCR Uploads</h2>
             <p>
-              Prompts and optional PDF/image attachments submitted to the AI Study Studio or OCR
-              extractors are processed strictly to generate your response and are not permanently
-              stored on disk.
+              Prompts, resume text submitted to the AI Resume Polisher, and optional PDF/image
+              screenshots uploaded to the AI Study Studio or UMS/Exam OCR extractors are transmitted
+              to our configured AI provider strictly to generate your response and are not
+              permanently stored as raw image or document files on disk.
             </p>
           </section>
 

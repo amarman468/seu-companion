@@ -8,7 +8,7 @@ export default async function ProfilePage() {
   const session = await auth();
 
   if (!session?.user?.id) {
-    redirect("/login");
+    redirect("/login?callbackUrl=%2Fdashboard%2Fprofile");
   }
 
   // Fetch safe user profile fields from DB (never serialize passwordHash to client)
@@ -33,8 +33,12 @@ export default async function ProfilePage() {
     },
   });
 
-  if (!user || user.isBanned) {
-    redirect("/login");
+  if (!user) {
+    redirect("/login?callbackUrl=%2Fdashboard%2Fprofile");
+  }
+
+  if (user.isBanned) {
+    redirect("/login?error=AccountSuspended");
   }
 
   if (user.role === "DRIVER") {

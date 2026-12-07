@@ -29,15 +29,23 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { downloadExamRoutinePdf, downloadExamRoutinePng } from "@/lib/pdf-export";
+import {
+  downloadExamRoutinePdf,
+  downloadExamRoutinePng,
+  hasUnsupportedPdfChars,
+} from "@/lib/pdf-export";
 import {
   buildExamIcs,
   detectExamConflicts,
+  isValidIsoDate,
+  normalizeClockTo24h,
   normalizeCourseRoot,
   parseBulkExamText,
+  timeToMinutes,
   type ExamItem,
   type ExamType,
 } from "@/lib/exam-utils";
+import { getDhakaIsoDate } from "@/lib/timezone";
 import { getClasses } from "@/app/dashboard/routine/actions";
 import {
   clearAllExamSchedules,
@@ -123,8 +131,20 @@ const EMPTY_FORM: Omit<ExamItem, "id"> = {
   notes: "",
 };
 
-export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamItem[] }) {
+function formatRoomLabel(room: string): string {
+  const cleaned = (room || "TBA").trim();
+  return /^room\s+/i.test(cleaned) ? cleaned : `Room ${cleaned}`;
+}
+
+export function ExamRoutineStudioClient({
+  initialExams,
+  initialError = null,
+}: {
+  initialExams: ExamItem[];
+  initialError?: string | null;
+}) {
   const [exams, setExams] = useState<ExamItem[]>(initialExams);
+  const [loadError] = useState<string | null>(initialError);
   const [filterInput, setFilterInput] = useState("");
   const [courseChips, setCourseChips] = useState<string[]>([]);
   const [statusTab, setStatusTab] = useState<"all" | "upcoming" | "midterm" | "final" | "done">(
@@ -155,8 +175,27 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
   const [importingRoutine, setImportingRoutine] = useState(false);
   const [routineCourseRoots, setRoutineCourseRoots] = useState<string[]>([]);
   const [legacyCount, setLegacyCount] = useState(0);
+  const [migratingLegacy, setMigratingLegacy] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+
+  useEffect(() => {
+    if (!modalOpen && !confirmClearOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModalOpen(false);
+        setConfirmClearOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modalOpen, confirmClearOpen]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -324,14 +363,22 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
   };
 
   const handleDelete = async (ex: ExamItem) => {
-    const prev = exams;
     setExams((list) => list.filter((x) => x.id !== ex.id));
-    const res = await deleteExamSchedule(ex.id);
-    if (res.error) {
-      setExams(prev);
-      toast.error(res.error);
-    } else {
-      toast.info(`Removed ${ex.courseCode}`);
+    try {
+      const res = await deleteExamSchedule(ex.id);
+      if (res.error) {
+        setExams((list) =>
+          list.some((x) => x.id === ex.id) ? list : [...list, ex]
+        );
+        toast.error(res.error);
+      } else {
+        toast.info(`Removed ${ex.courseCode}`);
+      }
+    } catch {
+      setExams((list) =>
+        list.some((x) => x.id === ex.id) ? list : [...list, ex]
+      );
+      toast.error("Network error while removing exam.");
     }
   };
 
@@ -377,7 +424,12 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            failedFiles.push(`${file.name}: ${data.error || "OCR error"}`);
+            const msg = data.error || "OCR error";
+            failedFiles.push(`${file.name}: ${msg}`);
+            if (res.status === 429 || res.status === 503) {
+              toast.error(msg);
+              break;
+            }
           } else if (Array.isArray(data.exams)) {
             collected.push(...data.exams);
           }
@@ -442,13 +494,12 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
       return;
     }
     const rootSet = new Set(routineCourseRoots);
-    let hits = 0;
+    const hits = stagedExams.filter((s) => rootSet.has(normalizeCourseRoot(s.courseCode))).length;
     setStagedExams((prev) =>
-      prev.map((s) => {
-        const match = rootSet.has(normalizeCourseRoot(s.courseCode));
-        if (match) hits++;
-        return { ...s, selected: match };
-      })
+      prev.map((s) => ({
+        ...s,
+        selected: rootSet.has(normalizeCourseRoot(s.courseCode)),
+      }))
     );
     toast.success(`Selected ${hits} exam${hits === 1 ? "" : "s"} matching your Class Routine.`);
   };
@@ -457,16 +508,16 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
     const picked = stagedExams
       .filter((s) => s.selected)
       .map((s) => ({
-        courseCode: s.courseCode,
-        courseTitle: s.courseTitle,
+        courseCode: s.courseCode.slice(0, 40),
+        courseTitle: s.courseTitle.slice(0, 140),
         examType: s.examType,
         date: s.date,
         startTime: s.startTime,
         endTime: s.endTime,
-        room: s.room,
-        seatNumber: s.seatNumber,
-        faculty: s.faculty,
-        notes: s.notes,
+        room: s.room.slice(0, 60),
+        seatNumber: s.seatNumber.slice(0, 40),
+        faculty: s.faculty.slice(0, 80),
+        notes: s.notes.slice(0, 500),
       }));
     if (picked.length === 0) {
       toast.error("Select at least one extracted exam row to import.");
@@ -474,19 +525,44 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
     }
     setImportingStaged(true);
     try {
-      const res = await importExamSchedules(picked);
-      if (res.error) {
-        toast.error(res.error);
-      } else if (res.data) {
-        setExams(res.data);
+      let totalAdded = 0;
+      let totalDupes = 0;
+      let totalCapped = 0;
+      let latestExams: ExamItem[] | null = null;
+      let batchErr: string | null = null;
+
+      for (let i = 0; i < picked.length; i += 100) {
+        const res = await importExamSchedules(picked.slice(i, i + 100));
+        if (res.error) {
+          batchErr = res.error;
+          break;
+        }
+        totalAdded += res.added ?? 0;
+        totalDupes += res.skippedDuplicates ?? 0;
+        totalCapped += res.skippedLimit ?? 0;
+        if (res.data) latestExams = res.data;
+        if (totalCapped > 0) break;
+      }
+
+      if (latestExams) {
+        setExams(latestExams);
+      }
+      if (batchErr) {
+        toast.error(batchErr);
+      } else {
         setStagedExams([]);
         setStagedFilter("");
+        const notes: string[] = [];
+        if (totalDupes > 0) notes.push(`${totalDupes} duplicate${totalDupes === 1 ? "" : "s"} skipped`);
+        if (totalCapped > 0) notes.push(`${totalCapped} skipped at 100-exam limit`);
         toast.success(
-          `Imported ${res.added} exam${res.added === 1 ? "" : "s"} to cloud${
-            res.skipped ? ` (${res.skipped} duplicate${res.skipped === 1 ? "" : "s"} skipped)` : ""
+          `Imported ${totalAdded} exam${totalAdded === 1 ? "" : "s"} to cloud${
+            notes.length ? ` (${notes.join(", ")})` : ""
           }!`
         );
       }
+    } catch {
+      toast.error("Network error while importing exams.");
     } finally {
       setImportingStaged(false);
     }
@@ -524,29 +600,31 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
         { code: string; name: string; teacher: string; room: string }
       >();
       for (const c of res.data) {
-        const code = (c.courseCode || c.courseName).trim().toUpperCase();
-        if (!unique.has(code)) {
+        const code = (c.courseCode || c.courseName).trim().toUpperCase().slice(0, 40);
+        if (code && !unique.has(code)) {
           unique.set(code, {
             code,
-            name: c.courseName,
-            teacher: c.teacher || "TBA",
-            room: c.room || "TBA",
+            name: (c.courseName || code).slice(0, 140),
+            teacher: (c.teacher || "TBA").slice(0, 80),
+            room: (c.room || "TBA").slice(0, 60),
           });
         }
       }
-      const base = new Date();
+      const [y, mo, dy] = getDhakaIsoDate().split("-").map(Number);
+      const dhakaBaseMs = Date.UTC(y, mo - 1, dy);
       let offset = 7;
       const staged: StagedExam[] = [];
       for (const u of unique.values()) {
-        const d = new Date(base.getTime() + offset * 86400000);
+        const d = new Date(dhakaBaseMs + offset * 86400000);
         offset += 2;
+        const isoDate = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
         staged.push({
           tempId: `rt-${Date.now()}-${offset}`,
           selected: true,
           courseCode: u.code,
           courseTitle: u.name,
           examType: "Final",
-          date: d.toISOString().slice(0, 10),
+          date: isoDate,
           startTime: "09:00",
           endTime: "11:00",
           room: u.room,
@@ -567,6 +645,8 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
   };
 
   const handleMigrateLegacyLocal = async () => {
+    if (migratingLegacy) return;
+    setMigratingLegacy(true);
     try {
       const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) return;
@@ -574,19 +654,27 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
       if (!Array.isArray(parsed)) return;
       const rows = parsed
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
-        .map((x) => ({
-          courseCode: typeof x.courseCode === "string" ? x.courseCode.toUpperCase() : "",
-          courseTitle: typeof x.courseTitle === "string" ? x.courseTitle : "",
-          examType: "Final" as const,
-          date: typeof x.date === "string" ? x.date : "",
-          startTime: typeof x.startTime === "string" ? x.startTime : "09:00",
-          endTime: typeof x.endTime === "string" ? x.endTime : "11:00",
-          room: typeof x.room === "string" ? x.room : "TBA",
-          seatNumber: "",
-          faculty: typeof x.faculty === "string" ? x.faculty : "TBA",
-          notes: "",
-        }))
-        .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Boolean(r.courseCode));
+        .map((x) => {
+          const st = normalizeClockTo24h(typeof x.startTime === "string" ? x.startTime : "09:00", "09:00");
+          let et = normalizeClockTo24h(typeof x.endTime === "string" ? x.endTime : "11:00", "11:00");
+          if (timeToMinutes(et) <= timeToMinutes(st)) {
+            et = st >= "23:00" ? "23:55" : "11:00";
+          }
+          return {
+            courseCode: (typeof x.courseCode === "string" ? x.courseCode.trim().toUpperCase() : "").slice(0, 40),
+            courseTitle: (typeof x.courseTitle === "string" ? x.courseTitle.trim() : "").slice(0, 140),
+            examType: "Final" as const,
+            date: typeof x.date === "string" ? x.date.trim() : "",
+            startTime: st,
+            endTime: et,
+            room: (typeof x.room === "string" ? x.room.trim() : "TBA").slice(0, 60) || "TBA",
+            seatNumber: "",
+            faculty: (typeof x.faculty === "string" ? x.faculty.trim() : "TBA").slice(0, 80) || "TBA",
+            notes: "",
+          };
+        })
+        .filter((r) => isValidIsoDate(r.date) && Boolean(r.courseCode) && r.endTime > r.startTime)
+        .slice(0, 100);
 
       if (rows.length === 0) {
         localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -605,6 +693,8 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
       }
     } catch {
       toast.error("Could not migrate old local exams.");
+    } finally {
+      setMigratingLegacy(false);
     }
   };
 
@@ -631,8 +721,15 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
   const handleExportPdf = async () => {
     setExportingPdf(true);
     try {
+      const hasUnicode = hasUnsupportedPdfChars(
+        filteredFlat.flatMap((ex) => [ex.courseCode, ex.courseTitle, ex.room, ex.seatNumber, ex.faculty])
+      );
       await downloadExamRoutinePdf(filteredFlat, "SEU Personal Exam Routine");
-      toast.success("Downloaded vector A4 exam PDF!");
+      if (hasUnicode) {
+        toast.info("PDF downloaded — for Bengali/Unicode text, use Print -> Save as PDF.");
+      } else {
+        toast.success("Downloaded vector A4 exam PDF!");
+      }
     } catch {
       toast.error("PDF export failed — try Print.");
     } finally {
@@ -641,13 +738,21 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
   };
 
   const handleConfirmClearAll = async () => {
-    const res = await clearAllExamSchedules();
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      setExams([]);
-      setConfirmClearOpen(false);
-      toast.info("Cleared all saved exams.");
+    if (clearingAll) return;
+    setClearingAll(true);
+    try {
+      const res = await clearAllExamSchedules();
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        setExams([]);
+        setConfirmClearOpen(false);
+        toast.info("Cleared all saved exams.");
+      }
+    } catch {
+      toast.error("Network error while clearing exams.");
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -661,6 +766,17 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
           SEU Companion
         </p>
       </div>
+
+      {/* DB Load Error Banner */}
+      {loadError && (
+        <div
+          role="alert"
+          className="no-print glass-card p-3.5 border-danger/35 bg-danger/10 text-xs text-danger flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+          <span>{loadError} Refresh the page to reload your saved cloud exams.</span>
+        </div>
+      )}
 
       {/* Header */}
       <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -786,7 +902,7 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
                 {nextUpcomingExam.endTime}
               </span>
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-accent" /> Room {nextUpcomingExam.room}
+                <MapPin className="w-3.5 h-3.5 text-accent" /> {formatRoomLabel(nextUpcomingExam.room)}
               </span>
               {nextUpcomingExam.seatNumber && (
                 <span className="inline-flex items-center gap-1">
@@ -1255,7 +1371,7 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
                             </span>
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="w-3.5 h-3.5 text-accent" />
-                              Room {ex.room}
+                              {formatRoomLabel(ex.room)}
                             </span>
                             {ex.seatNumber && (
                               <span className="inline-flex items-center gap-1 font-mono">
@@ -1299,6 +1415,9 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
       {/* Add / Edit Exam Modal */}
       {modalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId ? "Edit Exam Slot" : "Add Exam Slot"}
           className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setModalOpen(false)}
         >
@@ -1392,7 +1511,7 @@ export function ExamRoutineStudioClient({ initialExams }: { initialExams: ExamIt
               </label>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <label className="block">
                 <span className="text-xs text-text-muted">Room</span>
                 <input

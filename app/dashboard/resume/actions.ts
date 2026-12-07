@@ -79,6 +79,10 @@ export async function saveStudentResume(input: {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
 
+  if (!input || typeof input !== "object") {
+    return { error: "Invalid resume payload." };
+  }
+
   const rl = await checkPersistentRateLimit(`resume-save:${guard.user.id}`, {
     maxRequests: 90,
     windowSeconds: 3600,
@@ -118,6 +122,14 @@ export async function saveStudentResume(input: {
 export async function resetStudentResume(): Promise<{ success?: boolean; error?: string }> {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+
+  const rl = await checkPersistentRateLimit(`resume-reset:${guard.user.id}`, {
+    maxRequests: 20,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) {
+    return { error: "Too many reset requests. Please try again later." };
+  }
 
   try {
     await prisma.studentResume.deleteMany({

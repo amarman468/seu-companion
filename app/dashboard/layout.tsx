@@ -77,7 +77,7 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pendingTasks, setPendingTasks] = useState(0);
@@ -85,6 +85,12 @@ export default function DashboardLayout({
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const isDriverRole = userRole === "DRIVER";
   const isDriverPortal = isDriverPortalPath(pathname);
+
+  // Reset avatar fallback flag whenever the user uploads a new avatar URL
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAvatarFailed(false);
+  }, [session?.user?.image]);
 
   // Client-side safety net: keep DRIVER accounts strictly on the Driver Portal
   useEffect(() => {
@@ -178,38 +184,40 @@ export default function DashboardLayout({
     };
   }, [session?.user?.id, isDriverPortal, isDriverRole]);
 
-  // Locked-down minimal shell for DRIVER accounts (no student nav, no links to other pages)
-  if (isDriverRole) {
+  // Locked-down minimal shell for DRIVER accounts (and while hydrating on Driver Portal to avoid flashing student nav)
+  if (isDriverRole || (isDriverPortal && status === "loading")) {
     return (
       <div className="min-h-dvh flex flex-col bg-bg-dark">
-        <header className="h-14 pt-safe flex items-center justify-between gap-3 px-4 border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
-              <Bus className="w-4 h-4 text-white" />
-            </div>
-            <span className="text-sm font-bold text-text-primary truncate">
-              SEU <span className="gradient-text">Driver Portal</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5 flex-shrink-0">
-            {session?.user?.name && (
-              <span className="hidden sm:inline text-xs text-text-secondary truncate max-w-[160px]">
-                {session.user.name}
+        <header className="no-print pt-safe border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
+          <div className="h-14 flex items-center justify-between gap-3 px-4">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
+                <Bus className="w-4 h-4 text-white" />
+              </div>
+              <span className="text-sm font-bold text-text-primary truncate">
+                SEU <span className="gradient-text">Driver Portal</span>
               </span>
-            )}
-            <button
-              type="button"
-              onClick={async () => {
-                clearDriverSessionStorage();
-                await signOut({ redirect: false });
-                router.replace("/login");
-                router.refresh();
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-danger hover:bg-danger/10 px-3 py-1.5 rounded-lg border border-border transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
+            </div>
+            <div className="flex items-center gap-2.5 flex-shrink-0">
+              {session?.user?.name && (
+                <span className="hidden sm:inline text-xs text-text-secondary truncate max-w-[160px]">
+                  {session.user.name}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  clearDriverSessionStorage();
+                  await signOut({ redirect: false });
+                  router.replace("/login");
+                  router.refresh();
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-danger hover:bg-danger/10 px-3 py-1.5 rounded-lg border border-border transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            </div>
           </div>
         </header>
         <main className="flex-1 min-w-0 p-4 sm:p-6 pb-safe">
@@ -234,13 +242,13 @@ export default function DashboardLayout({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden"
+            className="no-print fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden"
           />
         )}
       </AnimatePresence>
 
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe ${
+        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe ${
           collapsed ? "lg:w-[72px]" : "lg:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -356,8 +364,9 @@ export default function DashboardLayout({
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 flex flex-col min-h-dvh">
-        <header className="h-14 sm:h-16 pt-safe flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
+      <div className="flex-1 min-w-0 flex flex-col min-h-dvh print:block print:min-h-0">
+        <header className="no-print pt-safe border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
+          <div className="h-14 sm:h-16 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -424,10 +433,11 @@ export default function DashboardLayout({
               </div>
             </Link>
           </div>
+          </div>
         </header>
 
         <main
-          className={`flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 ${
+          className={`flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 print:p-0 ${
             isDriverPortal ? "pb-6" : "pb-24 lg:pb-6"
           }`}
         >
@@ -438,7 +448,7 @@ export default function DashboardLayout({
         {!isDriverPortal && (
           <nav
             aria-label="Mobile primary navigation"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe"
+            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe"
           >
             <div className="grid grid-cols-5 h-16 px-1">
               {mobileQuickTabs.map((tab) => {

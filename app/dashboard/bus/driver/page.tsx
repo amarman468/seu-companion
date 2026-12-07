@@ -79,7 +79,9 @@ function clearSavedDriverStorage() {
 }
 
 export default function DriverPortal() {
-  const [step, setStep] = useState<"timeCheck" | "route" | "photo" | "broadcasting">("timeCheck");
+  const [step, setStep] = useState<"timeCheck" | "closed" | "route" | "photo" | "broadcasting">(
+    "timeCheck"
+  );
 
   const [routeId, setRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
   const [sessionId, setSessionId] = useState("");
@@ -124,7 +126,8 @@ export default function DriverPortal() {
       setDriverToken("");
       setPhoto(null);
       setLastBroadcast(null);
-      setStep("route");
+      const { hour } = getDhakaNow();
+      setStep(hour < 6 || hour >= 23 ? "closed" : "route");
     },
     []
   );
@@ -174,10 +177,13 @@ export default function DriverPortal() {
               setLastBroadcast(new Date());
             } else if (res.error) {
               setError(res.error);
-              if (
-                res.error.toLowerCase().includes("inactive") ||
-                res.error.toLowerCase().includes("unauthorized") ||
-                res.error.toLowerCase().includes("only available")
+              const lowerErr = res.error.toLowerCase();
+              if (lowerErr.includes("only available")) {
+                // Operating hours cutoff: end the DB session cleanly so it doesn't stay active
+                await stopBroadcasting(activeSessionId, activeToken, false);
+              } else if (
+                lowerErr.includes("inactive") ||
+                lowerErr.includes("unauthorized")
               ) {
                 await stopBroadcasting(activeSessionId, activeToken, true);
               }
@@ -216,6 +222,7 @@ export default function DriverPortal() {
         if (currentHour < 6 || currentHour >= 23) {
           if (!cancelled) {
             setError("The Driver Portal is only accessible between 6:00 AM and 11:00 PM (BST).");
+            setStep("closed");
           }
           return;
         }
@@ -366,9 +373,20 @@ export default function DriverPortal() {
   if (step === "timeCheck") {
     return (
       <div className="max-w-md mx-auto mt-4 sm:mt-10 p-5 sm:p-6 glass-card text-center">
-        <Bus className="w-12 h-12 text-info mx-auto mb-4 opacity-50" />
+        <Bus className="w-12 h-12 text-info mx-auto mb-4 opacity-50 animate-pulse" />
         <h1 className="text-xl font-bold">Checking Access...</h1>
-        {error && <p className="text-danger text-sm mt-4 font-semibold">{error}</p>}
+      </div>
+    );
+  }
+
+  if (step === "closed") {
+    return (
+      <div className="max-w-md mx-auto mt-4 sm:mt-10 p-5 sm:p-6 glass-card text-center space-y-3">
+        <Bus className="w-12 h-12 text-accent mx-auto opacity-80" />
+        <h1 className="text-xl font-bold">Portal Closed</h1>
+        <p className="text-sm text-text-secondary">
+          {error || "The Driver Portal is only accessible between 6:00 AM and 11:00 PM (BST)."}
+        </p>
       </div>
     );
   }

@@ -20,7 +20,9 @@ import {
   calculateExactCGPA,
   calculateEarnedCredits,
 } from "@/lib/constants";
-import { getDhakaNow } from "@/lib/timezone";
+import { getDhakaNow, getDhakaIsoDate } from "@/lib/timezone";
+import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
+import { hasUnsupportedPdfChars } from "@/lib/pdf-export";
 
 describe("Driver HMAC Authentication", () => {
   const prevSecret = process.env.DRIVER_TOKEN_SECRET;
@@ -203,27 +205,65 @@ describe("Persistent Rate Limiter & Client IP Resolution", () => {
     expect(failedClosed.success).toBe(false);
   });
 
-  it("resolves client IP on both Vercel and non-Vercel hosts and ignores untrusted cf-connecting-ip", () => {
+  it("resolves client IP safely on Vercel and self-hosted deploys without implicit x-real-ip spoofing", () => {
     const h = new Headers({
       "x-vercel-forwarded-for": "1.2.3.4, 5.6.7.8",
+      "x-forwarded-for": "10.0.0.1, 203.0.113.42",
       "cf-connecting-ip": "8.8.8.8",
       "x-real-ip": "9.9.9.9",
     });
 
     const prevVercel = process.env.VERCEL;
     const prevCf = process.env.TRUST_CLOUDFLARE;
+    const prevProxyHeader = process.env.TRUST_PROXY_IP_HEADER;
+
     process.env.VERCEL = "1";
     expect(resolveClientIp(h)).toBe("5.6.7.8");
 
     delete process.env.VERCEL;
     delete process.env.TRUST_CLOUDFLARE;
+    delete process.env.TRUST_PROXY_IP_HEADER;
+    // Without TRUST_PROXY_IP_HEADER, spoofable x-real-ip is ignored in favor of rightmost x-forwarded-for
+    expect(resolveClientIp(h)).toBe("203.0.113.42");
+
+    process.env.TRUST_PROXY_IP_HEADER = "x-real-ip";
     expect(resolveClientIp(h)).toBe("9.9.9.9");
 
+    delete process.env.TRUST_PROXY_IP_HEADER;
     process.env.TRUST_CLOUDFLARE = "1";
     expect(resolveClientIp(h)).toBe("8.8.8.8");
 
     if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
+    else delete process.env.VERCEL;
     if (prevCf !== undefined) process.env.TRUST_CLOUDFLARE = prevCf;
     else delete process.env.TRUST_CLOUDFLARE;
+    if (prevProxyHeader !== undefined) process.env.TRUST_PROXY_IP_HEADER = prevProxyHeader;
+    else delete process.env.TRUST_PROXY_IP_HEADER;
+  });
+
+  it("extracts Gemini candidate text while skipping thinking parts and trims GEMINI_MODEL", () => {
+    const prevModel = process.env.GEMINI_MODEL;
+    process.env.GEMINI_MODEL = "  gemini-3.5-flash-lite \n ";
+    expect(getGeminiModel()).toBe("gemini-3.5-flash-lite");
+    if (prevModel !== undefined) process.env.GEMINI_MODEL = prevModel;
+    else delete process.env.GEMINI_MODEL;
+
+    const payload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              { thought: true, text: "Internal reasoning chain..." },
+              { text: '{"exams":[' },
+              { text: "]}" },
+            ],
+          },
+        },
+      ],
+    };
+    expect(extractGeminiCandidateText(payload)).toBe('{"exams":[]}');
+    expect(hasUnsupportedPdfChars(["Southeast University — CSE"])).toBe(false);
+    expect(hasUnsupportedPdfChars(["সাউথইস্ট বিশ্ববিদ্যালয়"])).toBe(true);
+    expect(getDhakaIsoDate(new Date("2026-12-03T20:30:00.000Z"))).toBe("2026-12-04");
   });
 });

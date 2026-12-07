@@ -9,34 +9,42 @@
   --surface-sidebar: #131d2b;
   --ink-primary: #e2e8f0;
   --ink-secondary: #94a3b8;
-  --ink-muted: #64748b;
-  --line-border: rgba(148, 163, 184, 0.12);
-  --line-border-hover: rgba(148, 163, 184, 0.25);
+  --ink-muted: #8b9cb5;
+  --line-border: rgba(148, 163, 184, 0.14);
+  --line-border-hover: rgba(148, 163, 184, 0.28);
   --glass-card-bg: linear-gradient(135deg, rgba(26, 35, 50, 0.8), rgba(15, 23, 36, 0.6));
   --glass-card-bg-hover: linear-gradient(135deg, rgba(26, 35, 50, 0.9), rgba(15, 23, 36, 0.7));
   --brand-accent: #f59e0b;
   --brand-accent-glow: #fbbf24;
   --gradient-text-start: #f59e0b;
   --gradient-text-end: #fbbf24;
+  --status-success: #4ade80;
+  --status-danger: #f87171;
+  --status-warning: #fbbf24;
+  --status-info: #60a5fa;
 }
 
 :root.light {
   --surface-dark: #f8fafc;
   --surface-card: #ffffff;
   --surface-card-hover: #f1f5f9;
-  --surface-glass: rgba(255, 255, 255, 0.85);
+  --surface-glass: rgba(255, 255, 255, 0.88);
   --surface-sidebar: #ffffff;
   --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
   --line-border: rgba(15, 23, 42, 0.12);
   --line-border-hover: rgba(15, 23, 42, 0.24);
   --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.94));
   --glass-card-bg-hover: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(241, 245, 249, 0.98));
-  --brand-accent: #d97706;
-  --brand-accent-glow: #b45309;
-  --gradient-text-start: #b45309;
-  --gradient-text-end: #d97706;
+  --brand-accent: #b45309;
+  --brand-accent-glow: #92400e;
+  --gradient-text-start: #92400e;
+  --gradient-text-end: #b45309;
+  --status-success: #15803d;
+  --status-danger: #b91c1c;
+  --status-warning: #b45309;
+  --status-info: #1d4ed8;
 }
 
 @theme inline {
@@ -58,11 +66,11 @@
   --color-text-secondary: var(--ink-secondary);
   --color-text-muted: var(--ink-muted);
 
-  /* Status */
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
-  --color-warning: #d97706;
-  --color-info: #2563eb;
+  /* Theme-adaptive Status */
+  --color-success: var(--status-success);
+  --color-danger: var(--status-danger);
+  --color-warning: var(--status-warning);
+  --color-info: var(--status-info);
 
   /* Borders */
   --color-border: var(--line-border);
@@ -73,19 +81,20 @@
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Base styles */
-html {
-  scroll-behavior: smooth;
-  overflow-x: clip;
-  -webkit-text-size-adjust: 100%;
-}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
 
-body {
-  background-color: var(--color-bg-dark);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
-  overflow-x: clip;
-  -webkit-tap-highlight-color: transparent;
+  body {
+    background-color: var(--color-bg-dark);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 /* Smooth theme view-transition */
@@ -137,38 +146,40 @@ body {
   background: var(--color-accent);
 }
 
-/* Glass effect utility */
-.glass {
-  background: var(--color-bg-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--color-border);
-}
-
-.glass-card {
-  background: var(--glass-card-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .glass-card:hover {
-    border-color: var(--color-border-hover);
-    background: var(--glass-card-bg-hover);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
+@layer components {
+  /* Glass effect utility (layered so Tailwind v4 border-* / bg-* utilities take precedence) */
+  .glass {
+    background: var(--color-bg-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--color-border);
   }
-}
 
-/* Gradient text */
-.gradient-text {
-  background: linear-gradient(135deg, var(--gradient-text-start), var(--gradient-text-end));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  .glass-card {
+    background: var(--glass-card-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .glass-card:hover {
+      border-color: var(--color-border-hover);
+      background: var(--glass-card-bg-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
+    }
+  }
+
+  /* Gradient text */
+  .gradient-text {
+    background: linear-gradient(135deg, var(--gradient-text-start), var(--gradient-text-end));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
 }
 
 /* Print / Save as PDF rules */
@@ -192,7 +203,7 @@ body {
     margin: 10mm;
   }
 
-  /* Default crisp white ink-saving print for Exam Routine & general pages */
+  /* Crisp white ink-saving print tokens for dark & light mode users alike */
   :root,
   :root.light {
     --surface-dark: #ffffff;
@@ -204,6 +215,12 @@ body {
     --ink-muted: #475569;
     --line-border: #cbd5e1;
     --glass-card-bg: #ffffff;
+    --brand-accent: #b45309;
+    --brand-accent-glow: #92400e;
+    --status-success: #15803d;
+    --status-danger: #b91c1c;
+    --status-warning: #b45309;
+    --status-info: #1d4ed8;
   }
 
   body {
@@ -216,12 +233,14 @@ body {
   aside,
   nav,
   footer,
-  .no-print {
+  .no-print,
+  [data-sonner-toaster] {
     display: none !important;
   }
 
-  /* Only hide top-level page headers, never semantic <header> inside printable sheets */
+  /* Hide top-level app chrome headers, never semantic <header> inside printable sheets */
   body > div > header,
+  body > div > div > header,
   main > header.no-print {
     display: none !important;
   }
@@ -232,7 +251,7 @@ body {
     max-width: 100% !important;
   }
 
-  /* Advising Landscape Print */
+  /* Advising Landscape Print — crisp white ink-saving paper */
   body:has(.advising-print-area) {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -244,8 +263,22 @@ body {
     width: 100% !important;
     max-width: none !important;
     grid-column: 1 / -1 !important;
-    border: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
     box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .advising-print-area * {
+    background-color: transparent !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .advising-print-area th,
+  .advising-print-area td {
+    position: static !important;
   }
 
   .advising-print-area .overflow-x-auto {
@@ -292,9 +325,10 @@ body {
     color: #0f172a !important;
   }
 
-  /* Clean A4 vector print for Cover Page Generator & ATS Resume Builder */
+  /* Clean A4 vector print for Cover Page Generator & ATS Resume Builder (never overrides .no-print) */
   body:has(.a4-print-sheet),
-  body:has(.a4-print-sheet) > div,
+  body:has(.a4-print-sheet) > div:not(.no-print),
+  body:has(.a4-print-sheet) > div:not(.no-print) > div:not(.no-print),
   body:has(.a4-print-sheet) main {
     background: #ffffff !important;
     color: #000000 !important;

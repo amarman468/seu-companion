@@ -67,10 +67,10 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
   {
     slug: "course-catalog",
     path: "/tools/course-catalog",
-    title: "SEU CSE Course Catalog (111+ Courses, Prerequisites & Topics)",
+    title: "SEU CSE Course Catalog (80+ Courses, Prerequisites & Topics)",
     shortTitle: "Course Catalog",
     description:
-      "Search 111+ Southeast University CSE core and elective courses with credits, prerequisite chains, full syllabus topics, and 1-click AI quiz practice.",
+      "Search 80+ Southeast University CSE core and elective courses with credits, prerequisite chains, full syllabus topics, and 1-click AI quiz practice.",
     keywords: ["SEU course catalog", "Southeast University CSE courses", "SEU prerequisites", "CSE syllabus"],
     category: "Academics",
   },
@@ -101,7 +101,7 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
     title: "SEU Quick Hub — Interactive Academic Calendar, Portals & Contacts",
     shortTitle: "SEU Quick Hub",
     description:
-      "Interactive monthly Southeast University academic calendar with .ics export, official UMS/LMS/Library links, Tejgaon permanent campus info, and department contacts.",
+      "Interactive monthly Southeast University academic calendar with .ics export, official UMS/Library/Portal links, Tejgaon permanent campus info, and department contacts.",
     keywords: ["SEU academic calendar", "SEU UMS portal", "Southeast University contacts", "SEU Tejgaon campus"],
     category: "Campus & Community",
   },
@@ -127,32 +127,58 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
   },
 ];
 
+const DEFAULT_OG_IMAGES = [
+  {
+    url: "/opengraph-image",
+    width: 1200,
+    height: 630,
+    alt: "SEU Companion — Free All-in-One Student Hub for Southeast University",
+  },
+];
+
+export function buildPageMetadata(opts: {
+  title: string;
+  description: string;
+  path: string;
+  keywords?: string[];
+  absoluteTitle?: boolean;
+}): Metadata {
+  const canonicalUrl = opts.path === "/" ? SITE_URL : `${SITE_URL}${opts.path}`;
+  const ogTitle = opts.absoluteTitle ? opts.title : `${opts.title} | SEU Companion`;
+  return {
+    title: opts.absoluteTitle ? { absolute: opts.title } : opts.title,
+    description: opts.description,
+    ...(opts.keywords ? { keywords: opts.keywords } : {}),
+    alternates: { canonical: opts.path },
+    openGraph: {
+      title: ogTitle,
+      description: opts.description,
+      url: canonicalUrl,
+      siteName: "SEU Companion",
+      locale: "en_US",
+      type: "website",
+      images: DEFAULT_OG_IMAGES,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: ogTitle,
+      description: opts.description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
+
 export function buildToolMetadata(slug: string): Metadata {
   const tool = PUBLIC_TOOLS.find((t) => t.slug === slug);
   if (!tool) {
     return { title: "SEU Student Tools" };
   }
-  const canonicalUrl = `${SITE_URL}${tool.path}`;
-  return {
+  return buildPageMetadata({
     title: tool.title,
     description: tool.description,
+    path: tool.path,
     keywords: tool.keywords,
-    alternates: {
-      canonical: tool.path,
-    },
-    openGraph: {
-      title: `${tool.title} | SEU Companion`,
-      description: tool.description,
-      url: canonicalUrl,
-      siteName: "SEU Companion",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: `${tool.title} | SEU Companion`,
-      description: tool.description,
-    },
-  };
+  });
 }
 
 export function buildToolJsonLd(slug: string) {

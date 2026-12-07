@@ -250,8 +250,8 @@ void inorder(Node* root) {
 
 Regarding **"${safeSnippet || "your question"}"**:
 
-1. **SEU Tools:** Check our free student tools at \`/tools\` (CGPA, Attendance, Tuition, Marks, Cover Page, Resume, Course Catalog, Curriculum, Bus Routes, and Exam Routine).
-2. **Study Studio:** Sign in at \`/dashboard/ai\` to upload lecture slides/PDFs and generate graded Smart Quizzes.
+1. **SEU Tools:** Check our 11 free instant student tools at \`/tools\` (CGPA, Attendance, Tuition, Marks, Cover Page PDF, Course Catalog, Curriculum, Bus Routes, SEU Hub, Blood Donors, and CP Leaderboard).
+2. **Cloud Studios:** Sign in free for the **AI Study Studio** (\`/dashboard/ai\`), **Exam Routine + AI Screenshot Parser** (\`/dashboard/exams\`), **ATS Resume Studio** (\`/dashboard/resume\`), and **Advising Clash Solver** (\`/dashboard/advising\`).
 
 *(Live Gemini AI is temporarily busy—showing offline SEU guidance.)*`;
 }
@@ -427,7 +427,7 @@ export async function POST(req: NextRequest) {
           };
         });
 
-        const geminiModel = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+        const geminiModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
         // Real-time SSE streaming path (used by FloatingAIWidget for instant token streaming)
         if (wantsStream && !validatedAttachment) {
@@ -440,8 +440,8 @@ export async function POST(req: NextRequest) {
           const encoder = new TextEncoder();
           const sseStream = new ReadableStream({
             async start(controller) {
+              let emittedAny = false;
               try {
-                let emittedAny = false;
                 for await (const chunk of streamResult) {
                   const text = chunk.text;
                   if (text) {
@@ -462,10 +462,11 @@ export async function POST(req: NextRequest) {
                 controller.close();
               } catch (streamErr) {
                 console.error("Gemini streaming error:", streamErr);
+                const fallbackChunk = emittedAny
+                  ? "\n\n*(Stream interrupted.)*"
+                  : buildFallbackReply(userPrompt);
                 controller.enqueue(
-                  encoder.encode(
-                    `data: ${JSON.stringify({ chunk: "\n\n*(Stream interrupted.)*" })}\n\n`
-                  )
+                  encoder.encode(`data: ${JSON.stringify({ chunk: fallbackChunk })}\n\n`)
                 );
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
                 controller.close();

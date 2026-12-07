@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { getStudentResume } from "./actions";
 import { EMPTY_RESUME } from "@/lib/resume-utils";
 import { ResumeStudioClient } from "./ResumeStudioClient";
@@ -12,6 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default async function DashboardResumePage() {
+  const guard = await requireStudentOrAdmin();
+  if (!guard.ok) {
+    redirect(guard.status === 403 ? "/login?error=AccountSuspended" : "/login?callbackUrl=/dashboard/resume");
+  }
+
   const res = await getStudentResume();
   const initial = res.data ?? {
     exists: false,
@@ -26,6 +33,7 @@ export default async function DashboardResumePage() {
       initialTemplate={initial.template}
       initialExists={initial.exists}
       initialUpdatedAt={initial.updatedAt}
+      initialError={res.error ?? null}
     />
   );
 }

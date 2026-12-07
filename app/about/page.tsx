@@ -3,15 +3,14 @@ import Link from "next/link";
 import { GraduationCap, ShieldCheck, Sparkles, Heart, ArrowRight } from "lucide-react";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { SITE_URL } from "@/lib/constants";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "About SEU Companion",
   description:
     "Learn about SEU Companion — the 100% free, student-built academic & campus platform for Southeast University (SEU), Dhaka.",
-  alternates: { canonical: "/about" },
-  openGraph: { url: `${SITE_URL}/about` },
-};
+  path: "/about",
+});
 
 export default function AboutPage() {
   return (

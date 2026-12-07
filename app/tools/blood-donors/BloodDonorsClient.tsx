@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import {
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { getDhakaIsoDate } from "@/lib/timezone";
 import {
   getBloodDonors,
   getMyDonorProfile,
@@ -39,13 +40,21 @@ function groupBadgeClass(bg: string): string {
   return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35";
 }
 
-export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloodDonor[] }) {
+export function BloodDonorsClient({
+  initialDonors,
+  initialError = null,
+}: {
+  initialDonors: PublicBloodDonor[];
+  initialError?: string | null;
+}) {
   const { status } = useSession();
   const [donors, setDonors] = useState<PublicBloodDonor[]>(initialDonors);
+  const [loadError, setLoadError] = useState<string | null>(initialError);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [visibleCount, setVisibleCount] = useState(9);
+  const [maxDateIso, setMaxDateIso] = useState<string | undefined>(undefined);
 
   // Server-signed Privacy Math CAPTCHA state (raw phone NEVER sent before verification!)
   const [revealedPhones, setRevealedPhones] = useState<Record<string, string>>({});
@@ -56,9 +65,11 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
   const [verifying, setVerifying] = useState(false);
   const [captchaInput, setCaptchaInput] = useState("");
   const [captchaErr, setCaptchaErr] = useState("");
+  const challengeReqRef = useRef(0);
 
   // Donor registration modal
   const [formOpen, setFormOpen] = useState(false);
+  const [confirmOptOut, setConfirmOptOut] = useState(false);
   const [hasProfile, setHasProfile] = useState(false);
   const [name, setName] = useState("");
   const [bloodGroup, setBloodGroup] = useState<(typeof BLOOD_GROUPS)[number]>("O+");
@@ -69,6 +80,29 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
   const [isAvailable, setIsAvailable] = useState(true);
   const [formStatus, setFormStatus] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMaxDateIso(getDhakaIsoDate());
+  }, []);
+
+  useEffect(() => {
+    if (!captchaDonor && !formOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCaptchaDonor(null);
+        setFormOpen(false);
+        setConfirmOptOut(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [captchaDonor, formOpen]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -119,12 +153,14 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
   }, [donors]);
 
   const loadFreshChallenge = async (donorId: string) => {
+    const reqId = ++challengeReqRef.current;
     setChallengeLoading(true);
     setCaptchaErr("");
     setChallengeQuestion("");
     setChallengeToken("");
     try {
       const res = await createPhoneChallenge(donorId);
+      if (reqId !== challengeReqRef.current) return;
       if (res.error || !res.question || !res.token) {
         setCaptchaErr(res.error || "Could not load verification check.");
       } else {
@@ -132,9 +168,12 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
         setChallengeToken(res.token);
       }
     } catch {
+      if (reqId !== challengeReqRef.current) return;
       setCaptchaErr("Network error loading check.");
     } finally {
-      setChallengeLoading(false);
+      if (reqId === challengeReqRef.current) {
+        setChallengeLoading(false);
+      }
     }
   };
 
@@ -181,42 +220,57 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
     e.preventDefault();
     setSaving(true);
     setFormStatus("");
-    const res = await upsertBloodDonor({
-      name,
-      bloodGroup,
-      phone,
-      department,
-      batch,
-      lastDonateDate,
-      isAvailable,
-    });
-    if (res.error) {
-      setFormStatus(res.error);
-      toast.error(res.error);
-    } else {
-      setHasProfile(true);
-      setFormOpen(false);
-      toast.success("Donor profile saved! Thank you for helping SEU students.");
-      const refreshed = await getBloodDonors();
-      if (refreshed.data) setDonors(refreshed.data);
+    try {
+      const res = await upsertBloodDonor({
+        name,
+        bloodGroup,
+        phone,
+        department,
+        batch,
+        lastDonateDate,
+        isAvailable,
+      });
+      if (res.error) {
+        setFormStatus(res.error);
+        toast.error(res.error);
+      } else {
+        setHasProfile(true);
+        setFormOpen(false);
+        setConfirmOptOut(false);
+        toast.success("Donor profile saved! Thank you for helping SEU students.");
+        const refreshed = await getBloodDonors();
+        if (refreshed.data) setDonors(refreshed.data);
+        setLoadError(refreshed.error ?? null);
+      }
+    } catch {
+      setFormStatus("Network error saving donor profile.");
+      toast.error("Network error saving donor profile.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const handleDeleteProfile = async () => {
     setSaving(true);
-    const res = await removeMyDonorProfile();
-    if (res.error) {
-      setFormStatus(res.error);
-      toast.error(res.error);
-    } else {
-      setHasProfile(false);
-      setFormOpen(false);
-      toast.info("Removed your donor profile from the directory.");
-      const refreshed = await getBloodDonors();
-      if (refreshed.data) setDonors(refreshed.data);
+    try {
+      const res = await removeMyDonorProfile();
+      if (res.error) {
+        setFormStatus(res.error);
+        toast.error(res.error);
+      } else {
+        setHasProfile(false);
+        setFormOpen(false);
+        setConfirmOptOut(false);
+        toast.info("Removed your donor profile from the directory.");
+        const refreshed = await getBloodDonors();
+        if (refreshed.data) setDonors(refreshed.data);
+        setLoadError(refreshed.error ?? null);
+      }
+    } catch {
+      toast.error("Network error removing donor profile.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const copyPhone = async (num: string) => {
@@ -318,6 +372,32 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
         </div>
       </div>
 
+      {/* DB Load Error Banner */}
+      {loadError && (
+        <div
+          role="alert"
+          className="glass-card p-4 border-danger/30 bg-danger/10 flex flex-wrap items-center justify-between gap-3 text-xs text-danger"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            {loadError}
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              const refreshed = await getBloodDonors().catch(() => null);
+              if (refreshed) {
+                setDonors(refreshed.data);
+                setLoadError(refreshed.error ?? null);
+              }
+            }}
+            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Donor Cards */}
       {filtered.length === 0 ? (
         <div className="glass-card p-10 text-center space-y-2">
@@ -368,7 +448,11 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
                     </span>
                   </div>
 
-                  {revealedPhone ? (
+                  {!d.isAvailable ? (
+                    <div className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/40 text-xs font-medium text-text-muted cursor-not-allowed">
+                      <ShieldCheck className="w-3.5 h-3.5 opacity-60" /> Contact hidden (Unavailable)
+                    </div>
+                  ) : revealedPhone ? (
                     <div className="flex items-center gap-1.5">
                       <a
                         href={`tel:${revealedPhone.replace(/\s+/g, "")}`}
@@ -426,6 +510,9 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
       {/* Server-Signed Math CAPTCHA Modal */}
       {captchaDonor && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick Human Verification"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setCaptchaDonor(null)}
         >
@@ -469,7 +556,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
             <button
               type="submit"
               disabled={verifying || challengeLoading || !challengeToken}
-              className="w-full py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
             >
               {verifying ? "Verifying..." : "Verify & Show Number"}
             </button>
@@ -480,8 +567,14 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
       {/* Register/Update Donor Modal */}
       {formOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
-          onClick={() => setFormOpen(false)}
+          onClick={() => {
+            setFormOpen(false);
+            setConfirmOptOut(false);
+          }}
         >
           <form
             onSubmit={handleSaveDonor}
@@ -572,6 +665,7 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
               <span className="text-xs text-text-muted">Last Donated Date (Optional)</span>
               <input
                 type="date"
+                max={maxDateIso}
                 value={lastDonateDate}
                 onChange={(e) => setLastDonateDate(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
@@ -590,16 +684,37 @@ export function BloodDonorsClient({ initialDonors }: { initialDonors: PublicBloo
 
             {formStatus && <p className="text-xs text-danger">{formStatus}</p>}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-between gap-2 pt-2">
               {hasProfile ? (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleDeleteProfile}
-                  className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Opt out
-                </button>
+                confirmOptOut ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleDeleteProfile}
+                      className="px-2.5 py-1.5 rounded-lg bg-danger text-white text-xs font-bold"
+                    >
+                      Confirm Opt Out
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setConfirmOptOut(false)}
+                      className="px-2 py-1.5 text-xs text-text-muted hover:text-text-primary"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setConfirmOptOut(true)}
+                    className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Opt out
+                  </button>
+                )
               ) : (
                 <span />
               )}

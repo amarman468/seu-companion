@@ -5,6 +5,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair } from "lucide-react";
+import { toast } from "sonner";
 
 function createBusDivIcon(label: string) {
   const safeLabel = label.replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 8) || "BUS";
@@ -17,13 +18,25 @@ function createBusDivIcon(label: string) {
   });
 }
 
+function getContrastingInk(hex: string): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) return "#ffffff";
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55 ? "#0f172a" : "#ffffff";
+}
+
 function createStopDivIcon(index: number, color: string, isEnd: boolean) {
   const safeColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#f59e0b";
+  const bg = isEnd ? "#1e3a5f" : safeColor;
+  const ink = isEnd ? "#ffffff" : getContrastingInk(bg);
   const label = isEnd ? "SEU" : String(index + 1);
   const size = isEnd ? 32 : 24;
   return L.divIcon({
     className: "seu-stop-marker",
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${isEnd ? "#1e3a5f" : safeColor};color:#ffffff;font-weight:800;font-size:${isEnd ? "10px" : "11px"};border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">${label}</div>`,
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:${ink};font-weight:800;font-size:${isEnd ? "10px" : "11px"};border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">${label}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
@@ -159,15 +172,23 @@ export default function Map({
   const userIcon = useMemo(() => createUserDivIcon(), []);
 
   const handleLocateMe = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toast.error("Location is not supported by this browser.");
+      return;
+    }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setUserPos([pos.coords.latitude, pos.coords.longitude]);
         setLocating(false);
       },
-      () => {
+      (err) => {
         setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          toast.error("Location permission denied. Enable GPS access to center on your position.");
+        } else {
+          toast.error("Could not determine your location right now.");
+        }
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -256,7 +277,7 @@ export default function Map({
           disabled={locating}
           aria-label="Center map on my location"
           title="Locate Me"
-          className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bg-card/95 border border-border text-xs font-semibold text-text-primary shadow-lg hover:border-accent disabled:opacity-50"
+          className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bg-card/95 border border-border text-xs font-semibold text-text-primary shadow-lg hover:border-accent disabled:opacity-50"
         >
           <Crosshair className={`w-3.5 h-3.5 text-accent ${locating ? "animate-spin" : ""}`} />
           {locating ? "Locating..." : "Locate Me"}

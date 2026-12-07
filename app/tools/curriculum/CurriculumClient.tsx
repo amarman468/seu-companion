@@ -106,6 +106,15 @@ export function CurriculumClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!modalCourse) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [modalCourse]);
+
   const completedSet = useMemo(() => new Set(completed), [completed]);
 
   const toggleDone = (key: string) => {
@@ -141,6 +150,7 @@ export function CurriculumClient({
     return { prereqsOf: pMap, unlocksOf: uMap };
   }, [allCourses]);
 
+  const validCompletedCount = allCourses.filter((item) => completedSet.has(item.key)).length;
   const completedCredits = allCourses.reduce(
     (sum, item) => (completedSet.has(item.key) ? sum + item.credits : sum),
     0
@@ -209,9 +219,9 @@ export function CurriculumClient({
           </div>
           <div className="flex items-center justify-between text-[11px] text-text-muted">
             <span className="tabular-nums">
-              {completed.length} / {allCourses.length} courses checked
+              {validCompletedCount} / {allCourses.length} courses checked
             </span>
-            {completed.length > 0 && (
+            {validCompletedCount > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -269,7 +279,7 @@ export function CurriculumClient({
       <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-muted">
         <span className="inline-flex items-center gap-1.5">
           <GitBranch className="w-3.5 h-3.5 text-accent" />
-          Hover any course to trace dependencies:
+          Hover or tap the branch icon to trace dependencies:
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm border-2 border-amber-500 bg-amber-500/20" />
@@ -279,9 +289,37 @@ export function CurriculumClient({
           <span className="w-2.5 h-2.5 rounded-sm border-2 border-cyan-500 bg-cyan-500/20" />
           Unlocked Next Course
         </span>
+        {focusedCode && (
+          <button
+            type="button"
+            onClick={() => setFocusedCode(null)}
+            className="text-accent font-semibold hover:underline"
+          >
+            Clear highlight ({focusedCode})
+          </button>
+        )}
       </div>
 
       {/* Semester Grid */}
+      {filteredSemesters.length === 0 ? (
+        <div className="glass-card p-10 text-center space-y-3">
+          <BookOpen className="w-9 h-9 text-text-muted mx-auto" />
+          <p className="text-sm font-semibold text-text-primary">No matching courses found</p>
+          <p className="text-xs text-text-secondary">
+            Try clearing your search filter or switching to All 12 Semesters.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setYearFilter(0);
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+          >
+            Clear Filters
+          </button>
+        </div>
+      ) : (
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredSemesters.map((sem) => (
           <div key={sem.semester} className="glass-card p-5 space-y-3">
@@ -356,15 +394,33 @@ export function CurriculumClient({
                       </div>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setModalCourse({ ...c, semester: sem.semester })}
-                      aria-label={`View syllabus for ${c.code}`}
-                      title="Inspect syllabus & prerequisites"
-                      className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover flex-shrink-0"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex flex-col gap-0.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setModalCourse({ ...c, semester: sem.semester })}
+                        aria-label={`View syllabus for ${c.code}`}
+                        title="Inspect syllabus & prerequisites"
+                        className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFocusedCode((prev) => (prev === c.normCode ? null : c.normCode))
+                        }
+                        aria-label={`Highlight prerequisites and unlocks for ${c.code}`}
+                        aria-pressed={focusedCode === c.normCode}
+                        title="Trace prerequisites & unlocked courses"
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          focusedCode === c.normCode
+                            ? "text-accent bg-accent/15"
+                            : "text-text-muted hover:text-accent hover:bg-bg-card-hover"
+                        }`}
+                      >
+                        <GitBranch className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -372,15 +428,16 @@ export function CurriculumClient({
           </div>
         ))}
       </div>
+      )}
 
       {/* Footer Link to Catalog */}
       <div className="glass-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
         <p className="text-xs text-text-secondary">
-          Want full syllabus topics &amp; elective groups across all 111 CSE courses?
+          Want full syllabus topics &amp; elective groups across all CSE courses?
         </p>
         <Link
           href="/tools/course-catalog"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold hover:opacity-90"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300"
         >
           <Library className="w-3.5 h-3.5" /> Open Full Course Catalog
         </Link>
@@ -389,6 +446,9 @@ export function CurriculumClient({
       {/* Deep Syllabus & Prerequisite Modal */}
       {modalCourse && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Syllabus for ${modalCourse.code}`}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setModalCourse(null)}
         >
@@ -451,10 +511,15 @@ export function CurriculumClient({
                     <li key={i}>{t}</li>
                   ))}
                 </ul>
+              ) : /^elective/i.test(modalCourse.code) ? (
+                <p className="text-xs text-text-muted italic">
+                  This is an elective placeholder slot. Browse Group A &amp; Group B electives in the
+                  Course Catalog to pick specific syllabi.
+                </p>
               ) : (
                 <p className="text-xs text-text-muted italic">
-                  This is a general/elective placeholder slot. Browse the Course Catalog to pick
-                  specific elective syllabi.
+                  Detailed syllabus topics for {modalCourse.code} are not yet listed. You can still
+                  practice AI Smart Quizzes for this course below.
                 </p>
               )}
             </div>

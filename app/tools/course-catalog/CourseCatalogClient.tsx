@@ -20,11 +20,15 @@ export interface CatalogData {
   };
 }
 
-type CategoryKey = "core" | "electiveA" | "electiveB";
+type CategoryKey = "all" | "core" | "electiveA" | "electiveB";
+
+function normCode(code: string): string {
+  return (code || "").replace(/\s+/g, "").toUpperCase();
+}
 
 export function CourseCatalogClient({ data }: { data: CatalogData }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<CategoryKey>("core");
+  const [category, setCategory] = useState<CategoryKey>("all");
   const [openCodes, setOpenCodes] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -51,10 +55,45 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const totalCount =
-    data.course_catalog.length +
-    data.electives.group_A_without_lab.length +
-    data.electives.group_B_with_lab.length;
+  // Deduplicate catalog & hydrate syllabus topics onto Group A/B electives from course_catalog
+  const normalizedCatalog = useMemo(() => {
+    const topicsByCode = new Map<string, string[]>();
+    for (const c of data.course_catalog) {
+      if (c.topics?.length) {
+        topicsByCode.set(normCode(c.code), c.topics);
+      }
+    }
+
+    const hydrate = (list: CatalogCourse[]) =>
+      list.map((c) => ({
+        ...c,
+        topics: c.topics?.length ? c.topics : topicsByCode.get(normCode(c.code)) || [],
+      }));
+
+    const electiveA = hydrate(data.electives.group_A_without_lab);
+    const electiveB = hydrate(data.electives.group_B_with_lab);
+    const electiveCodes = new Set([
+      ...electiveA.map((c) => normCode(c.code)),
+      ...electiveB.map((c) => normCode(c.code)),
+    ]);
+
+    const seenAll = new Set<string>();
+    const all: CatalogCourse[] = [];
+    for (const c of [...data.course_catalog, ...electiveA, ...electiveB]) {
+      const key = normCode(c.code);
+      if (seenAll.has(key)) continue;
+      seenAll.add(key);
+      all.push({
+        ...c,
+        topics: c.topics?.length ? c.topics : topicsByCode.get(key) || [],
+      });
+    }
+
+    const core = all.filter((c) => !electiveCodes.has(normCode(c.code)));
+    return { all, core, electiveA, electiveB };
+  }, [data]);
+
+  const totalCount = normalizedCatalog.all.length;
 
   const filterList = (list: CatalogCourse[]) => {
     const q = query.trim().toLowerCase();
@@ -70,12 +109,13 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
 
   const filtered = useMemo(
     () => ({
-      core: filterList(data.course_catalog),
-      electiveA: filterList(data.electives.group_A_without_lab),
-      electiveB: filterList(data.electives.group_B_with_lab),
+      all: filterList(normalizedCatalog.all),
+      core: filterList(normalizedCatalog.core),
+      electiveA: filterList(normalizedCatalog.electiveA),
+      electiveB: filterList(normalizedCatalog.electiveB),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, query]
+    [normalizedCatalog, query]
   );
 
   const activeList = filtered[category];
@@ -130,6 +170,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
           <div className="inline-flex rounded-xl border border-border bg-bg-card p-1 gap-1 self-start md:self-auto overflow-x-auto max-w-full">
             {(
               [
+                { key: "all", label: "All", count: filtered.all.length },
                 { key: "core", label: "Core", count: filtered.core.length },
                 { key: "electiveA", label: "Elective A (Theory)", count: filtered.electiveA.length },
                 { key: "electiveB", label: "Elective B (With Lab)", count: filtered.electiveB.length },
@@ -141,7 +182,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
                 onClick={() => setCategory(tab.key)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                   category === tab.key
-                    ? "bg-accent text-slate-950"
+                    ? "bg-amber-400 text-slate-950"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -179,13 +220,13 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
             >
               Clear Search
             </button>
-            {category !== "core" && (
+            {category !== "all" && (
               <button
                 type="button"
-                onClick={() => setCategory("core")}
-                className="px-3.5 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold"
+                onClick={() => setCategory("all")}
+                className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
               >
-                View Core Courses
+                View All Courses
               </button>
             )}
           </div>
@@ -222,7 +263,10 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
                         <button
                           key={p}
                           type="button"
-                          onClick={() => setQuery(p)}
+                          onClick={() => {
+                            setCategory("all");
+                            setQuery(p);
+                          }}
                           title={`Search prerequisite ${p}`}
                           className="px-2 py-0.5 rounded-md border border-border bg-bg-dark/60 font-mono text-[11px] text-text-secondary hover:border-accent hover:text-accent transition-colors"
                         >
@@ -237,6 +281,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
                   <div className="pt-2 border-t border-border">
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => toggleTopics(course.code)}
                       className="w-full flex items-center justify-between py-1.5 text-xs font-medium text-text-secondary hover:text-text-primary"
                     >

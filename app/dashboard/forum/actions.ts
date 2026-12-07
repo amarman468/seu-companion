@@ -119,6 +119,7 @@ export async function getPost(postId: string) {
       include: {
         user: { select: { name: true, role: true, batch: true } },
         department: { select: { code: true } },
+        _count: { select: { comments: true } },
         comments: {
           include: {
             user: { select: { name: true, role: true, batch: true } },
@@ -161,6 +162,7 @@ export async function getPost(postId: string) {
         downvotes: post.downvotes,
         isAnonymous: post.isAnonymous,
         userVoted: userVote as "up" | "down" | undefined,
+        totalComments: post._count.comments,
         comments: post.comments.map((c) => ({
           id: c.id,
           author: c.isAnonymous ? "Anonymous Student" : c.user?.name || "Student",

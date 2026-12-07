@@ -4,7 +4,8 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
-import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
+import { getDhakaYear } from "@/lib/timezone";
 import {
   normalizeClockTo24h,
   normalizeDateToIso,
@@ -12,19 +13,29 @@ import {
   type ExamType,
 } from "@/lib/exam-utils";
 
-const extractedExamRowSchema = z.object({
-  courseCode: z.string().trim().min(2).max(40),
-  courseTitle: z.string().trim().max(140).optional().default(""),
-  examType: z.string().trim().max(30).optional().default("Final"),
-  date: z.string().trim().min(6).max(40),
-  startTime: z.string().trim().max(20).optional().default("09:00"),
-  endTime: z.string().trim().max(20).optional().default("11:00"),
-  room: z.string().trim().max(60).optional().default("TBA"),
-  seatNumber: z.string().trim().max(40).optional().default(""),
-  faculty: z.string().trim().max(80).optional().default("TBA"),
-});
+const nullishStr = (max: number, fallback: string) =>
+  z.preprocess(
+    (v) => (v == null ? undefined : typeof v === "number" ? String(v) : v),
+    z.string().trim().max(max).optional().default(fallback)
+  );
 
-const extractedResponseSchema = z.array(extractedExamRowSchema).max(120);
+const extractedExamRowSchema = z.object({
+  courseCode: z.preprocess(
+    (v) => (typeof v === "number" ? String(v) : v),
+    z.string().trim().min(2).max(40)
+  ),
+  courseTitle: nullishStr(140, ""),
+  examType: nullishStr(30, "Final"),
+  date: z.preprocess(
+    (v) => (typeof v === "number" ? String(v) : v),
+    z.string().trim().min(4).max(40)
+  ),
+  startTime: nullishStr(20, "09:00"),
+  endTime: nullishStr(20, "11:00"),
+  room: nullishStr(60, "TBA"),
+  seatNumber: nullishStr(40, ""),
+  faculty: nullishStr(80, "TBA"),
+});
 
 function normalizeExamType(raw?: string): ExamType {
   const low = (raw || "").toLowerCase();
@@ -84,7 +95,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const currentYear = new Date().getFullYear();
+    const currentYear = getDhakaYear();
     const promptText = `You are an OCR and academic exam schedule parser for Southeast University (SEU), Bangladesh.
 I am providing a screenshot of a university exam routine, UMS exam schedule, admit card, or seat plan table.
 
@@ -114,9 +125,7 @@ Rules:
 
     if (process.env.GEMINI_API_KEY) {
       try {
-        const geminiModel = encodeURIComponent(
-          process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
-        );
+        const geminiModel = encodeURIComponent(getGeminiModel());
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
           {
@@ -150,7 +159,7 @@ Rules:
 
         if (response.ok) {
           const data = await response.json();
-          extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          extractedText = extractGeminiCandidateText(data);
         } else {
           const errorData = await response.json().catch(() => ({}));
           console.error("Gemini Exam OCR error:", errorData);
@@ -227,15 +236,23 @@ Rules:
       }
     }
 
-    const validated = extractedResponseSchema.safeParse(rawJson);
-    if (!validated.success) {
+    if (!Array.isArray(rawJson)) {
       return NextResponse.json(
         { error: "Extracted screenshot data did not match exam schedule fields." },
         { status: 422 }
       );
     }
 
-    const normalized = validated.data
+    const validRows: Array<z.infer<typeof extractedExamRowSchema>> = [];
+    for (const item of rawJson.slice(0, 200)) {
+      const rowParsed = extractedExamRowSchema.safeParse(item);
+      if (rowParsed.success) {
+        validRows.push(rowParsed.data);
+      }
+      if (validRows.length >= 120) break;
+    }
+
+    const normalized = validRows
       .map((row) => {
         const isoDate = normalizeDateToIso(row.date);
         if (!isoDate) return null;

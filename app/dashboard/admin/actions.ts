@@ -39,11 +39,15 @@ async function terminateDriverSessions(driverId: string) {
 const getUsersOptionsSchema = z
   .object({
     pageSize: z.number().int().min(10).max(200).optional(),
+    search: z.string().trim().max(120).optional(),
+    departmentCode: z.string().trim().max(20).optional(),
   })
   .optional();
 
 export async function getAdminUsers(rawOptions?: {
   pageSize?: number;
+  search?: string;
+  departmentCode?: string;
 }) {
   const authCheck = await verifyAdmin();
   if (!authCheck.authorized) {
@@ -52,31 +56,54 @@ export async function getAdminUsers(rawOptions?: {
 
   const parsedOptions = getUsersOptionsSchema.safeParse(rawOptions);
   const pageSize = parsedOptions.success ? parsedOptions.data?.pageSize ?? 100 : 100;
+  const search = parsedOptions.success ? parsedOptions.data?.search?.trim() || "" : "";
+  const departmentCode = parsedOptions.success ? parsedOptions.data?.departmentCode?.trim() || "" : "";
+
+  const where: {
+    OR?: Array<Record<string, unknown>>;
+    department?: { code: string };
+  } = {};
+
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { studentId: { contains: search, mode: "insensitive" } },
+      { email: { contains: search, mode: "insensitive" } },
+    ];
+  }
+  if (departmentCode && departmentCode !== "ALL") {
+    where.department = { code: departmentCode };
+  }
 
   try {
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        studentId: true,
-        name: true,
-        department: { select: { code: true } },
-        batch: true,
-        role: true,
-        isBanned: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: pageSize,
-    });
+    const [users, totalMatched] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          studentId: true,
+          name: true,
+          department: { select: { code: true } },
+          batch: true,
+          role: true,
+          isBanned: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+        take: pageSize,
+      }),
+      prisma.user.count({ where }),
+    ]);
 
     return {
       success: true,
       currentAdminId: authCheck.session?.user?.id,
+      totalMatched,
       data: users.map((u) => ({
         id: u.id,
-        studentId: u.studentId || "N/A",
+        studentId: u.studentId || (u.role === "DRIVER" ? "DRIVER" : "N/A"),
         name: u.name || "Unknown",
-        department: u.department?.code || "N/A",
+        department: u.department?.code || (u.role === "DRIVER" ? "Transport" : "N/A"),
         batch: u.batch || "N/A",
         role: u.role,
         status: u.isBanned ? ("BANNED" as const) : ("ACTIVE" as const),
@@ -207,7 +234,13 @@ export async function getAdminStats() {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
-    const activeFleet = activeSessions.map((s) => ({
+    const staleCutoffMs = Date.now() - 30 * 60 * 1000;
+    const liveSessions = activeSessions.filter((s) => {
+      const latestActivity = s.locations[0]?.timestamp ?? s.createdAt;
+      return latestActivity.getTime() >= staleCutoffMs;
+    });
+
+    const activeFleet = liveSessions.map((s) => ({
       sessionId: s.id,
       routeName: routeMap.get(s.routeId) || `Route ${s.routeId}`,
       startedAt: formatDhakaTime(s.createdAt),
@@ -221,7 +254,7 @@ export async function getAdminStats() {
       data: {
         totalUsers,
         activePosts,
-        activeDrivers: activeSessions.length,
+        activeDrivers: liveSessions.length,
         departmentShares,
         activeFleet,
       },
@@ -422,21 +455,43 @@ const announcementSchema = z.object({
   title: z.string().trim().min(3).max(160),
   content: z.string().trim().min(5).max(5000),
   type: z.enum(["GENERAL", "EVENT", "URGENT"]),
+  eventDate: z.string().trim().max(40).optional(),
 });
+
+function parseDhakaEventDate(raw?: string): Date | null {
+  if (!raw) return null;
+  // Local datetime input ("YYYY-MM-DDTHH:mm") is interpreted as Asia/Dhaka (+06:00)
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)
+    ? `${raw}+06:00`
+    : /^\d{4}-\d{2}-\d{2}$/.test(raw)
+      ? `${raw}T09:00:00+06:00`
+      : raw;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export async function createAnnouncement(
   title: string,
   content: string,
-  type: "GENERAL" | "EVENT" | "URGENT"
+  type: "GENERAL" | "EVENT" | "URGENT",
+  eventDate?: string
 ) {
   const authCheck = await verifyAdmin();
   if (!authCheck.authorized || !authCheck.session?.user?.id) {
     return { success: false, error: authCheck.error };
   }
 
-  const parsed = announcementSchema.safeParse({ title, content, type });
+  const parsed = announcementSchema.safeParse({ title, content, type, eventDate });
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message || "Invalid announcement" };
+  }
+
+  let parsedEventDate: Date | null = null;
+  if (parsed.data.eventDate) {
+    parsedEventDate = parseDhakaEventDate(parsed.data.eventDate);
+    if (!parsedEventDate) {
+      return { success: false, error: "Invalid event date/time format" };
+    }
   }
 
   try {
@@ -446,11 +501,13 @@ export async function createAnnouncement(
         title: parsed.data.title,
         content: parsed.data.content,
         type: parsed.data.type,
+        eventDate: parsedEventDate,
       },
       select: {
         id: true,
         title: true,
         type: true,
+        eventDate: true,
       },
     });
 
@@ -462,6 +519,7 @@ export async function createAnnouncement(
         id: announcement.id,
         title: announcement.title,
         type: announcement.type,
+        eventDate: announcement.eventDate ? formatDhakaDate(announcement.eventDate) : undefined,
       },
     };
   } catch (err) {

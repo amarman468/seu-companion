@@ -27,7 +27,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { downloadAtsResumePdf } from "@/lib/pdf-export";
+import { downloadAtsResumePdf, hasUnsupportedPdfChars } from "@/lib/pdf-export";
+import { formatDhakaTime } from "@/lib/timezone";
 import {
   EMPTY_RESUME,
   RESUME_TEMPLATES,
@@ -60,11 +61,26 @@ const TABS = [
 type TabKey = (typeof TABS)[number];
 type SyncState = "idle" | "dirty" | "saving" | "saved" | "error";
 
+const DEGREE_BY_DEPT: Record<string, string> = {
+  CSE: "B.Sc. in Computer Science & Engineering",
+  EEE: "B.Sc. in Electrical & Electronic Engineering",
+  TEX: "B.Sc. in Textile Engineering",
+  ARC: "Bachelor of Architecture (B.Arch)",
+  PHR: "Bachelor of Pharmacy (B.Pharm)",
+  ICT: "B.Sc. in Information & Communication Technology",
+  BBA: "Bachelor of Business Administration (BBA)",
+  LAW: "Bachelor of Laws (LL.B. Hons.)",
+  ENG: "B.A. (Hons.) in English",
+  BAN: "B.A. (Hons.) in Bangla",
+  ECO: "B.S.S. (Hons.) in Economics",
+};
+
 interface Props {
   initialData: ResumeData;
   initialTemplate: ResumeTemplateKey;
   initialExists: boolean;
   initialUpdatedAt: string | null;
+  initialError?: string | null;
 }
 
 export function ResumeStudioClient({
@@ -72,22 +88,54 @@ export function ResumeStudioClient({
   initialTemplate,
   initialExists,
   initialUpdatedAt,
+  initialError = null,
 }: Props) {
   const [data, setData] = useState<ResumeData>(initialData);
   const [template, setTemplate] = useState<ResumeTemplateKey>(initialTemplate);
   const [activeTab, setActiveTab] = useState<TabKey>("Personal");
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [autofilling, setAutofilling] = useState(false);
   const [polishingKey, setPolishingKey] = useState<string | null>(null);
-  const [syncState, setSyncState] = useState<SyncState>(initialExists ? "saved" : "idle");
+  const [syncState, setSyncState] = useState<SyncState>(
+    initialError ? "error" : initialExists ? "saved" : "idle"
+  );
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(initialUpdatedAt);
   const [legacyDraft, setLegacyDraft] = useState<ResumeData | null>(null);
+  const [loadFailed] = useState<string | null>(initialError);
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const hasEditedRef = useRef(false);
+  const skipNextDebounceRef = useRef(false);
+  const saveSeqRef = useRef(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Warn before closing/reloading tab if cloud edits are still unsaved or saving
+  useEffect(() => {
+    if (syncState !== "dirty" && syncState !== "saving" && syncState !== "error") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [syncState]);
+
+  useEffect(() => {
+    if (!confirmResetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmResetOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmResetOpen]);
 
   // Check for legacy localStorage resume draft from before cloud migration
   useEffect(() => {
@@ -106,24 +154,42 @@ export function ResumeStudioClient({
 
   const persistToCloud = useCallback(
     async (nextData: ResumeData, nextTemplate: ResumeTemplateKey, showToast = false) => {
-      setSyncState("saving");
-      const res = await saveStudentResume({ data: nextData, template: nextTemplate });
-      if (res.error) {
-        setSyncState("error");
-        if (showToast) toast.error(res.error);
+      if (loadFailed) {
+        if (showToast) toast.error("Reload the page before saving so existing cloud data isn't overwritten.");
         return false;
       }
-      setSyncState("saved");
-      if (res.updatedAt) setLastSavedAt(res.updatedAt);
-      if (showToast) toast.success("Resume synced to your SEU Companion cloud account!");
-      return true;
+      const seq = ++saveSeqRef.current;
+      setSyncState("saving");
+      try {
+        const res = await saveStudentResume({ data: nextData, template: nextTemplate });
+        // Ignore out-of-order stale response if a newer save or reset started
+        if (seq !== saveSeqRef.current) return false;
+        if (res.error) {
+          setSyncState("error");
+          if (showToast) toast.error(res.error);
+          return false;
+        }
+        setSyncState("saved");
+        if (res.updatedAt) setLastSavedAt(res.updatedAt);
+        if (showToast) toast.success("Resume synced to your SEU Companion cloud account!");
+        return true;
+      } catch {
+        if (seq !== saveSeqRef.current) return false;
+        setSyncState("error");
+        if (showToast) toast.error("Network error syncing resume to cloud.");
+        return false;
+      }
     },
-    []
+    [loadFailed]
   );
 
   // Debounced cloud auto-save whenever user modifies resume data or template
   useEffect(() => {
-    if (!hasEditedRef.current) return;
+    if (!hasEditedRef.current || loadFailed) return;
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
     setSyncState("dirty");
@@ -134,7 +200,7 @@ export function ResumeStudioClient({
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [data, template, persistToCloud]);
+  }, [data, template, persistToCloud, loadFailed]);
 
   const updateData = useCallback((updater: (prev: ResumeData) => ResumeData) => {
     hasEditedRef.current = true;
@@ -157,7 +223,9 @@ export function ResumeStudioClient({
 
   const handleImportLegacy = async () => {
     if (!legacyDraft) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     hasEditedRef.current = true;
+    skipNextDebounceRef.current = true;
     setData(legacyDraft);
     const ok = await persistToCloud(legacyDraft, template, false);
     if (ok) {
@@ -196,16 +264,9 @@ export function ResumeStudioClient({
       const cgpaNote = p.cgpa
         ? `CGPA ${p.cgpa} / 4.00${p.earnedCredits > 0 ? ` (${p.earnedCredits} Credits)` : ""}`
         : "";
-      const degreeLine = [
-        p.departmentCode === "BBA"
-          ? "Bachelor of Business Administration"
-          : p.departmentCode === "LAW"
-            ? "Bachelor of Laws (LL.B. Hons.)"
-            : `B.Sc. in ${deptLabel}`,
-        cgpaNote,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+      const baseDegree =
+        (p.departmentCode && DEGREE_BY_DEPT[p.departmentCode]) || `B.Sc. in ${deptLabel}`;
+      const degreeLine = [baseDegree, cgpaNote].filter(Boolean).join(" · ");
 
       hasEditedRef.current = true;
       setData((prev) => {
@@ -297,7 +358,7 @@ export function ResumeStudioClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fieldType, text: trimmed, context: context.slice(0, 180) }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.polished) {
         toast.error(json.error || "Could not polish text right now.");
         return;
@@ -321,8 +382,26 @@ export function ResumeStudioClient({
   const handleDownloadPdf = async () => {
     setExporting(true);
     try {
-      await downloadAtsResumePdf(isGhost ? SAMPLE_SEU_RESUME : data, template);
-      toast.success("Selectable ATS vector PDF downloaded!");
+      const payload = isGhost ? SAMPLE_SEU_RESUME : data;
+      const hasUnicode = hasUnsupportedPdfChars([
+        payload.name,
+        payload.title,
+        payload.summary,
+        payload.technicalSkills,
+        payload.softSkills,
+        payload.languages,
+        ...payload.education.flatMap((e) => [e.institute, e.degree]),
+        ...payload.projects.flatMap((p) => [p.name, p.tools, p.description]),
+        ...payload.experience.flatMap((e) => [e.org, e.role, e.details]),
+        ...payload.achievements,
+        ...payload.certifications,
+      ]);
+      await downloadAtsResumePdf(payload, template);
+      if (hasUnicode) {
+        toast.info("ATS PDF downloaded — for Bengali or non-Latin glyphs, use Print -> Save as PDF.");
+      } else {
+        toast.success("Selectable ATS vector PDF downloaded!");
+      }
     } catch (err) {
       console.error("Resume PDF error:", err);
       toast.error("Direct PDF failed — try Print / Save PDF.");
@@ -388,24 +467,35 @@ export function ResumeStudioClient({
   };
 
   const handleConfirmReset = async () => {
+    if (resetting) return;
+    setResetting(true);
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    hasEditedRef.current = false;
-    setData(EMPTY_RESUME);
-    setTemplate("classic");
-    setConfirmResetOpen(false);
+    // Invalidate any in-flight save so it can never re-populate the reset cloud row
+    saveSeqRef.current++;
     try {
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      const res = await resetStudentResume();
+      if (res.error) {
+        toast.error(res.error);
+        setSyncState("error");
+      } else {
+        hasEditedRef.current = false;
+        setData(EMPTY_RESUME);
+        setTemplate("classic");
+        setConfirmResetOpen(false);
+        try {
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+        setSyncState("idle");
+        setLastSavedAt(null);
+        toast.info("Cloud resume cleared.");
+      }
     } catch {
-      // Ignore
-    }
-    const res = await resetStudentResume();
-    if (res.error) {
-      toast.error(res.error);
+      toast.error("Network error while clearing cloud resume.");
       setSyncState("error");
-    } else {
-      setSyncState("idle");
-      setLastSavedAt(null);
-      toast.info("Cloud resume cleared.");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -443,7 +533,26 @@ export function ResumeStudioClient({
         : "text-xs font-bold uppercase tracking-wider text-black border-b border-neutral-400 pb-0.5 mb-1.5";
 
   return (
-    <div className="space-y-5 pb-20 lg:pb-0">
+    <div className="space-y-5 pb-20 lg:pb-0 print:pb-0 print:space-y-0">
+      {loadFailed && (
+        <div
+          role="alert"
+          className="no-print glass-card p-3.5 border-danger/40 bg-danger/10 text-xs text-danger flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            {loadFailed} Cloud saving is paused to protect your existing resume.
+          </span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent"
+          >
+            Reload Page
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="no-print flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
@@ -469,12 +578,12 @@ export function ResumeStudioClient({
               ) : syncState === "saved" ? (
                 <>
                   <CloudCheck className="w-3 h-3" /> Synced to Cloud
-                  {lastSavedAt
-                    ? ` · ${new Date(lastSavedAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}`
-                    : ""}
+                  {lastSavedAt ? (
+                    <span suppressHydrationWarning>
+                      {" "}
+                      · {formatDhakaTime(new Date(lastSavedAt))}
+                    </span>
+                  ) : null}
                 </>
               ) : syncState === "dirty" ? (
                 <>
@@ -518,7 +627,7 @@ export function ResumeStudioClient({
           <button
             type="button"
             onClick={handleManualSave}
-            disabled={syncState === "saving"}
+            disabled={syncState === "saving" || Boolean(loadFailed)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-bg-card text-xs font-medium text-text-secondary hover:text-text-primary hover:border-border-hover disabled:opacity-50"
           >
             <CloudUpload className="w-3.5 h-3.5" /> Save Now
@@ -573,7 +682,7 @@ export function ResumeStudioClient({
             type="button"
             disabled={exporting}
             onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
           >
             {exporting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -640,7 +749,7 @@ export function ResumeStudioClient({
               {ats.wordCount} words · {ats.pageEstimate}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {RESUME_TEMPLATES.map((tpl) => {
               const active = template === tpl.key;
               return (
@@ -800,21 +909,27 @@ export function ResumeStudioClient({
                   </span>
                   <button
                     type="button"
+                    disabled={data.links.length >= 10}
                     onClick={() =>
-                      updateData((p) => ({
-                        ...p,
-                        links: [...p.links, { id: `l-${Date.now()}`, platform: "GitHub", url: "" }],
-                      }))
+                      updateData((p) =>
+                        p.links.length >= 10
+                          ? p
+                          : {
+                              ...p,
+                              links: [...p.links, { id: `l-${Date.now()}`, platform: "GitHub", url: "" }],
+                            }
+                      )
                     }
-                    className="inline-flex items-center gap-1 text-xs text-accent font-medium"
+                    className="inline-flex items-center gap-1 text-xs text-accent font-medium disabled:opacity-40"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Link
+                    <Plus className="w-3.5 h-3.5" /> Add Link ({data.links.length}/10)
                   </button>
                 </div>
                 {data.links.map((lk, idx) => (
-                  <div key={lk.id} className="flex items-center gap-1.5">
+                  <div key={lk.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                     <input
                       type="text"
+                      maxLength={40}
                       value={lk.platform}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -829,6 +944,7 @@ export function ResumeStudioClient({
                     />
                     <input
                       type="text"
+                      maxLength={240}
                       value={lk.url}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1003,7 +1119,7 @@ export function ResumeStudioClient({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <input
                       type="text"
                       value={ed.degree}
@@ -1682,13 +1798,13 @@ export function ResumeStudioClient({
         </div>
       </div>
 
-      {/* Mobile sticky Edit / Preview switcher (positioned above dashboard mobile nav) */}
-      <div className="no-print lg:hidden fixed bottom-[74px] left-1/2 -translate-x-1/2 z-30 inline-flex rounded-2xl border border-border bg-bg-card/95 backdrop-blur-md p-1 shadow-xl">
+      {/* Mobile sticky Edit / Preview switcher (left-anchored above dashboard mobile nav & clear of AI FAB) */}
+      <div className="no-print lg:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-4 z-30 inline-flex rounded-2xl border border-border bg-bg-card/95 backdrop-blur-md p-1 shadow-xl">
         <button
           type="button"
           onClick={() => setMobilePane("edit")}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            mobilePane === "edit" ? "bg-accent text-slate-950" : "text-text-secondary"
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            mobilePane === "edit" ? "bg-amber-400 text-slate-950" : "text-text-secondary"
           }`}
         >
           <PencilLine className="w-3.5 h-3.5" /> Edit
@@ -1696,8 +1812,8 @@ export function ResumeStudioClient({
         <button
           type="button"
           onClick={() => setMobilePane("preview")}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-            mobilePane === "preview" ? "bg-accent text-slate-950" : "text-text-secondary"
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            mobilePane === "preview" ? "bg-amber-400 text-slate-950" : "text-text-secondary"
           }`}
         >
           <Eye className="w-3.5 h-3.5" /> Preview A4
@@ -1707,6 +1823,9 @@ export function ResumeStudioClient({
       {/* Reset Confirmation Modal */}
       {confirmResetOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset Cloud Resume"
           className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmResetOpen(false)}
         >
@@ -1722,6 +1841,7 @@ export function ResumeStudioClient({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={resetting}
                 onClick={() => setConfirmResetOpen(false)}
                 className="px-4 py-2 rounded-xl border border-border text-xs font-medium text-text-secondary hover:text-text-primary"
               >
@@ -1729,10 +1849,11 @@ export function ResumeStudioClient({
               </button>
               <button
                 type="button"
+                disabled={resetting}
                 onClick={handleConfirmReset}
-                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-90"
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-90 disabled:opacity-50"
               >
-                Yes, Clear All
+                {resetting ? "Clearing..." : "Yes, Clear All"}
               </button>
             </div>
           </div>

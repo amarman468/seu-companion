@@ -69,34 +69,73 @@ const MONTH_MAP: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-export function normalizeDateToIso(raw: string): string | null {
+function formatValidatedDate(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (year < 2000 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function isValidIsoDate(iso: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso || "").trim());
+  if (!m) return false;
+  return formatValidatedDate(Number(m[1]), Number(m[2]), Number(m[3])) !== null;
+}
+
+const DATE_TOKEN_PATTERNS: RegExp[] = [
+  /\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/,
+  /\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2}|\d{2})\b/,
+  /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9}),?[\s-]+(20\d{2}|\d{2})\b/i,
+  /\b([A-Za-z]{3,9})[\s-]+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2}|\d{2})\b/i,
+];
+
+function extractDateMatch(raw: string): { iso: string; matchedText: string } | null {
   const trimmed = (raw || "").trim();
   // YYYY-MM-DD
-  const iso = trimmed.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+  const iso = trimmed.match(DATE_TOKEN_PATTERNS[0]);
   if (iso) {
-    const [, y, m, d] = iso;
-    return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const formatted = formatValidatedDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+    if (formatted) return { iso: formatted, matchedText: iso[0] };
   }
-  // DD/MM/YYYY or DD-MM-YYYY
-  const dmy = trimmed.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+  // DD/MM/YYYY, DD-MM-YYYY, or DD/MM/YY
+  const dmy = trimmed.match(DATE_TOKEN_PATTERNS[1]);
   if (dmy) {
-    const [, d, m, y] = dmy;
-    if (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
-      return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
-    }
+    const year = dmy[3].length === 2 ? 2000 + Number(dmy[3]) : Number(dmy[3]);
+    const formatted = formatValidatedDate(year, Number(dmy[2]), Number(dmy[1]));
+    if (formatted) return { iso: formatted, matchedText: dmy[0] };
   }
-  // 18 Dec 2026 or Dec 18, 2026
-  const named1 = trimmed.match(/\b(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})\b/);
+  // 18 Dec 2026, 18-Dec-2026, 18th Dec 2026
+  const named1 = trimmed.match(DATE_TOKEN_PATTERNS[2]);
   if (named1) {
     const m = MONTH_MAP[named1[2].toLowerCase()];
-    if (m) return `${named1[3]}-${String(m).padStart(2, "0")}-${named1[1].padStart(2, "0")}`;
+    const year = named1[3].length === 2 ? 2000 + Number(named1[3]) : Number(named1[3]);
+    if (m) {
+      const formatted = formatValidatedDate(year, m, Number(named1[1]));
+      if (formatted) return { iso: formatted, matchedText: named1[0] };
+    }
   }
-  const named2 = trimmed.match(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})\b/);
+  // Dec 18, 2026 or Dec 18th 2026
+  const named2 = trimmed.match(DATE_TOKEN_PATTERNS[3]);
   if (named2) {
     const m = MONTH_MAP[named2[1].toLowerCase()];
-    if (m) return `${named2[3]}-${String(m).padStart(2, "0")}-${named2[2].padStart(2, "0")}`;
+    const year = named2[3].length === 2 ? 2000 + Number(named2[3]) : Number(named2[3]);
+    if (m) {
+      const formatted = formatValidatedDate(year, m, Number(named2[2]));
+      if (formatted) return { iso: formatted, matchedText: named2[0] };
+    }
   }
   return null;
+}
+
+export function normalizeDateToIso(raw: string): string | null {
+  return extractDateMatch(raw)?.iso ?? null;
 }
 
 export function detectExamConflicts(exams: ExamItem[]): {
@@ -151,54 +190,81 @@ export function parseBulkExamText(
 
   for (const line of lines) {
     const codeMatch = line.match(/\b([A-Z]{2,5}\s?\d{3,4}[A-Z]?(?:\.\d+)?)\b/i);
-    const isoDate = normalizeDateToIso(line);
-    if (!codeMatch || !isoDate) continue;
+    const dateFound = extractDateMatch(line);
+    if (!codeMatch || !dateFound) continue;
 
-    const timeMatches = [...line.matchAll(/\b(\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)\b/gi)].map((m) =>
-      normalizeClockTo24h(m[1])
+    // Detect explicit time range first (propagating trailing AM/PM on ranges like "2:00 - 4:00 PM")
+    let startTime = "09:00";
+    let endTime = "11:00";
+    let strippedLine = line
+      .replace(codeMatch[0], " | ")
+      .replace(dateFound.matchedText, " | ");
+
+    const rangeMatch = strippedLine.match(
+      /\b(\d{1,2}:\d{2})\s*(AM|PM)?\s*(?:-|–|—|~|to)\s*(\d{1,2}:\d{2})\s*(AM|PM)?\b/i
     );
-    const parts = line
+    if (rangeMatch) {
+      const startMer = rangeMatch[2] || rangeMatch[4] || "";
+      const endMer = rangeMatch[4] || rangeMatch[2] || "";
+      startTime = normalizeClockTo24h(`${rangeMatch[1]} ${startMer}`.trim(), "09:00");
+      endTime = normalizeClockTo24h(`${rangeMatch[3]} ${endMer}`.trim(), "11:00");
+      strippedLine = strippedLine.replace(rangeMatch[0], " | ");
+    } else {
+      const timeMatches = [...strippedLine.matchAll(/\b(\d{1,2}:\d{2}(?:\s*(?:AM|PM))?)\b/gi)];
+      if (timeMatches[0]) {
+        startTime = normalizeClockTo24h(timeMatches[0][1], "09:00");
+        strippedLine = strippedLine.replace(timeMatches[0][0], " | ");
+      }
+      if (timeMatches[1]) {
+        endTime = normalizeClockTo24h(timeMatches[1][1], "11:00");
+        strippedLine = strippedLine.replace(timeMatches[1][0], " | ");
+      }
+    }
+
+    const parts = strippedLine
       .split(/[|\t,]+/)
       .map((p) => p.trim())
-      .filter(Boolean);
+      .filter((p) => p.length > 0 && !/^(midterm|final|lab exam|quiz)$/i.test(p));
 
     const courseCode = codeMatch[1].replace(/\s+/g, "").toUpperCase();
-    const roomPart = parts.find(
-      (p) =>
-        /room|seu\d+|lab|hall|\b[a-z]?\d{3,4}\b/i.test(p) &&
-        !p.toUpperCase().includes(courseCode) &&
-        !normalizeDateToIso(p)
-    );
-    const titlePart = parts.find(
-      (p) =>
-        p.length > 4 &&
-        !p.toUpperCase().includes(courseCode) &&
-        !normalizeDateToIso(p) &&
-        !/^\d{1,2}:\d{2}/.test(p) &&
-        p !== roomPart
-    );
+
+    const isRoomCandidate = (p: string): boolean => {
+      if (/^20\d{2}$/.test(p)) return false; // Never treat standalone year as room
+      if (/\b(?:room|seu\s*\d+|hall|gallery|auditorium)\b/i.test(p)) return true;
+      if (/\blab\s*[-#:]?\s*[a-z]?\d{2,4}\b/i.test(p)) return true;
+      if (/^[a-z]{0,4}\d{3,4}[a-z]?$/i.test(p)) return true;
+      return false;
+    };
+
+    const roomPart = parts.find(isRoomCandidate);
+    const titlePart = parts.find((p) => p !== roomPart && p.length > 2);
 
     const lowerLine = line.toLowerCase();
-    const examType: ExamType = lowerLine.includes("midterm") || lowerLine.includes("mid ")
-      ? "Midterm"
-      : lowerLine.includes("lab")
-        ? "Lab Exam"
-        : lowerLine.includes("quiz")
-          ? "Quiz"
-          : defaultExamType;
+    const examType: ExamType =
+      lowerLine.includes("midterm") || /\bmid\b/.test(lowerLine)
+        ? "Midterm"
+        : lowerLine.includes("lab exam") || /\blab\b/.test(lowerLine)
+          ? "Lab Exam"
+          : /\bquiz\b/.test(lowerLine)
+            ? "Quiz"
+            : defaultExamType;
 
-    const startTime = timeMatches[0] || "09:00";
-    let endTime = timeMatches[1] || "11:00";
-    if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-      const endMin = Math.min(23 * 60 + 55, timeToMinutes(startTime) + 120);
-      endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+    const startMin = timeToMinutes(startTime);
+    if (timeToMinutes(endTime) <= startMin) {
+      if (startMin >= 23 * 60 + 50) {
+        startTime = "22:00";
+        endTime = "23:55";
+      } else {
+        const endMin = Math.min(23 * 60 + 55, Math.max(0, startMin) + 120);
+        endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+      }
     }
 
     parsed.push({
       courseCode,
       courseTitle: titlePart || courseCode,
       examType,
-      date: isoDate,
+      date: dateFound.iso,
       startTime,
       endTime,
       room: roomPart ? roomPart.replace(/^room\s*:?\s*/i, "").trim() : "TBA",
@@ -213,7 +279,17 @@ export function parseBulkExamText(
 
 export function buildExamIcs(exams: ExamItem[]): string {
   const escapeIcs = (s: string) =>
-    (s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    (s || "")
+      .replace(/\r/g, "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\n/g, "\\n");
+
+  const nowStamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
 
   const lines = [
     "BEGIN:VCALENDAR",
@@ -221,6 +297,15 @@ export function buildExamIcs(exams: ExamItem[]): string {
     "PRODID:-//SEU Companion//Exam Schedule//EN",
     "CALSCALE:GREGORIAN",
     "X-WR-TIMEZONE:Asia/Dhaka",
+    "BEGIN:VTIMEZONE",
+    "TZID:Asia/Dhaka",
+    "BEGIN:STANDARD",
+    "DTSTART:19700101T000000",
+    "TZOFFSETFROM:+0600",
+    "TZOFFSETTO:+0600",
+    "TZNAME:+06",
+    "END:STANDARD",
+    "END:VTIMEZONE",
   ];
 
   for (const ex of exams) {
@@ -240,10 +325,11 @@ export function buildExamIcs(exams: ExamItem[]): string {
     lines.push(
       "BEGIN:VEVENT",
       `UID:${ex.id}@seu-companion.vercel.app`,
+      `DTSTAMP:${nowStamp}`,
       `DTSTART;TZID=Asia/Dhaka:${dClean}T${sClean}`,
       `DTEND;TZID=Asia/Dhaka:${dClean}T${eClean}`,
       `SUMMARY:${escapeIcs(summary)}`,
-      `LOCATION:${escapeIcs(ex.room ? `SEU Room ${ex.room}` : "Southeast University, Tejgaon")}`,
+      `LOCATION:${escapeIcs(ex.room ? `SEU Room ${ex.room.replace(/^room\s+/i, "")}` : "Southeast University, Tejgaon")}`,
       `DESCRIPTION:${escapeIcs(descParts.join("\n"))}`,
       "BEGIN:VALARM",
       "TRIGGER:-PT1H",

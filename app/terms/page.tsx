@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { SITE_URL } from "@/lib/constants";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Terms of Use",
   description: "Terms of use and academic accuracy disclaimer for SEU Companion.",
-  alternates: { canonical: "/terms" },
-  openGraph: { url: `${SITE_URL}/terms` },
-};
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

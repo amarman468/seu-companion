@@ -3,8 +3,17 @@
 import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Bus, Clock, MapPin, Navigation, Search, Radio, ArrowRight } from "lucide-react";
+import { Bus, Clock, MapPin, Navigation, Search, Radio, ArrowRight, X } from "lucide-react";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+
+function getBadgeInk(hex: string): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) return "#ffffff";
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55 ? "#0f172a" : "#ffffff";
+}
 
 const LiveRouteMap = dynamic(() => import("@/components/Map"), {
   ssr: false,
@@ -63,7 +72,7 @@ export function PublicBusClient() {
 
         <Link
           href="/dashboard/bus"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95 self-start lg:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 self-start lg:self-auto"
         >
           <Radio className="w-4 h-4" />
           Open Live GPS Tracker
@@ -80,31 +89,48 @@ export function PublicBusClient() {
             value={stopQuery}
             onChange={(e) => setStopQuery(e.target.value)}
             placeholder="Find your stop (e.g. Mirpur-10, Uttara, Farmgate, Bosila, Nilkhet, Rampura)..."
-            className="w-full rounded-xl bg-bg-dark/60 border border-border pl-10 pr-4 py-2.5 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+            className="w-full rounded-xl bg-bg-dark/60 border border-border pl-10 pr-9 py-2.5 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
+          {stopQuery && (
+            <button
+              type="button"
+              onClick={() => setStopQuery("")}
+              aria-label="Clear stop search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
-        {searchMatches.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {searchMatches.map((m, idx) => (
-              <button
-                key={`${m.routeId}-${m.stopName}-${idx}`}
-                type="button"
-                onClick={() => {
-                  setActiveRouteId(m.routeId);
-                  setStopQuery("");
-                }}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-bg-dark/50 hover:border-accent text-xs text-text-primary transition-colors"
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: m.color }}
-                />
-                <span className="font-semibold">{m.stopName}</span>
-                <span className="font-mono text-accent">{m.time}</span>
-                <span className="text-[10px] text-text-muted">R{m.routeId}</span>
-              </button>
-            ))}
-          </div>
+        {stopQuery.trim() && searchMatches.length === 0 ? (
+          <p className="text-xs text-text-muted">
+            No matching shuttle stops found for &ldquo;{stopQuery.trim()}&rdquo;. Try searching a
+            major area like Uttara, Mirpur, Farmgate, Bosila, or Rampura.
+          </p>
+        ) : (
+          searchMatches.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {searchMatches.map((m, idx) => (
+                <button
+                  key={`${m.routeId}-${m.stopName}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setActiveRouteId(m.routeId);
+                    setStopQuery("");
+                  }}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-bg-dark/50 hover:border-accent text-xs text-text-primary transition-colors"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: m.color }}
+                  />
+                  <span className="font-semibold">{m.stopName}</span>
+                  <span className="font-mono text-accent">{m.time}</span>
+                  <span className="text-[10px] text-text-muted">R{m.routeId}</span>
+                </button>
+              ))}
+            </div>
+          )
         )}
       </div>
 
@@ -192,8 +218,11 @@ export function PublicBusClient() {
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <span
-                      className="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
-                      style={{ backgroundColor: isLast ? "#1e3a5f" : activeRoute.color }}
+                      className="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
+                      style={{
+                        backgroundColor: isLast ? "#1e3a5f" : activeRoute.color,
+                        color: isLast ? "#ffffff" : getBadgeInk(activeRoute.color),
+                      }}
                     >
                       {idx + 1}
                     </span>

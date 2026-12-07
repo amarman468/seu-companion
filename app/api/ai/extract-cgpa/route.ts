@@ -2,25 +2,34 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
-import { DEFAULT_GEMINI_MODEL, getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
+import { getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
+import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 
-const extractedOutputSchema = z.array(
-  z.object({
-    name: z.string().trim().min(1).max(60).optional(),
-    courses: z
-      .array(
-        z.object({
-          courseName: z.string().trim().min(1).max(100),
-          credits: z.number().min(0).max(12),
-          grade: z.string().trim().min(1).max(5),
-          gradePoint: z.number().min(0).max(4.0).optional(),
-        })
-      )
-      .default([]),
-  })
-);
+const extractedCourseSchema = z.object({
+  courseName: z.preprocess(
+    (v) => (typeof v === "number" ? String(v) : v),
+    z.string().trim().min(1).max(100)
+  ),
+  credits: z.coerce.number().min(0).max(12),
+  grade: z.preprocess(
+    (v) => (v == null ? "F" : String(v)),
+    z.string().trim().min(1).max(5)
+  ),
+  gradePoint: z.preprocess(
+    (v) => (v == null || v === "" ? undefined : v),
+    z.coerce.number().min(0).max(4.0).optional()
+  ),
+});
+
+const extractedSemesterSchema = z.object({
+  name: z.preprocess(
+    (v) => (v == null || v === "" ? undefined : String(v)),
+    z.string().trim().min(1).max(60).optional()
+  ),
+  courses: z.array(z.unknown()).default([]),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,9 +109,7 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
 
     if (process.env.GEMINI_API_KEY) {
       try {
-        const geminiModel = encodeURIComponent(
-          process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
-        );
+        const geminiModel = encodeURIComponent(getGeminiModel());
 
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
@@ -127,13 +134,17 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
                   ],
                 },
               ],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.1,
+              },
             }),
           }
         );
 
         if (response.ok) {
           const data = await response.json();
-          extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          extractedText = extractGeminiCandidateText(data);
         } else {
           const errorData = await response.json().catch(() => ({}));
           console.error("Gemini API error:", errorData);
@@ -144,37 +155,41 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
     }
 
     if (!extractedText && process.env.OPENAI_API_KEY) {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        signal: AbortSignal.timeout(18_000),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: promptText },
-                {
-                  type: "image_url",
-                  image_url: { url: safeDataUri },
-                },
-              ],
-            },
-          ],
-          temperature: 0.1,
-        }),
-      });
+      try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          signal: AbortSignal.timeout(18_000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: promptText },
+                  {
+                    type: "image_url",
+                    image_url: { url: safeDataUri },
+                  },
+                ],
+              },
+            ],
+            temperature: 0.1,
+          }),
+        });
 
-      if (response.ok) {
-        const data = await response.json();
-        extractedText = data.choices?.[0]?.message?.content?.trim() || "";
-      } else {
-        const errorData = await response.json().catch(() => ({}));
-        console.error("OpenAI API error:", errorData);
+        if (response.ok) {
+          const data = await response.json();
+          extractedText = data.choices?.[0]?.message?.content?.trim() || "";
+        } else {
+          const errorData = await response.json().catch(() => ({}));
+          console.error("OpenAI API error:", errorData);
+        }
+      } catch (openAiErr) {
+        console.error("OpenAI CGPA OCR fallback error:", openAiErr);
       }
     }
 
@@ -185,40 +200,79 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
       );
     }
 
-    extractedText = extractedText.replace(/```json/gi, "").replace(/```/g, "").trim();
+    const cleaned = extractedText
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
 
+    let rawJson: unknown;
     try {
-      const rawJson = JSON.parse(extractedText);
-      const validated = extractedOutputSchema.safeParse(rawJson);
-      if (!validated.success) {
+      rawJson = JSON.parse(cleaned);
+    } catch {
+      const start = cleaned.indexOf("[");
+      const end = cleaned.lastIndexOf("]");
+      if (start === -1 || end <= start) {
+        console.error("Failed to parse AI output as JSON:", extractedText);
         return NextResponse.json(
-          { error: "Extracted data did not match expected transcript structure" },
+          { error: "AI failed to return valid JSON data" },
           { status: 422 }
         );
       }
+      try {
+        rawJson = JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        console.error("Failed to parse AI output slice as JSON:", extractedText);
+        return NextResponse.json(
+          { error: "AI failed to return valid JSON data" },
+          { status: 422 }
+        );
+      }
+    }
 
-      // Normalize grades and derive authoritative SEU grade points server-side
-      const normalized = validated.data.map((sem) => ({
-        ...sem,
-        courses: sem.courses.map((c) => {
-          const grade = normalizeTranscriptGrade(c.grade);
-          return {
-            courseName: c.courseName,
-            credits: c.credits,
-            grade,
-            gradePoint: getGradePoint(grade),
-          };
-        }),
-      }));
-
-      return NextResponse.json({ data: normalized });
-    } catch {
-      console.error("Failed to parse AI output as JSON:", extractedText);
+    if (!Array.isArray(rawJson)) {
       return NextResponse.json(
-        { error: "AI failed to return valid JSON data" },
+        { error: "Extracted data did not match expected transcript structure" },
         { status: 422 }
       );
     }
+
+    // Validate each semester & course resiliently and derive authoritative SEU grade points server-side
+    const normalized = rawJson
+      .slice(0, 30)
+      .map((semRaw) => {
+        const semParsed = extractedSemesterSchema.safeParse(semRaw);
+        if (!semParsed.success) return null;
+        const courses = semParsed.data.courses
+          .slice(0, 30)
+          .map((cRaw) => {
+            const cParsed = extractedCourseSchema.safeParse(cRaw);
+            if (!cParsed.success) return null;
+            const grade = normalizeTranscriptGrade(cParsed.data.grade);
+            return {
+              courseName: cParsed.data.courseName,
+              credits: cParsed.data.credits,
+              grade,
+              gradePoint: getGradePoint(grade),
+            };
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null);
+
+        if (courses.length === 0) return null;
+        return {
+          name: semParsed.data.name,
+          courses,
+        };
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null);
+
+    if (normalized.length === 0) {
+      return NextResponse.json(
+        { error: "Extracted data did not match expected transcript structure" },
+        { status: 422 }
+      );
+    }
+
+    return NextResponse.json({ data: normalized });
   } catch (err) {
     console.error("Extraction route error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

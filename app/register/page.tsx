@@ -56,9 +56,8 @@ export default function RegisterPage() {
         redirect: false,
       });
 
-      if (res?.error) {
-        setError("Account created, please sign in.");
-        router.push("/login");
+      if (!res || res.error || !res.ok) {
+        router.push("/login?registered=1");
       } else {
         router.push("/dashboard");
         router.refresh();
@@ -71,7 +70,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+    <main className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -right-[10%] w-[500px] h-[500px] rounded-full bg-accent/8 blur-[128px]" />
         <div className="absolute -bottom-[20%] -left-[10%] w-[400px] h-[400px] rounded-full bg-primary/10 blur-[128px]" />
@@ -92,14 +91,18 @@ export default function RegisterPage() {
               SEU <span className="gradient-text">Companion</span>
             </span>
           </Link>
-          <p className="text-text-secondary text-sm mt-3">
-            Create your free account and get started.
+          <h1 className="text-lg font-bold text-text-primary mt-3">Create your SEU account</h1>
+          <p className="text-text-secondary text-sm mt-1">
+            Free forever — unlock cloud sync, AI OCR, and ATS Resume Studio.
           </p>
         </div>
 
         <div className="glass-card p-5 sm:p-8">
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center">
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm text-center"
+            >
               {error}
             </div>
           )}
@@ -135,6 +138,7 @@ export default function RegisterPage() {
                   id="name"
                   name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   placeholder="Your full name"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -155,6 +159,7 @@ export default function RegisterPage() {
                   id="email"
                   name="email"
                   type="email"
+                  autoComplete="email"
                   required
                   placeholder="you@seu.edu.bd"
                   className="w-full pl-10 pr-4 py-3 rounded-xl bg-bg-card border border-border text-text-primary placeholder:text-text-muted text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all"
@@ -241,6 +246,7 @@ export default function RegisterPage() {
                   id="password"
                   name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   required
                   minLength={8}
                   placeholder="Min. 8 characters"
@@ -264,7 +270,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-semibold text-sm hover:shadow-lg hover:shadow-accent/25 transition-all duration-300 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all duration-300 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
             >
               {isLoading ? (
                 <div className="w-5 h-5 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
@@ -288,6 +294,6 @@ export default function RegisterPage() {
           </Link>
         </p>
       </motion.div>
-    </div>
+    </main>
   );
 }

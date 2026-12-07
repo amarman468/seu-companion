@@ -4,7 +4,7 @@ import { GraduationCap, ArrowUpRight, Heart } from "lucide-react";
 export function SiteFooter() {
   return (
     <footer className="no-print border-t border-border bg-bg-sidebar/60 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-20 sm:pb-16">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="space-y-3">
@@ -127,8 +127,8 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-text-muted">
-          <p>
+        <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2 sm:pr-16 text-[11px] text-text-muted">
+          <p suppressHydrationWarning>
             © {new Date().getUTCFullYear()} SEU Companion. Unofficial student-built companion for
             Southeast University (SEU), Dhaka.
           </p>

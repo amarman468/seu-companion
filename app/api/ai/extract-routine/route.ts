@@ -3,7 +3,11 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
-import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import {
+  extractGeminiCandidateText,
+  getGeminiModel,
+  isTimeoutError,
+} from "@/lib/gemini-helpers";
 
 export async function POST(req: NextRequest) {
   try {
@@ -47,9 +51,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "AI OCR service is not configured" }, { status: 503 });
     }
 
-    const geminiModel = encodeURIComponent(
-      process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
-    );
+    const geminiModel = encodeURIComponent(getGeminiModel());
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
@@ -87,11 +89,17 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await response.json();
-    const extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const extractedText = extractGeminiCandidateText(data);
 
     return NextResponse.json({ text: extractedText });
   } catch (err) {
     console.error("Extraction route error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    if (isTimeoutError(err)) {
+      return NextResponse.json(
+        { error: "AI OCR timed out while reading this image. Please try again." },
+        { status: 504 }
+      );
+    }
+    return NextResponse.json({ error: "Failed to extract routine text from image." }, { status: 502 });
   }
 }

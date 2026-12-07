@@ -53,6 +53,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
     reader.onload = (event) => {
       const img = new Image();
       img.onload = async () => {
+        const previousPreview = previewImage;
         try {
           const canvas = document.createElement("canvas");
           const MAX_SIZE = 200;
@@ -69,17 +70,18 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             height = MAX_SIZE;
           }
 
-          canvas.width = width;
-          canvas.height = height;
+          const targetW = Math.max(1, Math.round(width));
+          const targetH = Math.max(1, Math.round(height));
+          canvas.width = targetW;
+          canvas.height = targetH;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
             setError("Unable to process image in this browser.");
             return;
           }
-          ctx.drawImage(img, 0, 0, width, height);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
 
           const base64String = canvas.toDataURL("image/jpeg", 0.82);
-          const previousPreview = previewImage;
           setPreviewImage(base64String);
 
           const res = await updateProfileImage(base64String);
@@ -91,6 +93,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             await update({});
           }
         } catch {
+          setPreviewImage(previousPreview);
           setError("Failed to upload profile photo.");
         } finally {
           setIsUploading(false);

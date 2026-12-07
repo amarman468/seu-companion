@@ -16,13 +16,13 @@ const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.public.blob.vercel-storage.com https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://userpic.codeforces.org",
+  "img-src 'self' data: blob: https://*.googleusercontent.com https://*.public.blob.vercel-storage.com https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://userpic.codeforces.org",
   "font-src 'self' data:",
   "connect-src 'self' https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  "form-action 'self' https://accounts.google.com",
   "frame-ancestors 'none'",
 ].join("; ");
 
@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "lh3.googleusercontent.com",
+        hostname: "*.googleusercontent.com",
       },
       {
         protocol: "https",

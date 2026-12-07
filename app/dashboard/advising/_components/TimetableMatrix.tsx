@@ -52,13 +52,13 @@ export function TimetableMatrix({
 
   const rowHeightClass = compact ? "min-h-[56px]" : "min-h-[76px] sm:min-h-[82px]";
   const containerMinHeight = compact ? "min-h-[340px]" : "min-h-[460px] sm:min-h-[500px]";
-  const minWidthClass = compact ? "min-w-[600px]" : "min-w-[760px]";
+  const minWidthClass = compact ? "min-w-[600px] print:min-w-0" : "min-w-[760px] print:min-w-0";
 
   return (
-    <div className="bg-[#0a0f1c] border border-gray-800 rounded-sm overflow-x-auto shadow-2xl relative flex flex-col">
+    <div className="bg-[#0a0f1c] border border-gray-800 rounded-sm overflow-x-auto print:overflow-visible shadow-2xl print:shadow-none relative flex flex-col">
       <div className={`${minWidthClass} flex-1 flex flex-col`}>
         <div className="flex border-b border-gray-800 text-xs font-bold text-gray-400 bg-[#0d1323]">
-          <div className="w-14 sm:w-20 sticky left-0 z-30 bg-[#0d1323] flex-shrink-0 border-r border-gray-800 p-2 sm:p-3 flex items-center justify-center tracking-widest text-[10px] sm:text-xs shadow-[2px_0_8px_rgba(0,0,0,0.4)]">
+          <div className="w-14 sm:w-20 sticky print:static left-0 z-30 bg-[#0d1323] flex-shrink-0 border-r border-gray-800 p-2 sm:p-3 flex items-center justify-center tracking-widest text-[10px] sm:text-xs shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
             DAY
           </div>
           {Array.from({ length: totalHours }).map((_, i) => (
@@ -92,7 +92,7 @@ export function TimetableMatrix({
                 key={day}
                 className={`flex-1 border-b border-gray-800 last:border-0 flex relative ${rowHeightClass}`}
               >
-                <div className="w-14 sm:w-20 sticky left-0 z-30 flex-shrink-0 border-r border-gray-800 bg-[#0d1323] flex flex-col items-center justify-center py-1.5 shadow-[2px_0_8px_rgba(0,0,0,0.4)]">
+                <div className="w-14 sm:w-20 sticky print:static left-0 z-30 flex-shrink-0 border-r border-gray-800 bg-[#0d1323] flex flex-col items-center justify-center py-1.5 shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
                   <span className="font-bold text-gray-200 text-xs sm:text-sm">{day}</span>
                   <span className="text-[9px] sm:text-[10px] text-gray-500 mt-0.5">
                     {daySlots.length} {daySlots.length === 1 ? "Class" : "Classes"}

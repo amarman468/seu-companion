@@ -15,6 +15,9 @@ import {
   TrendingDown,
   Minus,
   Unlink,
+  Copy,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -84,20 +87,24 @@ export function CpLeaderboardClient({
   initialEntries,
   initialLastSyncedAt,
   initialStale,
+  initialError = null,
 }: {
   initialEntries: CfLeaderboardEntry[];
   initialLastSyncedAt: string | null;
   initialStale: boolean;
+  initialError?: string | null;
 }) {
   const { status } = useSession();
   const [entries, setEntries] = useState<CfLeaderboardEntry[]>(initialEntries);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(initialLastSyncedAt);
   const [stale, setStale] = useState(initialStale);
+  const [loadError, setLoadError] = useState<string | null>(initialError);
   const [filterTab, setFilterTab] = useState<"all" | "active">("all");
   const [search, setSearch] = useState("");
   const [handle, setHandle] = useState("");
   const [batch, setBatch] = useState("");
   const [linkedHandle, setLinkedHandle] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -105,6 +112,7 @@ export function CpLeaderboardClient({
     if (status !== "authenticated") return;
     getMyCpProfile()
       .then((res) => {
+        if (res.verificationCode) setVerificationCode(res.verificationCode);
         if (res.data) {
           setLinkedHandle(res.data.handle);
           setHandle(res.data.handle);
@@ -133,48 +141,68 @@ export function CpLeaderboardClient({
     e.preventDefault();
     if (!handle.trim()) return;
     setSubmitting(true);
-    const res = await linkCodeforcesHandle({ handle: handle.trim(), batch: batch.trim() });
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      setLinkedHandle(res.handle || handle.trim());
-      toast.success(`Linked Codeforces handle "${res.handle}"!`);
-      const refreshed = await getCpLeaderboard();
-      setEntries(refreshed.data);
-      setLastSyncedAt(refreshed.lastSyncedAt);
-      setStale(refreshed.stale);
+    try {
+      const res = await linkCodeforcesHandle({ handle: handle.trim(), batch: batch.trim() });
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        setLinkedHandle(res.handle || handle.trim());
+        toast.success(`Verified & linked Codeforces handle "${res.handle}"!`);
+        const refreshed = await getCpLeaderboard();
+        setEntries(refreshed.data);
+        setLastSyncedAt(refreshed.lastSyncedAt);
+        setStale(refreshed.stale);
+        setLoadError(refreshed.error ?? null);
+      }
+    } catch {
+      toast.error("Network error while verifying Codeforces handle.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   const handleUnlink = async () => {
     setSubmitting(true);
-    const res = await removeMyCpProfile();
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      setLinkedHandle(null);
-      setHandle("");
-      toast.info("Unlinked your Codeforces profile.");
-      const refreshed = await getCpLeaderboard();
-      setEntries(refreshed.data);
-      setLastSyncedAt(refreshed.lastSyncedAt);
+    try {
+      const res = await removeMyCpProfile();
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        setLinkedHandle(null);
+        setHandle("");
+        setBatch("");
+        toast.info("Unlinked your Codeforces profile.");
+        const refreshed = await getCpLeaderboard();
+        setEntries(refreshed.data);
+        setLastSyncedAt(refreshed.lastSyncedAt);
+        setStale(refreshed.stale);
+        setLoadError(refreshed.error ?? null);
+      }
+    } catch {
+      toast.error("Network error while unlinking Codeforces profile.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    const refreshed = await getCpLeaderboard({ forceRefresh: true });
-    setEntries(refreshed.data);
-    setLastSyncedAt(refreshed.lastSyncedAt);
-    setStale(refreshed.stale);
-    if (refreshed.error) {
-      toast.info(refreshed.error);
-    } else {
-      toast.success("Synced live ratings from Codeforces!");
+    try {
+      const refreshed = await getCpLeaderboard({ forceRefresh: true });
+      setEntries(refreshed.data);
+      setLastSyncedAt(refreshed.lastSyncedAt);
+      setStale(refreshed.stale);
+      setLoadError(refreshed.error ?? null);
+      if (refreshed.error) {
+        toast.info(refreshed.error);
+      } else {
+        toast.success("Synced live ratings from Codeforces!");
+      }
+    } catch {
+      toast.error("Could not refresh ratings right now.");
+    } finally {
+      setRefreshing(false);
     }
-    setRefreshing(false);
   };
 
   const showPodium = !search.trim() && filterTab === "all" && filtered.length >= 3;
@@ -222,56 +250,104 @@ export function CpLeaderboardClient({
         </div>
       </div>
 
-      {/* Link Handle Card */}
-      <div className="glass-card p-4 sm:p-5 space-y-2.5">
-        {status === "authenticated" ? (
-          <form
-            onSubmit={handleLink}
-            className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
+      {/* Load Error Banner */}
+      {loadError && entries.length === 0 && (
+        <div
+          role="alert"
+          className="glass-card p-4 border-danger/30 bg-danger/10 flex flex-wrap items-center justify-between gap-3 text-xs text-danger"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            {loadError}
+          </span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent"
           >
-            <input
-              type="text"
-              required
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
-              placeholder="Your Codeforces handle (e.g. tourist)"
-              className="flex-1 rounded-xl bg-bg-dark/60 border border-border px-3.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
-            />
-            <input
-              type="text"
-              value={batch}
-              onChange={(e) => setBatch(e.target.value)}
-              placeholder="SEU Batch (optional)"
-              className="sm:w-36 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
-            />
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-50"
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Link Handle Card */}
+      <div className="glass-card p-4 sm:p-5 space-y-3">
+        {status === "authenticated" ? (
+          <>
+            <form
+              onSubmit={handleLink}
+              className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
             >
-              <Plus className="w-3.5 h-3.5" />
-              {submitting ? "Verifying..." : linkedHandle ? "Update Handle" : "Join Leaderboard"}
-            </button>
-            {linkedHandle && (
+              <input
+                type="text"
+                required
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                placeholder="Your Codeforces handle (e.g. seu_coder)"
+                className="flex-1 rounded-xl bg-bg-dark/60 border border-border px-3.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
+              <input
+                type="text"
+                value={batch}
+                onChange={(e) => setBatch(e.target.value)}
+                placeholder="SEU Batch (optional)"
+                className="sm:w-36 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
               <button
-                type="button"
+                type="submit"
                 disabled={submitting}
-                onClick={handleUnlink}
-                title="Remove my handle from leaderboard"
-                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-medium hover:bg-danger/10"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
               >
-                <Unlink className="w-3.5 h-3.5" /> Unlink
+                <Plus className="w-3.5 h-3.5" />
+                {submitting ? "Verifying..." : linkedHandle ? "Update Handle" : "Verify & Join"}
               </button>
+              {linkedHandle && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleUnlink}
+                  title="Remove my handle from leaderboard"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-medium hover:bg-danger/10"
+                >
+                  <Unlink className="w-3.5 h-3.5" /> Unlink
+                </button>
+              )}
+            </form>
+            {verificationCode && (!linkedHandle || linkedHandle.toLowerCase() !== handle.trim().toLowerCase()) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg-dark/50 border border-border px-3 py-2 text-[11px] text-text-secondary">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-accent flex-shrink-0" />
+                  To verify ownership, temporarily paste{" "}
+                  <code className="px-1.5 py-0.5 rounded bg-bg-card border border-border font-mono font-bold text-accent">
+                    {verificationCode}
+                  </code>{" "}
+                  into your Codeforces First Name or Organization, click Verify &amp; Join, then you
+                  can remove it.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(verificationCode)
+                      .then(() => toast.success("Verification code copied!"))
+                      .catch(() => {});
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary hover:border-accent font-medium"
+                >
+                  <Copy className="w-3 h-3" /> Copy Code
+                </button>
+              </div>
             )}
-          </form>
+          </>
         ) : (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
             <span className="text-text-secondary">
               Are you an SEU competitive programmer? Sign in free to link your Codeforces handle.
             </span>
             <Link
-              href="/login"
-              className="px-4 py-2 rounded-xl bg-accent text-slate-950 font-semibold"
+              href="/login?callbackUrl=/tools/cp-leaderboard"
+              className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold"
             >
               Sign In to Join
             </Link>
