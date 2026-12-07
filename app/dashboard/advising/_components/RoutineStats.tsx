@@ -74,14 +74,14 @@ export function RoutineStats({
       {/* Ranked routine navigation & quick actions */}
       <div className="border border-gray-800 bg-[#0d1323] p-3.5 rounded-sm flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {rankedCount > 0 ? (
               <>
                 <span className="text-xs font-bold text-amber-400">
                   Routine #{activeIndex + 1} of {rankedCount}
                   {totalFound > rankedCount ? ` (top ${rankedCount} of ${totalFound})` : ""}
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-sm border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 uppercase tracking-wider">
+                <span className="text-[10px] px-2 py-0.5 rounded-sm border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 uppercase tracking-wider whitespace-nowrap">
                   {SORT_LABELS[sortMode]}
                 </span>
               </>
@@ -191,8 +191,8 @@ export function RoutineStats({
 
         {/* Stat pills */}
         {hasSections && (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-gray-800/80 text-[11px]">
-            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 pt-2 border-t border-gray-800/80 text-[11px]">
+            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm min-w-0">
               <div className="text-[9px] uppercase tracking-widest text-gray-500">Campus Days</div>
               <div className="font-bold text-gray-200 mt-0.5">
                 {metrics.activeDays.length}{" "}
@@ -201,13 +201,13 @@ export function RoutineStats({
                 </span>
               </div>
             </div>
-            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm">
+            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm min-w-0">
               <div className="text-[9px] uppercase tracking-widest text-gray-500">Daily Window</div>
               <div className="font-bold text-gray-200 mt-0.5">
                 {minutesToClock(metrics.earliestStart)}–{minutesToClock(metrics.latestEnd)}
               </div>
             </div>
-            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm">
+            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm min-w-0">
               <div className="text-[9px] uppercase tracking-widest text-gray-500">Max Gap</div>
               <div className="font-bold text-gray-200 mt-0.5">
                 {metrics.maxGapMinutes}m{" "}
@@ -216,7 +216,7 @@ export function RoutineStats({
                 </span>
               </div>
             </div>
-            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm">
+            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm min-w-0">
               <div className="text-[9px] uppercase tracking-widest text-gray-500">Credits</div>
               <div className="font-bold text-amber-400 mt-0.5">
                 {metrics.totalCredits}{" "}
@@ -225,7 +225,7 @@ export function RoutineStats({
                 </span>
               </div>
             </div>
-            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm col-span-2 sm:col-span-1">
+            <div className="bg-[#0a0f1c] border border-gray-800 px-2.5 py-1.5 rounded-sm col-span-2 sm:col-span-1 min-w-0">
               <div className="text-[9px] uppercase tracking-widest text-gray-500">Match Score</div>
               <div className="font-bold text-cyan-300 mt-0.5">
                 {activeRoutine ? activeRoutine.score : "Manual"}

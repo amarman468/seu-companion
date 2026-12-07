@@ -290,7 +290,7 @@ export function BloodDonorsClient({
             <Droplets className="w-3.5 h-3.5" /> SEU Community Emergency Network
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Blood Donor Directory</h1>
-          <p className="text-sm text-text-secondary mt-1">
+          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
             Find eligible Southeast University donors by blood group. Phone numbers stay masked
             server-side until verified to block scraper harvesting.
           </p>
@@ -300,17 +300,17 @@ export function BloodDonorsClient({
           <button
             type="button"
             onClick={() => setFormOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
           >
-            <HeartHandshake className="w-4 h-4" />
+            <HeartHandshake className="w-4 h-4 flex-shrink-0" />
             {hasProfile ? "Update My Donor Profile" : "Register as a Donor"}
           </button>
         ) : (
           <Link
             href="/login"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
           >
-            <HeartHandshake className="w-4 h-4" /> Sign in to Volunteer as Donor
+            <HeartHandshake className="w-4 h-4 flex-shrink-0" /> Sign in to Volunteer as Donor
           </Link>
         )}
       </div>
@@ -318,7 +318,7 @@ export function BloodDonorsClient({
       {/* Filters + Group Chips */}
       <div className="glass-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -328,7 +328,7 @@ export function BloodDonorsClient({
               className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
             />
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer sm:flex-shrink-0">
             <input
               type="checkbox"
               checked={onlyAvailable}
@@ -435,7 +435,7 @@ export function BloodDonorsClient({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
                     <span
                       className={`px-2 py-0.5 rounded-full font-medium ${
                         ready ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
@@ -450,21 +450,22 @@ export function BloodDonorsClient({
 
                   {!d.isAvailable ? (
                     <div className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/40 text-xs font-medium text-text-muted cursor-not-allowed">
-                      <ShieldCheck className="w-3.5 h-3.5 opacity-60" /> Contact hidden (Unavailable)
+                      <ShieldCheck className="w-3.5 h-3.5 opacity-60 flex-shrink-0" /> Contact hidden (Unavailable)
                     </div>
                   ) : revealedPhone ? (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <a
                         href={`tel:${revealedPhone.replace(/\s+/g, "")}`}
-                        className="flex-1 inline-flex items-center justify-center gap-2 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20"
+                        className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 px-2.5 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20 truncate"
                       >
-                        <Phone className="w-3.5 h-3.5" /> {revealedPhone}
+                        <Phone className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="truncate">{revealedPhone}</span>
                       </a>
                       <button
                         type="button"
                         onClick={() => copyPhone(revealedPhone)}
                         aria-label={`Copy ${d.name}'s phone number`}
-                        className="p-2 rounded-xl border border-border bg-bg-dark/60 text-text-muted hover:text-accent"
+                        className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-xl border border-border bg-bg-dark/60 text-text-muted hover:text-accent flex-shrink-0"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -595,23 +596,23 @@ export function BloodDonorsClient({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <label className="col-span-2 block">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2.5 items-end">
+              <label className="min-[400px]:col-span-2 block min-w-0">
                 <span className="text-xs text-text-muted">Full Name</span>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
                 />
               </label>
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Blood Group</span>
                 <select
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value as (typeof BLOOD_GROUPS)[number])}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
                 >
                   {BLOOD_GROUPS.map((g) => (
                     <option key={g} value={g}>
@@ -634,13 +635,13 @@ export function BloodDonorsClient({
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Department</span>
                 <select
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
                 >
                   {SEU_DEPARTMENTS.map((d) => (
                     <option key={d.code} value={d.code}>
@@ -649,14 +650,14 @@ export function BloodDonorsClient({
                   ))}
                 </select>
               </label>
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Batch (Optional)</span>
                 <input
                   type="text"
                   value={batch}
                   onChange={(e) => setBatch(e.target.value)}
                   placeholder="e.g. 64"
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
                 />
               </label>
             </div>
@@ -684,10 +685,10 @@ export function BloodDonorsClient({
 
             {formStatus && <p className="text-xs text-danger">{formStatus}</p>}
 
-            <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               {hasProfile ? (
                 confirmOptOut ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       disabled={saving}

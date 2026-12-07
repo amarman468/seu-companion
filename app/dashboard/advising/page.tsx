@@ -696,7 +696,7 @@ export default function AdvisingPlannerPage() {
   const displayedError = rankResult?.unsolvable || error;
 
   return (
-    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3.5 sm:p-5 lg:p-8 rounded-2xl border border-gray-800/70 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none">
+    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3 sm:p-4 xl:p-6 rounded-2xl border border-gray-800/70 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none">
       <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
 
       <div className="max-w-[1440px] mx-auto relative z-10 space-y-5">
@@ -802,9 +802,9 @@ export default function AdvisingPlannerPage() {
             onBack={() => setViewMode("planner")}
           />
         ) : (
-          <div className="grid lg:grid-cols-12 print:block gap-5 lg:gap-6 items-start">
+          <div className="grid xl:grid-cols-12 print:block gap-5 xl:gap-6 items-start">
             {/* Left column: Import + Preferences + Courses */}
-            <div className="lg:col-span-4 xl:col-span-3 min-w-0 space-y-5 no-print">
+            <div className="xl:col-span-4 2xl:col-span-3 min-w-0 space-y-5 no-print">
               {/* 1. Paste UMS Data or AI Image */}
               <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg">
                 <div className="flex items-center justify-between mb-3">
@@ -826,7 +826,7 @@ export default function AdvisingPlannerPage() {
                   className="w-full h-32 bg-[#0a0f1c] border border-amber-500/30 rounded-sm p-2.5 text-xs text-amber-400 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition-colors resize-y"
                   spellCheck={false}
                 />
-                <div className="flex gap-1.5 mt-2.5">
+                <div className="flex flex-wrap gap-1.5 mt-2.5">
                   <button
                     type="button"
                     onClick={() => applyParsedText(rawText, "replace")}
@@ -916,7 +916,7 @@ export default function AdvisingPlannerPage() {
             </div>
 
             {/* Right column: Stats + Timetable Matrix + Actions + Legend */}
-            <div className="lg:col-span-8 xl:col-span-9 print:col-span-12 print:w-full min-w-0 flex flex-col space-y-4 advising-print-area">
+            <div className="xl:col-span-8 2xl:col-span-9 print:col-span-12 print:w-full min-w-0 flex flex-col space-y-4 advising-print-area">
               <RoutineStats
                 activeRoutine={activeRankedRoutine}
                 currentSections={displayedSections}
@@ -972,7 +972,7 @@ export default function AdvisingPlannerPage() {
                       :00)
                     </span>
                   </h2>
-                  <span className="text-[11px] text-amber-500/80 lg:hidden flex-shrink-0 no-print">
+                  <span className="text-[11px] text-amber-500/80 2xl:hidden flex-shrink-0 no-print">
                     Swipe &rarr;
                   </span>
                 </div>
@@ -998,7 +998,7 @@ export default function AdvisingPlannerPage() {
                   type="button"
                   onClick={saveToRoutine}
                   disabled={isSaving || displayedSections.length === 0 || conflicts.length > 0}
-                  className="bg-green-600 hover:bg-green-500 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold px-7 py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-widest text-xs sm:text-sm"
+                  className="bg-green-600 hover:bg-green-500 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold px-4 sm:px-7 py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm"
                 >
                   <Save className="w-4 h-4 flex-shrink-0" />
                   {isSaving ? "SAVING..." : "SAVE TO CLASS ROUTINE"}

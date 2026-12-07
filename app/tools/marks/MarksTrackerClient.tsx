@@ -243,7 +243,7 @@ export function MarksTrackerClient() {
             Target
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">Semester Marks Tracker</h1>
-          <p className="text-sm text-text-secondary mt-1">
+          <p className="text-sm text-text-secondary mt-1 max-w-xl">
             Log Midterm, CT, Attendance, Assignment, and Presentation marks to see exactly how much
             you need in the Final to lock in your target grade—100% free with unlimited courses.
           </p>
@@ -251,7 +251,7 @@ export function MarksTrackerClient() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-semibold hover:opacity-90 transition-opacity self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-90 transition-opacity self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" /> Add Course
         </button>
@@ -293,9 +293,9 @@ export function MarksTrackerClient() {
                         }`}
                       >
                         {calc.achievable ? (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
                         ) : (
-                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
                         )}
                         {calc.alreadySecured
                           ? "Target secured!"
@@ -326,18 +326,18 @@ export function MarksTrackerClient() {
                 </div>
 
                 {/* 6-component mini grid */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 min-[400px]:grid-cols-3 gap-2">
                   {COMPONENT_LABELS.map(({ key, label }) => {
                     const comp = course.components[key];
                     return (
                       <div
                         key={key}
-                        className="p-2.5 rounded-xl bg-bg-dark/50 border border-border text-center"
+                        className="p-2 sm:p-2.5 min-w-0 rounded-xl bg-bg-dark/50 border border-border text-center"
                       >
-                        <p className="text-[10px] uppercase tracking-wider text-text-muted truncate">
+                        <p className="text-[10px] uppercase tracking-normal sm:tracking-wider text-text-muted truncate">
                           {label}
                         </p>
-                        <p className="text-sm font-mono font-bold tabular-nums text-text-primary mt-0.5">
+                        <p className="text-xs sm:text-sm font-mono font-bold tabular-nums text-text-primary mt-0.5 whitespace-nowrap">
                           {comp.obtained}
                           <span className="text-text-muted font-normal">/{comp.total}</span>
                         </p>
@@ -347,7 +347,7 @@ export function MarksTrackerClient() {
                 </div>
 
                 {/* Footer summary */}
-                <div className="flex items-center justify-between pt-2 border-t border-border text-xs tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-border text-xs tabular-nums">
                   <span className="text-text-secondary">
                     Pre-Final:{" "}
                     <strong className="text-text-primary font-mono">
@@ -376,7 +376,7 @@ export function MarksTrackerClient() {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -435,7 +435,7 @@ export function MarksTrackerClient() {
               </div>
 
               <div className="space-y-2">
-                <div className="flex justify-between text-xs text-text-muted tabular-nums">
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-text-muted tabular-nums">
                   <span>Assessment Components</span>
                   <span className={totalMismatch ? "text-warning font-semibold" : "text-success"}>
                     Sum: {livePreview.nonFinalTotal} / {expectedNonFinal}
@@ -459,7 +459,7 @@ export function MarksTrackerClient() {
                     <span className="col-span-2 sm:col-span-4 font-medium text-text-primary">
                       {label}
                     </span>
-                    <label className="col-span-1 sm:col-span-4 flex items-center gap-1.5 min-w-0">
+                    <label className="col-span-1 sm:col-span-4 flex flex-col min-[380px]:flex-row min-[380px]:items-center gap-1 min-[380px]:gap-1.5 min-w-0">
                       <span className="text-[10px] text-text-muted flex-shrink-0">Got</span>
                       <input
                         type="number"
@@ -477,7 +477,7 @@ export function MarksTrackerClient() {
                         className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2 py-1 text-text-primary font-mono"
                       />
                     </label>
-                    <label className="col-span-1 sm:col-span-4 flex items-center gap-1.5 min-w-0">
+                    <label className="col-span-1 sm:col-span-4 flex flex-col min-[380px]:flex-row min-[380px]:items-center gap-1 min-[380px]:gap-1.5 min-w-0">
                       <span className="text-[10px] text-text-muted flex-shrink-0">Out of</span>
                       <input
                         type="number"
@@ -548,7 +548,7 @@ export function MarksTrackerClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
           >
             <h3 className="text-base font-bold text-text-primary">Remove Course Marks?</h3>
             <p className="text-xs text-text-secondary">

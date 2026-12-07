@@ -47,8 +47,8 @@ export default function AllToolsPage() {
   return (
     <div className="space-y-10">
       <div className="text-center max-w-3xl mx-auto pt-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/10 border border-accent/25 text-xs font-medium text-accent mb-4">
-          <Sparkles className="w-3.5 h-3.5" /> Zero Sign-In Required · Works Instantly
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl sm:rounded-full bg-accent/10 border border-accent/25 text-xs font-medium text-accent mb-4">
+          <Sparkles className="w-3.5 h-3.5 flex-shrink-0" /> Zero Sign-In Required · Works Instantly
         </span>
         <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
           The Complete <span className="gradient-text">SEU Student Toolkit</span>
@@ -109,13 +109,13 @@ export default function AllToolsPage() {
       })}
 
       {/* Cloud Studios Banner for Exam Routine & Resume Builder */}
-      <section className="glass-card p-6 sm:p-8 border-accent/25 space-y-5">
+      <section className="glass-card p-4 sm:p-8 border-accent/25 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent mb-1">
-              <Lock className="w-3.5 h-3.5" /> Free Cloud Dashboard Studios (Sign-In)
+              <Lock className="w-3.5 h-3.5 flex-shrink-0" /> Free Cloud Dashboard Studios (Sign-In)
             </span>
-            <h2 className="text-xl font-bold text-text-primary">
+            <h2 className="text-lg sm:text-xl font-bold text-text-primary">
               Exam Routine (AI OCR) &amp; ATS Resume Builder live in your Dashboard
             </h2>
             <p className="text-xs sm:text-sm text-text-secondary mt-1">
@@ -124,13 +124,13 @@ export default function AllToolsPage() {
             </p>
           </div>
         </div>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
           <Link
             href="/dashboard/exams"
-            className="p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-3.5"
+            className="p-3 sm:p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-2.5 sm:gap-3.5"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-              <CalendarCheck className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+              <CalendarCheck className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors">
@@ -141,15 +141,15 @@ export default function AllToolsPage() {
                 clashes, and export .ics, 2x PNG &amp; PDF.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="hidden min-[400px]:block w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
           </Link>
 
           <Link
             href="/dashboard/resume"
-            className="p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-3.5"
+            className="p-3 sm:p-4 rounded-2xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-all group flex items-start gap-2.5 sm:gap-3.5"
           >
-            <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
-              <FileUser className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
+              <FileUser className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors">
@@ -160,7 +160,7 @@ export default function AllToolsPage() {
                 and export selectable-text vector A4 PDFs.
               </p>
             </div>
-            <ArrowRight className="w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="hidden min-[400px]:block w-4 h-4 text-accent flex-shrink-0 mt-1 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
       </section>

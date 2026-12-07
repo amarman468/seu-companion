@@ -89,7 +89,7 @@ export default function EventsPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Events &amp; Announcements</h1>
+        <h1 className="text-xl sm:text-2xl font-bold">Events &amp; Announcements</h1>
         <p className="text-text-secondary text-sm mt-1">Stay updated with campus happenings</p>
       </div>
 
@@ -120,14 +120,14 @@ export default function EventsPage() {
                 className="glass-card p-4 sm:p-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4">
-                  <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                  <div className="flex items-start gap-3 sm:gap-3.5 flex-1 min-w-0">
                     <div
-                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${styles.iconBox}`}
+                      className={`w-9 h-9 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${styles.iconBox}`}
                     >
                       {event.type === "EVENT" ? (
-                        <Calendar className="w-5 h-5" />
+                        <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
                       ) : (
-                        <Bell className="w-5 h-5" />
+                        <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -138,17 +138,17 @@ export default function EventsPage() {
                           {event.type}
                         </span>
                       </div>
-                      <h3 className="font-semibold break-words">{event.title}</h3>
-                      <p className="text-sm text-text-secondary mt-1 whitespace-pre-line break-words">
+                      <h3 className="font-semibold [overflow-wrap:anywhere]">{event.title}</h3>
+                      <p className="text-sm text-text-secondary mt-1 whitespace-pre-line [overflow-wrap:anywhere]">
                         {event.description}
                       </p>
-                      <div className="flex flex-wrap gap-3 mt-2 text-xs text-text-muted">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-2 text-xs text-text-muted">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3 h-3 flex-shrink-0" />
                           {event.date} {event.time && `• ${event.time}`}
                         </span>
                         {event.location && (
-                          <span className="flex items-center gap-1">
+                          <span className="flex items-center gap-1 min-w-0">
                             <MapPin className="w-3 h-3 flex-shrink-0" />
                             <span className="break-words">{event.location}</span>
                           </span>
@@ -159,7 +159,7 @@ export default function EventsPage() {
                   {event.type === "EVENT" && (
                     <button
                       onClick={() => toggleRsvp(event.id)}
-                      className={`w-full sm:w-auto justify-center px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 flex-shrink-0 ${
+                      className={`w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 flex-shrink-0 ${
                         isGoing
                           ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
                           : "bg-primary/15 text-primary-light hover:bg-primary/25"

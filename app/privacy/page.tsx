@@ -14,13 +14,13 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
       <PublicNavbar />
-      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6">
+      <main className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6">
         <div className="space-y-2">
           <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
           <p className="text-xs text-text-muted">Effective Date: December 2026 · SEU Companion</p>
         </div>
 
-        <div className="glass-card p-6 space-y-5 text-sm text-text-secondary leading-relaxed">
+        <div className="glass-card p-4 sm:p-6 space-y-5 text-sm text-text-secondary leading-relaxed">
           <section className="space-y-1.5">
             <h2 className="text-base font-bold text-text-primary">1. Local-First Public Tools</h2>
             <p>

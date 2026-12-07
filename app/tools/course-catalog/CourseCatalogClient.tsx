@@ -143,9 +143,9 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
       </div>
 
       {/* Sticky Search + Category Switcher */}
-      <div className="sticky top-14 sm:top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border space-y-3">
-        <div className="flex flex-col md:flex-row gap-3">
-          <div className="relative flex-1">
+      <div className="static [@media(min-height:520px)]:sticky top-[calc(env(safe-area-inset-top,0px)+3.5rem)] sm:top-[calc(env(safe-area-inset-top,0px)+4rem)] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border space-y-3">
+        <div className="flex flex-col lg:flex-row gap-3">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               ref={searchRef}
@@ -167,7 +167,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
             )}
           </div>
 
-          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1 gap-1 self-start md:self-auto overflow-x-auto max-w-full">
+          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1 gap-1 self-start lg:self-auto lg:flex-shrink-0 overflow-x-auto hide-scrollbar max-w-full">
             {(
               [
                 { key: "all", label: "All", count: filtered.all.length },
@@ -212,7 +212,7 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
         <div className="glass-card p-10 text-center space-y-3">
           <BookOpen className="w-9 h-9 text-text-muted mx-auto" />
           <p className="text-sm font-semibold text-text-primary">No matching courses in this category</p>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={() => setQuery("")}

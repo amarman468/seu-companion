@@ -188,8 +188,8 @@ export default function DashboardLayout({
   if (isDriverRole || (isDriverPortal && status === "loading")) {
     return (
       <div className="min-h-dvh flex flex-col bg-bg-dark">
-        <header className="no-print pt-safe border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
-          <div className="h-14 flex items-center justify-between gap-3 px-4">
+        <header className="no-print pt-safe px-safe border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
+          <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
                 <Bus className="w-4 h-4 text-white" />
@@ -220,7 +220,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className="flex-1 min-w-0 p-4 sm:p-6 pb-safe">
+        <main className="flex-1 min-w-0 p-3.5 sm:p-6 px-safe pb-safe">
           {isDriverPortal ? children : null}
         </main>
       </div>
@@ -248,11 +248,11 @@ export default function DashboardLayout({
       </AnimatePresence>
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe ${
-          collapsed ? "lg:w-[72px]" : "lg:w-64"
+        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
+          collapsed ? "lg:w-[72px]" : "lg:w-56 xl:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        <div className="h-16 flex items-center justify-between px-4 border-b border-border flex-shrink-0">
+        <div className="h-14 sm:h-16 [@media(max-height:480px)]:h-12 flex items-center justify-between px-4 border-b border-border flex-shrink-0">
           <Link
             href="/dashboard"
             onClick={() => setSidebarOpen(false)}
@@ -365,13 +365,13 @@ export default function DashboardLayout({
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh print:block print:min-h-0">
-        <header className="no-print pt-safe border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
-          <div className="h-14 sm:h-16 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="no-print pt-safe px-safe border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
+          <div className="h-14 sm:h-16 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-4 lg:px-6">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden text-text-muted hover:text-text-primary p-2 -ml-1 rounded-xl hover:bg-bg-card-hover transition-colors flex-shrink-0"
+              className="lg:hidden text-text-muted hover:text-text-primary p-2 -ml-1 rounded-xl hover:bg-bg-card-hover transition-colors flex-shrink-0 min-w-10 min-h-10 inline-flex items-center justify-center"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -383,14 +383,14 @@ export default function DashboardLayout({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2.5 flex-shrink-0">
             <button
               type="button"
               onClick={openCommandPalette}
               aria-label="Quick search tools and pages"
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors"
+              className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 sm:min-w-0 p-2 sm:px-2.5 sm:py-1.5 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">Quick Jump</span>
               <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
                 Ctrl K
@@ -407,11 +407,11 @@ export default function DashboardLayout({
                   ? `${pendingTasks} pending assignment${pendingTasks === 1 ? "" : "s"}`
                   : "No pending assignments"
               }
-              className="relative p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-all"
+              className="relative p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-all min-w-10 min-h-10 inline-flex items-center justify-center"
             >
               <Bell className="w-5 h-5" />
               {pendingTasks > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-accent rounded-full" />
+                <span className="absolute top-2 right-2 w-2 h-2 bg-accent rounded-full" />
               )}
             </Link>
 
@@ -437,8 +437,10 @@ export default function DashboardLayout({
         </header>
 
         <main
-          className={`flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 print:p-0 ${
-            isDriverPortal ? "pb-6" : "pb-24 lg:pb-6"
+          className={`flex-1 min-w-0 px-safe p-3.5 sm:p-5 lg:p-6 print:p-0 ${
+            isDriverPortal
+              ? "pb-6"
+              : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6"
           }`}
         >
           {children}
@@ -448,9 +450,9 @@ export default function DashboardLayout({
         {!isDriverPortal && (
           <nav
             aria-label="Mobile primary navigation"
-            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe"
+            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe px-safe"
           >
-            <div className="grid grid-cols-5 h-16 px-1">
+            <div className="max-w-lg mx-auto grid grid-cols-5 h-16 [@media(max-height:480px)]:h-12 px-1">
               {mobileQuickTabs.map((tab) => {
                 const isActive =
                   tab.href === "/dashboard"
@@ -465,7 +467,9 @@ export default function DashboardLayout({
                     }`}
                   >
                     <tab.icon className="w-5 h-5" />
-                    <span className="text-[10px] font-medium leading-none">{tab.label}</span>
+                    <span className="text-[10px] font-medium leading-none [@media(max-height:480px)]:hidden">
+                      {tab.label}
+                    </span>
                   </Link>
                 );
               })}
@@ -477,7 +481,9 @@ export default function DashboardLayout({
                 }`}
               >
                 <Menu className="w-5 h-5" />
-                <span className="text-[10px] font-medium leading-none">More</span>
+                <span className="text-[10px] font-medium leading-none [@media(max-height:480px)]:hidden">
+                  More
+                </span>
               </button>
             </div>
           </nav>

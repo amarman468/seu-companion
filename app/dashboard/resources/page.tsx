@@ -194,7 +194,7 @@ export default function ResourcesPage() {
       )}
 
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
             type="text"
@@ -207,7 +207,7 @@ export default function ResourcesPage() {
         <select
           value={dept}
           onChange={(e) => setDept(e.target.value)}
-          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+          className="min-w-0 px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
         >
           <option value="all">All Departments</option>
           {SEU_DEPARTMENTS.map((d) => (
@@ -230,20 +230,22 @@ export default function ResourcesPage() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(i * 0.03, 0.24) }}
-              className="glass-card p-3.5 sm:p-4 flex items-center gap-3 sm:gap-4"
+              className="glass-card p-3 sm:p-4 flex items-start sm:items-center gap-2.5 sm:gap-4"
             >
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
                 {getFileIcon(resource.type)}
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-sm truncate">{resource.title}</h3>
+                <h3 className="font-semibold text-sm line-clamp-2 sm:truncate break-words">
+                  {resource.title}
+                </h3>
                 {resource.description && (
                   <p className="text-xs text-text-secondary truncate mt-0.5">
                     {resource.description}
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-text-muted">
-                  <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">
+                  <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium max-w-full truncate">
                     {resource.course}
                   </span>
                   <span className="uppercase">{resource.type}</span>
@@ -280,7 +282,7 @@ export default function ResourcesPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
             onClick={() => setShowShareModal(false)}
           >
             <motion.div
@@ -291,19 +293,20 @@ export default function ResourcesPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
+              className="glass-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
                 <h2 className="text-lg font-bold">Share Study Resource</h2>
                 <button
                   onClick={() => setShowShareModal(false)}
                   aria-label="Close share resource modal"
-                  className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                  className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
               {shareError && (
                 <div className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
                   {shareError}
@@ -321,12 +324,12 @@ export default function ResourcesPage() {
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
                     placeholder="e.g. CSE 203 Midterm Past Papers (2023-2025)"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1">
                       Course Code
                     </label>
@@ -335,17 +338,17 @@ export default function ResourcesPage() {
                       value={form.courseCode}
                       onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
                       placeholder="CSE 203"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                      className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1">
                       Department
                     </label>
                     <select
                       value={form.departmentCode}
                       onChange={(e) => setForm({ ...form, departmentCode: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                      className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                     >
                       <option value="all">General</option>
                       {SEU_DEPARTMENTS.map((d) => (
@@ -357,8 +360,8 @@ export default function ResourcesPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                  <div className="sm:col-span-2 min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1">
                       Type
                     </label>
@@ -370,7 +373,7 @@ export default function ResourcesPage() {
                           fileType: e.target.value as "pdf" | "doc" | "video" | "link",
                         })
                       }
-                      className="w-full px-3 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                      className="w-full min-w-0 max-w-full px-3 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                     >
                       <option value="pdf">PDF</option>
                       <option value="doc">Slides/Doc</option>
@@ -378,7 +381,7 @@ export default function ResourcesPage() {
                       <option value="link">Link</option>
                     </select>
                   </div>
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-3 min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1">
                       Resource Link (Drive / GitHub / URL) *
                     </label>
@@ -388,7 +391,7 @@ export default function ResourcesPage() {
                       value={form.fileUrl}
                       onChange={(e) => setForm({ ...form, fileUrl: e.target.value })}
                       placeholder="https://drive.google.com/..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                      className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                     />
                   </div>
                 </div>
@@ -402,7 +405,7 @@ export default function ResourcesPage() {
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                     placeholder="Brief summary of topics covered..."
-                    className="w-full px-3.5 py-2 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent resize-none"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent resize-none"
                   />
                 </div>
 
@@ -415,6 +418,7 @@ export default function ResourcesPage() {
                   {isSubmitting ? "Submitting..." : "Submit Resource"}
                 </button>
               </form>
+              </div>
             </motion.div>
           </motion.div>
         )}

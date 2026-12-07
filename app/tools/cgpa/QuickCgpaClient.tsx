@@ -155,49 +155,49 @@ export function QuickCgpaClient() {
             <Calculator className="w-3.5 h-3.5" /> Official SEU UGC 4.00 Scale · No Sign-In Required
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU CGPA Calculator</h1>
-          <p className="text-sm text-text-secondary mt-1">
+          <p className="text-sm text-text-secondary mt-1 max-w-xl">
             Calculate semester GPA &amp; cumulative CGPA instantly. Saved automatically on this device.
           </p>
         </div>
         <Link
           href="/dashboard/cgpa"
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent/15 border border-accent/30 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent/15 border border-accent/30 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
           UMS Screenshot OCR &amp; Cloud Sync
-          <ArrowRight className="w-3.5 h-3.5" />
+          <ArrowRight className="w-3.5 h-3.5 flex-shrink-0" />
         </Link>
       </div>
 
       {/* Live Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="glass-card p-4 sm:p-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="glass-card p-3 sm:p-5 min-w-0">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Cumulative CGPA
           </p>
-          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text mt-1">
+          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text mt-1">
             {totalCredits > 0 ? cumulativeCgpa.toFixed(2) : "—"}
           </p>
           <p className="text-xs text-text-secondary mt-1">
             {totalCredits > 0 ? `${remarkInfo.letter} · ${remarkInfo.remark}` : "No GPA credits yet"}
           </p>
         </div>
-        <div className="glass-card p-4 sm:p-5">
+        <div className="glass-card p-3 sm:p-5 min-w-0">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             This Semester GPA
           </p>
-          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
+          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {semesterCredits > 0 ? semesterGpa.toFixed(2) : "—"}
           </p>
           <p className="text-xs text-text-secondary mt-1">
             {Number(semesterCredits.toFixed(2))} GPA credits
           </p>
         </div>
-        <div className="glass-card p-4 sm:p-5">
+        <div className="glass-card p-3 sm:p-5 min-w-0">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Total Credits
           </p>
-          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
+          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {totalCredits}
           </p>
           <p className="text-xs text-text-secondary mt-1">
@@ -206,11 +206,11 @@ export function QuickCgpaClient() {
               : "Current semester"}
           </p>
         </div>
-        <div className="glass-card p-4 sm:p-5">
+        <div className="glass-card p-3 sm:p-5 min-w-0">
           <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
             Semester Quality Points
           </p>
-          <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
+          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
             {semesterPoints.toFixed(2)}
           </p>
           <p className="text-xs text-text-secondary mt-1">This semester (Cr × GP)</p>
@@ -259,20 +259,20 @@ export function QuickCgpaClient() {
 
       {/* Courses Table */}
       <div className="glass-card p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-text-primary">Current Semester Courses</h2>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             <button
               type="button"
               onClick={() => setConfirmClearOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-text-muted hover:text-danger hover:border-danger/40 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-text-muted hover:text-danger hover:border-danger/40 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Clear All
             </button>
             <button
               type="button"
               onClick={addRow}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-semibold hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Add Course
             </button>
@@ -286,20 +286,20 @@ export function QuickCgpaClient() {
             return (
               <div
                 key={row.id}
-                className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-bg-dark/45 border border-border"
+                className="grid grid-cols-2 md:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-bg-dark/45 border border-border"
               >
                 <input
                   type="text"
                   value={row.name}
                   onChange={(e) => updateRow(row.id, { name: e.target.value })}
                   placeholder={`Course ${idx + 1} (optional)`}
-                  className="col-span-2 sm:col-span-5 rounded-lg bg-bg-card border border-border px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  className="col-span-2 md:col-span-5 w-full min-w-0 rounded-lg bg-bg-card border border-border px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                 />
                 <select
                   aria-label="Course credits"
                   value={row.credits}
                   onChange={(e) => updateRow(row.id, { credits: parseFloat(e.target.value) })}
-                  className="col-span-1 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="col-span-1 md:col-span-2 w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
                 >
                   {CREDIT_OPTIONS.map((c) => (
                     <option key={c} value={c}>
@@ -311,7 +311,7 @@ export function QuickCgpaClient() {
                   aria-label="Course grade"
                   value={row.grade}
                   onChange={(e) => updateRow(row.id, { grade: e.target.value })}
-                  className="col-span-1 sm:col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="col-span-1 md:col-span-2 w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
                 >
                   {VALID_TRANSCRIPT_GRADES.map((g) => (
                     <option key={g} value={g}>
@@ -319,7 +319,7 @@ export function QuickCgpaClient() {
                     </option>
                   ))}
                 </select>
-                <div className="col-span-1 sm:col-span-2 sm:text-right pr-1">
+                <div className="col-span-1 md:col-span-2 md:text-right pr-1 min-w-0">
                   <p className="text-xs font-mono font-semibold text-accent">
                     {isNonGpaGrade(row.grade) ? "Non-GPA" : `${contrib.toFixed(2)} pts`}
                   </p>
@@ -349,11 +349,11 @@ export function QuickCgpaClient() {
         <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted mb-3">
           Official SEU / Bangladesh UGC Grading Scale
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-5 gap-2">
           {GRADING_SCALE.map((g) => (
             <div
               key={g.grade}
-              className="flex items-center justify-between px-3 py-2 rounded-lg bg-bg-dark/45 border border-border text-xs"
+              className="flex items-center justify-between gap-1 px-2.5 sm:px-3 py-2 rounded-lg bg-bg-dark/45 border border-border text-xs"
             >
               <span className="font-bold text-text-primary">{g.grade}</span>
               <span className="font-mono text-accent">{g.point.toFixed(2)}</span>
@@ -375,7 +375,7 @@ export function QuickCgpaClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
           >
             <h3 className="text-base font-bold text-text-primary">Clear All Courses?</h3>
             <p className="text-xs text-text-secondary">

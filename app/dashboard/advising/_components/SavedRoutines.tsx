@@ -35,14 +35,17 @@ export function SavedRoutines({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Saved Routines"
       className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs no-print"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#0d1323] border-l border-gray-800 h-dvh flex flex-col shadow-2xl"
+        className="w-full max-w-md bg-[#0d1323] border-l border-gray-800 h-dvh pt-safe pb-safe pr-safe flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-gray-800 flex items-center justify-between">
+        <div className="p-4 border-b border-gray-800 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2 text-amber-400 font-bold text-sm tracking-wider">
             <Bookmark className="w-4 h-4" /> SAVED ROUTINES ({savedRoutines.length})
           </div>
@@ -50,13 +53,13 @@ export function SavedRoutines({
             type="button"
             onClick={onClose}
             aria-label="Close saved routines drawer"
-            className="p-1.5 rounded-sm text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+            className="p-2 rounded-sm text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
           {savedRoutines.length === 0 ? (
             <div className="text-center text-xs text-gray-500 py-12 border border-dashed border-gray-800 rounded-sm px-4">
               No saved routines yet. Click <span className="text-amber-400">Bookmark</span> above
@@ -88,7 +91,7 @@ export function SavedRoutines({
                       type="button"
                       onClick={() => onDelete(rec.id)}
                       aria-label={`Delete ${rec.label}`}
-                      className="p-1 text-gray-500 hover:text-red-400 transition-colors"
+                      className="p-1.5 flex-shrink-0 text-gray-500 hover:text-red-400 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

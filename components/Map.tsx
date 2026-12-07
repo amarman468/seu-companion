@@ -119,6 +119,17 @@ function MapAutoCenter({
     }
   }, [userPos, map]);
 
+  // Keep Leaflet tiles synced when sidebar collapses or mobile orientation rotates
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const container = map.getContainer();
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [map]);
+
   return null;
 }
 
@@ -126,7 +137,7 @@ export default function Map({
   locations,
   routePolyline = null,
   showLocateMe = false,
-  heightClass = "h-[280px] sm:h-[360px] lg:h-[420px]",
+  heightClass = "h-[min(55dvh,280px)] sm:h-[min(55dvh,360px)] lg:h-[min(65dvh,440px)]",
 }: MapProps) {
   const defaultCenter: [number, number] = [23.7694, 90.4048];
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
@@ -196,7 +207,7 @@ export default function Map({
 
   return (
     <div
-      className={`relative ${heightClass} w-full rounded-xl overflow-hidden border border-border shadow-inner`}
+      className={`relative ${heightClass} max-h-[min(68dvh,540px)] w-full rounded-xl overflow-hidden border border-border shadow-inner`}
     >
       <MapContainer
         center={defaultCenter}
@@ -229,7 +240,7 @@ export default function Map({
                 position={[stop.lat, stop.lng]}
                 icon={stopIcons[idx]}
               >
-                <Popup className="rounded-xl overflow-hidden">
+                <Popup maxWidth={220} className="rounded-xl overflow-hidden">
                   <div className="font-bold text-slate-900 text-xs">
                     #{idx + 1} · {stop.name}
                   </div>
@@ -259,7 +270,7 @@ export default function Map({
             position={[loc.latitude, loc.longitude]}
             icon={iconsByRoute.get(loc.routeId) || fallbackIcon}
           >
-            <Popup className="rounded-xl overflow-hidden">
+            <Popup maxWidth={220} className="rounded-xl overflow-hidden">
               <div className="font-semibold">{loc.routeName || `Route ${loc.routeId}`}</div>
               <div className="text-xs text-gray-500 mt-1">Live GPS Active</div>
               {loc.speed != null && Number.isFinite(loc.speed) && (
@@ -277,7 +288,7 @@ export default function Map({
           disabled={locating}
           aria-label="Center map on my location"
           title="Locate Me"
-          className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bg-card/95 border border-border text-xs font-semibold text-text-primary shadow-lg hover:border-accent disabled:opacity-50"
+          className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2.5 rounded-xl bg-bg-card/95 border border-border text-xs font-semibold text-text-primary shadow-lg hover:border-accent disabled:opacity-50"
         >
           <Crosshair className={`w-3.5 h-3.5 text-accent ${locating ? "animate-spin" : ""}`} />
           {locating ? "Locating..." : "Locate Me"}

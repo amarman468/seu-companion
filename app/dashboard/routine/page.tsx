@@ -405,10 +405,12 @@ export default function RoutinePage() {
     return results;
   }, [classes, selectedDay]);
 
+  const maxOverlapCols = Math.max(1, ...positionedDayClasses.map((p) => p.totalCols));
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Class Routine</h1>
           <p className="text-text-secondary text-sm mt-1">
@@ -492,7 +494,13 @@ export default function RoutinePage() {
 
       {/* Schedule Grid */}
       <div className="glass-card p-3 sm:p-6 overflow-x-auto">
-        <div className="relative" style={{ minWidth: "280px", minHeight: `${gridHeightPx}px` }}>
+        <div
+          className="relative"
+          style={{
+            minWidth: maxOverlapCols > 1 ? `${56 + maxOverlapCols * 150}px` : "100%",
+            minHeight: `${gridHeightPx}px`,
+          }}
+        >
           {timeSlots.map((time) => (
             <div
               key={time}
@@ -522,7 +530,7 @@ export default function RoutinePage() {
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.9 }}
-                    className="absolute rounded-xl p-2.5 sm:p-3 cursor-pointer group overflow-hidden"
+                    className="absolute rounded-xl p-1.5 sm:p-3 cursor-pointer group overflow-hidden"
                     style={{
                       top: `${getSlotPosition(cls.startTime, gridStartHour)}px`,
                       height: `${getSlotHeight(cls.startTime, cls.endTime)}px`,
@@ -557,7 +565,7 @@ export default function RoutinePage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-0.5 sm:gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
+                      <div className="flex items-center gap-0.5 sm:gap-1 opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                         <button
                           type="button"
                           disabled={busyIds.has(cls.id)}
@@ -583,7 +591,7 @@ export default function RoutinePage() {
                             void handleDelete(cls.id);
                           }}
                           aria-label={`Delete ${cls.courseName}`}
-                          className="p-1.5 rounded-lg hover:bg-danger/20 transition disabled:opacity-40"
+                          className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-danger/20 transition disabled:opacity-40"
                           title="Delete class"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-danger" />
@@ -622,7 +630,7 @@ export default function RoutinePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
             onClick={() => setShowModal(false)}
           >
             <motion.div
@@ -766,8 +774,8 @@ export default function RoutinePage() {
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
                       Start Time
                     </label>
@@ -775,10 +783,10 @@ export default function RoutinePage() {
                       type="time"
                       value={form.startTime}
                       onChange={(e) => setForm({ ...form, startTime: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+                      className="w-full min-w-0 px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-sm font-medium text-text-secondary mb-1.5">
                       End Time
                     </label>
@@ -786,7 +794,7 @@ export default function RoutinePage() {
                       type="time"
                       value={form.endTime}
                       onChange={(e) => setForm({ ...form, endTime: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+                      className="w-full min-w-0 px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                     />
                   </div>
                 </div>
@@ -858,7 +866,7 @@ export default function RoutinePage() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2.5 pt-2">
+                <div className="grid grid-cols-2 sm:flex gap-2.5 pt-2">
                   {editingClass && (
                     <button
                       type="button"
@@ -866,7 +874,7 @@ export default function RoutinePage() {
                         const deleted = await handleDelete(editingClass.id);
                         if (deleted) setShowModal(false);
                       }}
-                      className="px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5"
+                      className="col-span-2 sm:col-span-1 order-last sm:order-first px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5"
                     >
                       <Trash2 className="w-4 h-4" />
                       Delete
@@ -875,14 +883,14 @@ export default function RoutinePage() {
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
-                    className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
+                    className="sm:flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50"
+                    className="sm:flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50"
                   >
                     {isSaving ? "Saving..." : editingClass ? "Save Changes" : "Add Class"}
                   </button>

@@ -152,7 +152,13 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
                 </div>
               )}
 
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-sm">
+              <div
+                className={`absolute inset-0 bg-black/50 transition-opacity flex items-center justify-center backdrop-blur-sm ${
+                  isUploading
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                }`}
+              >
                 {isUploading ? (
                   <Loader2 className="w-6 h-6 text-white animate-spin" />
                 ) : (
@@ -172,7 +178,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               type="button"
               aria-label="Upload new photo"
               onClick={() => fileInputRef.current?.click()}
-              className="sm:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
+              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
             >
               {isUploading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -181,7 +187,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               )}
             </button>
           </div>
-          <div className="min-w-0">
+          <div className="w-full sm:w-auto sm:flex-1 min-w-0">
             <h2 className="text-lg font-bold break-words">{user?.name || "Student"}</h2>
             <p className="text-sm text-text-secondary break-all">{user?.email}</p>
             {(user?.department || user?.batch) && (
@@ -204,7 +210,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               <field.icon className="w-4 h-4 text-text-muted flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-text-muted">{field.label}</p>
-                <p className="text-sm font-medium break-words">{field.value}</p>
+                <p className="text-sm font-medium [overflow-wrap:anywhere]">{field.value}</p>
               </div>
             </div>
           ))}

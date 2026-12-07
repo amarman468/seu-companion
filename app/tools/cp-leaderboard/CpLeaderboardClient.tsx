@@ -61,7 +61,7 @@ function CoderAvatar({
   size?: "sm" | "lg";
 }) {
   const [failed, setFailed] = useState(false);
-  const dim = size === "lg" ? "w-12 h-12 text-sm" : "w-8 h-8 text-xs";
+  const dim = size === "lg" ? "w-9 h-9 sm:w-12 sm:h-12 text-xs sm:text-sm" : "w-8 h-8 text-xs";
   if (src && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -217,16 +217,16 @@ export function CpLeaderboardClient({
             <Trophy className="w-3.5 h-3.5" /> Live Codeforces API · 90-Day Activity &amp; Avatars
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU CP Leaderboard</h1>
-          <p className="text-sm text-text-secondary mt-1">
+          <p className="text-sm text-text-secondary mt-1 max-w-xl">
             Track Southeast University competitive programmers ranked by Codeforces peak rating,
             current trend, and 90-day problem solving.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto flex-shrink-0">
           {lastSyncedAt && (
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap ${
                 stale
                   ? "border-warning/40 bg-warning/10 text-warning"
                   : "border-success/30 bg-success/10 text-success"
@@ -242,7 +242,7 @@ export function CpLeaderboardClient({
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
             Refresh Ratings
@@ -277,7 +277,7 @@ export function CpLeaderboardClient({
           <>
             <form
               onSubmit={handleLink}
-              className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
+              className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center"
             >
               <input
                 type="text"
@@ -285,19 +285,19 @@ export function CpLeaderboardClient({
                 value={handle}
                 onChange={(e) => setHandle(e.target.value)}
                 placeholder="Your Codeforces handle (e.g. seu_coder)"
-                className="flex-1 rounded-xl bg-bg-dark/60 border border-border px-3.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="flex-1 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
               />
               <input
                 type="text"
                 value={batch}
                 onChange={(e) => setBatch(e.target.value)}
                 placeholder="SEU Batch (optional)"
-                className="sm:w-36 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="min-w-0 md:w-36 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50 flex-shrink-0 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {submitting ? "Verifying..." : linkedHandle ? "Update Handle" : "Verify & Join"}
@@ -308,23 +308,25 @@ export function CpLeaderboardClient({
                   disabled={submitting}
                   onClick={handleUnlink}
                   title="Remove my handle from leaderboard"
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-medium hover:bg-danger/10"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-medium hover:bg-danger/10 flex-shrink-0 whitespace-nowrap"
                 >
                   <Unlink className="w-3.5 h-3.5" /> Unlink
                 </button>
               )}
             </form>
             {verificationCode && (!linkedHandle || linkedHandle.toLowerCase() !== handle.trim().toLowerCase()) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg-dark/50 border border-border px-3 py-2 text-[11px] text-text-secondary">
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                  To verify ownership, temporarily paste{" "}
-                  <code className="px-1.5 py-0.5 rounded bg-bg-card border border-border font-mono font-bold text-accent">
-                    {verificationCode}
-                  </code>{" "}
-                  into your Codeforces First Name or Organization, click Verify &amp; Join, then you
-                  can remove it.
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-bg-dark/50 border border-border px-3 py-2.5 text-[11px] text-text-secondary">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-accent flex-shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    To verify ownership, temporarily paste{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-bg-card border border-border font-mono font-bold text-accent">
+                      {verificationCode}
+                    </code>{" "}
+                    into your Codeforces First Name or Organization, click Verify &amp; Join, then
+                    you can remove it.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -333,7 +335,7 @@ export function CpLeaderboardClient({
                       .then(() => toast.success("Verification code copied!"))
                       .catch(() => {});
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-bg-card text-text-primary hover:border-accent font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary hover:border-accent font-medium flex-shrink-0 whitespace-nowrap"
                 >
                   <Copy className="w-3 h-3" /> Copy Code
                 </button>
@@ -372,7 +374,7 @@ export function CpLeaderboardClient({
                 href={entry.profileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`glass-card p-2.5 sm:p-4 text-center space-y-1.5 border flex flex-col items-center ${ring} ${
+                className={`glass-card p-2 sm:p-4 min-w-0 text-center space-y-1.5 border flex flex-col items-center ${ring} ${
                   place === 1 ? "sm:py-7" : "sm:py-5"
                 }`}
               >
@@ -403,8 +405,9 @@ export function CpLeaderboardClient({
                   {cfTitle(entry.maxRating)}
                 </p>
                 {entry.recentSolved > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-success">
-                    <Flame className="w-3 h-3" /> {entry.recentSolved} (90d)
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-mono text-success whitespace-nowrap">
+                    <Flame className="w-3 h-3 flex-shrink-0" /> {entry.recentSolved}
+                    <span className="hidden sm:inline"> (90d)</span>
                   </span>
                 )}
               </a>
@@ -470,8 +473,8 @@ export function CpLeaderboardClient({
       ) : (
         tableRows.length > 0 && (
           <>
-            {/* Mobile Card Layout (< sm) */}
-            <div className="sm:hidden space-y-2.5">
+            {/* Mobile & Small Tablet Card Layout (< md) */}
+            <div className="md:hidden space-y-2.5">
               {tableRows.map((e) => {
                 const delta = e.rating - e.maxRating;
                 return (
@@ -483,7 +486,7 @@ export function CpLeaderboardClient({
                     className="glass-card p-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-mono text-xs font-bold text-text-muted w-6">
+                      <span className="font-mono text-xs font-bold text-text-muted min-w-[2rem] flex-shrink-0">
                         #{e.rank}
                       </span>
                       <CoderAvatar src={e.avatar} handle={e.handle} />
@@ -515,18 +518,18 @@ export function CpLeaderboardClient({
               })}
             </div>
 
-            {/* Desktop Table (sm+) */}
-            <div className="hidden sm:block glass-card overflow-x-auto">
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block glass-card overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border text-text-muted uppercase tracking-wider text-[10px]">
                   <tr>
-                    <th className="py-3 px-4">Rank</th>
-                    <th className="py-3 px-4">Coder</th>
-                    <th className="py-3 px-4">Max Rating</th>
-                    <th className="py-3 px-4">Current</th>
-                    <th className="py-3 px-4">90d Solved</th>
-                    <th className="py-3 px-4">Title</th>
-                    <th className="py-3 px-4">Batch</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">Rank</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">Coder</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">Max Rating</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">Current</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">90d Solved</th>
+                    <th className="py-3 px-3 lg:px-4 whitespace-nowrap">Title</th>
+                    <th className="hidden lg:table-cell py-3 px-4 whitespace-nowrap">Batch</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border tabular-nums">
@@ -535,11 +538,11 @@ export function CpLeaderboardClient({
                     const belowPeak = e.rating > 0 && e.rating < e.maxRating;
                     return (
                       <tr key={e.handle} className="hover:bg-bg-card-hover/60 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-text-muted">#{e.rank}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2.5">
+                        <td className="py-3 px-3 lg:px-4 font-mono font-bold text-text-muted whitespace-nowrap">#{e.rank}</td>
+                        <td className="py-3 px-3 lg:px-4">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <CoderAvatar src={e.avatar} handle={e.handle} />
-                            <div>
+                            <div className="min-w-0">
                               <a
                                 href={e.profileUrl}
                                 target="_blank"
@@ -549,18 +552,18 @@ export function CpLeaderboardClient({
                                 )}`}
                               >
                                 {e.handle}
-                                <ExternalLink className="w-3 h-3 opacity-60" />
+                                <ExternalLink className="w-3 h-3 opacity-60 flex-shrink-0" />
                               </a>
                               {e.displayName && (
-                                <p className="text-[11px] text-text-muted">{e.displayName}</p>
+                                <p className="text-[11px] text-text-muted truncate">{e.displayName}</p>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-mono font-bold text-text-primary">
+                        <td className="py-3 px-3 lg:px-4 font-mono font-bold text-text-primary whitespace-nowrap">
                           {e.maxRating}
                         </td>
-                        <td className="py-3 px-4 font-mono text-text-secondary">
+                        <td className="py-3 px-3 lg:px-4 font-mono text-text-secondary whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">
                             {e.rating}
                             {atPeak ? (
@@ -572,7 +575,7 @@ export function CpLeaderboardClient({
                             )}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono">
+                        <td className="py-3 px-3 lg:px-4 font-mono whitespace-nowrap">
                           {e.recentSolved > 0 ? (
                             <span className="inline-flex items-center gap-1 text-success font-semibold">
                               <Flame className="w-3 h-3" /> {e.recentSolved}
@@ -581,12 +584,12 @@ export function CpLeaderboardClient({
                             <span className="text-text-muted">—</span>
                           )}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-3 lg:px-4 whitespace-nowrap">
                           <span className={`font-semibold ${cfColor(e.maxRating)}`}>
                             {cfTitle(e.maxRating)}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-text-muted">{e.batch || "—"}</td>
+                        <td className="hidden lg:table-cell py-3 px-4 text-text-muted whitespace-nowrap">{e.batch || "—"}</td>
                       </tr>
                     );
                   })}

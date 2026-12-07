@@ -238,7 +238,7 @@ export default function ForumPage() {
       )}
 
       <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
             type="text"
@@ -252,7 +252,7 @@ export default function ForumPage() {
           <select
             value={selectedDept}
             onChange={(e) => setSelectedDept(e.target.value)}
-            className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+            className="w-full min-w-0 sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
           >
             <option value="all">All Depts</option>
             {SEU_DEPARTMENTS.map((dept) => (
@@ -264,7 +264,7 @@ export default function ForumPage() {
           <select
             value={selectedTag}
             onChange={(e) => setSelectedTag(e.target.value)}
-            className="w-full sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+            className="w-full min-w-0 sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
           >
             <option value="all">All Tags</option>
             {FORUM_TAGS.map((tag) => (
@@ -324,7 +324,7 @@ export default function ForumPage() {
                     <button
                       onClick={() => handleVote(post.id, "up")}
                       aria-label="Upvote post"
-                      className={`p-1.5 rounded-lg transition-all ${
+                      className={`p-2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg transition-all ${
                         post.userVoted === "up"
                           ? "bg-success/20 text-success"
                           : "hover:bg-success/15 text-text-muted hover:text-success"
@@ -338,7 +338,7 @@ export default function ForumPage() {
                     <button
                       onClick={() => handleVote(post.id, "down")}
                       aria-label="Downvote post"
-                      className={`p-1.5 rounded-lg transition-all ${
+                      className={`p-2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg transition-all ${
                         post.userVoted === "down"
                           ? "bg-danger/20 text-danger"
                           : "hover:bg-danger/15 text-text-muted hover:text-danger"
@@ -387,7 +387,7 @@ export default function ForumPage() {
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
           onClick={() => setShowNewPost(false)}
         >
           <motion.div
@@ -397,19 +397,20 @@ export default function ForumPage() {
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-card p-4 sm:p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto"
+            className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
               <h2 className="text-lg font-bold">Create New Post</h2>
               <button
                 onClick={() => setShowNewPost(false)}
                 aria-label="Close new post modal"
-                className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
             {formError && (
               <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
                 {formError}
@@ -427,7 +428,7 @@ export default function ForumPage() {
                   value={newPost.title}
                   onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
                   placeholder="What's on your mind?"
-                  className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+                  className="w-full min-w-0 px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                 />
               </div>
 
@@ -438,7 +439,7 @@ export default function ForumPage() {
                 <select
                   value={newPost.departmentCode}
                   onChange={(e) => setNewPost({ ...newPost, departmentCode: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+                  className="w-full min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
                 >
                   <option value="all">General (All Departments)</option>
                   {SEU_DEPARTMENTS.map((dept) => (
@@ -502,7 +503,7 @@ export default function ForumPage() {
                   onClick={() =>
                     setNewPost({ ...newPost, isAnonymous: !newPost.isAnonymous })
                   }
-                  className={`w-10 h-6 rounded-full border border-border transition-colors relative ${
+                  className={`w-10 h-6 flex-shrink-0 rounded-full border border-border transition-colors relative ${
                     newPost.isAnonymous ? "bg-accent" : "bg-slate-300 dark:bg-bg-dark"
                   }`}
                 >
@@ -532,6 +533,7 @@ export default function ForumPage() {
                   {isSubmitting ? "Posting..." : "Post"}
                 </button>
               </div>
+            </div>
             </div>
           </motion.div>
         </motion.div>

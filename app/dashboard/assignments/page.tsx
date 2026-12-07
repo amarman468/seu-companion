@@ -157,31 +157,31 @@ export default function AssignmentsPage() {
       {isLoading ? (
         <div className="flex justify-center p-12"><div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin"></div></div>
       ) : (
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid md:grid-cols-3 gap-3 xl:gap-4">
         {columns.map((col) => {
           const config = statusConfig[col];
           const items = assignments.filter((a) => a.status === col);
           return (
             <div key={col} className="min-w-0">
               <div className="flex items-center gap-2 mb-3">
-                <config.icon className="w-4 h-4" style={{ color: config.color }} />
+                <config.icon className="w-4 h-4 flex-shrink-0" style={{ color: config.color }} />
                 <span className="text-sm font-semibold">{config.label}</span>
                 <span className="text-xs text-text-muted ml-auto">{items.length}</span>
               </div>
               <div className="space-y-3">
                 {items.map((item, i) => (
-                  <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.24) }} className="glass-card p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
-                    <h3 className="font-medium text-sm mb-1.5 pr-8 break-words">{item.title}</h3>
+                  <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.24) }} className="glass-card p-3.5 xl:p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
+                    <h3 className="font-medium text-sm mb-1.5 pr-8 [overflow-wrap:anywhere]">{item.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {item.course && (
-                        <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">{item.course}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium max-w-full truncate">{item.course}</span>
                       )}
-                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{item.dueDate}</span>
+                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3 flex-shrink-0" />{item.dueDate}</span>
                     </div>
                     <button
                       onClick={(e) => handleDelete(e, item.id)}
                       aria-label="Delete assignment"
-                      className="absolute top-2.5 right-2.5 p-1.5 rounded-lg hover:bg-danger/10 text-text-muted hover:text-danger opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                      className="absolute top-2 right-2 p-2 rounded-lg hover:bg-danger/10 text-text-muted hover:text-danger opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -205,7 +205,7 @@ export default function AssignmentsPage() {
               setShowAddModal(false);
               setModalError("");
             }}
-            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-bg-dark/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-bg-dark/80 backdrop-blur-sm"
           >
             <motion.div
               role="dialog"
@@ -215,9 +215,9 @@ export default function AssignmentsPage() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6"
+              className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
             >
-              <div className="flex items-center justify-between mb-5 sm:mb-6">
+              <div className="flex items-center justify-between mb-4 sm:mb-5">
                 <h2 className="text-lg sm:text-xl font-bold">New Assignment</h2>
                 <button
                   type="button"
@@ -242,16 +242,16 @@ export default function AssignmentsPage() {
               <form onSubmit={handleCreate} className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-text-secondary mb-1.5">Title</label>
-                  <input type="text" maxLength={150} value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. Lab Report 1" />
+                  <input type="text" maxLength={150} value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} className="w-full min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. Lab Report 1" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Course Code</label>
-                    <input type="text" maxLength={30} value={newTask.course} onChange={(e) => setNewTask({ ...newTask, course: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. CSE 101" />
+                    <input type="text" maxLength={30} value={newTask.course} onChange={(e) => setNewTask({ ...newTask, course: e.target.value })} className="w-full min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" placeholder="e.g. CSE 101" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-medium text-text-secondary mb-1.5">Due Date</label>
-                    <input type="date" value={newTask.dueDateStr} onChange={(e) => setNewTask({ ...newTask, dueDateStr: e.target.value })} className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" />
+                    <input type="date" value={newTask.dueDateStr} onChange={(e) => setNewTask({ ...newTask, dueDateStr: e.target.value })} className="w-full min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all" />
                   </div>
                 </div>
                 <button type="submit" disabled={isSubmitting} className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-sm font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">

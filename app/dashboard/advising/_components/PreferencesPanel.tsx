@@ -70,9 +70,9 @@ export function PreferencesPanel({
 
   return (
     <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
-          <SlidersHorizontal className="w-4 h-4" /> 2. PREFERENCES &amp; RANKING
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
+          <SlidersHorizontal className="w-4 h-4 flex-shrink-0" /> 2. PREFERENCES &amp; RANKING
         </h2>
         {isDirty && (
           <button

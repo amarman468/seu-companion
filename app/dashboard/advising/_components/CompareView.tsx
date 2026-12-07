@@ -148,7 +148,7 @@ export function CompareView({
       </div>
 
       {/* Slot selectors */}
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid xl:grid-cols-2 gap-4">
         {(["A", "B"] as const).map((slotKey) => {
           const current = slotKey === "A" ? slotA : slotB;
           const accent =
@@ -158,7 +158,7 @@ export function CompareView({
           return (
             <div
               key={slotKey}
-              className={`border ${accent} bg-[#0d1323] p-4 rounded-sm space-y-3`}
+              className={`border ${accent} bg-[#0d1323] p-3.5 sm:p-4 rounded-sm space-y-3 min-w-0`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-widest">
@@ -188,7 +188,7 @@ export function CompareView({
                   if (found) onSelectSlot(slotKey, found);
                   else onSelectSlot(slotKey, null);
                 }}
-                className="w-full bg-[#0a0f1c] border border-gray-700 text-xs text-gray-200 px-2.5 py-2 rounded-sm focus:outline-none focus:border-amber-500"
+                className="w-full min-w-0 bg-[#0a0f1c] border border-gray-700 text-xs text-gray-200 px-2.5 py-2 rounded-sm focus:outline-none focus:border-amber-500"
               >
                 <option value="">Choose a saved or generated routine...</option>
                 {options.map((opt) => (

@@ -392,15 +392,17 @@ export default function DriverPortal() {
   }
 
   return (
-    <div className="max-w-md mx-auto mt-2 sm:mt-8 space-y-5 sm:space-y-6">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold flex items-center justify-center gap-2">
-          <Bus className="w-6 h-6 text-accent" /> Driver Portal
+    <div className="max-w-md [@media(max-height:500px)]:max-w-2xl mx-auto mt-2 sm:mt-8 [@media(max-height:500px)]:mt-0 space-y-5 sm:space-y-6 [@media(max-height:500px)]:space-y-3">
+      <div className="text-center [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-center [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-3">
+        <h1 className="text-xl sm:text-2xl [@media(max-height:500px)]:text-lg font-bold flex items-center justify-center gap-2">
+          <Bus className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" /> Driver Portal
         </h1>
-        <p className="text-text-secondary text-sm mt-1">Official SEU Bus Tracking</p>
+        <p className="text-text-secondary text-xs sm:text-sm mt-1 [@media(max-height:500px)]:mt-0">
+          Official SEU Bus Tracking
+        </p>
       </div>
 
-      <div className="glass-card p-4 sm:p-6 border-t-4 border-t-accent">
+      <div className="glass-card p-4 sm:p-6 [@media(max-height:500px)]:p-4 border-t-4 border-t-accent">
         {error && (
           <div className="bg-danger/10 text-danger p-3 rounded-lg text-sm mb-4 border border-danger/20 font-medium">
             {error}
@@ -416,7 +418,7 @@ export default function DriverPortal() {
               <select
                 value={routeId}
                 onChange={(e) => setRouteId(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl bg-bg-dark border border-border text-sm focus:outline-none focus:border-accent transition-all"
+                className="w-full min-w-0 max-w-full px-4 py-3 rounded-xl bg-bg-dark border border-border text-sm focus:outline-none focus:border-accent transition-all"
               >
                 {SEU_BUS_SCHEDULES.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -430,24 +432,24 @@ export default function DriverPortal() {
               type="button"
               onClick={handleStartRoute}
               disabled={isLoading}
-              className="w-full mt-2 bg-accent text-slate-950 font-bold py-3 rounded-xl hover:bg-accent-glow transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              className="w-full mt-2 bg-accent text-slate-950 font-bold px-4 py-3 text-sm sm:text-base rounded-xl hover:bg-accent-glow transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
               {isLoading ? "Starting Trip..." : "Continue to Photo Check"}
-              {!isLoading && <ArrowRight className="w-4 h-4" />}
+              {!isLoading && <ArrowRight className="w-4 h-4 flex-shrink-0" />}
             </button>
           </div>
         )}
 
         {step === "photo" && (
           <div className="space-y-4 text-center">
-            <MapPin className="w-10 h-10 text-info mx-auto mb-2" />
+            <MapPin className="w-10 h-10 text-info mx-auto mb-2 [@media(max-height:500px)]:hidden" />
             <h3 className="font-semibold">Verify Location</h3>
             <p className="text-sm text-text-muted">
               Please take a photo showing your bus at the first stop of the route. This is required
               to start broadcasting.
             </p>
 
-            <label className="block border-2 border-dashed border-border hover:border-info transition-colors rounded-xl p-8 cursor-pointer bg-bg-dark/50 mt-4">
+            <label className="block border-2 border-dashed border-border hover:border-info transition-colors rounded-xl p-6 sm:p-8 [@media(max-height:500px)]:p-4 cursor-pointer bg-bg-dark/50 mt-4">
               <UploadCloud className="w-8 h-8 text-text-muted mx-auto mb-2" />
               <span className="text-sm font-medium text-info">Tap to Upload Photo</span>
               <input
@@ -468,7 +470,7 @@ export default function DriverPortal() {
               <p className="text-xs text-accent font-medium break-all">Selected: {photo.name}</p>
             )}
 
-            <div className="flex gap-3 mt-4">
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 mt-4">
               <button
                 type="button"
                 onClick={() => stopBroadcasting()}
@@ -481,7 +483,7 @@ export default function DriverPortal() {
                 type="button"
                 onClick={handlePhotoUpload}
                 disabled={isLoading || !photo}
-                className="flex-1 bg-info text-white font-bold py-3 rounded-xl hover:opacity-90 transition-all disabled:opacity-50"
+                className="flex-1 bg-info text-white font-bold px-4 py-3 text-sm sm:text-base rounded-xl hover:opacity-90 transition-all disabled:opacity-50"
               >
                 {isLoading ? "Uploading..." : "Confirm & Start Trip"}
               </button>
@@ -490,47 +492,51 @@ export default function DriverPortal() {
         )}
 
         {step === "broadcasting" && (
-          <div className="text-center space-y-6">
-            <div className="relative w-24 h-24 mx-auto">
-              <div className="absolute inset-0 bg-success/20 rounded-full animate-ping" />
-              <div className="relative w-full h-full bg-success/10 border-4 border-success rounded-full flex items-center justify-center shadow-lg shadow-success/20">
-                <Navigation className="w-10 h-10 text-success" />
+          <div className="text-center space-y-5 sm:space-y-6 [@media(max-height:500px)]:space-y-0 [@media(max-height:500px)]:grid [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-4 [@media(max-height:500px)]:items-center">
+            <div className="space-y-4 [@media(max-height:500px)]:space-y-2">
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 [@media(max-height:500px)]:w-14 [@media(max-height:500px)]:h-14 mx-auto">
+                <div className="absolute inset-0 bg-success/20 rounded-full animate-ping" />
+                <div className="relative w-full h-full bg-success/10 border-4 border-success rounded-full flex items-center justify-center shadow-lg shadow-success/20">
+                  <Navigation className="w-8 h-8 sm:w-10 sm:h-10 [@media(max-height:500px)]:w-6 [@media(max-height:500px)]:h-6 text-success" />
+                </div>
+              </div>
+
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-success">Trip Started</h2>
+                <h3 className="text-sm font-semibold mt-1 break-words">
+                  {SEU_BUS_SCHEDULES.find((r) => r.id === routeId)?.name}
+                </h3>
+                <p className="text-text-muted text-xs mt-1">
+                  Your location is being broadcasted to students live. Please keep this screen open
+                  while driving.
+                </p>
               </div>
             </div>
 
-            <div>
-              <h2 className="text-xl font-bold text-success">Trip Started</h2>
-              <h3 className="text-sm font-semibold mt-1">
-                {SEU_BUS_SCHEDULES.find((r) => r.id === routeId)?.name}
-              </h3>
-              <p className="text-text-muted text-xs mt-1">
-                Your location is being broadcasted to students live. Please keep this screen open
-                while driving.
-              </p>
-            </div>
-
-            <div className="bg-bg-dark p-4 rounded-xl border border-border">
-              <p className="text-xs text-text-secondary uppercase tracking-wider font-semibold mb-1">
-                Status
-              </p>
-              <div className="flex items-center justify-center gap-2 text-sm">
-                <CheckCircle className="w-4 h-4 text-success" />
-                {lastBroadcast ? (
-                  <span>Last update: {lastBroadcast.toLocaleTimeString()}</span>
-                ) : (
-                  <span className="animate-pulse">Acquiring GPS fix...</span>
-                )}
+            <div className="space-y-4 [@media(max-height:500px)]:space-y-3">
+              <div className="bg-bg-dark p-3.5 sm:p-4 rounded-xl border border-border">
+                <p className="text-xs text-text-secondary uppercase tracking-wider font-semibold mb-1">
+                  Status
+                </p>
+                <div className="flex items-center justify-center gap-2 text-sm">
+                  <CheckCircle className="w-4 h-4 text-success flex-shrink-0" />
+                  {lastBroadcast ? (
+                    <span>Last update: {lastBroadcast.toLocaleTimeString()}</span>
+                  ) : (
+                    <span className="animate-pulse">Acquiring GPS fix...</span>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => stopBroadcasting()}
-              disabled={isLoading}
-              className="w-full bg-danger/10 text-danger font-bold py-3 rounded-xl hover:bg-danger hover:text-white transition-all disabled:opacity-50 border border-danger/20"
-            >
-              {isLoading ? "Stopping..." : "Stop Trip"}
-            </button>
+              <button
+                type="button"
+                onClick={() => stopBroadcasting()}
+                disabled={isLoading}
+                className="w-full bg-danger/10 text-danger font-bold px-4 py-3 text-sm sm:text-base rounded-xl hover:bg-danger hover:text-white transition-all disabled:opacity-50 border border-danger/20"
+              >
+                {isLoading ? "Stopping..." : "Stop Trip"}
+              </button>
+            </div>
           </div>
         )}
       </div>

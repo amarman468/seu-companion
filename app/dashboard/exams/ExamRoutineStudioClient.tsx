@@ -889,7 +889,7 @@ export function ExamRoutineStudioClient({
                 {nextUpcomingExam.examType}
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-text-primary truncate">
+            <h2 className="text-lg sm:text-xl font-bold text-text-primary line-clamp-2 sm:truncate">
               <span className="font-mono text-accent mr-2">{nextUpcomingExam.courseCode}</span>
               {nextUpcomingExam.courseTitle}
             </h2>
@@ -1118,7 +1118,7 @@ export function ExamRoutineStudioClient({
               </div>
             )}
 
-            <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+            <div className="max-h-[45dvh] sm:max-h-72 overflow-y-auto space-y-1.5 pr-1">
               {visibleStaged.map((s) => (
                 <button
                   key={s.tempId}
@@ -1130,22 +1130,22 @@ export function ExamRoutineStudioClient({
                       )
                     )
                   }
-                  className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-colors ${
+                  className={`w-full max-w-full min-w-0 text-left p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-colors ${
                     s.selected
                       ? "bg-bg-card border-accent/50"
                       : "bg-bg-dark/40 border-border opacity-60"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {s.selected ? (
                       <CheckSquare className="w-4 h-4 text-accent flex-shrink-0" />
                     ) : (
                       <Square className="w-4 h-4 text-text-muted flex-shrink-0" />
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono font-bold text-accent">{s.courseCode}</span>
-                        <span className="font-semibold text-text-primary truncate">
+                        <span className="font-semibold text-text-primary break-words">
                           {s.courseTitle}
                         </span>
                         <span
@@ -1156,7 +1156,7 @@ export function ExamRoutineStudioClient({
                           {s.examType}
                         </span>
                       </div>
-                      <p className="text-[11px] text-text-muted font-mono tabular-nums mt-0.5">
+                      <p className="text-[11px] text-text-muted font-mono tabular-nums mt-0.5 break-words">
                         {s.date} · {s.startTime}–{s.endTime} · Room {s.room}
                         {s.seatNumber ? ` · Seat ${s.seatNumber}` : ""}
                         {s.faculty !== "TBA" ? ` · ${s.faculty}` : ""}
@@ -1214,8 +1214,8 @@ export function ExamRoutineStudioClient({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 flex-1 md:max-w-md">
-            <div className="flex-1 flex flex-wrap items-center gap-1.5 rounded-xl bg-bg-card border border-border px-3 py-1.5">
+          <div className="flex items-center gap-2 flex-1 min-w-0 md:max-w-md">
+            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 rounded-xl bg-bg-card border border-border px-3 py-1.5">
               <Search className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
               {courseChips.map((chip) => (
                 <span
@@ -1245,7 +1245,7 @@ export function ExamRoutineStudioClient({
                   }
                 }}
                 placeholder="Filter code/room or Enter for chips..."
-                className="flex-1 min-w-[120px] bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
+                className="flex-1 min-w-[90px] bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
               />
             </div>
 
@@ -1254,7 +1254,7 @@ export function ExamRoutineStudioClient({
               onClick={() => setConfirmClearOpen(true)}
               title="Clear all exams"
               aria-label="Clear all exams"
-              className="p-2 rounded-xl border border-border text-text-muted hover:text-danger hover:border-danger/40"
+              className="p-2 rounded-xl border border-border text-text-muted hover:text-danger hover:border-danger/40 flex-shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -1292,32 +1292,34 @@ export function ExamRoutineStudioClient({
             return (
               <div
                 key={examDate}
-                className={`flex gap-4 items-start ${cd.state === "done" ? "opacity-65" : ""}`}
+                className={`flex flex-col sm:flex-row gap-2 sm:gap-4 items-start ${cd.state === "done" ? "opacity-65" : ""}`}
               >
                 {/* Date Rail */}
-                <div className="w-14 sm:w-16 flex-shrink-0 text-center pt-1 tabular-nums">
-                  <div className="text-2xl font-extrabold text-text-primary leading-none">
+                <div className="flex sm:block items-baseline gap-2 sm:w-16 flex-shrink-0 sm:text-center sm:pt-1 tabular-nums">
+                  <div className="text-xl sm:text-2xl font-extrabold text-text-primary leading-none">
                     {parts.day}
                   </div>
-                  <div className="text-[11px] font-bold text-accent mt-1">{parts.month}</div>
-                  <div className="text-[10px] text-text-muted">{parts.weekday}</div>
+                  <div className="text-xs sm:text-[11px] font-bold text-accent sm:mt-1">
+                    {parts.month}
+                  </div>
+                  <div className="text-xs sm:text-[10px] text-text-muted">{parts.weekday}</div>
                 </div>
 
                 {/* Cards */}
-                <div className="flex-1 border-l-2 border-border pl-4 space-y-3 pb-2">
+                <div className="w-full flex-1 min-w-0 sm:border-l-2 sm:border-border sm:pl-4 space-y-3 pb-2">
                   <span
                     className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full ${pillClass}`}
                   >
                     {cd.label}
                   </span>
 
-                  <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="grid md:grid-cols-2 gap-3">
                     {list.map((ex) => {
                       const hasClash = conflictExamIds.has(ex.id);
                       return (
                         <div
                           key={ex.id}
-                          className={`glass-card p-4 space-y-2.5 ${
+                          className={`glass-card p-4 space-y-2.5 min-w-0 ${
                             hasClash ? "border-danger/60 ring-1 ring-danger/30" : ""
                           }`}
                         >
@@ -1418,13 +1420,13 @@ export function ExamRoutineStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label={editingId ? "Edit Exam Slot" : "Add Exam Slot"}
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSaveForm}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-text-primary">
@@ -1434,14 +1436,14 @@ export function ExamRoutineStudioClient({
                 type="button"
                 aria-label="Close exam modal"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-text-muted hover:text-text-primary"
+                className="p-2 text-text-muted hover:text-text-primary"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <label className="block">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-3">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Course Code *</span>
                 <input
                   type="text"
@@ -1449,15 +1451,15 @@ export function ExamRoutineStudioClient({
                   value={form.courseCode}
                   onChange={(e) => setForm((p) => ({ ...p, courseCode: e.target.value }))}
                   placeholder="CSE261.2"
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono uppercase text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono uppercase text-text-primary"
                 />
               </label>
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Exam Type</span>
                 <select
                   value={form.examType}
                   onChange={(e) => setForm((p) => ({ ...p, examType: e.target.value as ExamType }))}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
                 >
                   <option value="Final">Final</option>
                   <option value="Midterm">Midterm</option>
@@ -1465,14 +1467,14 @@ export function ExamRoutineStudioClient({
                   <option value="Quiz">Quiz</option>
                 </select>
               </label>
-              <label className="col-span-2 sm:col-span-1 block">
+              <label className="min-[380px]:col-span-2 sm:col-span-1 block min-w-0">
                 <span className="text-xs text-text-muted">Exam Date *</span>
                 <input
                   type="date"
                   required
                   value={form.date}
                   onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
                 />
               </label>
             </div>
@@ -1484,29 +1486,29 @@ export function ExamRoutineStudioClient({
                 value={form.courseTitle}
                 onChange={(e) => setForm((p) => ({ ...p, courseTitle: e.target.value }))}
                 placeholder="e.g. Data Structures & Algorithms"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">Start Time *</span>
                 <input
                   type="time"
                   required
                   value={form.startTime}
                   onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 sm:px-3 py-2 text-xs text-text-primary"
                 />
               </label>
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="text-xs text-text-muted">End Time *</span>
                 <input
                   type="time"
                   required
                   value={form.endTime}
                   onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 sm:px-3 py-2 text-xs text-text-primary"
                 />
               </label>
             </div>
@@ -1578,12 +1580,15 @@ export function ExamRoutineStudioClient({
       {/* Clear All Confirmation Modal */}
       {confirmClearOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Clear All Saved Exams"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmClearOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
           >
             <h3 className="text-base font-bold text-text-primary">Clear All Saved Exams?</h3>
             <p className="text-xs text-text-secondary">

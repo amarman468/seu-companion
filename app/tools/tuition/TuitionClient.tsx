@@ -148,26 +148,26 @@ export function TuitionClient() {
           {/* Bus Fee Toggle */}
           <div className="p-3.5 rounded-xl bg-bg-dark/50 border border-border space-y-2.5">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
-              <span className="flex items-center gap-2 text-xs font-medium text-text-primary">
-                <Bus className="w-4 h-4 text-accent" /> Include Semester Bus Transport Fee
+              <span className="flex items-center gap-2 text-xs font-medium text-text-primary min-w-0">
+                <Bus className="w-4 h-4 text-accent flex-shrink-0" /> Include Semester Bus Transport Fee
               </span>
               <input
                 type="checkbox"
                 checked={busEnabled}
                 onChange={(e) => setBusEnabled(e.target.checked)}
-                className="w-4 h-4 accent-amber-500"
+                className="w-4 h-4 accent-amber-500 flex-shrink-0"
               />
             </label>
             {busEnabled && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-text-muted">Bus Fee (৳):</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-text-muted flex-shrink-0">Bus Fee (৳):</span>
                 <input
                   type="number"
                   min="0"
                   step="100"
                   value={busFee}
                   onChange={(e) => setBusFee(e.target.value)}
-                  className="w-32 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                  className="w-28 sm:w-32 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
                 />
                 <span className="text-[11px] text-text-muted">(Not covered by waiver)</span>
               </div>
@@ -192,21 +192,21 @@ export function TuitionClient() {
             <p className="text-xs uppercase tracking-wider text-text-muted font-semibold">
               Total Payable This Semester
             </p>
-            <p className="text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text">
+            <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text break-all">
               {formatBdt(breakdown.netTotal)}
             </p>
             <div className="space-y-1.5 pt-2 border-t border-border text-xs tabular-nums">
-              <div className="flex justify-between text-text-secondary">
+              <div className="flex justify-between gap-2 text-text-secondary">
                 <span>Base Tuition</span>
-                <span className="font-mono">{formatBdt(breakdown.baseTuition)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">{formatBdt(breakdown.baseTuition)}</span>
               </div>
-              <div className="flex justify-between text-success">
+              <div className="flex justify-between gap-2 text-success">
                 <span>Waiver Savings ({clampedWaiver}%)</span>
-                <span className="font-mono">-{formatBdt(breakdown.waiverDiscount)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">-{formatBdt(breakdown.waiverDiscount)}</span>
               </div>
-              <div className="flex justify-between text-text-secondary">
+              <div className="flex justify-between gap-2 text-text-secondary">
                 <span>Lab &amp; Extra Fees</span>
-                <span className="font-mono">{formatBdt(extraFees)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">{formatBdt(extraFees)}</span>
               </div>
             </div>
           </div>
@@ -216,33 +216,33 @@ export function TuitionClient() {
               Installment Breakdown
             </h3>
             <div className="space-y-2">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-bg-dark/60 border border-border">
-                <div>
+              <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-bg-dark/60 border border-border">
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-text-primary">1st Installment</p>
                   <p className="text-[11px] text-text-muted">Up to 40% of gross bill</p>
                 </div>
-                <span className="font-mono font-bold text-accent text-sm">
+                <span className="font-mono font-bold text-accent text-sm flex-shrink-0 whitespace-nowrap">
                   {formatBdt(breakdown.installments.first)}
                 </span>
               </div>
               {showSecond && (
-                <div className="flex items-center justify-between p-3 rounded-xl bg-bg-dark/60 border border-border">
-                  <div>
+                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-bg-dark/60 border border-border">
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold text-text-primary">2nd Installment</p>
                     <p className="text-[11px] text-text-muted">Up to 30% of gross bill</p>
                   </div>
-                  <span className="font-mono font-bold text-text-primary text-sm">
+                  <span className="font-mono font-bold text-text-primary text-sm flex-shrink-0 whitespace-nowrap">
                     {formatBdt(breakdown.installments.second)}
                   </span>
                 </div>
               )}
               {showThird && (
-                <div className="flex items-center justify-between p-3 rounded-xl bg-bg-dark/60 border border-border">
-                  <div>
+                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-bg-dark/60 border border-border">
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold text-text-primary">3rd Installment</p>
                     <p className="text-[11px] text-text-muted">Remaining balance</p>
                   </div>
-                  <span className="font-mono font-bold text-text-primary text-sm">
+                  <span className="font-mono font-bold text-text-primary text-sm flex-shrink-0 whitespace-nowrap">
                     {formatBdt(breakdown.installments.third)}
                   </span>
                 </div>

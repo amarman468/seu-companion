@@ -81,7 +81,7 @@ export function LandingClient() {
   return (
     <main className="flex-1">
       {/* Hero Section */}
-      <section className="pt-24 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8">
+      <section className="pt-[calc(5.5rem+env(safe-area-inset-top,0px))] lg:pt-[calc(7.5rem+env(safe-area-inset-top,0px))] pb-14 sm:pb-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Copy */}
           <motion.div
@@ -90,8 +90,8 @@ export function LandingClient() {
             transition={{ duration: 0.45 }}
             className="lg:col-span-7 space-y-6 text-center lg:text-left"
           >
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass text-xs font-medium text-text-secondary">
-              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px]">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-2xl sm:rounded-full glass text-xs font-medium text-text-secondary">
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px] flex-shrink-0 whitespace-nowrap">
                 100% FREE
               </span>
               <span>11 Instant Web Tools · Zero Paywalls · Cloud Synced</span>
@@ -142,10 +142,10 @@ export function LandingClient() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.1 }}
-            className="lg:col-span-5"
+            className="w-full max-w-lg mx-auto lg:max-w-none lg:col-span-5"
           >
-            <div className="glass-card p-5 space-y-4 border-border-hover shadow-2xl">
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="glass-card p-4 sm:p-5 space-y-4 border-border-hover shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
                     <GraduationCap className="w-4 h-4 text-white" />
@@ -155,7 +155,7 @@ export function LandingClient() {
                     <p className="text-[11px] text-text-muted truncate">Interactive SEU preview</p>
                   </div>
                 </div>
-                <div className="inline-flex rounded-lg border border-border bg-bg-dark/60 p-0.5 text-[11px]">
+                <div className="inline-flex flex-shrink-0 rounded-lg border border-border bg-bg-dark/60 p-0.5 text-[11px]">
                   {(
                     [
                       { key: "attendance", label: "75%" },
@@ -167,7 +167,7 @@ export function LandingClient() {
                       key={t.key}
                       type="button"
                       onClick={() => setDemoTab(t.key)}
-                      className={`px-2 py-1 rounded-md font-semibold transition-colors ${
+                      className={`px-2.5 py-2 sm:py-1.5 min-h-9 sm:min-h-0 rounded-md font-semibold whitespace-nowrap transition-colors ${
                         demoTab === t.key
                           ? "bg-amber-400 text-slate-950"
                           : "text-text-muted hover:text-text-primary"
@@ -181,17 +181,17 @@ export function LandingClient() {
 
               {demoTab === "attendance" && (
                 <div className="space-y-3.5">
-                  <div className="flex items-baseline justify-between">
-                    <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
                       <p className="text-[11px] uppercase tracking-wider text-text-muted font-semibold">
                         SEU 75% Attendance Check
                       </p>
-                      <p className="text-3xl font-extrabold font-mono tabular-nums mt-0.5">
+                      <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums mt-0.5">
                         {demoAtt.percentage.toFixed(1)}%
                       </p>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 ${
                         demoAtt.isSafe
                           ? "bg-success/15 text-success"
                           : "bg-danger/15 text-danger"
@@ -253,16 +253,16 @@ export function LandingClient() {
 
               {demoTab === "tuition" && (
                 <div className="space-y-3.5">
-                  <div className="flex items-baseline justify-between">
-                    <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
                       <p className="text-[11px] uppercase tracking-wider text-text-muted font-semibold">
                         CSE 12-Credit Semester Total
                       </p>
-                      <p className="text-3xl font-extrabold font-mono tabular-nums gradient-text mt-0.5">
+                      <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums gradient-text mt-0.5">
                         ৳{demoBill.netTotal.toLocaleString("en-US")}
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-success/15 text-success">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-success/15 text-success whitespace-nowrap flex-shrink-0">
                       {demoWaiver}% Waiver
                     </span>
                   </div>
@@ -273,7 +273,7 @@ export function LandingClient() {
                         key={w}
                         type="button"
                         onClick={() => setDemoWaiver(w)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                        className={`px-3 py-2 sm:py-1.5 min-h-9 sm:min-h-0 rounded-lg text-xs font-mono font-bold border transition-colors ${
                           demoWaiver === w
                             ? "bg-amber-400 text-slate-950 border-amber-400"
                             : "border-border text-text-secondary hover:text-text-primary"
@@ -284,22 +284,22 @@ export function LandingClient() {
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-center font-mono tabular-nums text-xs">
-                    <div className="p-2 rounded-xl bg-bg-dark/60 border border-border">
-                      <p className="text-[10px] text-text-muted">1st (40%)</p>
-                      <p className="font-bold text-accent">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center font-mono tabular-nums text-[11px] sm:text-xs">
+                    <div className="p-1.5 sm:p-2 rounded-xl bg-bg-dark/60 border border-border min-w-0">
+                      <p className="text-[10px] text-text-muted truncate">1st (40%)</p>
+                      <p className="font-bold text-accent truncate">
                         ৳{Math.round(demoBill.installments.first).toLocaleString("en-US")}
                       </p>
                     </div>
-                    <div className="p-2 rounded-xl bg-bg-dark/60 border border-border">
-                      <p className="text-[10px] text-text-muted">2nd (30%)</p>
-                      <p className="font-bold text-text-primary">
+                    <div className="p-1.5 sm:p-2 rounded-xl bg-bg-dark/60 border border-border min-w-0">
+                      <p className="text-[10px] text-text-muted truncate">2nd (30%)</p>
+                      <p className="font-bold text-text-primary truncate">
                         ৳{Math.round(demoBill.installments.second).toLocaleString("en-US")}
                       </p>
                     </div>
-                    <div className="p-2 rounded-xl bg-bg-dark/60 border border-border">
-                      <p className="text-[10px] text-text-muted">3rd</p>
-                      <p className="font-bold text-text-primary">
+                    <div className="p-1.5 sm:p-2 rounded-xl bg-bg-dark/60 border border-border min-w-0">
+                      <p className="text-[10px] text-text-muted truncate">3rd</p>
+                      <p className="font-bold text-text-primary truncate">
                         ৳{Math.round(demoBill.installments.third).toLocaleString("en-US")}
                       </p>
                     </div>
@@ -315,59 +315,63 @@ export function LandingClient() {
               )}
 
               {demoTab === "snapshot" && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                   <Link
                     href="/tools/cgpa"
-                    className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                    className="p-3 sm:p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors min-w-0"
                   >
-                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold truncate">
                       Cumulative CGPA
                     </p>
-                    <p className="text-2xl font-extrabold font-mono tabular-nums gradient-text mt-1">
+                    <p className="text-lg sm:text-2xl font-extrabold font-mono tabular-nums gradient-text mt-1">
                       3.78
                     </p>
-                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 truncate">
                       A · Excellent
                     </p>
                   </Link>
 
                   <Link
                     href="/tools/bus"
-                    className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                    className="p-3 sm:p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors min-w-0"
                   >
-                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold truncate">
                       Shuttle Map
                     </p>
-                    <p className="text-2xl font-extrabold font-mono tabular-nums text-text-primary mt-1">
+                    <p className="text-lg sm:text-2xl font-extrabold font-mono tabular-nums text-text-primary mt-1 whitespace-nowrap">
                       8 Routes
                     </p>
-                    <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-0.5">
+                    <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-0.5 truncate">
                       Dhaka → Tejgaon
                     </p>
                   </Link>
 
                   <Link
                     href="/tools/cover-page"
-                    className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                    className="p-3 sm:p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors min-w-0"
                   >
-                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold truncate">
                       Cover Page PDF
                     </p>
-                    <p className="text-xl font-extrabold text-text-primary mt-1">4 Styles</p>
-                    <p className="text-[11px] text-violet-700 dark:text-violet-400 mt-0.5">
+                    <p className="text-base sm:text-xl font-extrabold text-text-primary mt-1 whitespace-nowrap">
+                      4 Styles
+                    </p>
+                    <p className="text-[11px] text-violet-700 dark:text-violet-400 mt-0.5 truncate">
                       318 Faculty Autofill
                     </p>
                   </Link>
 
                   <Link
                     href="/dashboard/resume"
-                    className="p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors"
+                    className="p-3 sm:p-3.5 rounded-xl bg-bg-dark/60 border border-border hover:border-accent/50 transition-colors min-w-0"
                   >
-                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold">
+                    <p className="text-[10px] uppercase tracking-wider text-text-muted font-semibold truncate">
                       Cloud ATS Resume
                     </p>
-                    <p className="text-xl font-extrabold text-text-primary mt-1">3 Templates</p>
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
+                    <p className="text-base sm:text-xl font-extrabold text-text-primary mt-1 whitespace-nowrap">
+                      3 Templates
+                    </p>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5 truncate">
                       AI Polish &amp; Vector PDF
                     </p>
                   </Link>
@@ -385,7 +389,7 @@ export function LandingClient() {
                 </div>
                 <Link
                   href="/dashboard/advising"
-                  className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold flex-shrink-0 hover:bg-amber-300 transition-colors"
+                  className="inline-flex items-center justify-center min-h-10 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold flex-shrink-0 hover:bg-amber-300 transition-colors"
                 >
                   Open
                 </Link>
@@ -660,8 +664,8 @@ export function LandingClient() {
       </section>
 
       {/* Final CTA */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-4xl mx-auto glass-card p-8 sm:p-12 text-center space-y-5">
+      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto glass-card p-5 sm:p-10 lg:p-12 text-center space-y-5">
           <GraduationCap className="w-11 h-11 text-accent mx-auto" />
           <h2 className="text-2xl sm:text-3xl font-bold">
             Ready to simplify your <span className="gradient-text">SEU semester</span>?

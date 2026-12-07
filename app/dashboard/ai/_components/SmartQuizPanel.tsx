@@ -203,15 +203,15 @@ export function SmartQuizPanel({
   return (
     <div className="space-y-5">
       {/* Generator Card */}
-      <div className="glass-card p-5 space-y-4">
-        <div className="grid sm:grid-cols-12 gap-3">
+      <div className="glass-card p-3.5 sm:p-5 space-y-4">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-2.5 sm:gap-3">
           <input
             type="text"
             value={courseCode}
             onChange={(e) => setCourseCode(e.target.value)}
             maxLength={40}
             placeholder="Course (CSE261)"
-            className="sm:col-span-3 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase"
+            className="col-span-2 md:col-span-3 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase"
           />
           <input
             type="text"
@@ -219,13 +219,13 @@ export function SmartQuizPanel({
             onChange={(e) => setTopic(e.target.value)}
             maxLength={200}
             placeholder="Topic or Week (e.g. Week 4 — Graph BFS & DFS)"
-            className="sm:col-span-5 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+            className="col-span-2 md:col-span-5 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
           />
           <select
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value as "easy" | "medium" | "hard")}
             aria-label="Quiz difficulty"
-            className="sm:col-span-2 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+            className="col-span-1 md:col-span-2 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
           >
             <option value="easy">Easy</option>
             <option value="medium">Medium</option>
@@ -235,7 +235,7 @@ export function SmartQuizPanel({
             value={questionCount}
             onChange={(e) => setQuestionCount(Number(e.target.value))}
             aria-label="Number of questions"
-            className="sm:col-span-2 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+            className="col-span-1 md:col-span-2 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
           >
             <option value={5}>5 MCQs</option>
             <option value={8}>8 MCQs</option>
@@ -244,7 +244,7 @@ export function SmartQuizPanel({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <input
               ref={fileRef}
               type="file"
@@ -257,12 +257,17 @@ export function SmartQuizPanel({
               onClick={() => fileRef.current?.click()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-bg-dark/40 text-xs text-text-secondary hover:text-text-primary"
             >
-              <Paperclip className="w-3.5 h-3.5" /> Attach Lecture Slide / PDF
+              <Paperclip className="w-3.5 h-3.5 flex-shrink-0" /> Attach Lecture Slide / PDF
             </button>
             {fileAttachment && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/15 text-accent text-xs">
-                {fileAttachment.name}
-                <button type="button" onClick={() => setFileAttachment(null)} aria-label="Remove attachment">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent/15 text-accent text-xs max-w-full min-w-0">
+                <span className="truncate max-w-[180px] sm:max-w-[260px]">{fileAttachment.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setFileAttachment(null)}
+                  aria-label="Remove attachment"
+                  className="flex-shrink-0 p-0.5 hover:opacity-80"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -292,7 +297,7 @@ export function SmartQuizPanel({
               type="button"
               disabled={loading}
               onClick={() => generateQuiz(item.topic, item.code)}
-              className="text-[11px] px-2.5 py-1 rounded-lg border border-border bg-bg-dark/40 text-text-secondary hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
+              className="text-left text-[11px] px-2.5 py-1 rounded-lg border border-border bg-bg-dark/40 text-text-secondary hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
             >
               <strong className="font-mono">{item.code}</strong> · {item.topic}
             </button>
@@ -337,8 +342,8 @@ export function SmartQuizPanel({
           {questions.map((q, qIdx) => {
             const picked = answers[qIdx];
             return (
-              <div key={qIdx} className="glass-card p-5 space-y-3">
-                <p className="text-sm font-semibold text-text-primary">
+              <div key={qIdx} className="glass-card p-3.5 sm:p-5 space-y-3">
+                <p className="text-sm font-semibold text-text-primary break-words">
                   <span className="text-accent font-mono mr-2">Q{qIdx + 1}.</span>
                   {q.question}
                 </p>
@@ -364,9 +369,9 @@ export function SmartQuizPanel({
                         type="button"
                         disabled={submitted}
                         onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
-                        className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors flex items-center justify-between gap-2 ${cls}`}
+                        className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors flex items-center justify-between gap-2 min-w-0 ${cls}`}
                       >
-                        <span>
+                        <span className="min-w-0 break-words">
                           <strong className="font-mono mr-1.5">
                             {String.fromCharCode(65 + optIdx)}.
                           </strong>
@@ -410,7 +415,7 @@ export function SmartQuizPanel({
 
       {/* Saved Score History */}
       {history.length > 0 && (
-        <div className="glass-card p-5 space-y-3">
+        <div className="glass-card p-3.5 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
             Recent Smart Quiz Progress
           </h3>
@@ -430,7 +435,7 @@ export function SmartQuizPanel({
                     <span className="text-[11px] text-text-muted">{h.date}</span>
                   </div>
                   <span
-                    className={`font-mono font-bold px-2.5 py-1 rounded-lg ${
+                    className={`font-mono font-bold px-2.5 py-1 rounded-lg flex-shrink-0 whitespace-nowrap ${
                       pct >= 80
                         ? "bg-success/15 text-success"
                         : pct >= 50

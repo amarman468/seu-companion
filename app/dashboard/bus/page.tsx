@@ -165,9 +165,9 @@ export default function BusPage() {
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bus className="w-6 h-6 text-info" />
-            University Transport
+          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+            <Bus className="w-5 h-5 sm:w-6 sm:h-6 text-info flex-shrink-0" />
+            <span>University Transport</span>
           </h1>
           <p className="text-text-secondary text-sm mt-1">
             Live GPS bus tracking, student updates, and official schedules
@@ -229,7 +229,7 @@ export default function BusPage() {
             className="space-y-6"
           >
             {/* Interactive Route Filter Cards */}
-            <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="flex overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 xl:grid-cols-3 gap-3 hide-scrollbar">
               {SEU_BUS_SCHEDULES.map((route) => {
                 const isSelected = trackerRouteId === route.id;
                 const isLive = updates.some((u) => u.routeId === route.id);
@@ -237,7 +237,7 @@ export default function BusPage() {
                   <button
                     key={route.id}
                     onClick={() => handleTrackerRouteSelect(isSelected ? "all" : route.id)}
-                    className={`glass-card p-4 text-left text-sm transition-all hover:bg-bg-dark hover:border-accent/50 focus:outline-none ${
+                    className={`min-w-[220px] sm:min-w-0 flex-shrink-0 glass-card p-3.5 sm:p-4 text-left text-sm transition-all hover:bg-bg-dark hover:border-accent/50 focus:outline-none ${
                       isSelected ? "ring-2 ring-accent bg-bg-dark border-accent" : ""
                     }`}
                   >
@@ -254,8 +254,9 @@ export default function BusPage() {
                       </span>
                     </div>
                     <div className="flex items-center gap-1 flex-wrap text-xs text-text-muted">
-                      <MapPin className={`w-3 h-3 ${isSelected ? "text-accent" : ""}`} />
-                      {route.stops[0].name} <ArrowRight className="w-3 h-3 mx-1" /> SEU
+                      <MapPin className={`w-3 h-3 flex-shrink-0 ${isSelected ? "text-accent" : ""}`} />
+                      <span className="truncate">{route.stops[0].name}</span>{" "}
+                      <ArrowRight className="w-3 h-3 mx-0.5 flex-shrink-0" /> SEU
                     </div>
                   </button>
                 );
@@ -292,7 +293,7 @@ export default function BusPage() {
                 <Map locations={filteredUpdates} />
 
                 {filteredUpdates.length === 0 && (
-                  <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-card/80 backdrop-blur-sm rounded-xl">
+                  <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg-card/80 backdrop-blur-sm rounded-xl overflow-y-auto">
                     <div className="text-center p-4 sm:p-6">
                       <Bus className="w-8 h-8 text-text-muted mx-auto mb-2 opacity-50" />
                       <p className="text-text-secondary text-sm sm:text-base font-medium">
@@ -330,18 +331,18 @@ export default function BusPage() {
                       key={item.id}
                       className="p-3.5 rounded-xl bg-bg-card border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-bold text-accent">{item.route}</span>
                           <span className="text-[10px] px-2 py-0.5 rounded bg-primary/20 text-primary-light">
                             {item.direction}
                           </span>
                         </div>
-                        <p className="text-sm font-medium text-text-primary mt-1">
+                        <p className="text-sm font-medium text-text-primary mt-1 break-words">
                           Spotted near <span className="text-accent">{item.location}</span>
                         </p>
                         {item.note && (
-                          <p className="text-xs text-text-secondary mt-0.5">{item.note}</p>
+                          <p className="text-xs text-text-secondary mt-0.5 break-words">{item.note}</p>
                         )}
                       </div>
                       <div className="text-xs text-text-muted sm:text-right flex-shrink-0">
@@ -362,7 +363,7 @@ export default function BusPage() {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-6"
           >
-            <div className="flex overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar gap-2">
+            <div className="flex overflow-x-auto sm:flex-wrap sm:overflow-visible pb-2 sm:pb-0 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 hide-scrollbar gap-2">
               {SEU_BUS_SCHEDULES.map((route) => (
                 <button
                   key={route.id}
@@ -385,16 +386,18 @@ export default function BusPage() {
               <div className="glass-card p-4 sm:p-6 overflow-hidden relative">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
 
-                <div className="flex sm:items-center justify-between gap-4 mb-8 flex-col sm:flex-row border-b border-border/50 pb-6">
-                  <div>
-                    <h2 className="text-xl font-bold text-accent">{activeRoute.name}</h2>
+                <div className="flex md:items-center justify-between gap-4 mb-6 sm:mb-8 flex-col md:flex-row border-b border-border/50 pb-5 sm:pb-6">
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl font-bold text-accent break-words">
+                      {activeRoute.name}
+                    </h2>
                     <p className="text-text-muted text-sm mt-1">Official Bus Schedule</p>
                   </div>
-                  <div className="flex items-center gap-3 bg-bg-card px-4 py-3 rounded-xl border border-border self-start sm:self-auto">
-                    <div className="w-8 h-8 rounded-full bg-danger/15 flex items-center justify-center">
+                  <div className="flex items-center gap-3 bg-bg-card px-4 py-3 rounded-xl border border-border self-start md:self-auto flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-danger/15 flex items-center justify-center flex-shrink-0">
                       <Bus className="w-4 h-4 text-danger" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] text-text-muted font-medium uppercase tracking-wider">
                         Return Bus
                       </p>
@@ -414,7 +417,7 @@ export default function BusPage() {
                   {activeRoute.stops.map((stop, index) => (
                     <div key={`${stop.name}-${index}`} className="relative flex items-start gap-4 group">
                       <div
-                        className={`absolute -left-[27px] w-5 h-5 rounded-full border-4 border-bg-dark flex items-center justify-center transition-colors ${
+                        className={`absolute -left-[23px] w-5 h-5 rounded-full border-4 border-bg-dark flex items-center justify-center transition-colors ${
                           index === 0
                             ? "bg-accent scale-110"
                             : index === activeRoute.stops.length - 1
@@ -423,16 +426,16 @@ export default function BusPage() {
                         }`}
                       />
 
-                      <div className="flex-1 bg-bg-card border border-transparent group-hover:border-border/50 p-3 -mt-2 rounded-xl transition-all">
+                      <div className="flex-1 min-w-0 bg-bg-card border border-transparent group-hover:border-border/50 p-3 -mt-2 rounded-xl transition-all">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <h4 className="font-semibold text-sm">{stop.name}</h4>
+                          <div className="min-w-0">
+                            <h4 className="font-semibold text-sm break-words">{stop.name}</h4>
                             {stop.location && (
-                              <p className="text-xs text-text-muted mt-0.5">{stop.location}</p>
+                              <p className="text-xs text-text-muted mt-0.5 break-words">{stop.location}</p>
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5 text-accent font-mono text-sm bg-accent/5 px-2.5 py-1 rounded-md w-fit">
-                            <Clock className="w-3.5 h-3.5" />
+                          <div className="flex items-center gap-1.5 text-accent font-mono text-sm bg-accent/5 px-2.5 py-1 rounded-md w-fit flex-shrink-0 whitespace-nowrap">
+                            <Clock className="w-3.5 h-3.5 flex-shrink-0" />
                             {stop.time}
                           </div>
                         </div>
@@ -453,27 +456,31 @@ export default function BusPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
             onClick={() => setShowReportModal(false)}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Report Bus Sighting"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4"
+              className="glass-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
                 <h2 className="text-lg font-bold">Report Bus Sighting</h2>
                 <button
                   onClick={() => setShowReportModal(false)}
                   aria-label="Close report modal"
-                  className="p-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                  className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
               {reportError && (
                 <div className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
                   {reportError}
@@ -488,7 +495,7 @@ export default function BusPage() {
                   <select
                     value={reportForm.route}
                     onChange={(e) => setReportForm({ ...reportForm, route: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                   >
                     {SEU_BUS_SCHEDULES.map((r) => (
                       <option key={r.id} value={r.name}>
@@ -508,7 +515,7 @@ export default function BusPage() {
                     placeholder="e.g. Crossing Farmgate Flyover"
                     value={reportForm.location}
                     onChange={(e) => setReportForm({ ...reportForm, location: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                   />
                 </div>
 
@@ -519,7 +526,7 @@ export default function BusPage() {
                   <select
                     value={reportForm.direction}
                     onChange={(e) => setReportForm({ ...reportForm, direction: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
                   >
                     <option value="Towards Campus">Towards Campus</option>
                     <option value="Return Trip">Return Trip</option>
@@ -535,7 +542,7 @@ export default function BusPage() {
                     placeholder="e.g. Heavy traffic, ~10m delay"
                     value={reportForm.note}
                     onChange={(e) => setReportForm({ ...reportForm, note: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                   />
                 </div>
 
@@ -548,6 +555,7 @@ export default function BusPage() {
                   {isReporting ? "Submitting..." : "Share Live Update"}
                 </button>
               </form>
+              </div>
             </motion.div>
           </motion.div>
         )}

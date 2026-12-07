@@ -281,18 +281,18 @@ function AIAssistantContent() {
     <div
       className={`max-w-4xl mx-auto ${
         studioMode === "chat"
-          ? "h-[calc(100dvh-11.5rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)] min-h-[360px] flex flex-col"
+          ? "h-[calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-7rem)] min-h-[220px] lg:min-h-[360px] flex flex-col"
           : "space-y-4 pb-8"
       }`}
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-4 [@media(max-height:500px)]:mb-1.5">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
             <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
             <span className="truncate">AI Study Studio</span>
           </h1>
-          <p className="text-text-secondary text-xs sm:text-sm mt-0.5">
+          <p className="text-text-secondary text-xs sm:text-sm mt-0.5 [@media(max-height:500px)]:hidden">
             Gemini AI grounded in SEU rules • Interactive Smart Quizzes &amp; Note Explanations
           </p>
         </div>
@@ -385,7 +385,7 @@ function AIAssistantContent() {
                   </div>
                 )}
                 <div
-                  className={`max-w-[88%] sm:max-w-[80%] min-w-0 rounded-2xl p-3 sm:p-4 flex flex-col gap-2 ${
+                  className={`max-w-[calc(100%-2.5rem)] sm:max-w-[80%] min-w-0 rounded-2xl p-3 sm:p-4 flex flex-col gap-2 ${
                     message.role === "user"
                       ? "bg-primary/20 border border-primary/20"
                       : message.isError
@@ -449,7 +449,7 @@ function AIAssistantContent() {
                               </div>
                             ),
                             thead: ({ children }) => <thead className="bg-bg-dark/60 text-text-secondary">{children}</thead>,
-                            th: ({ children }) => <th className="px-2.5 py-1.5 font-semibold border-b border-border">{children}</th>,
+                            th: ({ children }) => <th className="px-2.5 py-1.5 font-semibold border-b border-border whitespace-nowrap">{children}</th>,
                             td: ({ children }) => <td className="px-2.5 py-1.5 border-b border-border/50 align-top">{children}</td>,
                             hr: () => <hr className="my-3 border-border" />,
                             code: ({ children }) => <code className="rounded bg-bg-dark px-1 py-0.5 font-mono text-xs">{children}</code>,
@@ -576,7 +576,7 @@ function AIAssistantContent() {
             onKeyDown={handleKeyDown}
             placeholder="Ask anything about your studies..."
             rows={1}
-            className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none py-2.5 max-h-32"
+            className="flex-1 min-w-0 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none py-2.5 max-h-32"
             style={{
               height: "auto",
               minHeight: "2.5rem",

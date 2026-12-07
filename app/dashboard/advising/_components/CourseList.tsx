@@ -71,11 +71,11 @@ export function CourseList({
 
   return (
     <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
           <span>☑</span> 3. COURSES &amp; FACULTY
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <span className="text-[11px] text-amber-500">{includedCount} Active</span>
           <button
             type="button"
@@ -102,7 +102,7 @@ export function CourseList({
         </div>
       )}
 
-      <div className="space-y-2.5 max-h-[54vh] overflow-y-auto pr-1">
+      <div className="space-y-2.5 max-h-[360px] lg:max-h-[54dvh] overflow-y-auto pr-1">
         {courses.length === 0 && (
           <div className="text-center text-xs text-gray-500 py-5 border border-dashed border-gray-800 rounded-sm">
             Paste UMS data above or click <span className="text-amber-400">+ Add</span> to create a

@@ -157,7 +157,7 @@ export function AttendanceClient() {
               <select
                 value={target}
                 onChange={(e) => setTarget(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-base font-semibold text-text-primary focus:outline-none focus:border-accent"
+                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-sm sm:text-base lg:text-sm font-semibold text-text-primary focus:outline-none focus:border-accent"
               >
                 <option value={75}>75% (SEU Standard)</option>
                 <option value={80}>80% (Safe Buffer)</option>
@@ -263,9 +263,9 @@ export function AttendanceClient() {
       </div>
 
       {/* Multi-Course Local Attendance Tracker */}
-      <div className="glass-card p-5 space-y-4">
+      <div className="glass-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base font-semibold text-text-primary">
               Semester Course Attendance Tracker
             </h2>
@@ -273,17 +273,17 @@ export function AttendanceClient() {
               Track attendance per course on this device—tap Present or Absent after every class.
             </p>
           </div>
-          <form onSubmit={addTrackedCourse} className="flex gap-2">
+          <form onSubmit={addTrackedCourse} className="flex gap-2 w-full sm:w-auto">
             <input
               type="text"
               value={newCourseName}
               onChange={(e) => setNewCourseName(e.target.value)}
               placeholder="e.g. CSE261"
-              className="rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent w-40 sm:w-48"
+              className="rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent flex-1 min-w-0 sm:w-48 sm:flex-none"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold hover:opacity-90"
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-90 flex-shrink-0 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Add
             </button>
@@ -301,7 +301,7 @@ export function AttendanceClient() {
               return (
                 <div
                   key={c.id}
-                  className="p-4 rounded-xl bg-bg-dark/50 border border-border space-y-3"
+                  className="p-3 sm:p-4 rounded-xl bg-bg-dark/50 border border-border space-y-3 min-w-0"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -310,7 +310,7 @@ export function AttendanceClient() {
                         {c.attended} / {c.total} attended
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
                       <span
                         className={`text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
                           c.total === 0
@@ -339,12 +339,12 @@ export function AttendanceClient() {
                         ? `Can skip ${stats.safeSkips} more`
                         : `Must attend next ${stats.classesNeeded} in a row`}
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                     <div className="flex gap-1">
                       <button
                         type="button"
                         onClick={() => markCourse(c.id, true)}
-                        className="flex-1 py-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 text-xs font-semibold transition-colors"
+                        className="flex-1 px-1.5 py-2 sm:py-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 text-xs font-semibold whitespace-nowrap transition-colors"
                       >
                         + Present
                       </button>
@@ -354,7 +354,7 @@ export function AttendanceClient() {
                         onClick={() => undoCourse(c.id, true)}
                         title="Undo 1 Present"
                         aria-label={`Undo 1 present class for ${c.name}`}
-                        className="px-2 py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30"
+                        className="px-2.5 sm:px-2 py-2 sm:py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30 flex-shrink-0"
                       >
                         -1
                       </button>
@@ -363,7 +363,7 @@ export function AttendanceClient() {
                       <button
                         type="button"
                         onClick={() => markCourse(c.id, false)}
-                        className="flex-1 py-1.5 rounded-lg bg-danger/15 text-danger hover:bg-danger/25 text-xs font-semibold transition-colors"
+                        className="flex-1 px-1.5 py-2 sm:py-1.5 rounded-lg bg-danger/15 text-danger hover:bg-danger/25 text-xs font-semibold whitespace-nowrap transition-colors"
                       >
                         + Absent
                       </button>
@@ -373,7 +373,7 @@ export function AttendanceClient() {
                         onClick={() => undoCourse(c.id, false)}
                         title="Undo 1 Absent"
                         aria-label={`Undo 1 absent class for ${c.name}`}
-                        className="px-2 py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30"
+                        className="px-2.5 sm:px-2 py-2 sm:py-1.5 rounded-lg border border-border text-text-muted hover:text-text-primary text-xs font-mono disabled:opacity-30 flex-shrink-0"
                       >
                         -1
                       </button>

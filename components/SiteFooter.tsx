@@ -4,7 +4,7 @@ import { GraduationCap, ArrowUpRight, Heart } from "lucide-react";
 export function SiteFooter() {
   return (
     <footer className="no-print border-t border-border bg-bg-sidebar/60 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-20 sm:pb-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:pb-16">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="space-y-3">
@@ -30,7 +30,7 @@ export function SiteFooter() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
               Instant Tools
             </h3>
-            <ul className="space-y-2 text-xs text-text-secondary">
+            <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               {[
                 { href: "/tools/cgpa", label: "CGPA Calculator" },
                 { href: "/tools/attendance", label: "75% Attendance Tracker" },
@@ -42,7 +42,7 @@ export function SiteFooter() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="inline-flex items-center gap-1 hover:text-accent transition-colors"
+                    className="inline-flex items-center gap-1 py-2 sm:py-0.5 hover:text-accent transition-colors"
                   >
                     {link.label}
                   </Link>
@@ -56,7 +56,7 @@ export function SiteFooter() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
               Campus &amp; Cloud
             </h3>
-            <ul className="space-y-2 text-xs text-text-secondary">
+            <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               {[
                 { href: "/tools/bus", label: "Bus Routes & Map" },
                 { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },
@@ -68,7 +68,7 @@ export function SiteFooter() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="inline-flex items-center gap-1 hover:text-accent transition-colors"
+                    className="inline-flex items-center gap-1 py-2 sm:py-0.5 hover:text-accent transition-colors"
                   >
                     {link.label}
                   </Link>
@@ -82,24 +82,24 @@ export function SiteFooter() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary">
               About &amp; Official
             </h3>
-            <ul className="space-y-2 text-xs text-text-secondary">
+            <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               <li>
-                <Link href="/about" className="hover:text-accent transition-colors">
+                <Link href="/about" className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors">
                   About SEU Companion
                 </Link>
               </li>
               <li>
-                <Link href="/tools/seu-hub" className="hover:text-accent transition-colors">
+                <Link href="/tools/seu-hub" className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors">
                   Academic Calendar &amp; Contacts
                 </Link>
               </li>
               <li>
-                <Link href="/privacy" className="hover:text-accent transition-colors">
+                <Link href="/privacy" className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors">
                   Privacy Policy
                 </Link>
               </li>
               <li>
-                <Link href="/terms" className="hover:text-accent transition-colors">
+                <Link href="/terms" className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors">
                   Terms of Use
                 </Link>
               </li>
@@ -108,7 +108,7 @@ export function SiteFooter() {
                   href="https://ums.seu.edu.bd/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-accent transition-colors"
+                  className="inline-flex items-center gap-1 py-2 sm:py-0.5 hover:text-accent transition-colors"
                 >
                   SEU UMS Portal <ArrowUpRight className="w-3 h-3" />
                 </a>
@@ -118,7 +118,7 @@ export function SiteFooter() {
                   href="https://www.seu.edu.bd/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-accent transition-colors"
+                  className="inline-flex items-center gap-1 py-2 sm:py-0.5 hover:text-accent transition-colors"
                 >
                   Southeast University <ArrowUpRight className="w-3 h-3" />
                 </a>
@@ -127,7 +127,7 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2 sm:pr-16 text-[11px] text-text-muted">
+        <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between text-center sm:text-left gap-3 sm:gap-4 sm:pr-16 text-[11px] text-text-muted">
           <p suppressHydrationWarning>
             © {new Date().getUTCFullYear()} SEU Companion. Unofficial student-built companion for
             Southeast University (SEU), Dhaka.

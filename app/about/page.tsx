@@ -16,10 +16,10 @@ export default function AboutPage() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
       <PublicNavbar />
-      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8">
+      <main className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8">
         <div className="space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/15 text-accent text-xs font-semibold">
-            <GraduationCap className="w-3.5 h-3.5" /> Built by SEU Students, for SEU Students
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl sm:rounded-full bg-accent/15 text-accent text-xs font-semibold">
+            <GraduationCap className="w-3.5 h-3.5 flex-shrink-0" /> Built by SEU Students, for SEU Students
           </span>
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
             About <span className="gradient-text">SEU Companion</span>
@@ -31,7 +31,7 @@ export default function AboutPage() {
           </p>
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             {
               icon: Sparkles,
@@ -57,7 +57,7 @@ export default function AboutPage() {
           ))}
         </div>
 
-        <div className="glass-card p-6 space-y-3 text-sm text-text-secondary leading-relaxed">
+        <div className="glass-card p-4 sm:p-6 space-y-3 text-sm text-text-secondary leading-relaxed">
           <h2 className="text-base font-bold text-text-primary">Disclaimer &amp; Official Notice</h2>
           <p>
             SEU Companion is an unofficial student project and is not formally affiliated with the
@@ -85,13 +85,13 @@ export default function AboutPage() {
           <div className="pt-2 flex flex-wrap gap-3">
             <Link
               href="/tools"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold"
+              className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold"
             >
               Explore All 11 Tools <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               href="/privacy"
-              className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent"
+              className="inline-flex items-center min-h-10 px-4 py-2.5 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent"
             >
               Read Privacy Policy
             </Link>

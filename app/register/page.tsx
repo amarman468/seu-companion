@@ -70,7 +70,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+    <main className="min-h-dvh flex items-center justify-center relative px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:pt-[calc(3rem+env(safe-area-inset-top,0px))] sm:pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -right-[10%] w-[500px] h-[500px] rounded-full bg-accent/8 blur-[128px]" />
         <div className="absolute -bottom-[20%] -left-[10%] w-[400px] h-[400px] rounded-full bg-primary/10 blur-[128px]" />
@@ -189,7 +189,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-3">
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 min-w-0">
                 <label
                   htmlFor="department"
                   className="block text-sm font-medium text-text-secondary mb-1.5"
@@ -202,7 +202,7 @@ export default function RegisterPage() {
                     id="department"
                     name="department"
                     required
-                    className="w-full pl-10 pr-9 py-3 rounded-xl bg-bg-card border border-border text-text-primary text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all appearance-none cursor-pointer truncate"
+                    className="w-full min-w-0 pl-10 pr-9 py-3 rounded-xl bg-bg-card border border-border text-text-primary text-sm focus:outline-none focus:border-primary-light focus:ring-1 focus:ring-primary-light/50 transition-all appearance-none cursor-pointer truncate"
                   >
                     <option value="">Select Program</option>
                     {SEU_PROGRAMS.map((prog) => (
@@ -214,7 +214,7 @@ export default function RegisterPage() {
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="batch"
                   className="block text-sm font-medium text-text-secondary mb-1.5"
@@ -256,7 +256,7 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />

@@ -109,7 +109,7 @@ function LoginForm() {
   };
 
   return (
-    <main className="min-h-dvh flex items-center justify-center relative px-4 py-8 sm:py-12 pt-safe pb-safe">
+    <main className="min-h-dvh flex items-center justify-center relative px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:pt-[calc(3rem+env(safe-area-inset-top,0px))] sm:pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-[30%] -left-[10%] w-[500px] h-[500px] rounded-full bg-primary/10 blur-[128px]" />
         <div className="absolute -bottom-[20%] -right-[10%] w-[400px] h-[400px] rounded-full bg-accent/8 blur-[128px]" />
@@ -216,7 +216,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-secondary transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />

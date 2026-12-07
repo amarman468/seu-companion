@@ -47,26 +47,29 @@ export function PublicNavbar() {
 
   return (
     <header
-      className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe transition-all duration-200 ${
+      className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe px-safe transition-all duration-200 ${
         scrolled || mobileOpen
           ? "bg-bg-dark/95 backdrop-blur-md border-b border-border shadow-sm"
           : "bg-bg-dark/65 backdrop-blur-sm border-b border-transparent"
       }`}
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-3">
           {/* Brand */}
-          <Link href="/" className="flex items-center gap-2 min-w-0">
+          <Link href="/" className="flex items-center gap-2 min-w-0 lg:flex-shrink-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
-            <span className="text-sm sm:text-lg font-bold text-text-primary truncate">
-              SEU <span className="gradient-text">Companion</span>
+            <span className="text-sm sm:text-lg font-bold text-text-primary truncate whitespace-nowrap">
+              SEU <span className="gradient-text hidden min-[375px]:inline">Companion</span>
             </span>
           </Link>
 
           {/* Center Nav (Desktop) */}
-          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0"
+          >
             {TOP_LINKS.map((link) => {
               const active =
                 link.href === "/tools"
@@ -76,7 +79,7 @@ export function PublicNavbar() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  className={`px-2 xl:px-3 py-1.5 rounded-lg text-xs xl:text-sm font-medium whitespace-nowrap transition-colors ${
                     active
                       ? "bg-primary/15 text-accent"
                       : "text-text-secondary hover:text-text-primary hover:bg-bg-card-hover"
@@ -89,16 +92,16 @@ export function PublicNavbar() {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             <button
               type="button"
               onClick={openCommandPalette}
               aria-label="Search tools"
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors"
+              className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 px-2.5 sm:px-3 py-2 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors whitespace-nowrap"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
+              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden sm:inline lg:hidden xl:inline">Search</span>
+              <kbd className="hidden md:inline-block lg:hidden xl:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
                 Ctrl K
               </kbd>
             </button>
@@ -109,22 +112,22 @@ export function PublicNavbar() {
               <Link
                 href="/dashboard"
                 aria-label="Go to Dashboard"
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white hover:shadow-md transition-all"
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white whitespace-nowrap hover:shadow-md transition-all"
               >
-                <LayoutDashboard className="w-3.5 h-3.5" />
+                <LayoutDashboard className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span className="sr-only sm:not-sr-only">Dashboard</span>
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
+                  className="hidden sm:inline-flex items-center min-h-10 px-3 py-2 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary whitespace-nowrap transition-colors"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
-                  className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity"
+                  className="inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity"
                 >
                   Sign Up
                 </Link>
@@ -136,7 +139,7 @@ export function PublicNavbar() {
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={mobileOpen}
-              className="lg:hidden p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
+              className="lg:hidden inline-flex items-center justify-center min-h-10 min-w-10 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -146,7 +149,7 @@ export function PublicNavbar() {
 
       {/* Mobile Menu Sheet */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 py-4 space-y-1.5 max-h-[calc(100dvh-3.5rem)] overflow-y-auto shadow-xl">
+        <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
           {TOP_LINKS.map((link) => (
             <Link
               key={link.href}

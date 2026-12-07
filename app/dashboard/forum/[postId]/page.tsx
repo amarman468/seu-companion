@@ -233,16 +233,17 @@ export default function PostDetailPage({
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <Link
           href="/dashboard/forum"
-          className="inline-flex items-center gap-2 text-sm text-text-muted hover:text-accent transition-colors"
+          className="inline-flex items-center gap-2 text-sm text-text-muted hover:text-accent transition-colors min-w-0"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Back to All Discussions
+          <ArrowLeft className="w-4 h-4 flex-shrink-0" />
+          <span className="sm:hidden">Back</span>
+          <span className="hidden sm:inline truncate">Back to All Discussions</span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={toggleBookmark}
             className={`p-2 rounded-xl border text-sm flex items-center gap-1.5 transition-all ${
@@ -337,7 +338,7 @@ export default function PostDetailPage({
           </div>
         )}
 
-        <div className="flex items-center gap-3 pt-4 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-border/60">
           <div className="flex items-center gap-1 bg-bg-card border border-border rounded-xl p-1">
             <button
               onClick={() => handleVote("up")}
@@ -366,8 +367,8 @@ export default function PostDetailPage({
             </button>
           </div>
 
-          <div className="text-xs text-text-muted flex items-center gap-1.5 ml-2">
-            <MessageSquare className="w-4 h-4 text-accent" />
+          <div className="text-xs text-text-muted flex items-center gap-1.5">
+            <MessageSquare className="w-4 h-4 text-accent flex-shrink-0" />
             <span>{Math.max(totalComments, comments.length)} student replies</span>
           </div>
         </div>
@@ -376,7 +377,7 @@ export default function PostDetailPage({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-accent" />
+            <MessageSquare className="w-5 h-5 text-accent flex-shrink-0" />
             Discussion Thread ({Math.max(totalComments, comments.length)})
           </h2>
           {totalComments > comments.length && (

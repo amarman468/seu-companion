@@ -316,7 +316,7 @@ export function SeuHubClient() {
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex flex-wrap rounded-xl border border-border bg-bg-card p-1 gap-1">
+      <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-border bg-bg-card p-1 gap-1">
         {(
           [
             { key: "calendar", label: "Academic Calendar", icon: Calendar },
@@ -329,14 +329,14 @@ export function SeuHubClient() {
             key={item.key}
             type="button"
             onClick={() => setTab(item.key)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
               tab === item.key
-                ? "bg-accent text-slate-950"
+                ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <item.icon className="w-3.5 h-3.5" />
-            {item.label}
+            <item.icon className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{item.label}</span>
           </button>
         ))}
       </div>
@@ -344,12 +344,12 @@ export function SeuHubClient() {
       {/* Tab 1: Interactive Monthly Academic Calendar */}
       {tab === "calendar" && (
         <div className="space-y-5">
-          <div className="grid lg:grid-cols-12 gap-5 items-start">
+          <div className="grid md:grid-cols-12 gap-5 items-start">
             {/* Monthly Grid */}
-            <div className="lg:col-span-7 glass-card p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-text-primary">{monthHeading}</h2>
-                <div className="flex items-center gap-1.5">
+            <div className="md:col-span-7 glass-card p-4 sm:p-5 space-y-4 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="min-w-0 text-sm sm:text-base font-bold text-text-primary">{monthHeading}</h2>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
                     onClick={goToday}
@@ -387,7 +387,7 @@ export function SeuHubClient() {
               <div className="grid grid-cols-7 gap-1">
                 {calendarCells.map((cell, idx) => {
                   if (!cell.day || !cell.iso) {
-                    return <div key={`empty-${idx}`} className="aspect-square" />;
+                    return <div key={`empty-${idx}`} className="h-10 sm:h-11 md:aspect-square md:h-auto md:max-h-14" />;
                   }
                   const dayEvents = eventsByDate.get(cell.iso) ?? [];
                   const isToday = cell.iso === todayIso;
@@ -400,7 +400,7 @@ export function SeuHubClient() {
                       key={cell.iso}
                       type="button"
                       onClick={() => setSelectedDate(cell.iso)}
-                      className={`aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-all border ${
+                      className={`h-10 sm:h-11 md:aspect-square md:h-auto md:max-h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-all border ${
                         isSelected
                           ? "bg-accent text-slate-950 border-accent font-bold"
                           : isToday
@@ -455,7 +455,7 @@ export function SeuHubClient() {
             </div>
 
             {/* Selected Day + Filters */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="md:col-span-5 space-y-4 min-w-0">
               {selectedDate && (
                 <div className="glass-card p-4 border-accent/40 space-y-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-accent">
@@ -560,12 +560,12 @@ export function SeuHubClient() {
                       : "border-l-accent"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
                     {m.semester} · {m.category}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full ${
+                    className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap ${
                       m.critical
                         ? "bg-danger/15 text-danger"
                         : "bg-bg-dark/60 text-text-secondary"
@@ -592,7 +592,7 @@ export function SeuHubClient() {
                 href={portal.url}
                 className="glass-card p-5 flex items-start justify-between gap-3 group"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent">
                     {portal.tag}
                   </span>
@@ -611,7 +611,7 @@ export function SeuHubClient() {
                 rel="noopener noreferrer"
                 className="glass-card p-5 flex items-start justify-between gap-3 group"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-accent">
                     {portal.tag}
                   </span>
@@ -652,7 +652,7 @@ export function SeuHubClient() {
                 {c.email && (
                   <a
                     href={`mailto:${c.email}`}
-                    className="font-mono font-medium text-accent hover:underline"
+                    className="font-mono font-medium text-accent hover:underline break-all"
                   >
                     {c.email}
                   </a>
@@ -685,7 +685,7 @@ export function SeuHubClient() {
               href="https://maps.google.com/?q=23.7694,90.4048"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold hover:opacity-90 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-90 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
             >
               <MapPin className="w-3.5 h-3.5" /> Open in Google Maps
             </a>

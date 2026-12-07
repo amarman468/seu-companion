@@ -515,10 +515,10 @@ export function ResumeStudioClient({
   // Template preview classes
   const sheetClass =
     template === "classic"
-      ? "font-serif p-5 sm:p-11 text-[12px] leading-relaxed space-y-5"
+      ? "font-serif p-4 sm:p-8 xl:p-11 text-[12px] leading-relaxed space-y-5"
       : template === "modern"
-        ? "font-sans p-5 sm:p-11 text-[12px] leading-relaxed space-y-5"
-        : "font-sans p-4 sm:p-8 text-[11px] leading-snug space-y-3.5";
+        ? "font-sans p-4 sm:p-8 xl:p-11 text-[12px] leading-relaxed space-y-5"
+        : "font-sans p-4 sm:p-7 xl:p-8 text-[11px] leading-snug space-y-3.5";
 
   const headerBorderClass =
     template === "modern" ? "border-b-2 border-[#1e3a5f] pb-3" : "border-b-2 border-black pb-3";
@@ -533,7 +533,7 @@ export function ResumeStudioClient({
         : "text-xs font-bold uppercase tracking-wider text-black border-b border-neutral-400 pb-0.5 mb-1.5";
 
   return (
-    <div className="space-y-5 pb-20 lg:pb-0 print:pb-0 print:space-y-0">
+    <div className="max-w-[1440px] mx-auto space-y-5 pb-20 xl:pb-0 print:pb-0 print:space-y-0">
       {loadFailed && (
         <div
           role="alert"
@@ -739,8 +739,8 @@ export function ResumeStudioClient({
       )}
 
       {/* Template Switcher + ATS Readiness Bar */}
-      <div className="no-print grid lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 glass-card p-4 space-y-2.5">
+      <div className="no-print grid xl:grid-cols-12 gap-4">
+        <div className="xl:col-span-5 glass-card p-4 space-y-2.5 min-w-0">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-text-primary">
               <LayoutTemplate className="w-3.5 h-3.5 text-accent" /> ATS PDF Template
@@ -773,7 +773,7 @@ export function ResumeStudioClient({
           </div>
         </div>
 
-        <div className="lg:col-span-7 glass-card p-4 flex flex-col justify-between gap-2.5">
+        <div className="xl:col-span-7 glass-card p-4 flex flex-col justify-between gap-2.5 min-w-0">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="text-2xl font-extrabold font-mono tabular-nums text-accent">
@@ -816,11 +816,11 @@ export function ResumeStudioClient({
       </div>
 
       {/* Main Split Editor + A4 Live Preview */}
-      <div className="grid lg:grid-cols-12 print:block gap-6 items-start">
+      <div className="grid xl:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Panel */}
         <div
-          className={`no-print lg:col-span-5 glass-card p-4 sm:p-5 space-y-4 ${
-            mobilePane === "preview" ? "hidden lg:block" : ""
+          className={`no-print xl:col-span-5 min-w-0 glass-card p-4 sm:p-5 space-y-4 ${
+            mobilePane === "preview" ? "hidden xl:block" : ""
           }`}
         >
           <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-bg-dark/60 border border-border">
@@ -903,7 +903,7 @@ export function ResumeStudioClient({
 
               {/* Links */}
               <div className="pt-2 border-t border-border space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-text-primary">
                     Links (GitHub / LinkedIn / Codeforces)
                   </span>
@@ -926,7 +926,7 @@ export function ResumeStudioClient({
                   </button>
                 </div>
                 {data.links.map((lk, idx) => (
-                  <div key={lk.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                  <div key={lk.id} className="flex flex-wrap items-center gap-1.5">
                     <input
                       type="text"
                       maxLength={40}
@@ -940,7 +940,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="GitHub"
-                      className="w-24 rounded-lg bg-bg-dark/60 border border-border px-2 py-1.5 text-xs text-text-primary"
+                      className="w-28 sm:w-24 min-w-0 rounded-lg bg-bg-dark/60 border border-border px-2 py-1.5 text-xs text-text-primary"
                     />
                     <input
                       type="text"
@@ -955,43 +955,45 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="github.com/username"
-                      className="flex-1 min-w-0 rounded-lg bg-bg-dark/60 border border-border px-2 py-1.5 text-xs text-text-primary"
+                      className="flex-1 min-w-[160px] w-full sm:w-auto rounded-lg bg-bg-dark/60 border border-border px-2 py-1.5 text-xs text-text-primary"
                     />
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      aria-label="Move link up"
-                      onClick={() =>
-                        updateData((p) => ({ ...p, links: moveArrayItem(p.links, idx, -1) }))
-                      }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === data.links.length - 1}
-                      aria-label="Move link down"
-                      onClick={() =>
-                        updateData((p) => ({ ...p, links: moveArrayItem(p.links, idx, 1) }))
-                      }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${lk.platform || "link"}`}
-                      onClick={() =>
-                        updateData((p) => ({
-                          ...p,
-                          links: p.links.filter((x) => x.id !== lk.id),
-                        }))
-                      }
-                      className="p-1 text-text-muted hover:text-danger"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        aria-label="Move link up"
+                        onClick={() =>
+                          updateData((p) => ({ ...p, links: moveArrayItem(p.links, idx, -1) }))
+                        }
+                        className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === data.links.length - 1}
+                        aria-label="Move link down"
+                        onClick={() =>
+                          updateData((p) => ({ ...p, links: moveArrayItem(p.links, idx, 1) }))
+                        }
+                        className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${lk.platform || "link"}`}
+                        onClick={() =>
+                          updateData((p) => ({
+                            ...p,
+                            links: p.links.filter((x) => x.id !== lk.id),
+                          }))
+                        }
+                        className="p-2 sm:p-1.5 text-text-muted hover:text-danger"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1087,7 +1089,7 @@ export function ResumeStudioClient({
                           education: moveArrayItem(p.education, idx, -1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -1101,7 +1103,7 @@ export function ResumeStudioClient({
                           education: moveArrayItem(p.education, idx, 1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -1114,7 +1116,7 @@ export function ResumeStudioClient({
                           education: p.education.filter((x) => x.id !== ed.id),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-danger"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-danger flex-shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1132,7 +1134,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="Degree & CGPA"
-                      className="col-span-2 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="sm:col-span-2 w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <input
                       type="text"
@@ -1146,7 +1148,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="2023–2027"
-                      className="rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                   </div>
                 </div>
@@ -1201,7 +1203,7 @@ export function ResumeStudioClient({
                           projects: moveArrayItem(p.projects, idx, -1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -1215,7 +1217,7 @@ export function ResumeStudioClient({
                           projects: moveArrayItem(p.projects, idx, 1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -1228,7 +1230,7 @@ export function ResumeStudioClient({
                           projects: p.projects.filter((x) => x.id !== pr.id),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-danger"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-danger flex-shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1246,7 +1248,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="Tech stack (Next.js, Prisma)"
-                      className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <input
                       type="text"
@@ -1260,7 +1262,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="GitHub / Live URL (optional)"
-                      className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1361,7 +1363,7 @@ export function ResumeStudioClient({
                           experience: moveArrayItem(p.experience, idx, -1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -1375,7 +1377,7 @@ export function ResumeStudioClient({
                           experience: moveArrayItem(p.experience, idx, 1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -1388,12 +1390,12 @@ export function ResumeStudioClient({
                           experience: p.experience.filter((x) => x.id !== ex.id),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-danger"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-danger flex-shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={ex.org}
@@ -1406,7 +1408,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="Organization / Club"
-                      className="rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                     <input
                       type="text"
@@ -1420,7 +1422,7 @@ export function ResumeStudioClient({
                         }))
                       }
                       placeholder="Jan 2025 – Present"
-                      className="rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
+                      className="w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-1.5 text-xs text-text-primary"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1515,7 +1517,7 @@ export function ResumeStudioClient({
                           achievements: moveArrayItem(p.achievements, i, -1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -1529,7 +1531,7 @@ export function ResumeStudioClient({
                           achievements: moveArrayItem(p.achievements, i, 1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -1542,7 +1544,7 @@ export function ResumeStudioClient({
                           achievements: p.achievements.filter((_, idx) => idx !== i),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-danger"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-danger flex-shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1589,7 +1591,7 @@ export function ResumeStudioClient({
                           certifications: moveArrayItem(p.certifications, i, -1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -1603,7 +1605,7 @@ export function ResumeStudioClient({
                           certifications: moveArrayItem(p.certifications, i, 1),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-text-primary disabled:opacity-30"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-text-primary disabled:opacity-30 flex-shrink-0"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -1616,7 +1618,7 @@ export function ResumeStudioClient({
                           certifications: p.certifications.filter((_, idx) => idx !== i),
                         }))
                       }
-                      className="p-1 text-text-muted hover:text-danger"
+                      className="p-2 sm:p-1.5 text-text-muted hover:text-danger flex-shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1629,12 +1631,12 @@ export function ResumeStudioClient({
 
         {/* Live A4 ATS Sheet Preview */}
         <div
-          className={`lg:col-span-7 print:block flex justify-center ${
-            mobilePane === "edit" ? "hidden lg:flex" : "flex"
+          className={`xl:col-span-7 min-w-0 print:block flex justify-center ${
+            mobilePane === "edit" ? "hidden xl:flex" : "flex"
           }`}
         >
           <div
-            className={`a4-print-sheet a4-multi-page w-full max-w-[720px] min-h-[820px] sm:min-h-[960px] bg-white text-black rounded-xl shadow-2xl border border-slate-200 ${sheetClass}`}
+            className={`a4-print-sheet a4-multi-page w-full max-w-[720px] min-h-[420px] sm:min-h-[760px] xl:min-h-[960px] break-words bg-white text-black rounded-xl shadow-2xl border border-slate-200 ${sheetClass}`}
           >
             {/* Header */}
             <div className={`${headerBorderClass} ${isGhost ? "opacity-40 italic" : ""}`}>
@@ -1798,8 +1800,8 @@ export function ResumeStudioClient({
         </div>
       </div>
 
-      {/* Mobile sticky Edit / Preview switcher (left-anchored above dashboard mobile nav & clear of AI FAB) */}
-      <div className="no-print lg:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-4 z-30 inline-flex rounded-2xl border border-border bg-bg-card/95 backdrop-blur-md p-1 shadow-xl">
+      {/* Mobile / tablet sticky Edit / Preview switcher (above dashboard mobile nav & clear of AI FAB) */}
+      <div className="no-print xl:hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-5 left-4 lg:left-1/2 lg:-translate-x-1/2 z-30 inline-flex rounded-2xl border border-border bg-bg-card/95 backdrop-blur-md p-1 shadow-xl">
         <button
           type="button"
           onClick={() => setMobilePane("edit")}
@@ -1826,12 +1828,12 @@ export function ResumeStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label="Reset Cloud Resume"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pt-safe pb-safe bg-black/65 backdrop-blur-sm"
           onClick={() => setConfirmResetOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
           >
             <h3 className="text-base font-bold text-text-primary">Reset Cloud Resume?</h3>
             <p className="text-xs text-text-secondary leading-relaxed">

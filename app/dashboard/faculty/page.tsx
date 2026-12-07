@@ -55,7 +55,7 @@ function StarRating({
   const sizeClass = size === "md" ? "w-5 h-5" : "w-4 h-4";
 
   return (
-    <div className="flex gap-0.5">
+    <div className={`flex ${readonly ? "gap-0.5" : "-mx-1 gap-0"}`}>
       {[1, 2, 3, 4, 5].map((star) => (
         <button
           key={star}
@@ -66,7 +66,7 @@ function StarRating({
           onMouseEnter={() => !readonly && setHover(star)}
           onMouseLeave={() => setHover(0)}
           className={`transition-transform ${
-            readonly ? "cursor-default" : "cursor-pointer hover:scale-110"
+            readonly ? "cursor-default" : "p-1.5 cursor-pointer hover:scale-110"
           }`}
         >
           <Star
@@ -283,7 +283,7 @@ export default function FacultyPage() {
 
       {/* Search & Department Filter */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
             type="text"
@@ -296,7 +296,7 @@ export default function FacultyPage() {
         <select
           value={selectedDept}
           onChange={(e) => setSelectedDept(e.target.value)}
-          className="px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
+          className="min-w-0 px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
         >
           <option value="ALL">All Departments</option>
           {SEU_DEPARTMENTS.map((d) => (
@@ -317,7 +317,7 @@ export default function FacultyPage() {
           <p className="text-text-secondary text-sm">No faculty found</p>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredFaculty.map((member, i) => (
             <motion.div
               key={member.id}
@@ -328,7 +328,7 @@ export default function FacultyPage() {
                 setReviewError("");
                 setSelectedFaculty(member);
               }}
-              className="glass-card p-5 cursor-pointer group"
+              className="glass-card p-4 sm:p-5 cursor-pointer group min-w-0"
             >
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white font-bold flex-shrink-0 overflow-hidden shadow-sm">
@@ -372,7 +372,7 @@ export default function FacultyPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
                 <div className="flex items-center gap-2">
                   <span
                     className="text-2xl font-bold"
@@ -382,7 +382,9 @@ export default function FacultyPage() {
                   </span>
                   <StarRating value={Math.round(member.overallRating)} readonly />
                 </div>
-                <span className="text-xs text-text-muted">{member.totalReviews} reviews</span>
+                <span className="text-xs text-text-muted whitespace-nowrap">
+                  {member.totalReviews} reviews
+                </span>
               </div>
 
               <div className="space-y-2">
@@ -393,7 +395,7 @@ export default function FacultyPage() {
                 ].map((item) => (
                   <div key={item.label} className="flex items-center gap-2">
                     <item.icon className="w-3 h-3 text-text-muted flex-shrink-0" />
-                    <span className="text-[11px] text-text-muted w-14">{item.label}</span>
+                    <span className="text-[11px] text-text-muted w-14 flex-shrink-0">{item.label}</span>
                     <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-bg-dark overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
@@ -403,7 +405,7 @@ export default function FacultyPage() {
                         }}
                       />
                     </div>
-                    <span className="text-[11px] text-text-secondary w-6 text-right">
+                    <span className="text-[11px] text-text-secondary w-6 text-right flex-shrink-0 tabular-nums">
                       {item.value.toFixed(1)}
                     </span>
                   </div>
@@ -420,7 +422,7 @@ export default function FacultyPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-4 pt-safe pb-safe"
             onClick={() => {
               setSelectedFaculty(null);
               setShowReviewForm(false);
@@ -434,10 +436,10 @@ export default function FacultyPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-4 sm:p-6 w-full max-w-lg max-h-[88dvh] overflow-y-auto"
+              className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-3 mb-5">
-                <h2 className="text-base sm:text-lg font-bold break-words">
+              <div className="flex items-start justify-between gap-3 px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
+                <h2 className="text-base sm:text-lg font-bold break-words min-w-0">
                   {selectedFaculty.name}
                 </h2>
                 <button
@@ -446,11 +448,13 @@ export default function FacultyPage() {
                     setShowReviewForm(false);
                   }}
                   aria-label="Close faculty modal"
-                  className="p-1.5 rounded-lg hover:bg-bg-card-hover text-text-muted flex-shrink-0"
+                  className="p-2 -mr-1 -mt-1 rounded-lg hover:bg-bg-card-hover text-text-muted flex-shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
 
               <div className="flex items-center gap-3.5 sm:gap-4 mb-5">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-primary-light to-primary flex items-center justify-center text-white text-lg sm:text-xl font-bold overflow-hidden flex-shrink-0 shadow-md">
@@ -543,7 +547,7 @@ export default function FacultyPage() {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden mb-5"
                   >
-                    <div className="p-4 rounded-xl border border-accent/20 bg-accent/5 space-y-4">
+                    <div className="p-3 sm:p-4 rounded-xl border border-accent/20 bg-accent/5 space-y-4">
                       <h3 className="text-sm font-semibold text-accent">
                         Your Review (Anonymous)
                       </h3>
@@ -591,11 +595,11 @@ export default function FacultyPage() {
                         className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
                       />
 
-                      <div className="flex gap-3">
+                      <div className="flex gap-2 sm:gap-3">
                         <button
                           type="button"
                           onClick={() => setShowReviewForm(false)}
-                          className="flex-1 px-4 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
+                          className="flex-1 px-3 sm:px-4 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all whitespace-nowrap"
                         >
                           Cancel
                         </button>
@@ -603,7 +607,7 @@ export default function FacultyPage() {
                           type="button"
                           disabled={isSubmitting}
                           onClick={handleSubmitReview}
-                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold transition-all disabled:opacity-50"
+                          className="flex-1 flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold transition-all disabled:opacity-50 whitespace-nowrap"
                         >
                           <Send className="w-3.5 h-3.5" />
                           {isSubmitting ? "Submitting..." : "Submit"}
@@ -632,8 +636,8 @@ export default function FacultyPage() {
                       key={review.id}
                       className="p-4 rounded-xl bg-bg-card border border-border"
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                           <StarRating
                             value={Math.round(
                               (review.teachingQuality +
@@ -643,7 +647,7 @@ export default function FacultyPage() {
                             )}
                             readonly
                           />
-                          <span className="text-xs text-text-muted">
+                          <span className="text-xs text-text-muted truncate">
                             {review.createdAt}
                           </span>
                         </div>
@@ -652,7 +656,7 @@ export default function FacultyPage() {
                           disabled={review.isFlagged || flaggingId === review.id}
                           onClick={() => handleFlagReview(review.id)}
                           title="Report inappropriate review"
-                          className="text-xs text-text-muted hover:text-danger disabled:opacity-40 flex items-center gap-1 transition-colors"
+                          className="text-xs text-text-muted hover:text-danger disabled:opacity-40 flex items-center gap-1 transition-colors flex-shrink-0 whitespace-nowrap"
                         >
                           <Flag className="w-3 h-3" />
                           <span>
@@ -675,6 +679,7 @@ export default function FacultyPage() {
                     </div>
                   ))
                 )}
+              </div>
               </div>
             </motion.div>
           </motion.div>

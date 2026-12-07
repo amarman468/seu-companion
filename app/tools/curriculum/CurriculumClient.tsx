@@ -204,8 +204,8 @@ export function CurriculumClient({
           </p>
         </div>
 
-        <div className="glass-card p-4 min-w-[260px] space-y-2">
-          <div className="flex items-center justify-between text-xs">
+        <div className="glass-card p-4 w-full lg:w-auto lg:min-w-[270px] lg:flex-shrink-0 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-text-muted">Degree Progress</span>
             <span className="font-mono font-bold tabular-nums text-accent">
               {completedCredits} / {data.total_credits} cr ({pct}%)
@@ -238,8 +238,8 @@ export function CurriculumClient({
       </div>
 
       {/* Sticky Search & Year Filter */}
-      <div className="sticky top-14 sm:top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+      <div className="static [@media(min-height:520px)]:sticky top-[calc(env(safe-area-inset-top,0px)+3.5rem)] sm:top-[calc(env(safe-area-inset-top,0px)+4rem)] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             ref={searchRef}
@@ -265,7 +265,7 @@ export function CurriculumClient({
           aria-label="Filter by academic year"
           value={yearFilter}
           onChange={(e) => setYearFilter(Number(e.target.value))}
-          className="rounded-xl bg-bg-card border border-border px-3.5 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent"
+          className="w-full sm:w-auto sm:flex-shrink-0 rounded-xl bg-bg-card border border-border px-3.5 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent"
         >
           <option value={0}>All 12 Semesters</option>
           <option value={1}>1st Year (Sem 1–3)</option>
@@ -374,8 +374,8 @@ export function CurriculumClient({
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold text-accent">{c.code}</span>
-                          <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                          <span className="font-mono text-xs font-bold text-accent leading-tight">{c.code}</span>
+                          <span className="text-[11px] font-mono tabular-nums text-text-muted flex-shrink-0 whitespace-nowrap">
                             {c.credits} cr
                           </span>
                         </div>
@@ -394,13 +394,13 @@ export function CurriculumClient({
                       </div>
                     </button>
 
-                    <div className="flex flex-col gap-0.5 flex-shrink-0">
+                    <div className="flex flex-col gap-1 flex-shrink-0">
                       <button
                         type="button"
                         onClick={() => setModalCourse({ ...c, semester: sem.semester })}
                         aria-label={`View syllabus for ${c.code}`}
                         title="Inspect syllabus & prerequisites"
-                        className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover"
+                        className="p-2 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
                       </button>
@@ -412,7 +412,7 @@ export function CurriculumClient({
                         aria-label={`Highlight prerequisites and unlocks for ${c.code}`}
                         aria-pressed={focusedCode === c.normCode}
                         title="Trace prerequisites & unlocked courses"
-                        className={`p-1.5 rounded-lg transition-colors ${
+                        className={`p-2 rounded-lg transition-colors ${
                           focusedCode === c.normCode
                             ? "text-accent bg-accent/15"
                             : "text-text-muted hover:text-accent hover:bg-bg-card-hover"
@@ -437,7 +437,7 @@ export function CurriculumClient({
         </p>
         <Link
           href="/tools/course-catalog"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 flex-shrink-0 whitespace-nowrap"
         >
           <Library className="w-3.5 h-3.5" /> Open Full Course Catalog
         </Link>
@@ -457,8 +457,8 @@ export function CurriculumClient({
             className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 font-mono text-xs font-bold text-accent">
                     {modalCourse.code}
                   </span>
@@ -466,7 +466,7 @@ export function CurriculumClient({
                     Semester {modalCourse.semester} · {modalCourse.credits} Credits
                   </span>
                 </div>
-                <h3 className="text-base font-bold text-text-primary mt-1.5">
+                <h3 className="text-base font-bold text-text-primary mt-1.5 break-words">
                   {modalCourse.title}
                 </h3>
               </div>
@@ -474,28 +474,28 @@ export function CurriculumClient({
                 type="button"
                 aria-label="Close syllabus modal"
                 onClick={() => setModalCourse(null)}
-                className="p-1 text-text-muted hover:text-text-primary"
+                className="p-2 rounded-lg text-text-muted hover:text-text-primary flex-shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border min-w-0 break-words">
                 <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
                   Prerequisites
                 </p>
-                <p className="font-mono text-text-primary">
+                <p className="font-mono text-text-primary break-words">
                   {modalCourse.prerequisite && modalCourse.prerequisite.toLowerCase() !== "nil"
                     ? modalCourse.prerequisite
                     : "None required"}
                 </p>
               </div>
-              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border min-w-0 break-words">
                 <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
                   Unlocks Courses
                 </p>
-                <p className="font-mono text-text-primary">
+                <p className="font-mono text-text-primary break-words">
                   {modalUnlocks.length > 0 ? modalUnlocks.join(", ") : "Terminal / Elective"}
                 </p>
               </div>

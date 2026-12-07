@@ -193,26 +193,26 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
             <motion.div
               variants={fadeIn}
               custom={i}
-              className="glass-card p-3.5 sm:p-5 group hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer h-full"
+              className="glass-card p-3 sm:p-5 group hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer h-full flex flex-col justify-between"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] sm:text-xs text-text-muted uppercase tracking-wider font-medium truncate">
-                    {stat.label}
-                  </p>
-                  <p className="text-xl sm:text-2xl font-bold mt-1 sm:mt-1.5 truncate">
-                    {stat.value}
-                  </p>
-                  <p className="text-[11px] sm:text-xs text-text-secondary mt-1 line-clamp-2">
-                    {stat.sub}
-                  </p>
-                </div>
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-[11px] sm:text-xs text-text-muted uppercase tracking-wider font-medium truncate">
+                  {stat.label}
+                </p>
                 <div
-                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110"
+                  className="w-7 h-7 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110"
                   style={{ backgroundColor: `${stat.color}15` }}
                 >
-                  <stat.icon className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: stat.color }} />
+                  <stat.icon className="w-3.5 h-3.5 sm:w-5 sm:h-5" style={{ color: stat.color }} />
                 </div>
+              </div>
+              <div className="min-w-0 mt-1.5 sm:mt-2">
+                <p className="text-lg sm:text-2xl font-bold truncate">
+                  {stat.value}
+                </p>
+                <p className="text-[11px] sm:text-xs text-text-secondary mt-0.5 line-clamp-2">
+                  {stat.sub}
+                </p>
               </div>
             </motion.div>
           </Link>
@@ -255,12 +255,13 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
 
       {/* Upcoming Exams & Pending Assignments */}
       <div className="grid md:grid-cols-2 gap-4">
-        <div className="glass-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-              <CalendarCheck className="w-4 h-4 text-accent" /> Upcoming Exams
+        <div className="glass-card p-4 sm:p-5 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
+              <CalendarCheck className="w-4 h-4 text-accent flex-shrink-0" />
+              <span className="truncate">Upcoming Exams</span>
             </h2>
-            <Link href="/dashboard/exams" className="text-xs text-accent font-medium hover:underline">
+            <Link href="/dashboard/exams" className="text-xs text-accent font-medium hover:underline flex-shrink-0 whitespace-nowrap">
               Open Studio →
             </Link>
           </div>
@@ -298,14 +299,15 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
           )}
         </div>
 
-        <div className="glass-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-              <Bell className="w-4 h-4 text-accent" /> Pending Deadlines
+        <div className="glass-card p-4 sm:p-5 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
+              <Bell className="w-4 h-4 text-accent flex-shrink-0" />
+              <span className="truncate">Pending Deadlines</span>
             </h2>
             <Link
               href="/dashboard/assignments"
-              className="text-xs text-accent font-medium hover:underline"
+              className="text-xs text-accent font-medium hover:underline flex-shrink-0 whitespace-nowrap"
             >
               View All →
             </Link>

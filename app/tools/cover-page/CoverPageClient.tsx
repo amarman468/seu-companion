@@ -295,12 +295,12 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
             Faculty Autofill
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Cover Page Generator</h1>
-          <p className="text-sm text-text-secondary mt-1">
+          <p className="text-sm text-text-secondary mt-1 max-w-xl">
             Generate print-ready Assignment, Lab Report, or Project cover pages in 4 academic
             templates. Zero paywalls, instant direct PDF download.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto lg:flex-shrink-0">
           <div className="inline-flex flex-wrap rounded-xl border border-border bg-bg-card p-1">
             {TEMPLATES.map((t) => (
               <button
@@ -309,7 +309,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 onClick={() => setTemplate(t.key)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   template === t.key
-                    ? "bg-accent text-slate-950"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -342,16 +342,16 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
 
       <div className="grid lg:grid-cols-12 print:block gap-6 items-start">
         {/* Editor Form (hidden on print) */}
-        <div className="no-print lg:col-span-5 glass-card p-4 sm:p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
+        <div className="no-print lg:col-span-5 min-w-0 glass-card p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+            <label className="block min-w-0">
               <span className="text-xs text-text-muted">Document Type</span>
               <select
                 value={data.taskType}
                 onChange={(e) =>
                   setData((p) => ({ ...p, taskType: e.target.value as CoverData["taskType"] }))
                 }
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               >
                 <option value="Assignment">Assignment</option>
                 <option value="Lab Report">Lab Report</option>
@@ -359,52 +359,52 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 <option value="Term Paper">Term Paper</option>
               </select>
             </label>
-            <label className="block">
+            <label className="block min-w-0">
               <span className="text-xs text-text-muted">Semester</span>
               <input
                 type="text"
                 value={data.semester}
                 onChange={(e) => setData((p) => ({ ...p, semester: e.target.value }))}
                 placeholder="e.g. Fall 2026"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
             </label>
           </div>
 
-          <label className="block">
+          <label className="block min-w-0">
             <span className="text-xs text-text-muted">Task / Report Title</span>
             <input
               type="text"
               value={data.taskTitle}
               onChange={(e) => setData((p) => ({ ...p, taskTitle: e.target.value }))}
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+              className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
             />
           </label>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <label className="col-span-1 block">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 items-end">
+            <label className="min-[420px]:col-span-1 block min-w-0">
               <span className="text-xs text-text-muted">Code &amp; Sec</span>
               <input
                 type="text"
                 value={data.courseCode}
                 onChange={(e) => setData((p) => ({ ...p, courseCode: e.target.value }))}
                 placeholder="CSE384.2"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary font-mono"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary font-mono"
               />
             </label>
-            <label className="col-span-2 block">
+            <label className="min-[420px]:col-span-2 block min-w-0">
               <span className="text-xs text-text-muted">Course Title</span>
               <input
                 type="text"
                 value={data.courseTitle}
                 onChange={(e) => setData((p) => ({ ...p, courseTitle: e.target.value }))}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <label className="col-span-2 block">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 items-end">
+            <label className="min-[420px]:col-span-2 block min-w-0">
               <span className="text-xs text-text-muted">Faculty Name (318 SEU autofill)</span>
               <input
                 type="text"
@@ -412,7 +412,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 value={data.facultyName}
                 onChange={(e) => handleFacultyNameChange(e.target.value)}
                 placeholder="Start typing faculty name..."
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
               <datalist id="seu-faculty-list">
                 {facultyOptions.map((f) => (
@@ -420,25 +420,25 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 ))}
               </datalist>
             </label>
-            <label className="col-span-1 block">
+            <label className="min-[420px]:col-span-1 block min-w-0">
               <span className="text-xs text-text-muted">Initials</span>
               <input
                 type="text"
                 value={data.facultyInitial}
                 onChange={(e) => setData((p) => ({ ...p, facultyInitial: e.target.value }))}
                 placeholder="e.g. RIC"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase font-mono"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase font-mono"
               />
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="block">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
+            <label className="block min-w-0">
               <span className="text-xs text-text-muted">Program</span>
               <select
                 value={data.program}
                 onChange={(e) => setData((p) => ({ ...p, program: e.target.value }))}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               >
                 {SEU_PROGRAMS.map((pr) => (
                   <option key={pr.id} value={pr.id}>
@@ -447,12 +447,12 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 ))}
               </select>
             </label>
-            <label className="block">
+            <label className="block min-w-0">
               <span className="text-xs text-text-muted">Department</span>
               <select
                 value={data.department}
                 onChange={(e) => setData((p) => ({ ...p, department: e.target.value }))}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               >
                 {SEU_DEPARTMENTS.map((d) => (
                   <option key={d.code} value={d.name}>
@@ -463,15 +463,15 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 items-end">
-            <label className="block">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5 items-end">
+            <label className="block min-w-0">
               <span className="text-xs text-text-muted">Submission Date</span>
               <input
                 type="text"
                 value={data.submissionDate}
                 onChange={(e) => setData((p) => ({ ...p, submissionDate: e.target.value }))}
                 placeholder="DD Month YYYY"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
             </label>
             <div>
@@ -550,7 +550,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 className="sm:hidden w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2.5 text-sm font-mono font-bold tracking-widest text-text-primary focus:outline-none focus:border-accent"
               />
               {/* Desktop 13-box ID strip (sm+) */}
-              <div className="hidden sm:grid grid-cols-13 gap-1">
+              <div className="hidden sm:grid grid-cols-13 gap-0.5 xl:gap-1">
                 {digits.map((digit, idx) => (
                   <input
                     key={idx}
@@ -566,7 +566,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                     onPaste={(e) => handleDigitPaste(idx, e)}
                     onChange={(e) => setDigitAt(idx, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                    className="w-full aspect-square text-center rounded-md bg-bg-dark/60 border border-border text-xs font-mono font-bold text-text-primary focus:outline-none focus:border-accent"
+                    className="w-full min-w-0 h-9 px-0 text-center rounded-md bg-bg-dark/60 border border-border text-xs font-mono font-bold text-text-primary focus:outline-none focus:border-accent"
                   />
                 ))}
               </div>
@@ -575,16 +575,16 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
         </div>
 
         {/* Live 1:1 A4 Preview */}
-        <div className="lg:col-span-7 print:block flex justify-center">
+        <div className="lg:col-span-7 min-w-0 print:block flex justify-center">
           <div
-            className={`a4-print-sheet a4-single-page w-full max-w-[680px] sm:aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 flex flex-col justify-between p-6 sm:p-11 md:p-14 ${
+            className={`a4-print-sheet a4-single-page w-full max-w-[680px] sm:aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 flex flex-col justify-between p-4 sm:p-11 md:p-14 overflow-hidden ${
               template === "classic" || template === "minimal" ? "font-serif" : "font-sans"
             }`}
           >
             {template === "classic" || template === "minimal" ? (
               <div
                 className={`flex-1 flex flex-col justify-between gap-6 ${
-                  template === "classic" ? "border-2 border-[#1e3a5f] p-5 sm:p-7" : ""
+                  template === "classic" ? "border-2 border-[#1e3a5f] p-3.5 sm:p-7" : ""
                 }`}
               >
                 <div className="space-y-6">
@@ -612,7 +612,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                     </h2>
                   </div>
 
-                  <table className="w-full text-xs sm:text-sm border-collapse">
+                  <table className="w-full table-fixed text-xs sm:text-sm border-collapse">
                     <tbody>
                       {[
                         ["Course Code & Section", data.courseCode || "—"],
@@ -636,21 +636,21 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                   </table>
                 </div>
 
-                <div className="rounded-lg bg-slate-50 border border-[#1e3a5f]/30 p-4 space-y-2">
+                <div className="rounded-lg bg-slate-50 border border-[#1e3a5f]/30 p-3 sm:p-4 space-y-2">
                   <h3 className="text-center text-xs font-bold uppercase tracking-widest text-[#1e3a5f]">
                     Submitted By
                   </h3>
-                  <table className="w-full text-xs sm:text-sm border-collapse">
+                  <table className="w-full table-fixed text-xs sm:text-sm border-collapse">
                     <tbody>
                       <tr>
-                        <td className="py-1 font-semibold w-[40%] text-slate-700">Student Name</td>
-                        <td className="py-1 px-1.5 w-4">:</td>
-                        <td className="py-1 font-bold text-slate-900">{data.studentName || "—"}</td>
+                        <td className="py-1 font-semibold w-[40%] text-slate-700 align-top">Student Name</td>
+                        <td className="py-1 px-1.5 w-4 align-top">:</td>
+                        <td className="py-1 font-bold text-slate-900 break-words">{data.studentName || "—"}</td>
                       </tr>
                       <tr>
-                        <td className="py-1 font-semibold text-slate-700">Student ID</td>
-                        <td className="py-1 px-1.5">:</td>
-                        <td className="py-1 font-mono font-bold tracking-wider text-[#1e3a5f]">
+                        <td className="py-1 font-semibold text-slate-700 align-top">Student ID</td>
+                        <td className="py-1 px-1.5 align-top">:</td>
+                        <td className="py-1 font-mono font-bold tracking-normal sm:tracking-wider break-all text-[#1e3a5f]">
                           {data.studentCode || "0000000000000"}
                         </td>
                       </tr>
@@ -662,25 +662,25 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
               <div className="flex-1 flex flex-col justify-between gap-6">
                 <div className="space-y-6">
                   <div
-                    className={`rounded-xl p-4 sm:p-5 text-white flex items-center justify-between gap-3 border-b-4 border-amber-500 ${
+                    className={`rounded-xl p-3.5 sm:p-5 text-white flex flex-col min-[430px]:flex-row min-[430px]:items-center justify-between gap-2.5 sm:gap-3 border-b-4 border-amber-500 ${
                       template === "lab" ? "bg-cyan-800" : "bg-[#1e3a5f]"
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       {customLogo ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={customLogo}
                           alt="University logo"
-                          className="w-12 h-12 rounded-lg bg-white p-1 object-contain flex-shrink-0"
+                          className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-white p-1 object-contain flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center flex-shrink-0">
-                          <SeuAcademicCrest size={44} />
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white flex items-center justify-center flex-shrink-0">
+                          <SeuAcademicCrest size={38} />
                         </div>
                       )}
                       <div className="min-w-0">
-                        <p className="text-sm font-bold uppercase tracking-wide">
+                        <p className="text-xs sm:text-sm font-bold uppercase tracking-wide">
                           Southeast University
                         </p>
                         <p className="text-[11px] text-slate-200 truncate">
@@ -688,7 +688,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                         </p>
                       </div>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 flex-shrink-0">
+                    <span className="self-start min-[430px]:self-auto text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 flex-shrink-0">
                       {data.taskType}
                     </span>
                   </div>
@@ -738,9 +738,17 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                       <p className="font-bold uppercase tracking-wider text-cyan-900 text-[10px]">
                         Lab Evaluation &amp; Instructor Remarks
                       </p>
-                      <div className="grid grid-cols-2 gap-4 pt-2">
-                        <p>Marks: ______ / ______</p>
-                        <p>Signature: ________________</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-2">
+                        <div className="flex items-end gap-1.5">
+                          <span className="flex-shrink-0">Marks:</span>
+                          <span className="flex-1 border-b border-slate-500" />
+                          <span className="flex-shrink-0">/</span>
+                          <span className="flex-1 border-b border-slate-500" />
+                        </div>
+                        <div className="flex items-end gap-1.5">
+                          <span className="flex-shrink-0">Signature:</span>
+                          <span className="flex-1 border-b border-slate-500" />
+                        </div>
                       </div>
                     </div>
                   )}

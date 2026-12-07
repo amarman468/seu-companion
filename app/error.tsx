@@ -9,20 +9,20 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   }, [error]);
 
   return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-4 px-4 text-center">
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 px-4 py-8 pt-safe pb-safe text-center">
       <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="text-text-secondary">The page could not be loaded. Please try again.</p>
-      <div className="flex items-center gap-3">
+      <p className="text-text-secondary text-sm sm:text-base">The page could not be loaded. Please try again.</p>
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
           onClick={reset}
-          className="rounded-xl bg-primary px-4 py-2 font-medium text-white"
+          className="inline-flex items-center justify-center min-h-10 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-white"
         >
           Try again
         </button>
         <Link
           href="/"
-          className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-primary"
+          className="inline-flex items-center justify-center min-h-10 rounded-xl border border-border px-5 py-2.5 text-sm font-medium text-text-secondary hover:text-text-primary"
         >
           Go home
         </Link>

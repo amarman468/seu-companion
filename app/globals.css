@@ -104,21 +104,33 @@
   mix-blend-mode: normal;
 }
 
-/* Prevent mobile browser auto-zoom when focusing form fields (< 640px) */
-@media (max-width: 639px) {
-  input,
+/* Prevent mobile browser auto-zoom when focusing form fields (portrait & touch landscape) */
+@media (max-width: 639px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea {
     font-size: 16px;
   }
 }
 
-/* Safe-area helpers for notched phones and gesture bars */
-.pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+/* Safe-area helpers for notched phones, landscape Dynamic Island, and gesture bars */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pl-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+  .pr-safe {
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .px-safe {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
 }
 
 /* Hide scrollbars on horizontal touch strips while keeping scroll functionality */
