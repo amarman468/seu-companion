@@ -62,6 +62,8 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const hasNagad = Boolean(channels.nagadNumber);
+  const activeMethod = !hasNagad && method === "NAGAD_MANUAL" ? "BKASH_MANUAL" : method;
   const activePlan = plans[selectedPlan];
   const pendingPayment = snapshot.payments.find((p) => p.status === "PENDING");
   const latestRejected = !pendingPayment
@@ -69,9 +71,9 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
     : undefined;
 
   const activeChannelNumber =
-    method === "BKASH_MANUAL" ? channels.bkashNumber : channels.nagadNumber;
+    activeMethod === "BKASH_MANUAL" ? channels.bkashNumber : channels.nagadNumber;
   const activeChannelType =
-    method === "BKASH_MANUAL" ? channels.bkashType : channels.nagadType;
+    activeMethod === "BKASH_MANUAL" ? channels.bkashType : channels.nagadType;
 
   const copyText = async (value: string, label: string) => {
     if (!value) return;
@@ -116,7 +118,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
     try {
       const res = await submitMembershipPayment({
         planCode: selectedPlan,
-        method,
+        method: activeMethod,
         senderPhone,
         trxId,
       });
@@ -341,7 +343,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
               }`}
             >
               <Smartphone className="w-4 h-4" />
-              bKash / Nagad
+              {hasNagad ? "bKash / Nagad" : "bKash"}
             </button>
             <button
               type="button"
@@ -380,39 +382,41 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
 
           {activeTab === "mobile" ? (
             <form onSubmit={handlePaymentSubmit} className="space-y-4">
-              {/* Method Switcher */}
-              <div className="grid grid-cols-2 gap-2.5">
-                {[
-                  { id: "BKASH_MANUAL" as const, label: "bKash", accent: "border-pink-500/40 bg-pink-500/10 text-pink-600 dark:text-pink-400" },
-                  { id: "NAGAD_MANUAL" as const, label: "Nagad", accent: "border-orange-500/40 bg-orange-500/10 text-orange-600 dark:text-orange-400" },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMethod(m.id)}
-                    className={`py-2.5 px-4 rounded-xl border text-sm font-bold transition-all ${
-                      method === m.id
-                        ? m.accent
-                        : "border-border bg-bg-card text-text-secondary hover:text-text-primary"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
+              {/* Method Switcher (only shown when Nagad is also configured) */}
+              {hasNagad && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { id: "BKASH_MANUAL" as const, label: "bKash", accent: "border-pink-500/40 bg-pink-500/10 text-pink-600 dark:text-pink-400" },
+                    { id: "NAGAD_MANUAL" as const, label: "Nagad", accent: "border-orange-500/40 bg-orange-500/10 text-orange-600 dark:text-orange-400" },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMethod(m.id)}
+                      className={`py-2.5 px-4 rounded-xl border text-sm font-bold transition-all ${
+                        activeMethod === m.id
+                          ? m.accent
+                          : "border-border bg-bg-card text-text-secondary hover:text-text-primary"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Payment Instructions Box */}
               <div className="p-4 rounded-xl bg-bg-dark/60 border border-border space-y-2.5 text-xs sm:text-sm">
                 <p className="font-semibold text-text-primary">
                   Step 1: Send{" "}
                   <span className="text-accent font-mono font-bold">৳{activePlan.priceBdt}</span>{" "}
-                  via {method === "BKASH_MANUAL" ? "bKash" : "Nagad"} (Send Money)
+                  via {activeMethod === "BKASH_MANUAL" ? "bKash" : "Nagad"} (Send Money)
                 </p>
                 {activeChannelNumber ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-bg-card border border-border">
                     <div>
                       <p className="text-[11px] text-text-muted">
-                        {method === "BKASH_MANUAL" ? "bKash" : "Nagad"} {activeChannelType} Number
+                        {activeMethod === "BKASH_MANUAL" ? "bKash" : "Nagad"} {activeChannelType} Number
                       </p>
                       <p className="font-mono font-bold text-base text-text-primary tracking-wide">
                         {activeChannelNumber}
@@ -420,10 +424,10 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
                     </div>
                     <button
                       type="button"
-                      onClick={() => copyText(activeChannelNumber, method)}
+                      onClick={() => copyText(activeChannelNumber, activeMethod)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 text-primary-light hover:bg-primary/25 text-xs font-semibold transition-colors"
                     >
-                      {copiedField === method ? (
+                      {copiedField === activeMethod ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
                           Copied
@@ -454,7 +458,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
                     htmlFor="senderPhone"
                     className="block text-xs font-medium text-text-secondary mb-1.5"
                   >
-                    Your {method === "BKASH_MANUAL" ? "bKash" : "Nagad"} Number *
+                    Your {activeMethod === "BKASH_MANUAL" ? "bKash" : "Nagad"} Number *
                   </label>
                   <input
                     id="senderPhone"

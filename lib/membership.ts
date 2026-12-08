@@ -27,7 +27,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 
 export function getMembershipPlans(): Record<PlanCode, MembershipPlan> {
   const semesterPrice = parsePositiveInt(process.env.NEXT_PUBLIC_PLAN_SEMESTER_BDT, 99);
-  const lifetimePrice = parsePositiveInt(process.env.NEXT_PUBLIC_PLAN_LIFETIME_BDT, 249);
+  const lifetimePrice = parsePositiveInt(process.env.NEXT_PUBLIC_PLAN_LIFETIME_BDT, 399);
 
   return {
     SEMESTER: {
@@ -53,7 +53,7 @@ export function getMembershipPlans(): Record<PlanCode, MembershipPlan> {
 
 export function getPaymentChannels(): PaymentChannels {
   return {
-    bkashNumber: (process.env.NEXT_PUBLIC_BKASH_NUMBER || "").trim(),
+    bkashNumber: (process.env.NEXT_PUBLIC_BKASH_NUMBER || "01608340628").trim(),
     bkashType: (process.env.NEXT_PUBLIC_BKASH_TYPE || "Personal").trim() || "Personal",
     nagadNumber: (process.env.NEXT_PUBLIC_NAGAD_NUMBER || "").trim(),
     nagadType: (process.env.NEXT_PUBLIC_NAGAD_TYPE || "Personal").trim() || "Personal",

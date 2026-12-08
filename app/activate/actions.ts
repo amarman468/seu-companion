@@ -9,6 +9,7 @@ import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import {
   computeNextExpiryDate,
   getMembershipPlans,
+  getPaymentChannels,
   normalizeAccessCode,
   normalizeTrxId,
   type PlanCode,
@@ -140,6 +141,14 @@ export async function submitMembershipPayment(rawInput: {
   });
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message || "Invalid payment details" };
+  }
+
+  const channels = getPaymentChannels();
+  if (parsed.data.method === "NAGAD_MANUAL" && !channels.nagadNumber) {
+    return {
+      success: false,
+      error: "Nagad payments are not enabled yet. Please pay via bKash or redeem an Access Code.",
+    };
   }
 
   const plans = getMembershipPlans();

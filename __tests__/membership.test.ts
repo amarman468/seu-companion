@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   computeNextExpiryDate,
   getMembershipPlans,
+  getPaymentChannels,
   hasActiveMembership,
   normalizeAccessCode,
   normalizeTrxId,
@@ -58,9 +59,12 @@ describe("SEU Student Pass Membership Rules", () => {
     expect(normalizeAccessCode(" seu-cse 52 ")).toBe("SEU-CSE52");
 
     const plans = getMembershipPlans();
-    expect(plans.SEMESTER.priceBdt).toBeGreaterThan(0);
+    expect(plans.SEMESTER.priceBdt).toBe(99);
     expect(plans.SEMESTER.durationDays).toBe(120);
-    expect(plans.LIFETIME.priceBdt).toBeGreaterThanOrEqual(plans.SEMESTER.priceBdt);
+    expect(plans.LIFETIME.priceBdt).toBe(399);
     expect(plans.LIFETIME.durationDays).toBeNull();
+
+    const channels = getPaymentChannels();
+    expect(channels.bkashNumber).toBe("01608340628");
   });
 });
