@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { GraduationCap, Search, Menu, X, LayoutDashboard } from "lucide-react";
+import { GraduationCap, Search, Menu, X, LayoutDashboard, Crown } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
 
@@ -20,7 +20,8 @@ const TOP_LINKS = [
 
 export function PublicNavbar() {
   const pathname = usePathname();
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const hasActivePass = session?.user?.hasActiveMembership ?? false;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -109,14 +110,25 @@ export function PublicNavbar() {
             <ThemeToggle />
 
             {status === "authenticated" ? (
-              <Link
-                href="/dashboard"
-                aria-label="Go to Dashboard"
-                className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white whitespace-nowrap hover:shadow-md transition-all"
-              >
-                <LayoutDashboard className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                <span className="sr-only sm:not-sr-only">Dashboard</span>
-              </Link>
+              hasActivePass ? (
+                <Link
+                  href="/dashboard"
+                  aria-label="Go to Dashboard"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white whitespace-nowrap hover:shadow-md transition-all"
+                >
+                  <LayoutDashboard className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <span className="sr-only sm:not-sr-only">Dashboard</span>
+                </Link>
+              ) : (
+                <Link
+                  href="/activate"
+                  aria-label="Activate Student Pass"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-xs sm:text-sm font-semibold text-slate-950 whitespace-nowrap hover:opacity-95 transition-opacity"
+                >
+                  <Crown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <span className="sr-only sm:not-sr-only">Activate Pass</span>
+                </Link>
+              )
             ) : (
               <>
                 <Link
@@ -129,7 +141,7 @@ export function PublicNavbar() {
                   href="/register"
                   className="inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity"
                 >
-                  Sign Up
+                  Get Pass
                 </Link>
               </>
             )}

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { DRIVER_PORTAL_PATH, isDriverPortalPath } from "@/lib/role-access";
+import { ACTIVATE_PATH, DRIVER_PORTAL_PATH, isDriverPortalPath } from "@/lib/role-access";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -83,6 +83,8 @@ export default function DashboardLayout({
   const [pendingTasks, setPendingTasks] = useState(0);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const hasActivePass =
+    (session?.user as { hasActiveMembership?: boolean } | undefined)?.hasActiveMembership ?? true;
   const isDriverRole = userRole === "DRIVER";
   const isDriverPortal = isDriverPortalPath(pathname);
 
@@ -92,12 +94,16 @@ export default function DashboardLayout({
     setAvatarFailed(false);
   }, [session?.user?.image]);
 
-  // Client-side safety net: keep DRIVER accounts strictly on the Driver Portal
+  // Client-side safety net: keep DRIVER on Driver Portal and unpaid STUDENT on /activate
   useEffect(() => {
     if (isDriverRole && !isDriverPortal) {
       router.replace(DRIVER_PORTAL_PATH);
+      return;
     }
-  }, [isDriverRole, isDriverPortal, router]);
+    if (status === "authenticated" && userRole === "STUDENT" && !hasActivePass) {
+      router.replace(ACTIVATE_PATH);
+    }
+  }, [isDriverRole, isDriverPortal, status, userRole, hasActivePass, router]);
 
   const classesRef = useRef<SchedulableClass[]>([]);
 

@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
+import { ACTIVATE_PATH, DRIVER_PORTAL_PATH } from "@/lib/role-access";
+import { hasActiveMembership } from "@/lib/membership";
+import { formatDhakaDate } from "@/lib/timezone";
 import { ProfileClient } from "./ProfileClient";
 
 export default async function ProfilePage() {
@@ -23,6 +25,8 @@ export default async function ProfilePage() {
       image: true,
       role: true,
       isBanned: true,
+      membershipStatus: true,
+      membershipExpiresAt: true,
       updatedAt: true,
       department: {
         select: {
@@ -45,6 +49,10 @@ export default async function ProfilePage() {
     redirect(DRIVER_PORTAL_PATH);
   }
 
+  if (!hasActiveMembership(user.role, user.membershipStatus, user.membershipExpiresAt)) {
+    redirect(ACTIVATE_PATH);
+  }
+
   return (
     <ProfileClient
       user={{
@@ -56,6 +64,10 @@ export default async function ProfilePage() {
         image: user.image,
         avatarVersion: user.updatedAt.getTime(),
         department: user.department,
+        role: user.role,
+        membershipExpiresLabel: user.membershipExpiresAt
+          ? formatDhakaDate(user.membershipExpiresAt)
+          : null,
       }}
     />
   );

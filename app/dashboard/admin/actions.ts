@@ -9,6 +9,12 @@ import bcrypt from "bcryptjs";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { deleteStoredFile } from "@/lib/storage";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
+import {
+  computeNextExpiryDate,
+  hasActiveMembership,
+  normalizeAccessCode,
+} from "@/lib/membership";
+import crypto from "node:crypto";
 
 async function verifyAdmin() {
   const res = await requireAdmin();
@@ -88,6 +94,8 @@ export async function getAdminUsers(rawOptions?: {
           batch: true,
           role: true,
           isBanned: true,
+          membershipStatus: true,
+          membershipExpiresAt: true,
           createdAt: true,
         },
         orderBy: { createdAt: "desc" },
@@ -108,6 +116,15 @@ export async function getAdminUsers(rawOptions?: {
         batch: u.batch || "N/A",
         role: u.role,
         status: u.isBanned ? ("BANNED" as const) : ("ACTIVE" as const),
+        membershipStatus: u.membershipStatus,
+        hasActiveMembership: hasActiveMembership(
+          u.role,
+          u.membershipStatus,
+          u.membershipExpiresAt
+        ),
+        membershipExpiresAt: u.membershipExpiresAt
+          ? formatDhakaDate(u.membershipExpiresAt)
+          : null,
         joinedDate: formatDhakaDate(u.createdAt),
       })),
     };
@@ -570,12 +587,14 @@ export async function createDriverAccount(rawInput: {
         email: parsed.data.email,
         passwordHash,
         role: "DRIVER",
+        membershipStatus: "ACTIVE",
       },
       select: {
         id: true,
         name: true,
         role: true,
         isBanned: true,
+        membershipStatus: true,
         createdAt: true,
       },
     });
@@ -591,6 +610,9 @@ export async function createDriverAccount(rawInput: {
         batch: "N/A",
         role: driver.role,
         status: driver.isBanned ? ("BANNED" as const) : ("ACTIVE" as const),
+        membershipStatus: driver.membershipStatus,
+        hasActiveMembership: true,
+        membershipExpiresAt: null,
         joinedDate: formatDhakaDate(driver.createdAt),
       },
     };
@@ -679,5 +701,334 @@ export async function getAnnouncements() {
   } catch (err) {
     console.error("Failed to fetch announcements:", err);
     return { success: false, error: "Failed to fetch announcements" };
+  }
+}
+
+export async function getMembershipPayments() {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized) {
+    return { success: false, error: authCheck.error };
+  }
+
+  try {
+    const [payments, approvedAgg, activeStudentsCount, codes] = await Promise.all([
+      prisma.membershipPayment.findMany({
+        orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+        take: 100,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              studentId: true,
+              membershipStatus: true,
+            },
+          },
+        },
+      }),
+      prisma.membershipPayment.aggregate({
+        where: { status: "APPROVED" },
+        _sum: { amountBdt: true },
+        _count: { _all: true },
+      }),
+      prisma.user.count({
+        where: {
+          role: "STUDENT",
+          membershipStatus: "ACTIVE",
+          OR: [{ membershipExpiresAt: null }, { membershipExpiresAt: { gt: new Date() } }],
+        },
+      }),
+      prisma.accessCode.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+    ]);
+
+    return {
+      success: true,
+      data: {
+        summary: {
+          pendingCount: payments.filter((p) => p.status === "PENDING").length,
+          approvedRevenueBdt: approvedAgg._sum.amountBdt ?? 0,
+          approvedPaymentsCount: approvedAgg._count._all,
+          activeStudentsCount,
+        },
+        payments: payments.map((p) => ({
+          id: p.id,
+          userId: p.userId,
+          userName: p.user.name || "Student",
+          userEmail: p.user.email,
+          studentId: p.user.studentId || "N/A",
+          method: p.method,
+          senderPhone: p.senderPhone,
+          trxId: p.trxId,
+          amountBdt: p.amountBdt,
+          planCode: p.planCode,
+          durationDays: p.durationDays,
+          status: p.status,
+          adminNote: p.adminNote,
+          createdAt: formatDhakaDate(p.createdAt),
+        })),
+        accessCodes: codes.map((c) => ({
+          id: c.id,
+          code: c.code,
+          planCode: c.planCode,
+          durationDays: c.durationDays,
+          maxUses: c.maxUses,
+          usedCount: c.usedCount,
+          isActive: c.isActive,
+          note: c.note,
+          expiresAt: c.expiresAt ? formatDhakaDate(c.expiresAt) : null,
+          createdAt: formatDhakaDate(c.createdAt),
+        })),
+      },
+    };
+  } catch (err) {
+    console.error("Failed to load membership payments:", err);
+    return { success: false, error: "Failed to load payments" };
+  }
+}
+
+export async function reviewMembershipPayment(
+  paymentId: string,
+  decision: "APPROVED" | "REJECTED",
+  adminNote?: string
+) {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized || !authCheck.session?.user?.id) {
+    return { success: false, error: authCheck.error };
+  }
+
+  const parsed = z
+    .object({
+      paymentId: z.string().cuid(),
+      decision: z.enum(["APPROVED", "REJECTED"]),
+      adminNote: z.string().trim().max(300).optional(),
+    })
+    .safeParse({ paymentId, decision, adminNote });
+  if (!parsed.success) {
+    return { success: false, error: "Invalid payment review request" };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "MembershipPayment" WHERE "id" = ${parsed.data.paymentId} FOR UPDATE
+      `;
+      const payment = await tx.membershipPayment.findUnique({
+        where: { id: parsed.data.paymentId },
+        include: {
+          user: {
+            select: {
+              id: true,
+              membershipStatus: true,
+              membershipExpiresAt: true,
+            },
+          },
+        },
+      });
+      if (!payment) throw new Error("PAYMENT_NOT_FOUND");
+      if (payment.status !== "PENDING") throw new Error("ALREADY_REVIEWED");
+
+      await tx.membershipPayment.update({
+        where: { id: payment.id },
+        data: {
+          status: parsed.data.decision,
+          adminNote: parsed.data.adminNote || null,
+          reviewedById: authCheck.session!.user.id,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (parsed.data.decision === "APPROVED") {
+        const nextExpiry = computeNextExpiryDate(
+          payment.user.membershipExpiresAt,
+          payment.durationDays
+        );
+        await tx.user.update({
+          where: { id: payment.userId },
+          data: {
+            membershipStatus: "ACTIVE",
+            membershipExpiresAt: nextExpiry,
+          },
+        });
+      } else if (payment.user.membershipStatus === "PENDING") {
+        await tx.user.update({
+          where: { id: payment.userId },
+          data: { membershipStatus: "UNPAID" },
+        });
+      }
+    });
+
+    revalidatePath("/dashboard/admin");
+    revalidatePath("/activate");
+    return { success: true };
+  } catch (err) {
+    if (err instanceof Error && err.message === "ALREADY_REVIEWED") {
+      return { success: false, error: "This payment has already been reviewed." };
+    }
+    if (err instanceof Error && err.message === "PAYMENT_NOT_FOUND") {
+      return { success: false, error: "Payment submission not found." };
+    }
+    console.error("Failed to review membership payment:", err);
+    return { success: false, error: "Failed to review payment" };
+  }
+}
+
+export async function setStudentMembership(
+  userId: string,
+  action: "GRANT_SEMESTER" | "GRANT_LIFETIME" | "REVOKE"
+) {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized || !authCheck.session?.user?.id) {
+    return { success: false, error: authCheck.error };
+  }
+
+  const parsed = z
+    .object({
+      userId: z.string().cuid(),
+      action: z.enum(["GRANT_SEMESTER", "GRANT_LIFETIME", "REVOKE"]),
+    })
+    .safeParse({ userId, action });
+  if (!parsed.success) {
+    return { success: false, error: "Invalid membership update request" };
+  }
+
+  try {
+    const target = await prisma.user.findUnique({
+      where: { id: parsed.data.userId },
+      select: { id: true, role: true, membershipExpiresAt: true },
+    });
+    if (!target) return { success: false, error: "User not found" };
+    if (target.role !== "STUDENT") {
+      return { success: false, error: "Only STUDENT accounts have Student Pass billing." };
+    }
+
+    let nextStatus: "ACTIVE" | "UNPAID" = "ACTIVE";
+    let nextExpiry: Date | null = null;
+    if (parsed.data.action === "GRANT_SEMESTER") {
+      nextExpiry = computeNextExpiryDate(target.membershipExpiresAt, 120);
+    } else if (parsed.data.action === "GRANT_LIFETIME") {
+      nextExpiry = null;
+    } else {
+      nextStatus = "UNPAID";
+      nextExpiry = null;
+    }
+
+    await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        membershipStatus: nextStatus,
+        membershipExpiresAt: nextExpiry,
+      },
+    });
+
+    revalidatePath("/dashboard/admin");
+    revalidatePath("/activate");
+    return {
+      success: true,
+      membershipStatus: nextStatus,
+      hasActiveMembership: nextStatus === "ACTIVE",
+      membershipExpiresAt: nextExpiry ? formatDhakaDate(nextExpiry) : null,
+    };
+  } catch (err) {
+    console.error("Failed to update student membership:", err);
+    return { success: false, error: "Failed to update student pass" };
+  }
+}
+
+const createAccessCodeSchema = z.object({
+  customCode: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^[a-zA-Z0-9_-]*$/, "Code may only contain letters, numbers, hyphens, and underscores")
+    .optional(),
+  planCode: z.enum(["SEMESTER", "LIFETIME"]),
+  maxUses: z.coerce.number().int().min(1).max(500).default(1),
+  note: z.string().trim().max(120).optional(),
+});
+
+export async function createAccessCode(rawInput: {
+  customCode?: string;
+  planCode: "SEMESTER" | "LIFETIME";
+  maxUses: number;
+  note?: string;
+}) {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized) {
+    return { success: false, error: authCheck.error };
+  }
+
+  const parsed = createAccessCodeSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || "Invalid access code settings" };
+  }
+
+  const generatedCode =
+    parsed.data.customCode && parsed.data.customCode.length >= 4
+      ? normalizeAccessCode(parsed.data.customCode)
+      : `SEU-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+  const durationDays = parsed.data.planCode === "SEMESTER" ? 120 : null;
+
+  try {
+    const created = await prisma.accessCode.create({
+      data: {
+        code: generatedCode,
+        planCode: parsed.data.planCode,
+        durationDays,
+        maxUses: parsed.data.maxUses,
+        note: parsed.data.note || null,
+        isActive: true,
+      },
+    });
+
+    revalidatePath("/dashboard/admin");
+    return {
+      success: true,
+      data: {
+        id: created.id,
+        code: created.code,
+        planCode: created.planCode,
+        durationDays: created.durationDays,
+        maxUses: created.maxUses,
+        usedCount: created.usedCount,
+        isActive: created.isActive,
+        note: created.note,
+        expiresAt: null,
+        createdAt: formatDhakaDate(created.createdAt),
+      },
+    };
+  } catch (err: unknown) {
+    if (err && typeof err === "object" && "code" in err && err.code === "P2002") {
+      return { success: false, error: `Access code "${generatedCode}" already exists.` };
+    }
+    console.error("Failed to create access code:", err);
+    return { success: false, error: "Failed to create access code" };
+  }
+}
+
+export async function toggleAccessCode(codeId: string, isActive: boolean) {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized) {
+    return { success: false, error: authCheck.error };
+  }
+
+  if (!z.string().cuid().safeParse(codeId).success) {
+    return { success: false, error: "Invalid code ID" };
+  }
+
+  try {
+    await prisma.accessCode.update({
+      where: { id: codeId },
+      data: { isActive },
+    });
+    revalidatePath("/dashboard/admin");
+    return { success: true };
+  } catch (err) {
+    console.error("Failed to toggle access code:", err);
+    return { success: false, error: "Failed to update access code" };
   }
 }

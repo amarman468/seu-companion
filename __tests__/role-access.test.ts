@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  ACTIVATE_PATH,
   DASHBOARD_HOME_PATH,
   DRIVER_PORTAL_PATH,
   getHomePathForRole,
@@ -25,6 +26,9 @@ describe("Role-Based Route Access Matrix", () => {
     expect(resolveRouteRedirect("/dashboard/bus", false, null)).toBe(LOGIN_PATH);
     expect(resolveRouteRedirect("/dashboard/bus/driver", false, null)).toBe(LOGIN_PATH);
     expect(resolveRouteRedirect("/dashboard/admin", false, null)).toBe(LOGIN_PATH);
+    expect(resolveRouteRedirect("/activate", false, null)).toBe(LOGIN_PATH);
+    expect(resolveRouteRedirect("/tools", false, null)).toBeNull();
+    expect(resolveRouteRedirect("/tools/cgpa", false, null)).toBeNull();
   });
 
   it("locks DRIVER accounts strictly to /dashboard/bus/driver and blocks every other page", () => {
@@ -65,6 +69,21 @@ describe("Role-Based Route Access Matrix", () => {
     expect(resolveRouteRedirect("/dashboard/bus", true, "STUDENT")).toBeNull();
     expect(resolveRouteRedirect("/dashboard/ai", true, "STUDENT")).toBeNull();
     expect(resolveRouteRedirect("/dashboard/profile", true, "STUDENT")).toBeNull();
+    expect(resolveRouteRedirect("/activate", true, "STUDENT", true)).toBe(DASHBOARD_HOME_PATH);
+  });
+
+  it("redirects unpaid STUDENT accounts from /dashboard/* and /login to /activate while keeping /tools/* free", () => {
+    expect(getHomePathForRole("STUDENT", false)).toBe(ACTIVATE_PATH);
+    expect(resolveRouteRedirect("/dashboard", true, "STUDENT", false)).toBe(ACTIVATE_PATH);
+    expect(resolveRouteRedirect("/dashboard/ai", true, "STUDENT", false)).toBe(ACTIVATE_PATH);
+    expect(resolveRouteRedirect("/dashboard/resume", true, "STUDENT", false)).toBe(ACTIVATE_PATH);
+    expect(resolveRouteRedirect("/login", true, "STUDENT", false)).toBe(ACTIVATE_PATH);
+    expect(resolveRouteRedirect("/register", true, "STUDENT", false)).toBe(ACTIVATE_PATH);
+
+    expect(resolveRouteRedirect("/activate", true, "STUDENT", false)).toBeNull();
+    expect(resolveRouteRedirect("/", true, "STUDENT", false)).toBeNull();
+    expect(resolveRouteRedirect("/tools", true, "STUDENT", false)).toBeNull();
+    expect(resolveRouteRedirect("/tools/cover-page", true, "STUDENT", false)).toBeNull();
   });
 
   it("allows ADMIN accounts full access including Driver Portal and Admin Panel", () => {

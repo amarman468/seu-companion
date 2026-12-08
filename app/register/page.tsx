@@ -59,7 +59,7 @@ export default function RegisterPage() {
       if (!res || res.error || !res.ok) {
         router.push("/login?registered=1");
       } else {
-        router.push("/dashboard");
+        router.push("/activate");
         router.refresh();
       }
     } catch {
@@ -93,7 +93,8 @@ export default function RegisterPage() {
           </Link>
           <h1 className="text-lg font-bold text-text-primary mt-3">Create your SEU account</h1>
           <p className="text-text-secondary text-sm mt-1">
-            Free forever — unlock cloud sync, AI OCR, and ATS Resume Studio.
+            All 11 public tools are free without login. Create an account to activate your Student
+            Dashboard Pass (bKash / Nagad / Access Code).
           </p>
         </div>
 
@@ -111,7 +112,7 @@ export default function RegisterPage() {
             <>
               <button
                 type="button"
-                onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+                onClick={() => signIn("google", { callbackUrl: "/activate" })}
                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-primary text-sm font-medium transition-all mb-4"
               >
                 Sign up with Google
@@ -276,7 +277,7 @@ export default function RegisterPage() {
                 <div className="w-5 h-5 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
               ) : (
                 <>
-                  Create Account
+                  Continue to Pass Activation
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

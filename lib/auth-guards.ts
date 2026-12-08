@@ -1,17 +1,22 @@
 import "server-only";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import type { Role } from "@prisma/client";
+import { hasActiveMembership } from "@/lib/membership";
+import type { MembershipStatus, Role } from "@prisma/client";
 
 interface AuthenticatedUser {
   id: string;
   role: Role;
   name: string | null;
+  email: string;
+  membershipStatus: MembershipStatus;
+  membershipExpiresAt: Date | null;
+  hasActiveMembership: boolean;
 }
 
 type AuthGuardResult =
   | { ok: true; user: AuthenticatedUser }
-  | { ok: false; status: 401 | 403; error: string };
+  | { ok: false; status: 401 | 402 | 403; error: string };
 
 async function loadActiveUser(): Promise<AuthGuardResult> {
   const session = await auth();
@@ -21,22 +26,54 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, role: true, name: true, isBanned: true },
+    select: {
+      id: true,
+      role: true,
+      name: true,
+      email: true,
+      isBanned: true,
+      membershipStatus: true,
+      membershipExpiresAt: true,
+    },
   });
 
   if (!user || user.isBanned) {
     return { ok: false, status: 403, error: "Account is unavailable or suspended" };
   }
 
+  const activeMember = hasActiveMembership(
+    user.role,
+    user.membershipStatus,
+    user.membershipExpiresAt
+  );
+
   return {
     ok: true,
-    user: { id: user.id, role: user.role, name: user.name },
+    user: {
+      id: user.id,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+      membershipStatus: user.membershipStatus,
+      membershipExpiresAt: user.membershipExpiresAt,
+      hasActiveMembership: activeMember,
+    },
   };
 }
 
-/** Allows any authenticated non-banned user (STUDENT, DRIVER, or ADMIN). */
+/** Allows any authenticated non-banned user (STUDENT, DRIVER, or ADMIN), regardless of payment status. */
 export async function requireAuthenticatedUser(): Promise<AuthGuardResult> {
   return loadActiveUser();
+}
+
+/** Allows active or unpaid STUDENT/ADMIN accounts (blocks DRIVER & banned). Used for /activate payment actions. */
+export async function requireStudentOrAdminAllowUnpaid(): Promise<AuthGuardResult> {
+  const res = await loadActiveUser();
+  if (!res.ok) return res;
+  if (res.user.role === "DRIVER") {
+    return { ok: false, status: 403, error: "Forbidden: Driver accounts can only access the Driver Portal" };
+  }
+  return res;
 }
 
 /** Allows only active ADMIN accounts (live DB check). */
@@ -59,12 +96,22 @@ export async function requireDriverOrAdmin(): Promise<AuthGuardResult> {
   return res;
 }
 
-/** Allows active STUDENT or ADMIN accounts and blocks DRIVER accounts from student features. */
+/**
+ * Allows paid/active STUDENT or ADMIN accounts and blocks DRIVER accounts & unpaid/expired students.
+ * Enforces the Student Dashboard paywall across all protected Server Actions and API routes.
+ */
 export async function requireStudentOrAdmin(): Promise<AuthGuardResult> {
   const res = await loadActiveUser();
   if (!res.ok) return res;
   if (res.user.role === "DRIVER") {
     return { ok: false, status: 403, error: "Forbidden: Driver accounts can only access the Driver Portal" };
+  }
+  if (!res.user.hasActiveMembership) {
+    return {
+      ok: false,
+      status: 402,
+      error: "An active SEU Companion Student Pass is required. Activate your pass at /activate.",
+    };
   }
   return res;
 }

@@ -16,6 +16,7 @@ export const metadata: Metadata = {
 export default async function DashboardResumePage() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) {
+    if (guard.status === 402) redirect("/activate");
     redirect(guard.status === 403 ? "/login?error=AccountSuspended" : "/login?callbackUrl=/dashboard/resume");
   }
 

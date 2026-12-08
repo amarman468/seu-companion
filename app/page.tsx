@@ -5,9 +5,9 @@ import { buildPageMetadata } from "@/lib/seo";
 import { LandingClient } from "./_components/LandingClient";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "SEU Companion — Free All-in-One Student Hub for Southeast University",
+  title: "SEU Companion — All-in-One Student Hub for Southeast University",
   description:
-    "11 zero-login student tools + cloud-synced Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Live Bus GPS & 318 Faculty Reviews — 100% free forever.",
+    "11 free zero-login student tools + SEU Student Pass for Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Live Bus GPS & 318 Faculty Reviews.",
   path: "/",
   absoluteTitle: true,
 });

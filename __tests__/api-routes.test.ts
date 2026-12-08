@@ -75,6 +75,17 @@ describe("API Route Security & Regression Tests", () => {
     });
     expect((await extractCgpaPost(unauthReq)).status).toBe(401);
 
+    mockRequireStudentOrAdmin.mockResolvedValueOnce({
+      ok: false,
+      status: 402,
+      error: "An active SEU Companion Student Pass is required.",
+    });
+    const unpaidReq = new NextRequest("http://localhost/api/ai/extract-cgpa", {
+      method: "POST",
+      body: JSON.stringify({ imageBase64: VALID_PNG_DATA_URI }),
+    });
+    expect((await extractCgpaPost(unpaidReq)).status).toBe(402);
+
     delete process.env.GEMINI_API_KEY;
     delete process.env.OPENAI_API_KEY;
     const unconfigReq = new NextRequest("http://localhost/api/ai/extract-cgpa", {

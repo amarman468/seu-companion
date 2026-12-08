@@ -51,9 +51,9 @@ export default function AllToolsPage() {
           The Complete <span className="gradient-text">SEU Student Toolkit</span>
         </h1>
         <p className="mt-3 text-sm sm:text-base text-text-secondary leading-relaxed">
-          Every calculator, academic reference, PDF generator, and campus utility tailored for
-          Southeast University—100% free on web. Sign in anytime for cloud sync, UMS OCR, AI Smart
-          Quizzes, and Live Bus GPS.
+          All 11 calculators, academic references, PDF cover pages, and campus utilities tailored
+          for Southeast University—100% free on web with zero login. Unlock the Student Dashboard
+          Pass anytime for cloud sync, UMS OCR, AI Smart Quizzes, and Live Bus GPS.
         </p>
       </div>
 

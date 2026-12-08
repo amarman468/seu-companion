@@ -8,7 +8,7 @@ import { buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "About SEU Companion",
   description:
-    "Learn about SEU Companion — the 100% free, student-built academic & campus platform for Southeast University (SEU), Dhaka.",
+    "Learn about SEU Companion — the student-built academic & campus platform for Southeast University (SEU), Dhaka, with 11 free public tools and a Cloud Student Pass.",
   path: "/about",
 });
 
@@ -25,9 +25,10 @@ export default function AboutPage() {
             About <span className="gradient-text">SEU Companion</span>
           </h1>
           <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
-            SEU Companion is an independent, community-driven web platform built to simplify daily
-            academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). Every
-            calculator, PDF export, and campus utility is 100% free with zero paywalls.
+            SEU Companion is an independent, student-built web platform created to simplify daily
+            academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All 11 core
+            calculators, cover page PDFs, bus maps, and academic references are 100% free without
+            sign-in—supported by our affordable SEU Student Dashboard Pass.
           </p>
         </div>
 
@@ -35,18 +36,18 @@ export default function AboutPage() {
           {[
             {
               icon: Sparkles,
-              title: "100% Free Forever",
-              desc: "No premium tiers, no watermarks, and no paywalled PDF downloads—every feature stays free for students.",
+              title: "11 Free Public Tools",
+              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, CSE curriculum & more—always free with zero login.",
             },
             {
               icon: ShieldCheck,
               title: "Privacy-First",
-              desc: "Calculators work locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
+              desc: "Public calculators run locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
             },
             {
               icon: Heart,
-              title: "Full-Stack Cloud",
-              desc: "Optional free accounts unlock synced routines, UMS screenshot OCR, AI Smart Quizzes, live bus GPS, and faculty reviews.",
+              title: "SEU Student Pass",
+              desc: "Activate a Student Pass via bKash, Nagad, or Access Code to unlock cloud sync, 10-screenshot UMS OCR, AI Study Studio, live bus GPS & ATS resumes.",
             },
           ].map((item) => (
             <div key={item.title} className="glass-card p-5 space-y-2.5">

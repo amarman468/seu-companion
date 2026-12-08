@@ -39,6 +39,7 @@ const HIDDEN_PREFIXES = [
   "/dashboard/admin",
   "/login",
   "/register",
+  "/activate",
 ];
 
 const markdownComponents = {
@@ -97,6 +98,7 @@ export function FloatingAIWidget() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [upgradePromptUrl, setUpgradePromptUrl] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -104,6 +106,7 @@ export function FloatingAIWidget() {
   const idRef = useRef(0);
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const hasActivePass = session?.user?.hasActiveMembership ?? false;
   const hidden =
     userRole === "DRIVER" ||
     HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -205,13 +208,20 @@ export function FloatingAIWidget() {
       });
 
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          upgradeUrl?: string;
+        };
         const errMsg = errData.error || "Could not reach SEU AI right now.";
+        if (errData.upgradeUrl) {
+          setUpgradePromptUrl(errData.upgradeUrl);
+        }
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, content: errMsg } : m))
         );
         return;
       }
+      setUpgradePromptUrl(null);
 
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("text/event-stream") && res.body) {
@@ -337,12 +347,18 @@ export function FloatingAIWidget() {
                   </button>
                 )}
                 <Link
-                  href={status === "authenticated" ? "/dashboard/ai" : "/login"}
+                  href={
+                    status === "authenticated"
+                      ? hasActivePass
+                        ? "/dashboard/ai"
+                        : "/activate"
+                      : "/register"
+                  }
                   onClick={() => setOpen(false)}
-                  title="Open full AI Study Studio"
+                  title={hasActivePass ? "Open full AI Study Studio" : "Unlock SEU Student Pass"}
                   className="inline-flex items-center px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] font-medium text-accent whitespace-nowrap hover:bg-accent/10 transition-colors"
                 >
-                  {status === "authenticated" ? "Studio" : "Sign In"}
+                  {hasActivePass ? "Studio" : "Get Pass"}
                 </Link>
                 <button
                   type="button"
@@ -361,17 +377,20 @@ export function FloatingAIWidget() {
                 <div className="space-y-3 pt-1">
                   <div className="p-3 rounded-xl bg-bg-dark/60 border border-border text-xs text-text-secondary leading-relaxed">
                     <span className="inline-flex items-center gap-1 font-semibold text-text-primary mb-1">
-                      <Sparkles className="w-3.5 h-3.5 text-accent" /> Ask anything about SEU — no login needed!
+                      <Sparkles className="w-3.5 h-3.5 text-accent" />{" "}
+                      {hasActivePass
+                        ? "SEU AI Assistant — Full Access"
+                        : "Try SEU AI Free (3 messages/day)"}
                     </span>
                     <p>
                       Grounded in SEU grading, 75% attendance, waivers, bus routes &amp; coursework.
-                      For PDF slide uploads &amp; Smart Quizzes, open the{" "}
+                      For unlimited chat, PDF slide uploads &amp; Smart Quizzes,{" "}
                       <Link
-                        href="/dashboard/ai"
+                        href={hasActivePass ? "/dashboard/ai" : "/register"}
                         onClick={() => setOpen(false)}
                         className="text-accent font-medium underline"
                       >
-                        AI Study Studio
+                        {hasActivePass ? "open AI Study Studio" : "unlock the SEU Student Pass"}
                       </Link>
                       .
                     </p>
@@ -440,6 +459,20 @@ export function FloatingAIWidget() {
                     </div>
                   </div>
                 ))
+              )}
+              {upgradePromptUrl && !hasActivePass && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
+                  <p className="font-semibold text-text-primary">
+                    Ready for unlimited AI Study Studio &amp; UMS OCR?
+                  </p>
+                  <Link
+                    href={upgradePromptUrl}
+                    onClick={() => setOpen(false)}
+                    className="inline-flex items-center justify-center w-full py-2 px-3 rounded-lg bg-amber-400 text-slate-950 font-bold hover:bg-amber-300 transition-colors"
+                  >
+                    Unlock SEU Student Pass →
+                  </Link>
+                </div>
               )}
               <div ref={endRef} />
             </div>

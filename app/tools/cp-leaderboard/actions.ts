@@ -389,7 +389,14 @@ export async function getMyCpProfile() {
 
 export async function linkCodeforcesHandle(raw: unknown) {
   const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { error: "Please sign in as an SEU student to link your Codeforces handle." };
+  if (!guard.ok) {
+    return {
+      error:
+        guard.status === 402
+          ? "An active SEU Student Pass is required to link your Codeforces handle. Activate your pass at /activate."
+          : "Please sign in with an active SEU Student Pass to link your Codeforces handle.",
+    };
+  }
 
   const rl = await checkPersistentRateLimit(`cp-link:${guard.user.id}`, {
     maxRequests: 10,

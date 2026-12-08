@@ -23,10 +23,12 @@ model User {
   studentId     String?   @unique
   departmentId  String?
   batch         String?
-  role          Role      @default(STUDENT)
-  isBanned      Boolean   @default(false)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  role                Role             @default(STUDENT)
+  isBanned            Boolean          @default(false)
+  membershipStatus    MembershipStatus @default(UNPAID)
+  membershipExpiresAt DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   department Department? @relation(fields: [departmentId], references: [id])
   accounts   Account[]
@@ -47,11 +49,13 @@ model User {
   bloodDonor        BloodDonor?
   cpProfile         CpProfile?
   quizAttempts      SmartQuizAttempt[]
-  examSchedules     ExamSchedule[]
-  studentResume     StudentResume?
+  examSchedules      ExamSchedule[]
+  studentResume      StudentResume?
+  membershipPayments MembershipPayment[]
 
   @@index([departmentId])
   @@index([createdAt])
+  @@index([membershipStatus])
 }
 
 model Account {
@@ -493,4 +497,60 @@ model StudentResume {
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum MembershipStatus {
+  UNPAID
+  PENDING
+  ACTIVE
+  EXPIRED
+}
+
+enum PaymentMethod {
+  BKASH_MANUAL
+  NAGAD_MANUAL
+  ACCESS_CODE
+  SSLCOMMERZ
+}
+
+enum PaymentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model MembershipPayment {
+  id           String              @id @default(cuid())
+  userId       String
+  method       PaymentMethod
+  senderPhone  String?
+  trxId        String              @unique
+  amountBdt    Int
+  planCode     String              @default("SEMESTER")
+  durationDays Int?
+  status       PaymentReviewStatus @default(PENDING)
+  adminNote    String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AccessCode {
+  id           String    @id @default(cuid())
+  code         String    @unique
+  planCode     String    @default("SEMESTER")
+  durationDays Int?
+  maxUses      Int       @default(1)
+  usedCount    Int       @default(0)
+  expiresAt    DateTime?
+  isActive     Boolean   @default(true)
+  note         String?
+  createdAt    DateTime  @default(now())
+
+  @@index([isActive, expiresAt])
 }

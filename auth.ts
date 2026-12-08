@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import prisma from "@/lib/prisma";
 import { headers } from "next/headers";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import { hasActiveMembership } from "@/lib/membership";
 
 class BannedAccountError extends CredentialsSignin {
   code = "account_suspended";
@@ -20,7 +21,7 @@ class RateLimitedError extends CredentialsSignin {
 const DUMMY_PASSWORD_HASH =
   "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 
-// Extend NextAuth types to include the role field on session.user
+// Extend NextAuth types to include role & membership fields on session.user
 declare module "next-auth" {
   interface Session {
     user: {
@@ -29,6 +30,9 @@ declare module "next-auth" {
       email?: string | null;
       image?: string | null;
       role: string;
+      membershipStatus: string;
+      membershipExpiresAt?: string | null;
+      hasActiveMembership: boolean;
     };
   }
 }
@@ -139,9 +143,19 @@ export const { handlers, auth } = NextAuth({
     },
     async session({ session, token }) {
       if (session.user && token) {
+        const role = (token.role as string) || "STUDENT";
+        const membershipStatus = (token.membershipStatus as string) || "UNPAID";
+        const membershipExpiresAt = (token.membershipExpiresAt as string | null) ?? null;
         session.user.id = token.sub as string;
-        session.user.role = (token.role as string) || "STUDENT";
+        session.user.role = role;
         session.user.image = (token.picture as string | null) ?? null;
+        session.user.membershipStatus = membershipStatus;
+        session.user.membershipExpiresAt = membershipExpiresAt;
+        session.user.hasActiveMembership = hasActiveMembership(
+          role,
+          membershipStatus,
+          membershipExpiresAt
+        );
       }
       return session;
     },
@@ -159,7 +173,14 @@ export const { handlers, auth } = NextAuth({
         try {
           dbUser = await prisma.user.findUnique({
             where: { id: userId },
-            select: { role: true, image: true, isBanned: true, updatedAt: true },
+            select: {
+              role: true,
+              image: true,
+              isBanned: true,
+              updatedAt: true,
+              membershipStatus: true,
+              membershipExpiresAt: true,
+            },
           });
         } catch (error) {
           console.error("Session user refresh failed:", error);
@@ -171,6 +192,10 @@ export const { handlers, auth } = NextAuth({
         }
 
         token.role = dbUser.role;
+        token.membershipStatus = dbUser.membershipStatus;
+        token.membershipExpiresAt = dbUser.membershipExpiresAt
+          ? dbUser.membershipExpiresAt.toISOString()
+          : null;
         token.picture = dbUser.image
           ? `/api/avatar/${userId}?v=${dbUser.updatedAt.getTime()}`
           : null;

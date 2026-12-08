@@ -89,9 +89,9 @@ export function LandingClient() {
           >
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-2xl sm:rounded-full glass text-xs font-medium text-text-secondary">
               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px] flex-shrink-0 whitespace-nowrap">
-                100% FREE
+                11 FREE TOOLS
               </span>
-              <span>11 Instant Web Tools · Zero Paywalls · Cloud Synced</span>
+              <span>Instant Public Toolkit · Student Pass unlocks Cloud AI Dashboard</span>
             </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06]">
@@ -117,19 +117,19 @@ export function LandingClient() {
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl glass text-text-primary font-semibold text-sm sm:text-base hover:border-border-hover transition-all"
               >
                 <Sparkles className="w-4 h-4 text-accent" />
-                Create Free Account
+                Get Student Pass
               </Link>
             </div>
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs text-text-muted pt-2">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Free direct PDF &amp; PNG exports
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 11 public tools free forever
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Official SEU UGC 4.00 scale
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Free guest AI assistant
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 3 free daily AI teaser chats
               </span>
             </div>
           </motion.div>
@@ -402,7 +402,7 @@ export function LandingClient() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
-                No Sign-In Needed · Zero Paywalls
+                No Sign-In Needed · 100% Free Forever
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
@@ -483,7 +483,7 @@ export function LandingClient() {
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="text-center max-w-2xl mx-auto">
             <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
-              Free Account Unlocks Cloud Sync &amp; AI
+              SEU Student Pass · Cloud Sync &amp; AI Studios
             </p>
             <h2 className="text-2xl sm:text-4xl font-bold">
               Built Stronger for <span className="gradient-text">SEU Students</span>
@@ -628,22 +628,22 @@ export function LandingClient() {
             Ready to simplify your <span className="gradient-text">SEU semester</span>?
           </h2>
           <p className="text-sm text-text-secondary max-w-xl mx-auto">
-            Start using any of the 11 public tools immediately, or create a free account to unlock
-            Cloud Exam Routine AI OCR, ATS Resume Studio, Advising Solver, CGPA &amp; quizzes across
-            devices.
+            Use all 11 public tools free with no sign-in required, or unlock the SEU Student Pass
+            for Cloud Exam Routine AI OCR, ATS Resume Studio, Advising Solver, AI Study Studio &amp;
+            Live Bus GPS.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
             <Link
               href="/tools"
               className="px-6 py-3 rounded-2xl border border-border bg-bg-dark/60 text-sm font-semibold text-text-primary hover:border-accent transition-colors"
             >
-              Browse All 11 Tools
+              Browse All 11 Free Tools
             </Link>
             <Link
               href="/register"
               className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm hover:opacity-95"
             >
-              Create Free Account <ArrowRight className="w-4 h-4" />
+              Get Student Pass <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>

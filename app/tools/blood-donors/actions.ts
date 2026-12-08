@@ -226,7 +226,14 @@ export async function getMyDonorProfile() {
 
 export async function upsertBloodDonor(raw: unknown) {
   const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { error: "Please sign in as an SEU student to register as a donor." };
+  if (!guard.ok) {
+    return {
+      error:
+        guard.status === 402
+          ? "An active SEU Student Pass is required to register as a blood donor. Activate your pass at /activate."
+          : "Please sign in with an active SEU Student Pass to register as a donor.",
+    };
+  }
 
   const rl = await checkPersistentRateLimit(`blood-donor:${guard.user.id}`, {
     maxRequests: 10,

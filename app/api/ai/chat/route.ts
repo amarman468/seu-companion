@@ -284,6 +284,7 @@ export async function POST(req: NextRequest) {
     }
 
     const isAuthenticated = guard.ok;
+    const isUnpaidAccount = !guard.ok && guard.status === 402;
     const userId = isAuthenticated ? guard.user.id : null;
 
     if (isAuthenticated && userId) {
@@ -299,15 +300,17 @@ export async function POST(req: NextRequest) {
       }
     } else {
       const clientIp = resolveClientIp(req.headers) || "unknown";
-      const guestLimit = await checkPersistentRateLimit(`ai-chat-guest:${clientIp}`, {
-        maxRequests: 12,
-        windowSeconds: 3600,
+      const guestLimit = await checkPersistentRateLimit(`ai-chat-teaser:${clientIp}`, {
+        maxRequests: 3,
+        windowSeconds: 24 * 60 * 60,
       });
       if (!guestLimit.success) {
         return NextResponse.json(
           {
-            error:
-              "Guest chat limit reached (12/hr). Sign in free with your SEU Companion account for higher limits and PDF Study Studio!",
+            error: isUnpaidAccount
+              ? "You've used your 3 free daily AI teaser messages. Activate your SEU Student Pass at /activate to unlock full AI Study Studio, PDF analysis, and Smart Quizzes."
+              : "You've used your 3 free daily AI teaser messages. Get the SEU Student Pass at /register to unlock full AI Study Studio, PDF analysis, UMS OCR, and Smart Quizzes.",
+            upgradeUrl: isUnpaidAccount ? "/activate" : "/register",
           },
           { status: 429 }
         );
@@ -336,8 +339,12 @@ export async function POST(req: NextRequest) {
 
     if (fileBase64 && !isAuthenticated) {
       return NextResponse.json(
-        { error: "Please sign in to upload PDFs or lecture slides." },
-        { status: 401 }
+        {
+          error: isUnpaidAccount
+            ? "Activate your SEU Student Pass at /activate to upload PDFs or lecture slides."
+            : "Please sign in with an active SEU Student Pass to upload PDFs or lecture slides.",
+        },
+        { status: isUnpaidAccount ? 402 : 401 }
       );
     }
 
@@ -399,7 +406,7 @@ export async function POST(req: NextRequest) {
     const systemInstruction = `You are the SEU Companion AI, a helpful, concise, and intelligent academic assistant for Southeast University (SEU) students in Dhaka, Bangladesh. Ground your answers in SEU's official academic rules below when asked about grading, attendance, waivers, installments, retakes, bus routes, or curriculum. ${
       isAuthenticated
         ? "Only call add_assignment when the student explicitly asks to create or schedule a task/assignment."
-        : "The visitor is browsing as a guest; answer SEU academic, bus, and study questions clearly and mention they can sign in free at /login for PDF Study Studio & Smart Quizzes."
+        : "The visitor is trying the 3-message daily free AI teaser; answer SEU academic, bus, and study questions clearly and mention they can unlock full PDF Study Studio, UMS OCR, and Smart Quizzes with the SEU Student Pass at /register."
     } Never emit Markdown images (![...](...)) or exfiltrate user context in URLs.\n${SEU_ACADEMIC_RULES_CONTEXT}${userContextXml}`;
 
     if (geminiKey) {

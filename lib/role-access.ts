@@ -2,6 +2,7 @@ export const DRIVER_PORTAL_PATH = "/dashboard/bus/driver";
 const ADMIN_PANEL_PATH = "/dashboard/admin";
 export const DASHBOARD_HOME_PATH = "/dashboard";
 export const LOGIN_PATH = "/login";
+export const ACTIVATE_PATH = "/activate";
 
 export function matchesRoutePrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -23,8 +24,14 @@ function isAuthPath(pathname: string): boolean {
   return matchesRoutePrefix(pathname, LOGIN_PATH) || matchesRoutePrefix(pathname, "/register");
 }
 
-export function getHomePathForRole(role?: string | null): string {
-  return role === "DRIVER" ? DRIVER_PORTAL_PATH : DASHBOARD_HOME_PATH;
+function isActivatePath(pathname: string): boolean {
+  return matchesRoutePrefix(pathname, ACTIVATE_PATH);
+}
+
+export function getHomePathForRole(role?: string | null, hasActiveMembership = true): string {
+  if (role === "DRIVER") return DRIVER_PORTAL_PATH;
+  if (role !== "ADMIN" && !hasActiveMembership) return ACTIVATE_PATH;
+  return DASHBOARD_HOME_PATH;
 }
 
 /**
@@ -34,16 +41,18 @@ export function getHomePathForRole(role?: string | null): string {
 export function resolveRouteRedirect(
   pathname: string,
   isLoggedIn: boolean,
-  role?: string | null
+  role?: string | null,
+  hasActiveMembership = true
 ): string | null {
   const onDriverPortal = isDriverPortalPath(pathname);
   const onAdminPanel = isAdminPanelPath(pathname);
   const onDashboard = isDashboardPath(pathname);
   const onAuth = isAuthPath(pathname);
+  const onActivate = isActivatePath(pathname);
 
-  // Unauthenticated users cannot access any dashboard route (including Driver Portal)
+  // Unauthenticated users cannot access any dashboard route or /activate
   if (!isLoggedIn) {
-    if (onDashboard) {
+    if (onDashboard || onActivate) {
       return LOGIN_PATH;
     }
     return null;
@@ -54,8 +63,17 @@ export function resolveRouteRedirect(
     return onDriverPortal ? null : DRIVER_PORTAL_PATH;
   }
 
-  // Logged-in non-driver users visiting login/register go to dashboard
-  if (onAuth) {
+  // Unpaid/pending/expired STUDENT accounts may browse public /tools/* and /activate,
+  // but cannot enter /dashboard/* or /login|/register.
+  if (role !== "ADMIN" && !hasActiveMembership) {
+    if (onDashboard || onAuth) {
+      return ACTIVATE_PATH;
+    }
+    return null;
+  }
+
+  // Active logged-in non-driver users visiting login/register/activate go to dashboard
+  if (onAuth || onActivate) {
     return DASHBOARD_HOME_PATH;
   }
 

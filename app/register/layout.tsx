@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/constants";
 
 export const metadata: Metadata = {
-  title: "Create Free Account",
+  title: "Get SEU Student Pass",
   description:
-    "Create your free SEU Companion account to unlock cloud-synced routines, UMS screenshot OCR, Exam Routine parser, ATS Resume Studio, AI Smart Quizzes, and campus forum.",
+    "Create your SEU Companion account and activate your Student Pass to unlock cloud-synced routines, UMS screenshot OCR, Exam Routine parser, ATS Resume Studio, AI Smart Quizzes, and campus forum.",
   alternates: { canonical: "/register" },
   openGraph: {
-    title: "Create Free Account | SEU Companion",
-    description: "Join Southeast University's 100% free student academic and campus hub.",
+    title: "Get SEU Student Pass | SEU Companion",
+    description: "11 free public SEU tools + paid Student Dashboard Pass with AI Study Studio & UMS OCR.",
     url: `${SITE_URL}/register`,
     siteName: "SEU Companion",
     type: "website",

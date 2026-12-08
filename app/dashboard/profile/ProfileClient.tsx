@@ -1,8 +1,9 @@
 "use client";
+import Link from "next/link";
 import { useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { motion } from "framer-motion";
-import { User, Mail, Hash, BookOpen, GraduationCap, Camera, Loader2 } from "lucide-react";
+import { User, Mail, Hash, BookOpen, GraduationCap, Camera, Loader2, Crown } from "lucide-react";
 import { updateProfileImage } from "./actions";
 
 interface ProfileUser {
@@ -14,6 +15,8 @@ interface ProfileUser {
   batch?: string | null;
   image?: string | null;
   avatarVersion?: number;
+  role?: string;
+  membershipExpiresLabel?: string | null;
 }
 
 export function ProfileClient({ user }: { user: ProfileUser }) {
@@ -214,6 +217,29 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               </div>
             </div>
           ))}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+            <div className="flex items-center gap-3 min-w-0">
+              <Crown className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs text-text-muted">SEU Student Pass</p>
+                <p className="text-sm font-semibold text-text-primary">
+                  {user?.role === "ADMIN"
+                    ? "Administrator (Unlimited)"
+                    : user?.membershipExpiresLabel
+                      ? `Active until ${user.membershipExpiresLabel}`
+                      : "Active · Lifetime Pass"}
+                </p>
+              </div>
+            </div>
+            {user?.role !== "ADMIN" && user?.membershipExpiresLabel && (
+              <Link
+                href="/activate?renew=1"
+                className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 transition-colors"
+              >
+                Renew / Upgrade
+              </Link>
+            )}
+          </div>
         </div>
       </motion.div>
     </div>

@@ -12,6 +12,11 @@ import {
   createAnnouncement,
   getAnnouncements,
   forceEndBusSession,
+  getMembershipPayments,
+  reviewMembershipPayment,
+  setStudentMembership,
+  createAccessCode,
+  toggleAccessCode,
 } from "./actions";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
@@ -29,6 +34,11 @@ import {
   Send,
   UserPlus,
   X,
+  CreditCard,
+  KeyRound,
+  Copy,
+  Check,
+  Crown,
 } from "lucide-react";
 
 interface ModerationItem {
@@ -51,7 +61,40 @@ interface StudentUser {
   batch: string;
   role: "STUDENT" | "DRIVER" | "ADMIN";
   status: "ACTIVE" | "BANNED";
+  membershipStatus?: string;
+  hasActiveMembership?: boolean;
+  membershipExpiresAt?: string | null;
   joinedDate: string;
+}
+
+interface AdminPaymentItem {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  studentId: string;
+  method: string;
+  senderPhone: string | null;
+  trxId: string;
+  amountBdt: number;
+  planCode: string;
+  durationDays: number | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  adminNote: string | null;
+  createdAt: string;
+}
+
+interface AdminAccessCodeItem {
+  id: string;
+  code: string;
+  planCode: string;
+  durationDays: number | null;
+  maxUses: number;
+  usedCount: number;
+  isActive: boolean;
+  note: string | null;
+  expiresAt: string | null;
+  createdAt: string;
 }
 
 interface DeptShare {
@@ -72,7 +115,7 @@ const BAR_COLORS = ["bg-blue-500", "bg-amber-500", "bg-emerald-500", "bg-purple-
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<
-    "overview" | "moderation" | "users" | "announcements" | "bus"
+    "overview" | "payments" | "moderation" | "users" | "announcements" | "bus"
   >("overview");
   const [moderationItems, setModerationItems] = useState<ModerationItem[]>([]);
   const [users, setUsers] = useState<StudentUser[]>([]);
@@ -86,6 +129,21 @@ export default function AdminDashboardPage() {
   const [busyModerationIds, setBusyModerationIds] = useState<Set<string>>(new Set());
   const [busyUserIds, setBusyUserIds] = useState<Set<string>>(new Set());
   const [busyBusIds, setBusyBusIds] = useState<Set<string>>(new Set());
+  const [busyPaymentIds, setBusyPaymentIds] = useState<Set<string>>(new Set());
+  const [payments, setPayments] = useState<AdminPaymentItem[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState({
+    pendingCount: 0,
+    approvedRevenueBdt: 0,
+    approvedPaymentsCount: 0,
+    activeStudentsCount: 0,
+  });
+  const [accessCodes, setAccessCodes] = useState<AdminAccessCodeItem[]>([]);
+  const [newCodeInput, setNewCodeInput] = useState("");
+  const [newCodePlan, setNewCodePlan] = useState<"SEMESTER" | "LIFETIME">("SEMESTER");
+  const [newCodeMaxUses, setNewCodeMaxUses] = useState(1);
+  const [newCodeNote, setNewCodeNote] = useState("");
+  const [isCreatingCode, setIsCreatingCode] = useState(false);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -131,11 +189,12 @@ export default function AdminDashboardPage() {
       setIsLoading(true);
       setActionError("");
       try {
-        const [usersRes, modRes, statsRes, annRes] = await Promise.all([
+        const [usersRes, modRes, statsRes, annRes, payRes] = await Promise.all([
           getAdminUsers({ pageSize: 200 }),
           getModerationQueue(),
           getAdminStats(),
           getAnnouncements(),
+          getMembershipPayments(),
         ]);
         if (cancelled) return;
 
@@ -172,6 +231,14 @@ export default function AdminDashboardPage() {
           setAnnouncementsList(annRes.data);
         } else if (annRes.error) {
           errors.push(annRes.error);
+        }
+
+        if (payRes.success && payRes.data) {
+          setPayments(payRes.data.payments as AdminPaymentItem[]);
+          setPaymentSummary(payRes.data.summary);
+          setAccessCodes(payRes.data.accessCodes as AdminAccessCodeItem[]);
+        } else if (payRes.error) {
+          errors.push(payRes.error);
         }
 
         if (errors.length > 0) {
@@ -492,7 +559,137 @@ export default function AdminDashboardPage() {
     return matchSearch && matchDept;
   });
 
+  const refreshPayments = async () => {
+    try {
+      const payRes = await getMembershipPayments();
+      if (payRes.success && payRes.data) {
+        setPayments(payRes.data.payments as AdminPaymentItem[]);
+        setPaymentSummary(payRes.data.summary);
+        setAccessCodes(payRes.data.accessCodes as AdminAccessCodeItem[]);
+      }
+    } catch {
+      // Non-fatal refresh error
+    }
+  };
+
+  const handleReviewPayment = async (paymentId: string, decision: "APPROVED" | "REJECTED") => {
+    if (busyPaymentIds.has(paymentId)) return;
+    let adminNote: string | undefined;
+    if (decision === "REJECTED" && typeof window !== "undefined") {
+      const reason = window.prompt(
+        "Optional reason for rejecting this TrxID (shown to the student):",
+        "TrxID not found in bKash/Nagad statement."
+      );
+      if (reason === null) return;
+      adminNote = reason.trim() || undefined;
+    }
+
+    setActionError("");
+    setBusyPaymentIds((prev) => new Set(prev).add(paymentId));
+    try {
+      const res = await reviewMembershipPayment(paymentId, decision, adminNote);
+      if (res.success) {
+        await refreshPayments();
+        const refreshedUsers = await getAdminUsers({ pageSize: 200 });
+        if (refreshedUsers.success && refreshedUsers.data) {
+          setUsers(refreshedUsers.data as StudentUser[]);
+        }
+      } else {
+        setActionError(res.error || "Failed to review payment");
+      }
+    } catch {
+      setActionError("Network error while reviewing payment.");
+    } finally {
+      setBusyPaymentIds((prev) => {
+        const next = new Set(prev);
+        next.delete(paymentId);
+        return next;
+      });
+    }
+  };
+
+  const handleSetMembership = async (
+    userId: string,
+    action: "GRANT_SEMESTER" | "GRANT_LIFETIME" | "REVOKE"
+  ) => {
+    if (busyUserIds.has(userId)) return;
+    setActionError("");
+    setBusyUserIds((prev) => new Set(prev).add(userId));
+    try {
+      const res = await setStudentMembership(userId, action);
+      if (res.success) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === userId
+              ? {
+                  ...u,
+                  membershipStatus: res.membershipStatus,
+                  hasActiveMembership: res.hasActiveMembership,
+                  membershipExpiresAt: res.membershipExpiresAt,
+                }
+              : u
+          )
+        );
+        void refreshPayments();
+      } else {
+        setActionError(res.error || "Failed to update student pass");
+      }
+    } catch {
+      setActionError("Network error while updating student pass.");
+    } finally {
+      setBusyUserIds((prev) => {
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
+    }
+  };
+
+  const handleCreateAccessCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isCreatingCode) return;
+    setActionError("");
+    setIsCreatingCode(true);
+    try {
+      const res = await createAccessCode({
+        customCode: newCodeInput.trim() || undefined,
+        planCode: newCodePlan,
+        maxUses: newCodeMaxUses,
+        note: newCodeNote.trim() || undefined,
+      });
+      if (res.success && res.data) {
+        setAccessCodes((prev) => [res.data as AdminAccessCodeItem, ...prev]);
+        setNewCodeInput("");
+        setNewCodeNote("");
+        setNewCodeMaxUses(1);
+      } else {
+        setActionError(res.error || "Failed to create access code");
+      }
+    } catch {
+      setActionError("Network error while creating access code.");
+    } finally {
+      setIsCreatingCode(false);
+    }
+  };
+
+  const handleToggleAccessCode = async (codeId: string, nextActive: boolean) => {
+    setActionError("");
+    try {
+      const res = await toggleAccessCode(codeId, nextActive);
+      if (res.success) {
+        setAccessCodes((prev) =>
+          prev.map((c) => (c.id === codeId ? { ...c, isActive: nextActive } : c))
+        );
+      } else {
+        setActionError(res.error || "Failed to update access code");
+      }
+    } catch {
+      setActionError("Network error while updating access code.");
+    }
+  };
+
   const pendingCount = moderationItems.filter((i) => i.status === "pending").length;
+  const pendingPaymentsCount = payments.filter((p) => p.status === "PENDING").length;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -525,6 +722,12 @@ export default function AdminDashboardPage() {
         {[
           { id: "overview", label: "Overview", icon: BarChart3 },
           {
+            id: "payments",
+            label: "Payments & Passes",
+            icon: CreditCard,
+            badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : null,
+          },
+          {
             id: "moderation",
             label: "Moderation Queue",
             icon: AlertTriangle,
@@ -538,7 +741,7 @@ export default function AdminDashboardPage() {
             key={tab.id}
             onClick={() =>
               setActiveTab(
-                tab.id as "overview" | "moderation" | "users" | "announcements" | "bus"
+                tab.id as "overview" | "payments" | "moderation" | "users" | "announcements" | "bus"
               )
             }
             className={`flex-shrink-0 flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${
@@ -1008,8 +1211,40 @@ export default function AdminDashboardPage() {
                         >
                           {user.role}
                         </span>
+                        {user.role === "STUDENT" && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              user.hasActiveMembership
+                                ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                : user.membershipStatus === "PENDING"
+                                  ? "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                                  : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                            }`}
+                          >
+                            {user.hasActiveMembership
+                              ? user.membershipExpiresAt
+                                ? `PASS · ${user.membershipExpiresAt}`
+                                : "PASS · LIFETIME"
+                              : user.membershipStatus || "UNPAID"}
+                          </span>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        {user.role === "STUDENT" && (
+                          <button
+                            type="button"
+                            disabled={busyUserIds.has(user.id)}
+                            onClick={() =>
+                              handleSetMembership(
+                                user.id,
+                                user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
+                              )
+                            }
+                            className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                          >
+                            {user.hasActiveMembership ? "Revoke Pass" : "Grant Pass"}
+                          </button>
+                        )}
                         {!isProtected && (
                           <button
                             type="button"
@@ -1093,18 +1328,52 @@ export default function AdminDashboardPage() {
                           </span>
                         </td>
                         <td className="p-4 whitespace-nowrap">
-                          <span
-                            className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                              user.status === "ACTIVE"
-                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                                : "bg-danger/20 text-danger"
-                            }`}
-                          >
-                            {user.status}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                                user.status === "ACTIVE"
+                                  ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-danger/20 text-danger"
+                              }`}
+                            >
+                              {user.status}
+                            </span>
+                            {user.role === "STUDENT" && (
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                  user.hasActiveMembership
+                                    ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                    : user.membershipStatus === "PENDING"
+                                      ? "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                                      : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                }`}
+                              >
+                                {user.hasActiveMembership
+                                  ? user.membershipExpiresAt
+                                    ? `PASS (${user.membershipExpiresAt})`
+                                    : "LIFETIME"
+                                  : user.membershipStatus || "UNPAID"}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
+                            {user.role === "STUDENT" && (
+                              <button
+                                type="button"
+                                disabled={busyUserIds.has(user.id)}
+                                onClick={() =>
+                                  handleSetMembership(
+                                    user.id,
+                                    user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40"
+                              >
+                                {user.hasActiveMembership ? "Revoke Pass" : "Grant Pass"}
+                              </button>
+                            )}
                             {!isProtected && (
                               <button
                                 type="button"
@@ -1269,6 +1538,273 @@ export default function AdminDashboardPage() {
                 ))}
               </div>
             )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* TAB: PAYMENTS & STUDENT PASSES */}
+      {activeTab === "payments" && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-6"
+        >
+          {/* Revenue & Pass Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
+                <span>Pending TrxIDs</span>
+                <CreditCard className="w-4 h-4 text-amber-500" />
+              </div>
+              <p className="text-2xl sm:text-3xl font-bold text-text-primary">
+                {paymentSummary.pendingCount}
+              </p>
+              <p className="text-xs text-text-muted">Awaiting manual verification</p>
+            </div>
+            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
+                <span>Approved Revenue</span>
+                <Crown className="w-4 h-4 text-emerald-500" />
+              </div>
+              <p className="text-2xl sm:text-3xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                ৳{paymentSummary.approvedRevenueBdt.toLocaleString("en-US")}
+              </p>
+              <p className="text-xs text-text-muted">
+                Across {paymentSummary.approvedPaymentsCount} approved passes
+              </p>
+            </div>
+            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
+                <span>Active Paid Students</span>
+                <Users className="w-4 h-4 text-blue-400" />
+              </div>
+              <p className="text-2xl sm:text-3xl font-bold text-text-primary">
+                {paymentSummary.activeStudentsCount}
+              </p>
+              <p className="text-xs text-text-muted">Active Dashboard memberships</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+            {/* Left 2 cols: Payment Verification Queue */}
+            <div className="xl:col-span-2 glass-card p-4 sm:p-6 space-y-4 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-text-primary">
+                  bKash / Nagad Payment Queue ({payments.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void refreshPayments()}
+                  className="px-3 py-1.5 rounded-lg bg-bg-dark border border-border text-xs font-medium text-text-secondary hover:text-text-primary"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {payments.length === 0 ? (
+                <p className="text-sm text-text-muted text-center py-8">
+                  No membership payment submissions yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {payments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="p-3.5 sm:p-4 rounded-xl bg-bg-dark/60 border border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-sm text-accent">
+                            {p.trxId}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-bg-card border border-border text-[10px] font-bold uppercase">
+                            {p.method === "BKASH_MANUAL"
+                              ? "bKash"
+                              : p.method === "NAGAD_MANUAL"
+                                ? "Nagad"
+                                : p.method === "ACCESS_CODE"
+                                  ? "Code"
+                                  : p.method}
+                          </span>
+                          <span className="text-xs font-bold text-text-primary">
+                            ৳{p.amountBdt} ({p.planCode})
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              p.status === "APPROVED"
+                                ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                : p.status === "REJECTED"
+                                  ? "bg-danger/20 text-danger"
+                                  : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {p.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-text-secondary break-words">
+                          <strong>{p.userName}</strong> ({p.studentId}) · {p.userEmail}
+                        </p>
+                        <p className="text-[11px] text-text-muted">
+                          {p.senderPhone ? `Sender: ${p.senderPhone} · ` : ""}
+                          Submitted {p.createdAt}
+                          {p.adminNote ? ` · Note: ${p.adminNote}` : ""}
+                        </p>
+                      </div>
+
+                      {p.status === "PENDING" && (
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyPaymentIds.has(p.id)}
+                            onClick={() => handleReviewPayment(p.id, "APPROVED")}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-bold hover:bg-emerald-600 transition-colors disabled:opacity-40"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyPaymentIds.has(p.id)}
+                            onClick={() => handleReviewPayment(p.id, "REJECTED")}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-danger/15 border border-danger/30 text-danger hover:bg-danger hover:text-white text-xs font-bold transition-colors disabled:opacity-40"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right col: Access Code Generator */}
+            <div className="glass-card p-4 sm:p-6 space-y-5 min-w-0">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-accent" />
+                  Access Codes (CR / Promo)
+                </h3>
+                <p className="text-xs text-text-muted">
+                  Generate single-use or batch codes to unlock Student Passes instantly.
+                </p>
+              </div>
+
+              <form onSubmit={handleCreateAccessCode} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1">
+                    Custom Code (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newCodeInput}
+                    onChange={(e) => setNewCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Leave blank for random code"
+                    className="w-full px-3 py-2 rounded-xl bg-bg-dark border border-border text-xs font-mono uppercase text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Plan
+                    </label>
+                    <select
+                      value={newCodePlan}
+                      onChange={(e) => setNewCodePlan(e.target.value as "SEMESTER" | "LIFETIME")}
+                      className="w-full px-3 py-2 rounded-xl bg-bg-dark border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                    >
+                      <option value="SEMESTER">Semester (120d)</option>
+                      <option value="LIFETIME">Lifetime</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-text-secondary mb-1">
+                      Max Uses
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={newCodeMaxUses}
+                      onChange={(e) => setNewCodeMaxUses(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full px-3 py-2 rounded-xl bg-bg-dark border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-1">
+                    Note (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newCodeNote}
+                    onChange={(e) => setNewCodeNote(e.target.value)}
+                    placeholder="e.g. CSE Batch 52 CR"
+                    className="w-full px-3 py-2 rounded-xl bg-bg-dark border border-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isCreatingCode}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                >
+                  {isCreatingCode ? "Creating..." : "Generate Access Code"}
+                </button>
+              </form>
+
+              <div className="space-y-2 pt-3 border-t border-border max-h-72 overflow-y-auto">
+                {accessCodes.length === 0 ? (
+                  <p className="text-xs text-text-muted text-center py-3">No access codes yet.</p>
+                ) : (
+                  accessCodes.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-2.5 rounded-xl bg-bg-dark/60 border border-border/70 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-text-primary truncate">
+                            {c.code}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Copy ${c.code}`}
+                            onClick={() => {
+                              navigator.clipboard?.writeText(c.code).catch(() => {});
+                              setCopiedCodeId(c.id);
+                              window.setTimeout(() => setCopiedCodeId(null), 1500);
+                            }}
+                            className="p-1 rounded hover:bg-bg-card text-text-muted hover:text-accent"
+                          >
+                            {copiedCodeId === c.id ? (
+                              <Check className="w-3 h-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-text-muted">
+                          {c.planCode} · {c.usedCount}/{c.maxUses} used
+                          {c.note ? ` · ${c.note}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAccessCode(c.id, !c.isActive)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border flex-shrink-0 ${
+                          c.isActive
+                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "border-border bg-bg-card text-text-muted"
+                        }`}
+                      >
+                        {c.isActive ? "Active" : "Paused"}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </motion.div>
       )}

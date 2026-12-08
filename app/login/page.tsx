@@ -94,10 +94,13 @@ function LoginForm() {
       } else {
         const session = await getSession();
         const role = session?.user?.role;
+        const hasActivePass = session?.user?.hasActiveMembership ?? false;
         const destination =
           role === "DRIVER"
             ? getHomePathForRole("DRIVER")
-            : safeCallbackUrl || getHomePathForRole(role);
+            : role !== "ADMIN" && !hasActivePass
+              ? getHomePathForRole(role, false)
+              : safeCallbackUrl || getHomePathForRole(role, hasActivePass);
         router.push(destination);
         router.refresh();
       }
@@ -250,7 +253,7 @@ function LoginForm() {
             href="/register"
             className="text-accent hover:text-accent-glow font-medium transition-colors"
           >
-            Create one free
+            Get Student Pass
           </Link>
         </p>
       </motion.div>
