@@ -68,9 +68,9 @@ export function LandingClient() {
   const displayedTools = showAllTools ? PUBLIC_TOOLS : PUBLIC_TOOLS.slice(0, 8);
   const demoAtt = calculateAttendance(demoAttended, demoTotal, 75);
   const demoBill = calculateSeuTuition({
-    perCreditFee: 4500,
+    perCreditFee: 5500,
     totalCredits: 12,
-    labFee: 2000,
+    labFee: 5600,
     waiverPercent: demoWaiver,
     busFee: 0,
   });

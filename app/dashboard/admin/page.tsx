@@ -17,6 +17,7 @@ import {
   setStudentMembership,
   createAccessCode,
   toggleAccessCode,
+  syncOfficialSeuDirectory,
 } from "./actions";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
@@ -39,6 +40,7 @@ import {
   Copy,
   Check,
   Crown,
+  RefreshCw,
 } from "lucide-react";
 
 interface ModerationItem {
@@ -143,6 +145,8 @@ export default function AdminDashboardPage() {
   const [newCodeMaxUses, setNewCodeMaxUses] = useState(1);
   const [newCodeNote, setNewCodeNote] = useState("");
   const [isCreatingCode, setIsCreatingCode] = useState(false);
+  const [isSyncingSeu, setIsSyncingSeu] = useState(false);
+  const [seuSyncSummary, setSeuSyncSummary] = useState<string>("");
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   const [stats, setStats] = useState({
@@ -688,6 +692,27 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleSyncOfficialSeu = async () => {
+    if (isSyncingSeu) return;
+    setActionError("");
+    setSeuSyncSummary("");
+    setIsSyncingSeu(true);
+    try {
+      const res = await syncOfficialSeuDirectory();
+      if (res.success && res.data) {
+        setSeuSyncSummary(
+          `Synced ${res.data.facultyFetched} live faculty (${res.data.facultyAdded} added, ${res.data.facultyUpdated} updated) and ${res.data.coursesUpserted} curriculum courses, plus refreshed notices, calendar & tuition caches.`
+        );
+      } else {
+        setActionError(res.error || "Official SEU sync failed");
+      }
+    } catch {
+      setActionError("Network error while syncing official SEU data.");
+    } finally {
+      setIsSyncingSeu(false);
+    }
+  };
+
   const pendingCount = moderationItems.filter((i) => i.status === "pending").length;
   const pendingPaymentsCount = payments.filter((p) => p.status === "PENDING").length;
 
@@ -796,7 +821,35 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            <>
+              <div className="glass-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-emerald-500/25">
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                    Official seu.edu.bd Auto-Sync (Daily Cron + On-Demand)
+                  </h2>
+                  <p className="text-xs text-text-secondary">
+                    Automatically syncs live SEU faculty directories (rooms, initials, designations),
+                    all 1,200+ curriculum courses, notices, calendar, and tuition caches.
+                  </p>
+                  {seuSyncSummary && (
+                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 pt-0.5">
+                      ✓ {seuSyncSummary}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSyncOfficialSeu}
+                  disabled={isSyncingSeu}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50 flex-shrink-0 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSeu ? "animate-spin" : ""}`} />
+                  {isSyncingSeu ? "Syncing seu.edu.bd..." : "Sync Official SEU Now"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <div className="glass-card p-3.5 sm:p-5 space-y-2 min-w-0">
                 <div className="flex items-center justify-between gap-2 text-text-muted">
                   <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider min-w-0 leading-tight">
@@ -837,6 +890,7 @@ export default function AdminDashboardPage() {
                 <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.activeDrivers}</div>
               </div>
             </div>
+            </>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

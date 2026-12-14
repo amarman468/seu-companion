@@ -22,6 +22,8 @@ interface FacultyMember {
   name: string;
   designation: string;
   initials?: string | null;
+  room?: string | null;
+  email?: string | null;
   department: string;
   photoUrl?: string | null;
   avgTeachingQuality: number;
@@ -432,11 +434,18 @@ export default function FacultyPage() {
                         </span>
                       )}
                     </p>
-                    {member.department && (
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium mt-0.5">
-                        {member.department}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      {member.department && (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium">
+                          {member.department}
+                        </span>
+                      )}
+                      {member.room && (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-bg-dark/60 border border-border text-text-muted text-[10px] font-mono truncate max-w-[140px]">
+                          Room {member.room}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

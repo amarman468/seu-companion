@@ -1,17 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Wallet, AlertCircle, Info, Bus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Wallet, AlertCircle, Info, Bus, CheckCircle2, ExternalLink, Award } from "lucide-react";
 import { calculateSeuTuition } from "@/lib/academic-tools";
+import type { OfficialProgramTuition, OfficialSeuTuitionPayload } from "@/lib/seu-live-sync";
 
-const PRESETS = [
-  { label: "CSE / EEE / ICT (৳4,500/cr)", perCredit: 4500, lab: 2000 },
-  { label: "BBA / Economics (৳4,000/cr)", perCredit: 4000, lab: 0 },
-  { label: "Pharmacy / Arch (৳4,800/cr)", perCredit: 4800, lab: 3000 },
-  { label: "English / Law / Bangla (৳3,500/cr)", perCredit: 3500, lab: 0 },
-];
-
-const WAIVER_QUICK = [0, 10, 20, 25, 30, 50, 75, 100];
+const WAIVER_QUICK = [0, 10, 20, 25, 30, 40, 50, 75, 100];
 
 function formatBdt(amount: number): string {
   return `৳${new Intl.NumberFormat("en-US", {
@@ -20,13 +14,37 @@ function formatBdt(amount: number): string {
   }).format(amount)}`;
 }
 
-export function TuitionClient() {
-  const [perCreditFee, setPerCreditFee] = useState("4500");
+function formatBdtWhole(amount: number): string {
+  return `৳${new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 0,
+  }).format(amount)}`;
+}
+
+export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuitionPayload }) {
+  const defaultProgram = tuitionData.programs[0];
+  const [selectedProgramId, setSelectedProgramId] = useState<string>(defaultProgram?.id ?? "cse");
+  const [presetLevel, setPresetLevel] = useState<"Undergraduate" | "Graduate">("Undergraduate");
+  const [perCreditFee, setPerCreditFee] = useState(
+    String(defaultProgram?.perCreditFee ?? 5500)
+  );
   const [totalCredits, setTotalCredits] = useState("12");
-  const [labFee, setLabFee] = useState("2000");
+  const [labFee, setLabFee] = useState(String(defaultProgram?.suggestedSemesterLab ?? 5600));
   const [waiverPercent, setWaiverPercent] = useState("25");
   const [busEnabled, setBusEnabled] = useState(false);
   const [busFee, setBusFee] = useState("3600");
+
+  const visiblePresets = useMemo(
+    () => tuitionData.programs.filter((p) => p.level === presetLevel),
+    [tuitionData.programs, presetLevel]
+  );
+
+  const selectedProgram: OfficialProgramTuition | undefined = useMemo(
+    () => tuitionData.programs.find((p) => p.id === selectedProgramId),
+    [tuitionData.programs, selectedProgramId]
+  );
+
+  const isBiSemesterProgram = selectedProgramId === "phr" || selectedProgramId === "law";
+  const minCreditsForWaiver = isBiSemesterProgram ? 18 : 12;
 
   const breakdown = calculateSeuTuition({
     perCreditFee: parseFloat(perCreditFee) || 0,
@@ -38,38 +56,106 @@ export function TuitionClient() {
 
   const clampedWaiver = Math.max(0, Math.min(100, parseFloat(waiverPercent) || 0));
   const extraFees = Math.max(0, breakdown.grossTotal - breakdown.baseTuition);
+  const creditsNum = parseFloat(totalCredits) || 0;
+  const waiverCreditWarning = clampedWaiver > 0 && creditsNum > 0 && creditsNum < minCreditsForWaiver;
 
   const showSecond = breakdown.installments.second > 0 || breakdown.installments.third > 0;
   const showThird = breakdown.installments.third > 0;
 
+  const applyProgram = (prog: OfficialProgramTuition) => {
+    setSelectedProgramId(prog.id);
+    setPerCreditFee(String(prog.perCreditFee));
+    setLabFee(String(prog.suggestedSemesterLab));
+    if ((prog.id === "phr" || prog.id === "law") && creditsNum < 18) {
+      setTotalCredits("18");
+    } else if (prog.id !== "phr" && prog.id !== "law" && creditsNum === 18) {
+      setTotalCredits("12");
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      <div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-          <Wallet className="w-3.5 h-3.5" /> SEU Billing &amp; 40% / 30% / 30% Installments
-        </span>
-        <h1 className="text-2xl sm:text-4xl font-bold">Tuition &amp; Waiver Calculator</h1>
-        <p className="text-sm text-text-secondary mt-1">
-          Calculate semester tuition, waiver savings (applied to base tuition only), and your
-          3-installment payment schedule.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
+            <Wallet className="w-3.5 h-3.5" /> SEU Official Tuition &amp; 40% / 30% / 30% Installments
+          </span>
+          <h1 className="text-2xl sm:text-4xl font-bold">Tuition &amp; Waiver Calculator</h1>
+          <p className="text-sm text-text-secondary mt-1">
+            Official per-credit rates across all Southeast University programs, merit waiver
+            savings (applied to base tuition only), and 3-installment schedule.
+          </p>
+        </div>
+
+        <a
+          href={tuitionData.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-semibold self-start sm:self-auto whitespace-nowrap"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          {tuitionData.isLive ? "Live from seu.edu.bd" : "Verified Official Rates"}
+          <ExternalLink className="w-3 h-3" />
+        </a>
       </div>
 
-      {/* Program Quick Presets */}
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={() => {
-              setPerCreditFee(String(p.perCredit));
-              setLabFee(String(p.lab));
-            }}
-            className="px-3 py-1.5 rounded-xl border border-border bg-bg-card text-xs text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors"
-          >
-            {p.label}
-          </button>
-        ))}
+      {/* Program Quick Presets (Synced from seu.edu.bd/tuitions-fees) */}
+      <div className="glass-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+            Select Official SEU Program ({tuitionData.programs.length} Programs)
+          </p>
+          <div className="inline-flex rounded-lg border border-border bg-bg-dark/60 p-0.5 gap-0.5">
+            {(["Undergraduate", "Graduate"] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setPresetLevel(lvl)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  presetLevel === lvl
+                    ? "bg-amber-400 text-slate-950"
+                    : "text-text-muted hover:text-text-primary"
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {visiblePresets.map((p) => {
+            const active = selectedProgramId === p.id;
+            return (
+              <button
+                key={`${p.id}-${p.programName}`}
+                type="button"
+                onClick={() => applyProgram(p)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-amber-400 text-slate-950 border-amber-400 font-bold"
+                    : "border-border bg-bg-card text-text-secondary hover:text-text-primary hover:border-accent/40"
+                }`}
+              >
+                {p.shortLabel}{" "}
+                <span className={active ? "opacity-80" : "text-text-muted"}>
+                  ({formatBdtWhole(p.perCreditFee)}/cr)
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedProgram && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-border/60 text-[11px] text-text-muted">
+            <span className="font-semibold text-text-primary">{selectedProgram.programName}</span>
+            <span>Total Credits: {selectedProgram.totalCredits}</span>
+            <span>Degree Approx. Total: {formatBdtWhole(selectedProgram.approxTotalCost)}</span>
+            {selectedProgram.labFee > 0 && (
+              <span>Total Lab Fee: {formatBdtWhole(selectedProgram.labFee)}</span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
@@ -99,7 +185,9 @@ export function TuitionClient() {
               />
             </label>
             <label className="block">
-              <span className="text-xs text-text-muted">Lab / Semester Fee (BDT ৳, not waived)</span>
+              <span className="text-xs text-text-muted">
+                Lab / Activity Fee (BDT ৳, not waived)
+              </span>
               <input
                 type="number"
                 min="0"
@@ -139,17 +227,19 @@ export function TuitionClient() {
               </button>
             ))}
           </div>
-          {waiverPercent.trim() !== "" && (Number(waiverPercent) < 0 || Number(waiverPercent) > 100) && (
-            <p className="text-[11px] text-warning">
-              Waiver percentage is clamped between 0% and 100% (using {clampedWaiver}%).
-            </p>
-          )}
+          {waiverPercent.trim() !== "" &&
+            (Number(waiverPercent) < 0 || Number(waiverPercent) > 100) && (
+              <p className="text-[11px] text-warning">
+                Waiver percentage is clamped between 0% and 100% (using {clampedWaiver}%).
+              </p>
+            )}
 
           {/* Bus Fee Toggle */}
           <div className="p-3.5 rounded-xl bg-bg-dark/50 border border-border space-y-2.5">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <span className="flex items-center gap-2 text-xs font-medium text-text-primary min-w-0">
-                <Bus className="w-4 h-4 text-accent flex-shrink-0" /> Include Semester Bus Transport Fee
+                <Bus className="w-4 h-4 text-accent flex-shrink-0" /> Include Semester Bus Transport
+                Fee
               </span>
               <input
                 type="checkbox"
@@ -174,13 +264,15 @@ export function TuitionClient() {
             )}
           </div>
 
-          {!breakdown.waiverEligible && (
+          {waiverCreditWarning && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-warning/10 border border-warning/30 text-xs text-warning">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>
-                <strong>SEU Waiver Policy Reminder:</strong> Most SEU merit waivers require taking
-                at least <strong>12 credits</strong> per semester to stay active. The estimate on
-                the right shows the hypothetical total if the waiver applies.
+                <strong>SEU Waiver Policy Reminder:</strong>{" "}
+                {isBiSemesterProgram
+                  ? "B.Pharm & LL.B. merit waivers require at least 18 credits per bi-semester."
+                  : "Trimester merit waivers require at least 12 credits per semester."}{" "}
+                The summary on the right shows the estimate assuming the waiver applies.
               </span>
             </div>
           )}
@@ -198,15 +290,21 @@ export function TuitionClient() {
             <div className="space-y-1.5 pt-2 border-t border-border text-xs tabular-nums">
               <div className="flex justify-between gap-2 text-text-secondary">
                 <span>Base Tuition</span>
-                <span className="font-mono flex-shrink-0 whitespace-nowrap">{formatBdt(breakdown.baseTuition)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">
+                  {formatBdt(breakdown.baseTuition)}
+                </span>
               </div>
               <div className="flex justify-between gap-2 text-success">
                 <span>Waiver Savings ({clampedWaiver}%)</span>
-                <span className="font-mono flex-shrink-0 whitespace-nowrap">-{formatBdt(breakdown.waiverDiscount)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">
+                  -{formatBdt(breakdown.waiverDiscount)}
+                </span>
               </div>
               <div className="flex justify-between gap-2 text-text-secondary">
                 <span>Lab &amp; Extra Fees</span>
-                <span className="font-mono flex-shrink-0 whitespace-nowrap">{formatBdt(extraFees)}</span>
+                <span className="font-mono flex-shrink-0 whitespace-nowrap">
+                  {formatBdt(extraFees)}
+                </span>
               </div>
             </div>
           </div>
@@ -254,6 +352,86 @@ export function TuitionClient() {
               waivers—so waivers reduce your later installments first.
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Official SEU Scholarship & Admission Fee Reference (Auto-Synced) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 glass-card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-text-primary flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-accent" />
+              Official SEU Merit &amp; Admission Waiver Slabs
+            </h2>
+            <a
+              href={tuitionData.waiverSourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+            >
+              View on seu.edu.bd <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          <p className="text-xs text-text-muted">
+            Click any waiver slab below to test it immediately in the calculator above.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {tuitionData.waiverSlabs.slice(0, 10).map((slab, idx) => {
+              const pctMatch = slab.waiver.match(/\d+/);
+              const pctVal = pctMatch ? pctMatch[0] : null;
+              return (
+                <button
+                  key={`${slab.group}-${slab.criteria}-${idx}`}
+                  type="button"
+                  onClick={() => pctVal && setWaiverPercent(pctVal)}
+                  className="text-left p-3 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/50 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                      {slab.group}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-mono font-bold">
+                      {slab.waiver}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-text-primary mt-1">{slab.criteria}</p>
+                  <p className="text-[11px] text-text-muted mt-0.5 line-clamp-2">
+                    {slab.requirement}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="glass-card p-5 space-y-3">
+          <h2 className="text-sm font-bold text-text-primary">One-Time Admission Fees</h2>
+          <div className="space-y-2">
+            {tuitionData.admissionFees.map((fee) => (
+              <div
+                key={fee.label}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bg-dark/50 border border-border text-xs"
+              >
+                <span className="text-text-secondary">{fee.label}</span>
+                <span className="font-mono font-bold text-text-primary whitespace-nowrap">
+                  {formatBdtWhole(fee.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-text-muted leading-relaxed">
+            Tuition rates, lab fees, and scholarship rules are automatically synced from{" "}
+            <a
+              href={tuitionData.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
+              seu.edu.bd/tuitions-fees
+            </a>
+            . Batch-specific legacy rates may differ slightly — edit any input manually to match
+            your UMS billing ledger.
+          </p>
         </div>
       </div>
     </div>

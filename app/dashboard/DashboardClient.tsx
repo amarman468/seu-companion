@@ -17,8 +17,11 @@ import {
   CalendarDays,
   CalendarCheck,
   FileUser,
+  ExternalLink,
+  CheckCircle2,
 } from "lucide-react";
 import Link from "next/link";
+import type { OfficialSeuNotice } from "@/lib/seu-live-sync";
 
 const quickActions = [
   {
@@ -114,7 +117,15 @@ function formatRoom(room: string): string {
   return /^room\s+/i.test(cleaned) ? cleaned : `Room ${cleaned}`;
 }
 
-export default function DashboardClient({ stats }: { stats: DashboardStats }) {
+export default function DashboardClient({
+  stats,
+  officialNotices = [],
+  noticesLive = false,
+}: {
+  stats: DashboardStats;
+  officialNotices?: OfficialSeuNotice[];
+  noticesLive?: boolean;
+}) {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Welcome Header */}
@@ -343,6 +354,63 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
           )}
         </div>
       </div>
+
+      {/* Live Official SEU Notices */}
+      {officialNotices.length > 0 && (
+        <div className="glass-card p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bell className="w-4 h-4 text-accent flex-shrink-0" />
+              <h2 className="text-sm font-semibold text-text-primary truncate">
+                Latest Official SEU Notices
+              </h2>
+              {noticesLive && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3" /> Live seu.edu.bd
+                </span>
+              )}
+            </div>
+            <Link
+              href="/dashboard/events"
+              className="text-xs text-accent font-medium hover:underline flex-shrink-0 whitespace-nowrap"
+            >
+              All Notices →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {officialNotices.map((notice) => (
+              <a
+                key={notice.id}
+                href={notice.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start justify-between gap-2.5 p-3 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors group min-w-0"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span
+                      className={`text-[10px] font-bold uppercase ${
+                        notice.category === "Notice"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-blue-600 dark:text-blue-400"
+                      }`}
+                    >
+                      {notice.category}
+                    </span>
+                    <span className="text-[10px] font-mono text-text-muted">
+                      · {notice.publishedAt.slice(0, 10)}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-text-primary group-hover:text-accent transition-colors line-clamp-2">
+                    {notice.title}
+                  </p>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-text-muted group-hover:text-accent flex-shrink-0 mt-0.5" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

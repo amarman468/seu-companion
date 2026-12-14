@@ -1,14 +1,21 @@
 import { buildToolMetadata } from "@/lib/seo";
 import { ToolStructuredData } from "@/components/ToolStructuredData";
+import { getOfficialSeuCalendar, getOfficialSeuNotices } from "@/lib/seu-live-sync";
 import { SeuHubClient } from "./SeuHubClient";
 
 export const metadata = buildToolMetadata("seu-hub");
+export const revalidate = 3600;
 
-export default function SeuHubPage() {
+export default async function SeuHubPage() {
+  const [noticesData, calendarData] = await Promise.all([
+    getOfficialSeuNotices(),
+    getOfficialSeuCalendar(),
+  ]);
+
   return (
     <>
       <ToolStructuredData slug="seu-hub" />
-      <SeuHubClient />
+      <SeuHubClient noticesData={noticesData} calendarData={calendarData} />
     </>
   );
 }

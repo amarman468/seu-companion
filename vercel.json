@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/sync-seu",
+      "schedule": "0 21 * * *"
+    }
+  ]
+}

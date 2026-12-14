@@ -27,6 +27,8 @@ const getCachedFacultyDirectory = unstable_cache(
       name: f.name,
       designation: f.designation || "Faculty Member",
       initials: f.initials,
+      room: f.room,
+      email: f.email,
       department: f.departments.map((d) => d.code).join(", ") || "General",
       photoUrl: f.photoUrl,
       avgTeachingQuality: f.avgTeachingQuality,
@@ -36,7 +38,7 @@ const getCachedFacultyDirectory = unstable_cache(
       totalReviews: f.totalReviews,
     }));
   },
-  ["faculty-directory-v1"],
+  ["faculty-directory-v2"],
   { tags: [CACHE_TAGS.faculty], revalidate: 300 }
 );
 

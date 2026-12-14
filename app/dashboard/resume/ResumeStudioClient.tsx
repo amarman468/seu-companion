@@ -62,6 +62,7 @@ type SyncState = "idle" | "dirty" | "saving" | "saved" | "error";
 
 const DEGREE_BY_DEPT: Record<string, string> = {
   CSE: "B.Sc. in Computer Science & Engineering",
+  SWE: "B.Sc. in Software Engineering",
   EEE: "B.Sc. in Electrical & Electronic Engineering",
   TEX: "B.Sc. in Textile Engineering",
   ARC: "Bachelor of Architecture (B.Arch)",

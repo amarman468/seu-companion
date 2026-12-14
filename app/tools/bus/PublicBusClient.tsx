@@ -24,7 +24,20 @@ const LiveRouteMap = dynamic(() => import("@/components/Map"), {
   ),
 });
 
-export function PublicBusClient() {
+export interface PublicBusMarker {
+  id: string;
+  routeId: string;
+  routeName: string;
+  latitude: number;
+  longitude: number;
+  speed: number | null;
+}
+
+export function PublicBusClient({
+  initialLiveBuses = [],
+}: {
+  initialLiveBuses?: PublicBusMarker[];
+}) {
   const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
   const [stopQuery, setStopQuery] = useState("");
 
@@ -60,8 +73,16 @@ export function PublicBusClient() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-            <Bus className="w-3.5 h-3.5" /> 8 Dhaka Shuttle Corridors · Zero Login Required
+          <span className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-accent mb-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Bus className="w-3.5 h-3.5" /> 8 Dhaka Shuttle Corridors · Zero Login Required
+            </span>
+            {initialLiveBuses.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
+                <Radio className="w-3 h-3 animate-pulse" />
+                {initialLiveBuses.length} Bus{initialLiveBuses.length > 1 ? "es" : ""} Live Now
+              </span>
+            )}
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Shuttle Bus Routes &amp; Map</h1>
           <p className="text-sm text-text-secondary mt-1 max-w-2xl">
@@ -164,7 +185,7 @@ export function PublicBusClient() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 min-w-0 space-y-3">
           <LiveRouteMap
-            locations={[]}
+            locations={initialLiveBuses}
             routePolyline={{
               id: activeRoute.id,
               color: activeRoute.color,

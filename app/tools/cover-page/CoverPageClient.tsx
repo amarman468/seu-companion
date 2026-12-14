@@ -84,7 +84,13 @@ const TEMPLATES: Array<{ key: CoverTemplateKey; label: string }> = [
   { key: "lab", label: "Lab Report" },
 ];
 
-export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOption[] }) {
+export function CoverPageClient({
+  facultyOptions,
+  defaultSemester = "Spring 2026",
+}: {
+  facultyOptions: FacultyOption[];
+  defaultSemester?: string;
+}) {
   const [template, setTemplate] = useState<CoverTemplateKey>("classic");
   const [data, setData] = useState<CoverData>({
     taskType: "Assignment",
@@ -95,7 +101,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
     facultyName: "",
     program: "B.Sc in CSE",
     department: "Computer Science & Engineering",
-    semester: "Fall 2026",
+    semester: defaultSemester,
     submissionDate: "",
     studentName: "",
     studentCode: "",
@@ -288,8 +294,8 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
       <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-            <FileSpreadsheet className="w-3.5 h-3.5" /> 100% Free Direct Vector A4 PDF · 318 SEU
-            Faculty Autofill
+            <FileSpreadsheet className="w-3.5 h-3.5" /> 100% Free Direct Vector A4 PDF ·{" "}
+            {facultyOptions.length} SEU Faculty Autofill
           </span>
           <h1 className="text-2xl sm:text-4xl font-bold">SEU Cover Page Generator</h1>
           <p className="text-sm text-text-secondary mt-1 max-w-xl">
@@ -362,7 +368,7 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
                 type="text"
                 value={data.semester}
                 onChange={(e) => setData((p) => ({ ...p, semester: e.target.value }))}
-                placeholder="e.g. Fall 2026"
+                placeholder={`e.g. ${defaultSemester}`}
                 className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               />
             </label>
@@ -402,7 +408,9 @@ export function CoverPageClient({ facultyOptions }: { facultyOptions: FacultyOpt
 
           <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 items-end">
             <label className="min-[420px]:col-span-2 block min-w-0">
-              <span className="text-xs text-text-muted">Faculty Name (318 SEU autofill)</span>
+              <span className="text-xs text-text-muted">
+                Faculty Name ({facultyOptions.length} SEU autofill)
+              </span>
               <input
                 type="text"
                 list="seu-faculty-list"

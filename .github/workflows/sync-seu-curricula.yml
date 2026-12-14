@@ -1,0 +1,44 @@
+name: Weekly SEU Curricula Auto-Sync
+
+on:
+  schedule:
+    # Runs every Sunday at 03:00 AM Bangladesh Standard Time (21:00 UTC Saturday)
+    - cron: "0 21 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-curricula:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync official seu.edu.bd curricula
+        run: node scripts/sync-seu-curricula.mjs
+
+      - name: Verify curriculum dataset tests
+        run: npx vitest run __tests__/curriculum-data.test.ts
+
+      - name: Commit and push updates if changed
+        run: |
+          if git diff --quiet records/seu-programs-curriculum.json; then
+            echo "No official SEU curriculum changes detected."
+            exit 0
+          fi
+          git config user.name "seu-companion-bot"
+          git config user.email "bot@seu-companion.vercel.app"
+          git add records/seu-programs-curriculum.json
+          git commit -m "chore(sync): auto-update official seu.edu.bd curricula"
+          git push

@@ -1032,3 +1032,28 @@ export async function toggleAccessCode(codeId: string, isActive: boolean) {
     return { success: false, error: "Failed to update access code" };
   }
 }
+
+export async function syncOfficialSeuDirectory() {
+  const authCheck = await verifyAdmin();
+  if (!authCheck.authorized) {
+    return { success: false, error: authCheck.error };
+  }
+
+  try {
+    const { runFullSeuDirectorySync } = await import("@/lib/seu-directory-sync");
+    const result = await runFullSeuDirectorySync();
+    revalidatePath("/dashboard/faculty");
+    revalidatePath("/tools/cover-page");
+    revalidatePath("/tools/seu-hub");
+    revalidatePath("/tools/tuition");
+    revalidatePath("/dashboard/events");
+    revalidatePath("/dashboard/admin");
+    return { success: true, data: result };
+  } catch (err) {
+    console.error("Failed to sync official SEU data:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to sync official SEU data",
+    };
+  }
+}
