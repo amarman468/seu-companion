@@ -368,16 +368,34 @@ model Faculty {
   overallRating      Float   @default(0)
   totalReviews       Int     @default(0)
 
-  departments Department[]
-  reviews     FacultyReview[]
+  departments    Department[]
+  reviews        FacultyReview[]
+  courseMappings CourseFacultyMapping[]
 
   @@index([overallRating])
+}
+
+model CourseFacultyMapping {
+  id             String   @id @default(cuid())
+  courseCode     String
+  facultyId      String
+  programId      String?
+  reportCount    Int      @default(1)
+  lastReportedAt DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@unique([courseCode, facultyId])
+  @@index([courseCode, reportCount])
+  @@index([facultyId])
 }
 
 model FacultyReview {
   id              String   @id @default(cuid())
   facultyId       String
   userId          String
+  courseCode      String?
   teachingQuality Int // 1-5
   gradingFairness Int // 1-5
   helpfulness     Int // 1-5
@@ -394,6 +412,7 @@ model FacultyReview {
   @@unique([facultyId, userId])
   @@index([userId])
   @@index([facultyId, isApproved])
+  @@index([courseCode])
   @@index([isApproved, createdAt])
   @@index([isFlagged])
 }

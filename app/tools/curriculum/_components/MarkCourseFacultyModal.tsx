@@ -1,0 +1,742 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  X,
+  Search,
+  UserCheck,
+  UserPlus,
+  Star,
+  Lock,
+  Sparkles,
+  CheckCircle2,
+  Loader2,
+  Crown,
+} from "lucide-react";
+import { toast } from "sonner";
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import type { ProgramCourse } from "@/lib/curriculum-data";
+import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
+import {
+  addCustomVisitingFacultyAction,
+  reportBulkCourseFacultyAction,
+  reportCourseFacultyAction,
+  submitCourseFacultyReviewAction,
+} from "../actions";
+
+export interface CompletedFacultyRecord {
+  facultyId: string | null; // null when "Visiting / Not Listed"
+  facultyName: string;
+  facultyInitials?: string | null;
+}
+
+const VISITING_SENTINEL = "__VISITING_UNLISTED__";
+
+function MiniStarPicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs text-text-secondary">{label}</span>
+      <div className="flex items-center gap-0.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(n)}
+            aria-label={`${label} ${n} out of 5`}
+            className="p-0.5 transition-transform hover:scale-110"
+          >
+            <Star
+              className={`w-4 h-4 ${
+                n <= value ? "fill-amber-400 text-amber-400" : "text-text-muted/40"
+              }`}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function sortFacultyForDept(
+  facultyList: PublicFacultyOption[],
+  deptCode: string
+): PublicFacultyOption[] {
+  const cleanDept = deptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  return [...facultyList].sort((a, b) => {
+    const aMatch = a.departments.includes(cleanDept) ? 1 : 0;
+    const bMatch = b.departments.includes(cleanDept) ? 1 : 0;
+    if (aMatch !== bMatch) return bMatch - aMatch;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+// ─── Single-Course "Mark Completed" + Inline Review Modal ────────────────────
+
+export function MarkCourseFacultyModal({
+  course,
+  courseKey,
+  programId,
+  programDeptCode,
+  facultyOptions,
+  viewerAccess,
+  onFacultyCreated,
+  onCompleted,
+  onClose,
+}: {
+  course: ProgramCourse;
+  courseKey: string;
+  programId: string;
+  programDeptCode: string;
+  facultyOptions: PublicFacultyOption[];
+  viewerAccess: ViewerAccessLevel;
+  onFacultyCreated: (fac: PublicFacultyOption) => void;
+  onCompleted: (key: string, record: CompletedFacultyRecord) => void;
+  onClose: () => void;
+}) {
+  const cleanDept = programDeptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
+
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Add Visiting / Missing Faculty state (Active Pass only)
+  const [showAddCustom, setShowAddCustom] = useState(false);
+  const [customName, setCustomName] = useState("");
+  const [customInitials, setCustomInitials] = useState("");
+  const [customDept, setCustomDept] = useState(defaultDept);
+  const [customDesignation, setCustomDesignation] = useState("Visiting / Adjunct Faculty");
+  const [addingCustom, setAddingCustom] = useState(false);
+
+  // Inline Paid Review state (Active Pass only)
+  const [wantReview, setWantReview] = useState(false);
+  const [teachingQuality, setTeachingQuality] = useState(4);
+  const [gradingFairness, setGradingFairness] = useState(4);
+  const [helpfulness, setHelpfulness] = useState(4);
+  const [reviewText, setReviewText] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const orderedFaculty = useMemo(
+    () => sortFacultyForDept(facultyOptions, cleanDept),
+    [facultyOptions, cleanDept]
+  );
+
+  const filteredFaculty = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orderedFaculty.slice(0, 40);
+    return orderedFaculty
+      .filter(
+        (f) =>
+          f.name.toLowerCase().includes(q) ||
+          (f.initials && f.initials.toLowerCase().includes(q)) ||
+          f.departments.some((d) => d.toLowerCase().includes(q))
+      )
+      .slice(0, 40);
+  }, [orderedFaculty, query]);
+
+  const selectedFaculty = useMemo(
+    () => facultyOptions.find((f) => f.id === selectedId) ?? null,
+    [facultyOptions, selectedId]
+  );
+
+  const handleAddCustomFaculty = async () => {
+    setErrorMsg("");
+    if (customName.trim().length < 3) {
+      setErrorMsg("Enter the visiting faculty's full name (at least 3 characters).");
+      return;
+    }
+    setAddingCustom(true);
+    try {
+      const res = await addCustomVisitingFacultyAction({
+        name: customName.trim(),
+        initials: customInitials.trim() || undefined,
+        departmentCode: customDept,
+        designation: customDesignation.trim() || "Visiting / Adjunct Faculty",
+        courseCode: course.code,
+        programId,
+      });
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      onFacultyCreated(res.faculty);
+      setSelectedId(res.faculty.id);
+      setShowAddCustom(false);
+      setCustomName("");
+      setCustomInitials("");
+      toast.success(
+        res.alreadyExisted
+          ? `Matched existing faculty: ${res.faculty.name}`
+          : `Added ${res.faculty.name} to SEU Faculty Directory!`
+      );
+    } catch {
+      setErrorMsg("Network error while adding faculty.");
+    } finally {
+      setAddingCustom(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    setErrorMsg("");
+    if (!selectedId) {
+      setErrorMsg("Please select which faculty you completed this course under.");
+      return;
+    }
+
+    if (selectedId === VISITING_SENTINEL) {
+      onCompleted(courseKey, {
+        facultyId: null,
+        facultyName: "Visiting / Unlisted Faculty",
+        facultyInitials: null,
+      });
+      toast.success(`Marked ${course.code} as completed`);
+      onClose();
+      return;
+    }
+
+    if (!selectedFaculty) {
+      setErrorMsg("Please select a valid faculty from the list.");
+      return;
+    }
+
+    if (viewerAccess === "active" && wantReview && reviewText.trim().length < 20) {
+      setErrorMsg("Please write at least 20 characters for your faculty review (or uncheck review).");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (viewerAccess === "active" && wantReview) {
+        const revRes = await submitCourseFacultyReviewAction({
+          facultyId: selectedFaculty.id,
+          courseCode: course.code,
+          programId,
+          teachingQuality,
+          gradingFairness,
+          helpfulness,
+          reviewText: reviewText.trim(),
+        });
+        if (!revRes.ok) {
+          setErrorMsg(revRes.error);
+          return;
+        }
+        toast.success(`Marked ${course.code} done & published your review for ${selectedFaculty.name}!`);
+      } else {
+        const repRes = await reportCourseFacultyAction({
+          courseCode: course.code,
+          facultyId: selectedFaculty.id,
+          programId,
+        });
+        if (!repRes.ok) {
+          setErrorMsg(repRes.error);
+          return;
+        }
+        toast.success(`Marked ${course.code} done under ${selectedFaculty.name} — added to Course Catalog!`);
+      }
+
+      onCompleted(courseKey, {
+        facultyId: selectedFaculty.id,
+        facultyName: selectedFaculty.name,
+        facultyInitials: selectedFaculty.initials,
+      });
+      onClose();
+    } catch {
+      setErrorMsg("Network error while saving. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/65 backdrop-blur-sm modal-safe"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Mark ${course.code} completed`}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
+              <UserCheck className="w-3.5 h-3.5" /> Mark Course Completed
+            </span>
+            <h3 className="text-base sm:text-lg font-bold text-text-primary mt-0.5 break-words">
+              {course.code} · {course.title}
+            </h3>
+            <p className="text-xs text-text-muted mt-0.5">
+              Which faculty did you complete this course under? Helps SEU students see who teaches
+              each course in the Course Catalog.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Faculty Search & List */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-text-primary">
+                Select Faculty <span className="text-danger">*</span>
+              </label>
+              {viewerAccess === "active" && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddCustom((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {showAddCustom ? "Cancel New Faculty" : "+ Add Visiting / Missing Faculty"}
+                </button>
+              )}
+            </div>
+
+            {showAddCustom && viewerAccess === "active" && (
+              <div className="p-3.5 rounded-xl bg-accent/5 border border-accent/30 space-y-2.5">
+                <p className="text-xs font-semibold text-text-primary">
+                  Add Visiting / New SEU Faculty to Directory
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="Full Name (e.g. Dr. Jane Doe) *"
+                    className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  />
+                  <input
+                    type="text"
+                    value={customInitials}
+                    onChange={(e) => setCustomInitials(e.target.value.toUpperCase().slice(0, 8))}
+                    placeholder="Initials (optional, e.g. JD)"
+                    className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                  />
+                  <select
+                    value={customDept}
+                    onChange={(e) => setCustomDept(e.target.value)}
+                    className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  >
+                    {SEU_DEPARTMENTS.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.code} — {d.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={customDesignation}
+                    onChange={(e) => setCustomDesignation(e.target.value)}
+                    placeholder="Designation (e.g. Visiting Lecturer)"
+                    className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={addingCustom}
+                  onClick={handleAddCustomFaculty}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                >
+                  {addingCustom ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <UserPlus className="w-3.5 h-3.5" />
+                  )}
+                  {addingCustom ? "Saving..." : "Add & Select Faculty"}
+                </button>
+              </div>
+            )}
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Search ${cleanDept} or any SEU faculty by name / initials...`}
+                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-border bg-bg-dark/40 divide-y divide-border/50">
+              {filteredFaculty.map((f) => {
+                const isSelected = selectedId === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setSelectedId(f.id)}
+                    className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                      isSelected ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-text-primary truncate">
+                        {f.name}
+                        {f.initials && (
+                          <span className="ml-1.5 font-mono text-[11px] text-accent">
+                            ({f.initials})
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-text-muted truncate">
+                        {f.designation}
+                        {f.departments.length > 0 ? ` · ${f.departments.join(", ")}` : ""}
+                      </p>
+                    </div>
+                    {isSelected && <CheckCircle2 className="w-4 h-4 text-accent flex-shrink-0" />}
+                  </button>
+                );
+              })}
+
+              {/* Fallback Visiting / Not Listed option */}
+              <button
+                type="button"
+                onClick={() => setSelectedId(VISITING_SENTINEL)}
+                className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                  selectedId === VISITING_SENTINEL ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-text-secondary">
+                    Visiting / Adjunct Faculty (Not Listed)
+                  </p>
+                  <p className="text-[11px] text-text-muted">
+                    {viewerAccess === "active"
+                      ? "Or click '+ Add Visiting / Missing Faculty' above to add & review them"
+                      : "Marks locally without adding an unverified teacher name"}
+                  </p>
+                </div>
+                {selectedId === VISITING_SENTINEL && (
+                  <CheckCircle2 className="w-4 h-4 text-accent flex-shrink-0" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Step 2: Optional Inline Review (Paid Student Pass Feature) */}
+          {viewerAccess === "active" ? (
+            selectedFaculty && (
+              <div className="p-3.5 rounded-xl bg-bg-dark/50 border border-border space-y-3">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    Also rate &amp; review {selectedFaculty.name}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={wantReview}
+                    onChange={(e) => setWantReview(e.target.checked)}
+                    className="w-4 h-4 accent-amber-500"
+                  />
+                </label>
+
+                {wantReview && (
+                  <div className="space-y-2.5 pt-2 border-t border-border/60">
+                    <MiniStarPicker
+                      label="Teaching Quality"
+                      value={teachingQuality}
+                      onChange={setTeachingQuality}
+                    />
+                    <MiniStarPicker
+                      label="Grading Fairness"
+                      value={gradingFairness}
+                      onChange={setGradingFairness}
+                    />
+                    <MiniStarPicker
+                      label="Helpfulness"
+                      value={helpfulness}
+                      onChange={setHelpfulness}
+                    />
+                    <textarea
+                      value={reviewText}
+                      onChange={(e) => setReviewText(e.target.value)}
+                      rows={3}
+                      placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
+                      className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none"
+                    />
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/10 to-primary/10 border border-amber-500/30 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-text-primary">
+                <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                Rate Faculty, Add Visiting Teachers &amp; Unlock Per-Course Reviews
+              </div>
+              <p className="text-[11px] text-text-secondary leading-relaxed">
+                Marking courses is 100% free! Upgrade to the{" "}
+                <strong className="text-text-primary">SEU Student Pass</strong> to review teachers
+                inline, add unlisted visiting faculty, and read all faculty ratings for every course
+                in the Course Catalog.
+              </p>
+              <Link
+                href={viewerAccess === "unpaid" ? "/activate" : "/register"}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold hover:opacity-95"
+              >
+                <Crown className="w-3 h-3" />
+                {viewerAccess === "unpaid" ? "Activate Student Pass" : "Sign Up & Unlock Pass"}
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 sm:p-5 border-t border-border/60 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!selectedId || submitting}
+            onClick={handleConfirm}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-40"
+          >
+            {submitting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            )}
+            {submitting
+              ? "Saving..."
+              : viewerAccess === "active" && wantReview && selectedFaculty
+                ? "Mark Completed & Submit Review"
+                : "Mark Completed"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Bulk Semester "Mark All" Modal ──────────────────────────────────────────
+
+export function MarkSemesterFacultyModal({
+  semesterNumber,
+  courses,
+  programId,
+  programDeptCode,
+  facultyOptions,
+  onCompletedBulk,
+  onClose,
+}: {
+  semesterNumber: number;
+  courses: Array<{ key: string; course: ProgramCourse }>;
+  programId: string;
+  programDeptCode: string;
+  facultyOptions: PublicFacultyOption[];
+  onCompletedBulk: (entries: Array<{ key: string; record: CompletedFacultyRecord }>) => void;
+  onClose: () => void;
+}) {
+  const cleanDept = programDeptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const { deptFaculty, otherFaculty } = useMemo(() => {
+    const dept: PublicFacultyOption[] = [];
+    const other: PublicFacultyOption[] = [];
+    for (const f of facultyOptions) {
+      if (f.departments.includes(cleanDept)) dept.push(f);
+      else other.push(f);
+    }
+    dept.sort((a, b) => a.name.localeCompare(b.name));
+    other.sort((a, b) => a.name.localeCompare(b.name));
+    return { deptFaculty: dept, otherFaculty: other };
+  }, [facultyOptions, cleanDept]);
+
+  const allSelected = courses.every((c) => Boolean(selections[c.key]));
+
+  const handleConfirmAll = async () => {
+    setErrorMsg("");
+    if (!allSelected) {
+      setErrorMsg("Please select a faculty (or Visiting / Not Listed) for each course.");
+      return;
+    }
+
+    const facultyById = new Map(facultyOptions.map((f) => [f.id, f]));
+    const dbReports: Array<{ courseCode: string; facultyId: string; programId: string }> = [];
+    const completedEntries: Array<{ key: string; record: CompletedFacultyRecord }> = [];
+
+    for (const item of courses) {
+      const sel = selections[item.key];
+      if (sel === VISITING_SENTINEL) {
+        completedEntries.push({
+          key: item.key,
+          record: { facultyId: null, facultyName: "Visiting / Unlisted Faculty", facultyInitials: null },
+        });
+      } else {
+        const fac = facultyById.get(sel);
+        if (fac) {
+          dbReports.push({ courseCode: item.course.code, facultyId: fac.id, programId });
+          completedEntries.push({
+            key: item.key,
+            record: { facultyId: fac.id, facultyName: fac.name, facultyInitials: fac.initials },
+          });
+        }
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      if (dbReports.length > 0) {
+        const res = await reportBulkCourseFacultyAction(dbReports);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          return;
+        }
+      }
+      onCompletedBulk(completedEntries);
+      toast.success(`Marked Semester ${semesterNumber} completed & updated Course Catalog!`);
+      onClose();
+    } catch {
+      setErrorMsg("Network error while saving semester faculty list.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/65 backdrop-blur-sm modal-safe"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Mark Semester ${semesterNumber} completed`}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
+      >
+        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
+              <UserCheck className="w-3.5 h-3.5" /> Complete Semester {semesterNumber}
+            </span>
+            <h3 className="text-base sm:text-lg font-bold text-text-primary mt-0.5">
+              Select Faculty for {courses.length} Course{courses.length > 1 ? "s" : ""}
+            </h3>
+            <p className="text-xs text-text-muted mt-0.5">
+              Pick the faculty you took each course under to build SEU&apos;s crowdsourced Course
+              Catalog.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs">
+              {errorMsg}
+            </div>
+          )}
+
+          {courses.map(({ key, course }) => (
+            <div
+              key={key}
+              className="p-3 rounded-xl bg-bg-dark/50 border border-border space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono font-bold text-accent">{course.code}</span>
+                <span className="text-[11px] font-mono text-text-muted">{course.credits} Cr</span>
+              </div>
+              <p className="text-xs font-semibold text-text-primary">{course.title}</p>
+              <select
+                value={selections[key] || ""}
+                onChange={(e) => setSelections((prev) => ({ ...prev, [key]: e.target.value }))}
+                className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              >
+                <option value="">-- Select faculty for {course.code} --</option>
+                <option value={VISITING_SENTINEL}>Visiting / Adjunct Faculty (Not Listed)</option>
+                {deptFaculty.length > 0 && (
+                  <optgroup label={`${cleanDept} Faculty (${deptFaculty.length})`}>
+                    {deptFaculty.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                        {f.initials ? ` (${f.initials})` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {otherFaculty.length > 0 && (
+                  <optgroup label={`Other SEU Departments (${otherFaculty.length})`}>
+                    {otherFaculty.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                        {f.initials ? ` (${f.initials})` : ""} — {f.departments.join(", ")}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-4 sm:p-5 border-t border-border/60 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!allSelected || submitting}
+            onClick={handleConfirmAll}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-40"
+          >
+            {submitting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            )}
+            {submitting ? "Saving..." : `Confirm Semester ${semesterNumber}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

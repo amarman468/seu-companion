@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Award,
   Zap,
+  UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -28,9 +29,16 @@ import {
   type ProgramCourse,
   type SeuProgramCurriculum,
 } from "@/lib/curriculum-data";
+import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
+import {
+  MarkCourseFacultyModal,
+  MarkSemesterFacultyModal,
+  type CompletedFacultyRecord,
+} from "./_components/MarkCourseFacultyModal";
 
 const LEGACY_CSE_STORAGE_KEY = "seu_cse_curriculum_done_v1";
 const STORAGE_PREFIX = "seu_curriculum_done_v2:";
+const FACULTY_STORAGE_PREFIX = "seu_curriculum_faculty_v1:";
 
 function getSemestersPerYear(program: SeuProgramCurriculum): number {
   if (program.level === "Graduate") return Math.max(program.total_semesters, 1);
@@ -74,13 +82,51 @@ function loadCompletedForProgram(programId: string): string[] {
   return [];
 }
 
-export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[] }) {
+function loadCompletedFacultyForProgram(
+  programId: string
+): Record<string, CompletedFacultyRecord> {
+  try {
+    const saved = localStorage.getItem(`${FACULTY_STORAGE_PREFIX}${programId}`);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, CompletedFacultyRecord>;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return {};
+}
+
+export function CurriculumClient({
+  programs,
+  facultyOptions = [],
+  viewerAccess = "guest",
+}: {
+  programs: SeuProgramCurriculum[];
+  facultyOptions?: PublicFacultyOption[];
+  viewerAccess?: ViewerAccessLevel;
+}) {
   const [selectedProgramId, setSelectedProgramId] = useState<string>(programs[0]?.id ?? "cse");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [yearFilter, setYearFilter] = useState<number>(0);
   const [activeTrackIdx, setActiveTrackIdx] = useState<number>(0);
   const [completed, setCompleted] = useState<string[]>([]);
+  const [completedFacultyMap, setCompletedFacultyMap] = useState<
+    Record<string, CompletedFacultyRecord>
+  >({});
+  const [localFacultyOptions, setLocalFacultyOptions] =
+    useState<PublicFacultyOption[]>(facultyOptions);
+  const [pendingMarkCourse, setPendingMarkCourse] = useState<{
+    key: string;
+    course: ProgramCourse;
+  } | null>(null);
+  const [pendingMarkSemester, setPendingMarkSemester] = useState<{
+    semesterNumber: number;
+    courses: Array<{ key: string; course: ProgramCourse }>;
+  } | null>(null);
   const [focusedCode, setFocusedCode] = useState<string | null>(null);
   const [modalCourse, setModalCourse] = useState<
     (ProgramCourse & { semester?: number; trackName?: string }) | null
@@ -115,27 +161,35 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
     [programs, selectedProgramId]
   );
 
-  // Load saved completed courses whenever selected program changes
+  // Load saved completed courses & faculty tags whenever selected program changes
   useEffect(() => {
     const saved = loadCompletedForProgram(data.id);
+    const savedFac = loadCompletedFacultyForProgram(data.id);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCompleted(saved);
+    setCompletedFacultyMap(savedFac);
     setHydratedProgramId(data.id);
     setYearFilter(0);
     setActiveTrackIdx(0);
     setFocusedCode(null);
     setModalCourse(null);
+    setPendingMarkCourse(null);
+    setPendingMarkSemester(null);
   }, [data.id]);
 
-  // Persist completed courses for the active program
+  // Persist completed courses & faculty tags for the active program
   useEffect(() => {
     if (hydratedProgramId !== data.id) return;
     try {
       localStorage.setItem(`${STORAGE_PREFIX}${data.id}`, JSON.stringify(completed));
+      localStorage.setItem(
+        `${FACULTY_STORAGE_PREFIX}${data.id}`,
+        JSON.stringify(completedFacultyMap)
+      );
     } catch {
       // Ignore storage errors
     }
-  }, [completed, data.id, hydratedProgramId]);
+  }, [completed, completedFacultyMap, data.id, hydratedProgramId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -145,6 +199,8 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
         searchRef.current?.focus();
       } else if (e.key === "Escape") {
         setModalCourse(null);
+        setPendingMarkCourse(null);
+        setPendingMarkSemester(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -152,13 +208,13 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
   }, []);
 
   useEffect(() => {
-    if (!modalCourse) return;
+    if (!modalCourse && !pendingMarkCourse && !pendingMarkSemester) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [modalCourse]);
+  }, [modalCourse, pendingMarkCourse, pendingMarkSemester]);
 
   const semsPerYear = getSemestersPerYear(data);
   const totalYears = useMemo(() => {
@@ -169,23 +225,68 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
 
   const completedSet = useMemo(() => new Set(completed), [completed]);
 
-  const toggleDone = (key: string) => {
-    setCompleted((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  const handleToggleDoneClick = (key: string, course: ProgramCourse) => {
+    if (completedSet.has(key)) {
+      setCompleted((prev) => prev.filter((k) => k !== key));
+      setCompletedFacultyMap((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    } else {
+      setPendingMarkCourse({ key, course });
+    }
   };
 
-  const toggleSemester = (semNum: number, keys: string[]) => {
+  const handleCourseCompletedWithFaculty = (key: string, record: CompletedFacultyRecord) => {
+    setCompleted((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setCompletedFacultyMap((prev) => ({ ...prev, [key]: record }));
+  };
+
+  const handleBulkCompletedWithFaculty = (
+    entries: Array<{ key: string; record: CompletedFacultyRecord }>
+  ) => {
+    setCompleted((prev) => Array.from(new Set([...prev, ...entries.map((e) => e.key)])));
+    setCompletedFacultyMap((prev) => {
+      const next = { ...prev };
+      for (const e of entries) next[e.key] = e.record;
+      return next;
+    });
+  };
+
+  const handleFacultyCreated = (fac: PublicFacultyOption) => {
+    setLocalFacultyOptions((prev) =>
+      prev.some((p) => p.id === fac.id) ? prev : [...prev, fac]
+    );
+  };
+
+  const toggleSemester = (
+    semNum: number,
+    origCourses: Array<{ key: string; course: ProgramCourse }>
+  ) => {
+    const keys = origCourses.map((x) => x.key);
     const allDone = keys.every((k) => completedSet.has(k));
     if (allDone) {
       setCompleted((prev) => prev.filter((k) => !keys.includes(k)));
+      setCompletedFacultyMap((prev) => {
+        const next = { ...prev };
+        for (const k of keys) delete next[k];
+        return next;
+      });
       toast.info(`Cleared Semester ${semNum}`);
     } else {
-      setCompleted((prev) => Array.from(new Set([...prev, ...keys])));
-      toast.success(`Marked Semester ${semNum} completed`);
+      const unmarked = origCourses.filter((x) => !completedSet.has(x.key));
+      if (unmarked.length === 1) {
+        setPendingMarkCourse(unmarked[0]);
+      } else if (unmarked.length > 1) {
+        setPendingMarkSemester({ semesterNumber: semNum, courses: unmarked });
+      }
     }
   };
 
   const resetProgress = () => {
     setCompleted([]);
+    setCompletedFacultyMap({});
     toast.info(`Progress reset for ${data.code}`);
   };
 
@@ -514,8 +615,13 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filteredSemesters.map((sem) => {
             const origSem = data.semesters.find((s) => s.semester === sem.semester)!;
-            const origKeys = origSem.courses.map((c, idx) => `${sem.semester}-${c.code}-${idx}`);
-            const allSemDone = origKeys.length > 0 && origKeys.every((k) => completedSet.has(k));
+            const origCourseEntries = origSem.courses.map((c, idx) => ({
+              key: `${sem.semester}-${c.code}-${idx}`,
+              course: c,
+            }));
+            const allSemDone =
+              origCourseEntries.length > 0 &&
+              origCourseEntries.every((entry) => completedSet.has(entry.key));
 
             return (
               <div key={`${data.id}-sem-${sem.semester}`} className="glass-card p-4 sm:p-5 space-y-3">
@@ -537,7 +643,7 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
                   </div>
                   <button
                     type="button"
-                    onClick={() => toggleSemester(sem.semester, origKeys)}
+                    onClick={() => toggleSemester(sem.semester, origCourseEntries)}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
                       allSemDone
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
@@ -576,7 +682,7 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
                       >
                         <button
                           type="button"
-                          onClick={() => toggleDone(key)}
+                          onClick={() => handleToggleDoneClick(key, course)}
                           aria-label={
                             done
                               ? `Mark ${course.code} incomplete`
@@ -628,6 +734,15 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
                               </>
                             )}
                           </p>
+                          {done && completedFacultyMap[key] && (
+                            <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-1">
+                              <UserCheck className="w-3 h-3 flex-shrink-0" />
+                              Under {completedFacultyMap[key].facultyName}
+                              {completedFacultyMap[key].facultyInitials
+                                ? ` (${completedFacultyMap[key].facultyInitials})`
+                                : ""}
+                            </p>
+                          )}
                         </button>
                       </li>
                     );
@@ -860,6 +975,34 @@ export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[
             </div>
           </div>
         </div>
+      )}
+
+      {/* Required Faculty Selection + Optional Inline Review Modal */}
+      {pendingMarkCourse && (
+        <MarkCourseFacultyModal
+          course={pendingMarkCourse.course}
+          courseKey={pendingMarkCourse.key}
+          programId={data.id}
+          programDeptCode={data.code}
+          facultyOptions={localFacultyOptions}
+          viewerAccess={viewerAccess}
+          onFacultyCreated={handleFacultyCreated}
+          onCompleted={handleCourseCompletedWithFaculty}
+          onClose={() => setPendingMarkCourse(null)}
+        />
+      )}
+
+      {/* Bulk Semester Mark-All Faculty Modal */}
+      {pendingMarkSemester && (
+        <MarkSemesterFacultyModal
+          semesterNumber={pendingMarkSemester.semesterNumber}
+          courses={pendingMarkSemester.courses}
+          programId={data.id}
+          programDeptCode={data.code}
+          facultyOptions={localFacultyOptions}
+          onCompletedBulk={handleBulkCompletedWithFaculty}
+          onClose={() => setPendingMarkSemester(null)}
+        />
       )}
     </div>
   );

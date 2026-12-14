@@ -14,6 +14,9 @@ import {
   Layers,
   ExternalLink,
   Zap,
+  Users,
+  Star,
+  Lock,
 } from "lucide-react";
 import {
   buildAiQuizHref,
@@ -25,18 +28,89 @@ import {
   type FlattenedCatalogCourse,
   type SeuProgramCurriculum,
 } from "@/lib/curriculum-data";
+import type {
+  PublicCourseFacultyEntry,
+  PublicFacultyOption,
+  ViewerAccessLevel,
+} from "@/lib/course-faculty";
+import { getPaidCourseFacultyRatingsMap } from "@/app/tools/curriculum/actions";
+import { CourseFacultyReviewsModal } from "./_components/CourseFacultyReviewsModal";
 
 type FilterKind = "all" | "core" | "elective" | "lab";
 const PAGE_SIZE = 48;
 
-export function CourseCatalogClient({ programs }: { programs: SeuProgramCurriculum[] }) {
+export function CourseCatalogClient({
+  programs,
+  courseFacultyMap = {},
+  viewerAccess = "guest",
+}: {
+  programs: SeuProgramCurriculum[];
+  courseFacultyMap?: Record<string, PublicCourseFacultyEntry[]>;
+  viewerAccess?: ViewerAccessLevel;
+}) {
   const [selectedProgramId, setSelectedProgramId] = useState<string>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [filterKind, setFilterKind] = useState<FilterKind>("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
+  const [localFacultyMap, setLocalFacultyMap] =
+    useState<Record<string, PublicCourseFacultyEntry[]>>(courseFacultyMap);
+  const [paidRatings, setPaidRatings] = useState<
+    Record<string, { overallRating: number; totalReviews: number }>
+  >({});
+  const [reviewModalState, setReviewModalState] = useState<{
+    course: FlattenedCatalogCourse;
+    initialFacultyId?: string | null;
+  } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (viewerAccess !== "active") return;
+    let cancelled = false;
+    getPaidCourseFacultyRatingsMap()
+      .then((res) => {
+        if (!cancelled && res.ok) setPaidRatings(res.ratings);
+      })
+      .catch(() => {
+        // Non-fatal
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerAccess]);
+
+  const refreshPaidRatings = () => {
+    if (viewerAccess !== "active") return;
+    getPaidCourseFacultyRatingsMap()
+      .then((res) => {
+        if (res.ok) setPaidRatings(res.ratings);
+      })
+      .catch(() => {});
+  };
+
+  const handleFacultyAddedForCourse = (courseCode: string, fac: PublicFacultyOption) => {
+    const norm = normalizeCourseCode(courseCode);
+    setLocalFacultyMap((prev) => {
+      const existing = prev[norm] ?? [];
+      if (existing.some((e) => e.facultyId === fac.id)) return prev;
+      return {
+        ...prev,
+        [norm]: [
+          ...existing,
+          {
+            facultyId: fac.id,
+            name: fac.name,
+            initials: fac.initials,
+            designation: fac.designation,
+            department: fac.departments.join(", ") || "SEU",
+            reportCount: 1,
+            totalReviews: 0,
+          },
+        ],
+      };
+    });
+  };
 
   const undergradPrograms = useMemo(
     () => programs.filter((p) => p.level === "Undergraduate"),
@@ -112,7 +186,12 @@ export function CourseCatalogClient({ programs }: { programs: SeuProgramCurricul
             c.category.toLowerCase().includes(q) ||
             (c.trackName && c.trackName.toLowerCase().includes(q)) ||
             c.prerequisite.toLowerCase().includes(q) ||
-            (c.topics || []).some((t) => t.toLowerCase().includes(q))
+            (c.topics || []).some((t) => t.toLowerCase().includes(q)) ||
+            (localFacultyMap[normalizeCourseCode(c.code)] || []).some(
+              (f) =>
+                f.name.toLowerCase().includes(q) ||
+                (f.initials && f.initials.toLowerCase().includes(q))
+            )
         );
 
     const core = matched.filter((c) => !c.trackName);
@@ -122,7 +201,7 @@ export function CourseCatalogClient({ programs }: { programs: SeuProgramCurricul
     );
 
     return { all: matched, core, elective, lab };
-  }, [baseCourses, deferredQuery]);
+  }, [baseCourses, deferredQuery, localFacultyMap]);
 
   const activeList = categorized[filterKind];
   const visibleList = useMemo(
@@ -349,6 +428,8 @@ export function CourseCatalogClient({ programs }: { programs: SeuProgramCurricul
               const cardKey = `${course.programId}-${normalizeCourseCode(course.code)}-${idx}`;
               const isOpen = openKeys.has(cardKey);
               const topics = course.topics || [];
+              const normCode = normalizeCourseCode(course.code);
+              const taughtBy = localFacultyMap[normCode] || [];
               const prereqCodes = extractPrereqCodes(course.prerequisite);
               const isPractical = /practical|lab|sessional|studio/i.test(
                 `${course.prototype} ${course.title}`
@@ -433,6 +514,87 @@ export function CourseCatalogClient({ programs }: { programs: SeuProgramCurricul
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-medium">
                           {course.prerequisite}
                         </span>
+                      )}
+                    </div>
+
+                    {/* Crowdsourced Faculty Who Teach This Course */}
+                    <div className="pt-1.5 space-y-1.5">
+                      {taughtBy.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 text-text-muted font-medium">
+                            <Users className="w-3 h-3 text-accent" /> Taught by:
+                          </span>
+                          {taughtBy.slice(0, 4).map((fac) => {
+                            const rating = paidRatings[fac.facultyId];
+                            return (
+                              <button
+                                key={fac.facultyId}
+                                type="button"
+                                onClick={() =>
+                                  setReviewModalState({ course, initialFacultyId: fac.facultyId })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bg-dark/70 border border-border hover:border-accent text-text-primary transition-colors"
+                                title={
+                                  viewerAccess === "active"
+                                    ? `View reviews for ${fac.name}`
+                                    : `Unlock faculty reviews for ${fac.name} with Student Pass`
+                                }
+                              >
+                                <span className="truncate max-w-[140px] font-medium">
+                                  {fac.initials || fac.name}
+                                </span>
+                                {viewerAccess === "active" && rating && rating.totalReviews > 0 ? (
+                                  <span className="inline-flex items-center gap-0.5 text-amber-500 font-mono font-bold">
+                                    <Star className="w-2.5 h-2.5 fill-amber-400" />
+                                    {rating.overallRating.toFixed(1)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-mono text-text-muted">
+                                    · {fac.reportCount}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => setReviewModalState({ course, initialFacultyId: null })}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold hover:bg-amber-500/25 transition-colors"
+                          >
+                            {viewerAccess === "active" ? (
+                              <>
+                                <Star className="w-2.5 h-2.5 fill-current" /> Reviews ({taughtBy.length})
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="w-2.5 h-2.5" /> Faculty Reviews
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
+                          <span>No faculty reported yet</span>
+                          <div className="flex items-center gap-2.5">
+                            {viewerAccess === "active" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewModalState({ course, initialFacultyId: null })
+                                }
+                                className="text-accent hover:underline font-medium"
+                              >
+                                + Add Faculty
+                              </button>
+                            )}
+                            <Link
+                              href={`/tools/curriculum?program=${encodeURIComponent(course.programId)}`}
+                              className="text-text-secondary hover:text-accent hover:underline"
+                            >
+                              Tag in Curriculum →
+                            </Link>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -534,6 +696,23 @@ export function CourseCatalogClient({ programs }: { programs: SeuProgramCurricul
             </div>
           )}
         </div>
+      )}
+
+      {/* Course Faculty Reviews Modal (Free teaser / Paid full reviews + inline review) */}
+      {reviewModalState && (
+        <CourseFacultyReviewsModal
+          course={reviewModalState.course}
+          publicEntries={
+            localFacultyMap[normalizeCourseCode(reviewModalState.course.code)] || []
+          }
+          initialFacultyId={reviewModalState.initialFacultyId}
+          viewerAccess={viewerAccess}
+          onReviewSubmitted={refreshPaidRatings}
+          onFacultyAdded={(fac) =>
+            handleFacultyAddedForCourse(reviewModalState.course.code, fac)
+          }
+          onClose={() => setReviewModalState(null)}
+        />
       )}
     </div>
   );

@@ -7,6 +7,7 @@ import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
+import { normalizeCourseCodeKey } from "@/lib/course-faculty";
 
 const cuidSchema = z.string().cuid();
 
@@ -57,6 +58,7 @@ export async function getFacultyList() {
 
 const reviewSchema = z.object({
   facultyId: z.string().cuid("Invalid faculty ID"),
+  courseCode: z.string().trim().max(24).optional(),
   teachingQuality: z.number().int().min(1).max(5),
   gradingFairness: z.number().int().min(1).max(5),
   helpfulness: z.number().int().min(1).max(5),
@@ -73,7 +75,9 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
       return { error: parsed.error.issues[0]?.message || "Invalid input" };
     }
 
-    const { facultyId, teachingQuality, gradingFairness, helpfulness, reviewText } = parsed.data;
+    const { facultyId, courseCode, teachingQuality, gradingFairness, helpfulness, reviewText } =
+      parsed.data;
+    const normalizedCourseCode = courseCode ? normalizeCourseCodeKey(courseCode) : null;
     const rateLimit = await checkPersistentRateLimit(`faculty-review:${authRes.user.id}`, {
       maxRequests: 5,
       windowSeconds: 60 * 60,
@@ -86,6 +90,7 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
         data: {
           facultyId,
           userId: authRes.user.id,
+          courseCode: normalizedCourseCode,
           teachingQuality,
           gradingFairness,
           helpfulness,
@@ -118,10 +123,32 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
           totalReviews: count,
         },
       });
+
+      if (normalizedCourseCode) {
+        await tx.courseFacultyMapping.upsert({
+          where: {
+            courseCode_facultyId: {
+              courseCode: normalizedCourseCode,
+              facultyId,
+            },
+          },
+          update: {
+            reportCount: { increment: 1 },
+            lastReportedAt: new Date(),
+          },
+          create: {
+            courseCode: normalizedCourseCode,
+            facultyId,
+            reportCount: 1,
+          },
+        });
+      }
     });
 
     updateTag(CACHE_TAGS.faculty);
+    updateTag(CACHE_TAGS.courseFaculty);
     revalidatePath("/dashboard/faculty");
+    revalidatePath("/tools/course-catalog");
     return { success: true };
   } catch (err: unknown) {
     console.error("Review submission error:", err);
@@ -187,6 +214,7 @@ export async function getFacultyReviews(facultyId: string) {
       take: 100,
       select: {
         id: true,
+        courseCode: true,
         teachingQuality: true,
         gradingFairness: true,
         helpfulness: true,
@@ -202,6 +230,7 @@ export async function getFacultyReviews(facultyId: string) {
     return {
       data: reviews.map((r) => ({
         id: r.id,
+        courseCode: r.courseCode,
         teachingQuality: r.teachingQuality,
         gradingFairness: r.gradingFairness,
         helpfulness: r.helpfulness,

@@ -13,9 +13,13 @@ import {
   Heart,
   Flag,
   ChevronDown,
+  UserPlus,
+  Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
+import { addCustomVisitingFacultyAction } from "@/app/tools/curriculum/actions";
 
 interface FacultyMember {
   id: string;
@@ -35,6 +39,7 @@ interface FacultyMember {
 
 interface Review {
   id: string;
+  courseCode?: string | null;
   teachingQuality: number;
   gradingFairness: number;
   helpfulness: number;
@@ -104,11 +109,22 @@ export default function FacultyPage() {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [failedPhotos, setFailedPhotos] = useState<Set<string>>(() => new Set());
   const [reviewForm, setReviewForm] = useState({
+    courseCode: "",
     teachingQuality: 0,
     gradingFairness: 0,
     helpfulness: 0,
     reviewText: "",
   });
+  const [showAddFacultyModal, setShowAddFacultyModal] = useState(false);
+  const [newFacForm, setNewFacForm] = useState({
+    name: "",
+    initials: "",
+    departmentCode: "CSE",
+    designation: "Visiting / Adjunct Faculty",
+    courseCode: "",
+  });
+  const [newFacError, setNewFacError] = useState("");
+  const [isAddingFac, setIsAddingFac] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -222,6 +238,7 @@ export default function FacultyPage() {
     try {
       const res = await submitReview({
         facultyId: selectedFaculty.id,
+        courseCode: reviewForm.courseCode.trim() || undefined,
         teachingQuality: reviewForm.teachingQuality,
         gradingFairness: reviewForm.gradingFairness,
         helpfulness: reviewForm.helpfulness,
@@ -231,6 +248,7 @@ export default function FacultyPage() {
       if (res.success) {
         setShowReviewForm(false);
         setReviewForm({
+          courseCode: "",
           teachingQuality: 0,
           gradingFairness: 0,
           helpfulness: 0,
@@ -278,13 +296,79 @@ export default function FacultyPage() {
     }
   };
 
+  const handleAddVisitingFaculty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isAddingFac) return;
+    setNewFacError("");
+    if (newFacForm.name.trim().length < 3) {
+      setNewFacError("Please enter the faculty's full name (at least 3 characters).");
+      return;
+    }
+
+    setIsAddingFac(true);
+    try {
+      const res = await addCustomVisitingFacultyAction({
+        name: newFacForm.name.trim(),
+        initials: newFacForm.initials.trim() || undefined,
+        departmentCode: newFacForm.departmentCode,
+        designation: newFacForm.designation.trim() || "Visiting / Adjunct Faculty",
+        courseCode: newFacForm.courseCode.trim() || undefined,
+      });
+      if (!res.ok) {
+        setNewFacError(res.error);
+        return;
+      }
+
+      toast.success(
+        res.alreadyExisted
+          ? `Found existing faculty: ${res.faculty.name}`
+          : `Added ${res.faculty.name} to SEU Faculty Reviews!`
+      );
+      setShowAddFacultyModal(false);
+      setNewFacForm({
+        name: "",
+        initials: "",
+        departmentCode: "CSE",
+        designation: "Visiting / Adjunct Faculty",
+        courseCode: "",
+      });
+
+      const refreshed = await getFacultyList();
+      if (refreshed.data) {
+        setFaculty(refreshed.data);
+        const found = refreshed.data.find((f) => f.id === res.faculty.id);
+        if (found) {
+          setSelectedFaculty(found);
+          setShowReviewForm(true);
+        }
+      }
+    } catch {
+      setNewFacError("Network error while adding faculty.");
+    } finally {
+      setIsAddingFac(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Faculty Reviews</h1>
-        <p className="text-text-secondary text-sm mt-1">
-          Anonymous ratings and reviews for SEU teachers
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Faculty Reviews</h1>
+          <p className="text-text-secondary text-sm mt-1">
+            Anonymous ratings and reviews for SEU teachers
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setNewFacError("");
+            setShowAddFacultyModal(true);
+          }}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 self-start sm:self-auto whitespace-nowrap"
+        >
+          <UserPlus className="w-4 h-4" />
+          Add Visiting / Missing Faculty
+        </button>
       </div>
 
       {loadError && (
@@ -684,6 +768,19 @@ export default function FacultyPage() {
                         </div>
                       ))}
 
+                      <input
+                        type="text"
+                        value={reviewForm.courseCode}
+                        onChange={(e) =>
+                          setReviewForm({
+                            ...reviewForm,
+                            courseCode: e.target.value.toUpperCase().slice(0, 16),
+                          })
+                        }
+                        placeholder="Course Code taken (optional, e.g. CSE2101)"
+                        className="w-full px-4 py-2 rounded-xl bg-bg-card border border-border text-xs font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+                      />
+
                       <textarea
                         value={reviewForm.reviewText}
                         onChange={(e) =>
@@ -752,7 +849,7 @@ export default function FacultyPage() {
                       className="p-4 rounded-xl bg-bg-card border border-border"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
                           <StarRating
                             value={Math.round(
                               (review.teachingQuality +
@@ -762,6 +859,11 @@ export default function FacultyPage() {
                             )}
                             readonly
                           />
+                          {review.courseCode && (
+                            <span className="px-2 py-0.5 rounded-md bg-primary/15 text-accent font-mono font-bold text-[10px]">
+                              Took {review.courseCode}
+                            </span>
+                          )}
                           <span className="text-xs text-text-muted truncate">
                             {review.createdAt}
                           </span>
@@ -796,6 +898,157 @@ export default function FacultyPage() {
                 )}
               </div>
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* Add Visiting / Missing Faculty Modal */}
+      <AnimatePresence>
+        {showAddFacultyModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+            onClick={() => setShowAddFacultyModal(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Add Visiting or Missing Faculty"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-card w-full max-w-md overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-3 p-5 border-b border-border/60">
+                <div>
+                  <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-accent" />
+                    Add Visiting / Missing Faculty
+                  </h2>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Teacher not on seu.edu.bd yet? Add them to review and link to their course.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddFacultyModal(false)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAddVisitingFaculty} className="p-5 space-y-3">
+                {newFacError && (
+                  <div className="p-2.5 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs">
+                    {newFacError}
+                  </div>
+                )}
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-text-muted">
+                    Full Name <span className="text-danger">*</span>
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={newFacForm.name}
+                    onChange={(e) => setNewFacForm({ ...newFacForm, name: e.target.value })}
+                    placeholder="e.g. Dr. Md. Rahman"
+                    className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-xs text-text-muted">Initials (Optional)</span>
+                    <input
+                      type="text"
+                      value={newFacForm.initials}
+                      onChange={(e) =>
+                        setNewFacForm({
+                          ...newFacForm,
+                          initials: e.target.value.toUpperCase().slice(0, 8),
+                        })
+                      }
+                      placeholder="e.g. MR"
+                      className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs text-text-muted">Department</span>
+                    <select
+                      value={newFacForm.departmentCode}
+                      onChange={(e) =>
+                        setNewFacForm({ ...newFacForm, departmentCode: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                    >
+                      {SEU_DEPARTMENTS.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {d.code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-text-muted">Designation</span>
+                  <input
+                    type="text"
+                    value={newFacForm.designation}
+                    onChange={(e) => setNewFacForm({ ...newFacForm, designation: e.target.value })}
+                    placeholder="Visiting / Adjunct Faculty"
+                    className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-text-muted">
+                    Course Code They Teach (Optional — links to Course Catalog)
+                  </span>
+                  <input
+                    type="text"
+                    value={newFacForm.courseCode}
+                    onChange={(e) =>
+                      setNewFacForm({
+                        ...newFacForm,
+                        courseCode: e.target.value.toUpperCase().slice(0, 16),
+                      })
+                    }
+                    placeholder="e.g. CSE2101"
+                    className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                  />
+                </label>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddFacultyModal(false)}
+                    className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isAddingFac}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                  >
+                    {isAddingFac ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5" />
+                    )}
+                    {isAddingFac ? "Adding..." : "Add & Review"}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </motion.div>
         )}
