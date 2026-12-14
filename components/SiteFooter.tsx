@@ -37,7 +37,7 @@ export function SiteFooter() {
                 { href: "/tools/tuition", label: "Tuition & Waiver Calculator" },
                 { href: "/tools/marks", label: "Marks & Final Target" },
                 { href: "/tools/cover-page", label: "Cover Page PDF Generator" },
-                { href: "/tools/curriculum", label: "CSE 150-Cr Curriculum" },
+                { href: "/tools/curriculum", label: "All-Dept Curricula (20)" },
               ].map((link) => (
                 <li key={link.href}>
                   <Link

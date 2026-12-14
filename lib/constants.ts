@@ -42,21 +42,24 @@ export const SEU_DEPARTMENTS = [
   { code: "PHR", name: "Pharmacy", school: "School of Science (SS)" },
   // School of Information Technology (SIT)
   { code: "ICT", name: "Information & Communication Technology", school: "School of Information Technology (SIT)" },
+  { code: "SWE", name: "Software Engineering", school: "School of Information Technology (SIT)" },
 ] as const;
 
 export const SEU_PROGRAMS = [
   // School of Engineering
-  { id: "B.Sc in CSE", name: "B.Sc in Computer Science & Engineering", departmentCode: "CSE", totalCredits: 150 },
-  { id: "B.Sc in EEE", name: "B.Sc in Electrical & Electronic Engineering", departmentCode: "EEE", totalCredits: 140 },
+  { id: "B.Sc in CSE", name: "B.Sc in Computer Science & Engineering", departmentCode: "CSE", totalCredits: 141 },
+  { id: "B.Sc in EEE", name: "B.Sc in Electrical & Electronic Engineering", departmentCode: "EEE", totalCredits: 142 },
   { id: "B.Sc in Textile Eng.", name: "B.Sc in Textile Engineering", departmentCode: "TEX", totalCredits: 149 },
-  { id: "B. Architecture", name: "Bachelor of Architecture", departmentCode: "ARC", totalCredits: 169 },
+  { id: "B. Architecture", name: "Bachelor of Architecture", departmentCode: "ARC", totalCredits: 170 },
   // School of Science
   { id: "B. Pharm", name: "Bachelor of Pharmacy", departmentCode: "PHR", totalCredits: 160 },
   // School of Information Technology
   { id: "B.Sc in ICT", name: "B.Sc in Information & Communication Technology", departmentCode: "ICT", totalCredits: 140 },
+  { id: "B.Sc in SWE", name: "B.Sc in Software Engineering", departmentCode: "SWE", totalCredits: 140 },
   // Southeast Business School
   { id: "BBA", name: "Bachelor of Business Administration", departmentCode: "BBA", totalCredits: 130 },
   { id: "MBA (Regular)", name: "Master of Business Administration (Regular)", departmentCode: "BBA", totalCredits: 60 },
+  { id: "MBA (Friday)", name: "Master of Business Administration (Friday)", departmentCode: "BBA", totalCredits: 48 },
   { id: "MBA (1 Year)", name: "Master of Business Administration (1 Year)", departmentCode: "BBA", totalCredits: 36 },
   { id: "EMBA", name: "Executive MBA", departmentCode: "BBA", totalCredits: 48 },
   // School of Law

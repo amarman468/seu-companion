@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   GraduationCap,
@@ -13,84 +13,123 @@ import {
   BookOpen,
   Sparkles,
   GitBranch,
+  Layers,
+  ExternalLink,
+  Award,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  extractPrereqCodes,
+  normalizeCourseCode,
+  type ProgramCourse,
+  type SeuProgramCurriculum,
+} from "@/lib/curriculum-data";
 
-interface CurriculumCourse {
-  code: string;
-  title: string;
-  credits: number;
-  prerequisite: string;
+const LEGACY_CSE_STORAGE_KEY = "seu_cse_curriculum_done_v1";
+const STORAGE_PREFIX = "seu_curriculum_done_v2:";
+
+function getSemestersPerYear(program: SeuProgramCurriculum): number {
+  if (program.level === "Graduate") return Math.max(program.total_semesters, 1);
+  if (program.total_semesters === 8) return 2; // Bi-semester: Law & Pharmacy
+  return 3; // Trimester: Engineering, IT, Business, Arts, Architecture (15 = 5 yrs)
 }
 
-interface CurriculumSemester {
-  semester: number;
-  total_credits: number;
-  courses: CurriculumCourse[];
+function getYearNumber(sem: number, semsPerYear: number): number {
+  return Math.ceil(sem / semsPerYear);
 }
 
-export interface CurriculumData {
-  program: string;
-  total_semesters: number;
-  total_credits: number;
-  semesters: CurriculumSemester[];
+function getYearLabel(yr: number): string {
+  if (yr === 1) return "1st Year";
+  if (yr === 2) return "2nd Year";
+  if (yr === 3) return "3rd Year";
+  if (yr === 4) return "4th Year";
+  return `${yr}th Year`;
 }
 
-const STORAGE_KEY = "seu_cse_curriculum_done_v1";
-
-function yearLabel(sem: number): string {
-  const yr = Math.ceil(sem / 3);
-  return yr === 1 ? "1st Year" : yr === 2 ? "2nd Year" : yr === 3 ? "3rd Year" : "4th Year";
-}
-
-function extractCodes(raw: string): string[] {
-  if (!raw || raw.toLowerCase() === "nil") return [];
-  return [...raw.toUpperCase().matchAll(/\b[A-Z]{2,5}\s*\d{3,4}[A-Z]?\b/g)].map((m) =>
-    m[0].replace(/\s+/g, "")
-  );
-}
-
-export function CurriculumClient({
-  data,
-  topicsByCode = {},
-}: {
-  data: CurriculumData;
-  topicsByCode?: Record<string, string[]>;
-}) {
-  const [query, setQuery] = useState("");
-  const [yearFilter, setYearFilter] = useState<number>(0);
-  const [completed, setCompleted] = useState<string[]>([]);
-  const [focusedCode, setFocusedCode] = useState<string | null>(null);
-  const [modalCourse, setModalCourse] = useState<(CurriculumCourse & { semester: number }) | null>(
-    null
-  );
-  const [hydrated, setHydrated] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
+function loadCompletedForProgram(programId: string): string[] {
+  try {
+    const saved = localStorage.getItem(`${STORAGE_PREFIX}${programId}`);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x): x is string => typeof x === "string");
+      }
+    }
+    if (programId === "cse-legacy") {
+      const legacy = localStorage.getItem(LEGACY_CSE_STORAGE_KEY);
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
         if (Array.isArray(parsed)) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setCompleted(parsed.filter((x): x is string => typeof x === "string"));
+          return parsed.filter((x): x is string => typeof x === "string");
         }
       }
-    } catch {
-      // Ignore storage errors
     }
-    setHydrated(true);
-  }, []);
+  } catch {
+    // Ignore storage errors
+  }
+  return [];
+}
 
+export function CurriculumClient({ programs }: { programs: SeuProgramCurriculum[] }) {
+  const [selectedProgramId, setSelectedProgramId] = useState<string>(programs[0]?.id ?? "cse");
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [yearFilter, setYearFilter] = useState<number>(0);
+  const [activeTrackIdx, setActiveTrackIdx] = useState<number>(0);
+  const [completed, setCompleted] = useState<string[]>([]);
+  const [focusedCode, setFocusedCode] = useState<string | null>(null);
+  const [modalCourse, setModalCourse] = useState<(ProgramCourse & { semester: number }) | null>(null);
+  const [hydratedProgramId, setHydratedProgramId] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const undergradPrograms = useMemo(
+    () => programs.filter((p) => p.level === "Undergraduate"),
+    [programs]
+  );
+  const gradPrograms = useMemo(
+    () => programs.filter((p) => p.level === "Graduate"),
+    [programs]
+  );
+
+  // Sync initial program from ?program= query param
   useEffect(() => {
-    if (!hydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(completed));
+      const progParam = new URLSearchParams(window.location.search).get("program");
+      if (progParam && programs.some((p) => p.id === progParam)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSelectedProgramId(progParam);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [programs]);
+
+  const data = useMemo(
+    () => programs.find((p) => p.id === selectedProgramId) ?? programs[0],
+    [programs, selectedProgramId]
+  );
+
+  // Load saved completed courses whenever selected program changes
+  useEffect(() => {
+    const saved = loadCompletedForProgram(data.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCompleted(saved);
+    setHydratedProgramId(data.id);
+    setYearFilter(0);
+    setActiveTrackIdx(0);
+    setFocusedCode(null);
+    setModalCourse(null);
+  }, [data.id]);
+
+  // Persist completed courses for the active program
+  useEffect(() => {
+    if (hydratedProgramId !== data.id) return;
+    try {
+      localStorage.setItem(`${STORAGE_PREFIX}${data.id}`, JSON.stringify(completed));
     } catch {
       // Ignore storage errors
     }
-  }, [completed, hydrated]);
+  }, [completed, data.id, hydratedProgramId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -115,428 +154,668 @@ export function CurriculumClient({
     };
   }, [modalCourse]);
 
+  const semsPerYear = getSemestersPerYear(data);
+  const totalYears = useMemo(() => {
+    if (data.level === "Graduate") return 0;
+    const maxSem = data.semesters.reduce((m, s) => Math.max(m, s.semester), 0);
+    return Math.ceil(maxSem / semsPerYear);
+  }, [data, semsPerYear]);
+
   const completedSet = useMemo(() => new Set(completed), [completed]);
 
   const toggleDone = (key: string) => {
     setCompleted((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
-  const allCourses = useMemo(
-    () =>
-      data.semesters.flatMap((s) =>
-        s.courses.map((c, idx) => ({
-          ...c,
-          semester: s.semester,
-          key: `${s.semester}-${c.code}-${idx}`,
-          normCode: c.code.replace(/\s+/g, "").toUpperCase(),
-          prereqCodes: extractCodes(c.prerequisite),
-        }))
-      ),
-    [data]
-  );
+  const toggleSemester = (semNum: number, keys: string[]) => {
+    const allDone = keys.every((k) => completedSet.has(k));
+    if (allDone) {
+      setCompleted((prev) => prev.filter((k) => !keys.includes(k)));
+      toast.info(`Cleared Semester ${semNum}`);
+    } else {
+      setCompleted((prev) => Array.from(new Set([...prev, ...keys])));
+      toast.success(`Marked Semester ${semNum} completed`);
+    }
+  };
 
-  // Prerequisite & Unlocks adjacency for visual chain highlighting
-  const { prereqsOf, unlocksOf } = useMemo(() => {
-    const pMap = new Map<string, Set<string>>();
-    const uMap = new Map<string, Set<string>>();
-    for (const c of allCourses) {
-      if (!pMap.has(c.normCode)) pMap.set(c.normCode, new Set());
-      for (const req of c.prereqCodes) {
-        pMap.get(c.normCode)!.add(req);
-        if (!uMap.has(req)) uMap.set(req, new Set());
-        uMap.get(req)!.add(c.normCode);
+  const resetProgress = () => {
+    setCompleted([]);
+    toast.info(`Progress reset for ${data.code}`);
+  };
+
+  // Build prerequisite graph for the selected program
+  const { prereqMap, unlocksMap, courseByCode } = useMemo(() => {
+    const pMap = new Map<string, string[]>();
+    const uMap = new Map<string, string[]>();
+    const byCode = new Map<string, ProgramCourse & { semester: number }>();
+
+    for (const sem of data.semesters) {
+      for (const c of sem.courses) {
+        const norm = normalizeCourseCode(c.code);
+        byCode.set(norm, { ...c, semester: sem.semester });
+        const deps = extractPrereqCodes(c.prerequisite);
+        pMap.set(norm, deps);
+        for (const d of deps) {
+          const list = uMap.get(d) || [];
+          if (!list.includes(norm)) list.push(norm);
+          uMap.set(d, list);
+        }
       }
     }
-    return { prereqsOf: pMap, unlocksOf: uMap };
-  }, [allCourses]);
+    return { prereqMap: pMap, unlocksMap: uMap, courseByCode: byCode };
+  }, [data]);
 
-  const validCompletedCount = allCourses.filter((item) => completedSet.has(item.key)).length;
-  const completedCredits = allCourses.reduce(
-    (sum, item) => (completedSet.has(item.key) ? sum + item.credits : sum),
-    0
-  );
-  const pct =
-    data.total_credits > 0 ? Math.min(100, Math.round((completedCredits / data.total_credits) * 100)) : 0;
+  const { doneCredits, totalCoursesCount, doneCount } = useMemo(() => {
+    let credits = 0;
+    let total = 0;
+    let done = 0;
+    for (const sem of data.semesters) {
+      for (let i = 0; i < sem.courses.length; i++) {
+        const c = sem.courses[i];
+        total++;
+        const key = `${sem.semester}-${c.code}-${i}`;
+        if (completedSet.has(key)) {
+          done++;
+          credits += c.credits;
+        }
+      }
+    }
+    return {
+      doneCredits: Number(credits.toFixed(2)),
+      totalCoursesCount: total,
+      doneCount: done,
+    };
+  }, [data, completedSet]);
+
+  const progressPct =
+    data.total_credits > 0 ? Math.min(100, (doneCredits / data.total_credits) * 100) : 0;
 
   const filteredSemesters = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return data.semesters
-      .filter((s) => yearFilter === 0 || Math.ceil(s.semester / 3) === yearFilter)
-      .map((s) => ({
-        ...s,
-        courses: s.courses
-          .map((c, idx) => ({
-            ...c,
-            key: `${s.semester}-${c.code}-${idx}`,
-            normCode: c.code.replace(/\s+/g, "").toUpperCase(),
-          }))
+      .filter((sem) => yearFilter === 0 || getYearNumber(sem.semester, semsPerYear) === yearFilter)
+      .map((sem) => ({
+        ...sem,
+        courses: sem.courses
+          .map((c, idx) => ({ ...c, _origIdx: idx }))
           .filter(
             (c) =>
               !q ||
               c.code.toLowerCase().includes(q) ||
               c.title.toLowerCase().includes(q) ||
+              c.category.toLowerCase().includes(q) ||
               c.prerequisite.toLowerCase().includes(q)
           ),
       }))
-      .filter((s) => !q || s.courses.length > 0);
-  }, [data, query, yearFilter]);
+      .filter((sem) => sem.courses.length > 0);
+  }, [data, deferredQuery, yearFilter, semsPerYear]);
 
-  const activePrereqs = focusedCode ? prereqsOf.get(focusedCode) : undefined;
-  const activeUnlocks = focusedCode ? unlocksOf.get(focusedCode) : undefined;
+  const activeTrack = data.electiveTracks[activeTrackIdx] ?? data.electiveTracks[0] ?? null;
 
-  const modalNormCode = modalCourse ? modalCourse.code.replace(/\s+/g, "").toUpperCase() : "";
-  const modalTopics = modalNormCode ? topicsByCode[modalNormCode] || [] : [];
-  const modalUnlocks = modalNormCode ? [...(unlocksOf.get(modalNormCode) ?? [])] : [];
+  const focusPrereqs = useMemo(
+    () => (focusedCode ? new Set(prereqMap.get(focusedCode) || []) : new Set<string>()),
+    [focusedCode, prereqMap]
+  );
+  const focusUnlocks = useMemo(
+    () => (focusedCode ? new Set(unlocksMap.get(focusedCode) || []) : new Set<string>()),
+    [focusedCode, unlocksMap]
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header + Stats */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/10 border border-accent/25 text-xs font-medium text-accent">
-            <GraduationCap className="w-3.5 h-3.5" /> {data.program}
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-400 text-xs font-semibold mb-2">
+            <GraduationCap className="w-3.5 h-3.5" /> Official SEU Curriculum · {programs.length} Programs
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold">CSE Semester-Wise Curriculum</h1>
-          <p className="text-sm text-text-secondary max-w-2xl">
-            Check off completed courses to track graduation progress, hover any course to highlight
-            its prerequisite chain, or click the syllabus icon to inspect full topics &amp; launch an
-            AI quiz.
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
+            {data.name}
+          </h1>
+          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
+            {data.effectiveFrom} · {data.duration} · {data.total_credits} credits across{" "}
+            {data.total_semesters} semesters (Min. CGPA {data.minCgpa}). Check off completed courses
+            to track graduation progress and click any course to inspect prerequisites.
           </p>
         </div>
 
-        <div className="glass-card p-4 w-full lg:w-auto lg:min-w-[270px] lg:flex-shrink-0 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-text-muted">Degree Progress</span>
-            <span className="font-mono font-bold tabular-nums text-accent">
-              {completedCredits} / {data.total_credits} cr ({pct}%)
-            </span>
+        <Link
+          href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}`}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors self-start md:self-auto whitespace-nowrap"
+        >
+          <Library className="w-3.5 h-3.5 text-accent" />
+          Open {data.code} Course Catalog →
+        </Link>
+      </div>
+
+      {/* Program / Department Selector */}
+      <div className="glass-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
+            <Layers className="w-4 h-4 text-accent flex-shrink-0" />
+            <span>Switch Department / Program</span>
           </div>
-          <div className="h-2.5 rounded-full bg-bg-dark overflow-hidden border border-border/60">
-            <div
-              className="h-full bg-gradient-to-r from-primary-light to-accent transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
+          <select
+            aria-label="Select SEU Program Curriculum"
+            value={data.id}
+            onChange={(e) => setSelectedProgramId(e.target.value)}
+            className="w-full sm:w-auto sm:min-w-[300px] px-3.5 py-2 rounded-xl bg-bg-dark/60 border border-border text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+          >
+            <optgroup label="Undergraduate Programs (13)">
+              {undergradPrograms.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name} ({p.total_credits} Cr)
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Graduate Programs (7)">
+              {gradPrograms.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name} ({p.total_credits} Cr)
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+
+        {/* Undergraduate Quick Pills */}
+        <div className="flex flex-wrap gap-1.5">
+          {undergradPrograms.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setSelectedProgramId(p.id)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                data.id === p.id
+                  ? "bg-amber-400 text-slate-950 border-amber-400"
+                  : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+              }`}
+            >
+              {p.code}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs text-text-muted">
+          <span>
+            {data.school} · {data.level}
+          </span>
+          <a
+            href={data.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
+          >
+            Official SEU Curriculum Page <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      </div>
+
+      {/* Degree Progress Tracker Card */}
+      <div className="glass-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+              Your {data.code} Degree Progress (Saved Locally)
+            </p>
+            <div className="flex items-baseline gap-2.5 mt-1">
+              <span className="text-3xl sm:text-4xl font-extrabold font-mono gradient-text">
+                {doneCredits}
+              </span>
+              <span className="text-sm text-text-muted font-mono">
+                / {data.total_credits} credits ({progressPct.toFixed(1)}%)
+              </span>
+            </div>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="tabular-nums">
-              {validCompletedCount} / {allCourses.length} courses checked
-            </span>
-            {validCompletedCount > 0 && (
+
+          <div className="flex items-center gap-3 text-xs">
+            <div className="px-3 py-1.5 rounded-xl bg-bg-dark/60 border border-border font-mono">
+              <span className="text-text-muted">Completed: </span>
+              <strong className="text-text-primary">
+                {doneCount}/{totalCoursesCount}
+              </strong>
+            </div>
+            <div className="px-3 py-1.5 rounded-xl bg-bg-dark/60 border border-border font-mono">
+              <span className="text-text-muted">Remaining: </span>
+              <strong className="text-accent">
+                {Math.max(0, Number((data.total_credits - doneCredits).toFixed(2)))} Cr
+              </strong>
+            </div>
+            {doneCount > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setCompleted([]);
-                  toast.info("Cleared curriculum progress.");
-                }}
-                className="inline-flex items-center gap-1 hover:text-danger"
+                onClick={resetProgress}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border text-text-muted hover:text-danger hover:border-danger/40 transition-colors"
               >
-                <RotateCcw className="w-3 h-3" /> Reset
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
             )}
           </div>
         </div>
+
+        <div className="h-2.5 rounded-full bg-bg-dark border border-border overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-emerald-500 transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        {/* Official Credit Distribution Pills */}
+        {data.creditBreakdown.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {data.creditBreakdown.map((item) => (
+              <span
+                key={item.category}
+                className="px-2.5 py-1 rounded-lg bg-bg-dark/50 border border-border/70 text-[11px] text-text-secondary"
+              >
+                <strong className="text-text-primary">{item.category}:</strong> {item.credits} Cr
+                {item.courses > 0 ? ` (${item.courses})` : ""}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Sticky Search & Year Filter */}
-      <div className="static [@media(min-height:520px)]:sticky top-[calc(env(safe-area-inset-top,0px)+3.5rem)] sm:top-[calc(env(safe-area-inset-top,0px)+4rem)] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 min-w-0">
+      {/* Search + Year Filter */}
+      <div className="glass-card p-4 space-y-3">
+        <div className="relative">
           <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             ref={searchRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by course code, title, or prerequisite..."
-            className="w-full rounded-xl bg-bg-card border border-border pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+            placeholder={`Search ${data.code} courses by code, title, category, or prerequisite... (press /)`}
+            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-bg-dark/60 border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-primary"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        <select
-          aria-label="Filter by academic year"
-          value={yearFilter}
-          onChange={(e) => setYearFilter(Number(e.target.value))}
-          className="w-full sm:w-auto sm:flex-shrink-0 rounded-xl bg-bg-card border border-border px-3.5 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent"
-        >
-          <option value={0}>All 12 Semesters</option>
-          <option value={1}>1st Year (Sem 1–3)</option>
-          <option value={2}>2nd Year (Sem 4–6)</option>
-          <option value={3}>3rd Year (Sem 7–9)</option>
-          <option value={4}>4th Year (Sem 10–12)</option>
-        </select>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {totalYears > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setYearFilter(0)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  yearFilter === 0
+                    ? "bg-amber-400 text-slate-950 border-amber-400"
+                    : "border-border text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                All {totalYears} Years ({data.total_semesters} Sems)
+              </button>
+              {Array.from({ length: totalYears }, (_, i) => i + 1).map((yr) => (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => setYearFilter(yr)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    yearFilter === yr
+                      ? "bg-amber-400 text-slate-950 border-amber-400"
+                      : "border-border text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  {getYearLabel(yr)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs text-text-muted">
+              Showing all {data.total_semesters} graduate semesters
+            </span>
+          )}
+
+          {focusedCode && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold">
+                <GitBranch className="w-3 h-3" /> Chain: {focusedCode}
+              </span>
+              <span className="text-blue-600 dark:text-blue-400">Blue = Prereqs</span>
+              <span className="text-emerald-600 dark:text-emerald-400">Green = Unlocks</span>
+              <button
+                type="button"
+                onClick={() => setFocusedCode(null)}
+                className="text-text-muted hover:text-text-primary underline"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Chain Legend */}
-      <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <GitBranch className="w-3.5 h-3.5 text-accent" />
-          Hover or tap the branch icon to trace dependencies:
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm border-2 border-amber-500 bg-amber-500/20" />
-          Prerequisite
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm border-2 border-cyan-500 bg-cyan-500/20" />
-          Unlocked Next Course
-        </span>
-        {focusedCode && (
-          <button
-            type="button"
-            onClick={() => setFocusedCode(null)}
-            className="text-accent font-semibold hover:underline"
-          >
-            Clear highlight ({focusedCode})
-          </button>
-        )}
-      </div>
-
-      {/* Semester Grid */}
+      {/* Semesters Grid */}
       {filteredSemesters.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-3">
-          <BookOpen className="w-9 h-9 text-text-muted mx-auto" />
-          <p className="text-sm font-semibold text-text-primary">No matching courses found</p>
-          <p className="text-xs text-text-secondary">
-            Try clearing your search filter or switching to All 12 Semesters.
+        <div className="glass-card p-10 text-center space-y-2">
+          <p className="text-sm font-semibold text-text-primary">
+            No courses match &ldquo;{query}&rdquo; in {data.code}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setYearFilter(0);
-            }}
-            className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
-          >
-            Clear Filters
-          </button>
+          <p className="text-xs text-text-muted">
+            Try clearing your filter or switching departments above.
+          </p>
         </div>
       ) : (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredSemesters.map((sem) => (
-          <div key={sem.semester} className="glass-card p-5 space-y-3">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-full bg-accent/15 text-accent font-mono text-xs font-bold flex items-center justify-center">
-                  {sem.semester}
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-text-primary">Semester {sem.semester}</h2>
-                  <p className="text-[11px] text-text-muted">{yearLabel(sem.semester)}</p>
-                </div>
-              </div>
-              <span className="text-xs font-mono font-semibold tabular-nums px-2.5 py-1 rounded-lg bg-bg-dark/60 text-text-secondary">
-                {sem.total_credits} cr
-              </span>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filteredSemesters.map((sem) => {
+            const origSem = data.semesters.find((s) => s.semester === sem.semester)!;
+            const origKeys = origSem.courses.map((c, idx) => `${sem.semester}-${c.code}-${idx}`);
+            const allSemDone = origKeys.length > 0 && origKeys.every((k) => completedSet.has(k));
 
-            <div className="space-y-1.5">
-              {sem.courses.map((c) => {
-                const isDone = completedSet.has(c.key);
-                const hasPrereq = c.prerequisite && c.prerequisite.toLowerCase() !== "nil";
-                const isPrereqHighlight = Boolean(activePrereqs?.has(c.normCode));
-                const isUnlockHighlight = Boolean(activeUnlocks?.has(c.normCode));
-
-                let cardStyle = isDone
-                  ? "bg-success/10 border-success/35"
-                  : "bg-bg-dark/45 border-border hover:border-border-hover";
-                if (isPrereqHighlight) {
-                  cardStyle = "bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40";
-                } else if (isUnlockHighlight) {
-                  cardStyle = "bg-cyan-500/15 border-cyan-500 ring-1 ring-cyan-500/40";
-                }
-
-                return (
-                  <div
-                    key={c.key}
-                    onMouseEnter={() => setFocusedCode(c.normCode)}
-                    onMouseLeave={() => setFocusedCode(null)}
-                    className={`p-2.5 rounded-xl border transition-all flex items-start gap-2 ${cardStyle}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleDone(c.key)}
-                      aria-label={`Mark ${c.code} ${isDone ? "incomplete" : "completed"}`}
-                      className="flex items-start gap-2.5 flex-1 min-w-0 text-left"
-                    >
-                      {isDone ? (
-                        <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-text-muted flex-shrink-0 mt-0.5" />
+            return (
+              <div key={`${data.id}-sem-${sem.semester}`} className="glass-card p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-bold text-text-primary">
+                        Semester {sem.semester}
+                      </h2>
+                      {totalYears > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-bg-dark/60 border border-border text-[10px] font-semibold text-text-muted">
+                          {getYearLabel(getYearNumber(sem.semester, semsPerYear))}
+                        </span>
                       )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold text-accent leading-tight">{c.code}</span>
-                          <span className="text-[11px] font-mono tabular-nums text-text-muted flex-shrink-0 whitespace-nowrap">
-                            {c.credits} cr
-                          </span>
-                        </div>
-                        <p
-                          className={`text-xs mt-0.5 ${
-                            isDone ? "line-through text-text-muted" : "text-text-primary"
-                          }`}
-                        >
-                          {c.title}
-                        </p>
-                        {hasPrereq && (
-                          <p className="text-[10px] text-text-muted mt-0.5">
-                            Prereq: {c.prerequisite}
-                          </p>
-                        )}
-                      </div>
-                    </button>
+                    </div>
+                    <p className="text-xs text-text-muted mt-0.5 font-mono">
+                      {origSem.courses.length} courses · {origSem.total_credits} credits
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleSemester(sem.semester, origKeys)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      allSemDone
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                        : "border-border text-text-secondary hover:border-accent hover:text-accent"
+                    }`}
+                  >
+                    {allSemDone ? "✓ Completed" : "Mark All"}
+                  </button>
+                </div>
 
-                    <div className="flex flex-col gap-1 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setModalCourse({ ...c, semester: sem.semester })}
-                        aria-label={`View syllabus for ${c.code}`}
-                        title="Inspect syllabus & prerequisites"
-                        className="p-2 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFocusedCode((prev) => (prev === c.normCode ? null : c.normCode))
-                        }
-                        aria-label={`Highlight prerequisites and unlocks for ${c.code}`}
-                        aria-pressed={focusedCode === c.normCode}
-                        title="Trace prerequisites & unlocked courses"
-                        className={`p-2 rounded-lg transition-colors ${
-                          focusedCode === c.normCode
-                            ? "text-accent bg-accent/15"
-                            : "text-text-muted hover:text-accent hover:bg-bg-card-hover"
+                <ul className="space-y-2">
+                  {sem.courses.map((course) => {
+                    const key = `${sem.semester}-${course.code}-${course._origIdx}`;
+                    const done = completedSet.has(key);
+                    const norm = normalizeCourseCode(course.code);
+                    const isFocused = focusedCode === norm;
+                    const isPrereq = focusPrereqs.has(norm);
+                    const isUnlocked = focusUnlocks.has(norm);
+
+                    return (
+                      <li
+                        key={key}
+                        onMouseEnter={() => setFocusedCode(norm)}
+                        onMouseLeave={() => setFocusedCode((cur) => (cur === norm ? null : cur))}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${
+                          isFocused
+                            ? "border-accent bg-accent/10"
+                            : isPrereq
+                              ? "border-blue-500/60 bg-blue-500/10"
+                              : isUnlocked
+                                ? "border-emerald-500/60 bg-emerald-500/10"
+                                : done
+                                  ? "border-emerald-500/30 bg-emerald-500/5"
+                                  : "border-border/70 bg-bg-dark/40 hover:border-border-hover"
                         }`}
                       >
-                        <GitBranch className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleDone(key)}
+                          aria-label={
+                            done
+                              ? `Mark ${course.code} incomplete`
+                              : `Mark ${course.code} completed`
+                          }
+                          className="mt-0.5 flex-shrink-0 text-text-muted hover:text-emerald-500 transition-colors"
+                        >
+                          {done ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                          ) : (
+                            <Circle className="w-4 h-4" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setModalCourse({ ...course, semester: sem.semester })}
+                          className="flex-1 min-w-0 text-left group"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-mono font-bold text-accent">
+                                {course.code}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border/70 text-text-muted">
+                                {course.prototype}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-mono text-text-muted whitespace-nowrap">
+                              {course.credits} Cr
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs sm:text-sm font-medium mt-0.5 leading-snug group-hover:text-accent transition-colors ${
+                              done ? "line-through text-text-muted" : "text-text-primary"
+                            }`}
+                          >
+                            {course.title}
+                          </p>
+                          <p className="text-[11px] text-text-muted mt-0.5">
+                            {course.category}
+                            {course.prerequisite !== "Nil" && (
+                              <>
+                                {" "}
+                                · Prereq:{" "}
+                                <span className="font-mono text-amber-700 dark:text-amber-400">
+                                  {course.prerequisite}
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
       )}
 
-      {/* Footer Link to Catalog */}
-      <div className="glass-card p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <p className="text-xs text-text-secondary">
-          Want full syllabus topics &amp; elective groups across all CSE courses?
-        </p>
-        <Link
-          href="/tools/course-catalog"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 flex-shrink-0 whitespace-nowrap"
-        >
-          <Library className="w-3.5 h-3.5" /> Open Full Course Catalog
-        </Link>
-      </div>
+      {/* Major / Elective Specialization Tracks */}
+      {data.electiveTracks.length > 0 && activeTrack && (
+        <section className="glass-card p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent">
+                <Award className="w-3.5 h-3.5" /> Major &amp; Elective Tracks ({data.electiveTracks.length})
+              </span>
+              <h2 className="text-lg font-bold text-text-primary mt-0.5">
+                {data.code} Specialization &amp; Elective Courses
+              </h2>
+            </div>
+          </div>
 
-      {/* Deep Syllabus & Prerequisite Modal */}
+          <div className="flex flex-wrap gap-1.5">
+            {data.electiveTracks.map((tr, idx) => (
+              <button
+                key={tr.name}
+                type="button"
+                onClick={() => setActiveTrackIdx(idx)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  idx === activeTrackIdx
+                    ? "bg-amber-400 text-slate-950 border-amber-400"
+                    : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                {tr.name} <span className="opacity-75 font-mono">({tr.courses.length})</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {activeTrack.courses.map((c, idx) => (
+              <div
+                key={`${activeTrack.name}-${c.code}-${idx}`}
+                className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-mono font-bold text-accent">{c.code}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border text-text-muted">
+                      {c.prototype}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-medium text-text-primary mt-0.5">
+                    {c.title}
+                  </p>
+                  {c.prerequisite !== "Nil" && (
+                    <p className="text-[11px] text-text-muted mt-0.5">
+                      Prereq:{" "}
+                      <span className="font-mono text-amber-700 dark:text-amber-400">
+                        {c.prerequisite}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-text-secondary whitespace-nowrap flex-shrink-0">
+                  {c.credits} Cr
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Course Detail Modal */}
       {modalCourse && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Syllabus for ${modalCourse.code}`}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm modal-safe"
           onClick={() => setModalCourse(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${modalCourse.code} details`}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="glass-card w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 font-mono text-xs font-bold text-accent">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-accent font-mono text-xs font-bold">
                     {modalCourse.code}
                   </span>
-                  <span className="text-xs text-text-muted">
-                    Semester {modalCourse.semester} · {modalCourse.credits} Credits
+                  <span className="text-xs text-text-muted font-mono">
+                    Semester {modalCourse.semester} · {modalCourse.credits} Cr ·{" "}
+                    {modalCourse.prototype}
                   </span>
                 </div>
-                <h3 className="text-base font-bold text-text-primary mt-1.5 break-words">
+                <h3 className="text-base sm:text-lg font-bold text-text-primary break-words">
                   {modalCourse.title}
                 </h3>
               </div>
               <button
                 type="button"
-                aria-label="Close syllabus modal"
                 onClick={() => setModalCourse(null)}
-                className="p-2 rounded-lg text-text-muted hover:text-text-primary flex-shrink-0"
+                aria-label="Close course modal"
+                className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border min-w-0 break-words">
-                <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
-                  Prerequisites
-                </p>
-                <p className="font-mono text-text-primary break-words">
-                  {modalCourse.prerequisite && modalCourse.prerequisite.toLowerCase() !== "nil"
-                    ? modalCourse.prerequisite
-                    : "None required"}
-                </p>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs sm:text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                  <p className="text-[11px] text-text-muted uppercase font-semibold">Category</p>
+                  <p className="font-semibold text-text-primary mt-0.5">{modalCourse.category}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                  <p className="text-[11px] text-text-muted uppercase font-semibold">
+                    Prerequisites
+                  </p>
+                  <p className="font-mono font-semibold text-amber-700 dark:text-amber-400 mt-0.5 break-words">
+                    {modalCourse.prerequisite}
+                  </p>
+                </div>
               </div>
-              <div className="p-3 rounded-xl bg-bg-dark/60 border border-border min-w-0 break-words">
-                <p className="text-[10px] font-bold uppercase text-text-muted mb-1">
-                  Unlocks Courses
-                </p>
-                <p className="font-mono text-text-primary break-words">
-                  {modalUnlocks.length > 0 ? modalUnlocks.join(", ") : "Terminal / Elective"}
-                </p>
-              </div>
-            </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
-                Syllabus Topics ({modalTopics.length})
-              </p>
-              {modalTopics.length > 0 ? (
-                <ul className="list-disc pl-5 space-y-1 text-xs text-text-secondary leading-relaxed">
-                  {modalTopics.map((t, i) => (
-                    <li key={i}>{t}</li>
-                  ))}
-                </ul>
-              ) : /^elective/i.test(modalCourse.code) ? (
-                <p className="text-xs text-text-muted italic">
-                  This is an elective placeholder slot. Browse Group A &amp; Group B electives in the
-                  Course Catalog to pick specific syllabi.
-                </p>
-              ) : (
-                <p className="text-xs text-text-muted italic">
-                  Detailed syllabus topics for {modalCourse.code} are not yet listed. You can still
-                  practice AI Smart Quizzes for this course below.
-                </p>
+              {(() => {
+                const unlocked = unlocksMap.get(normalizeCourseCode(modalCourse.code)) || [];
+                if (unlocked.length === 0) return null;
+                return (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
+                      <GitBranch className="w-3.5 h-3.5 text-emerald-500" />
+                      Unlocks ({unlocked.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {unlocked.map((uCode) => {
+                        const target = courseByCode.get(uCode);
+                        return (
+                          <button
+                            key={uCode}
+                            type="button"
+                            onClick={() => target && setModalCourse(target)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-mono font-semibold hover:bg-emerald-500/25 transition-colors"
+                          >
+                            {uCode}
+                            {target ? ` · ${target.title}` : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {modalCourse.topics && modalCourse.topics.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-accent" />
+                    Syllabus Topics ({modalCourse.topics.length})
+                  </p>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {modalCourse.topics.map((topic, idx) => (
+                      <li
+                        key={idx}
+                        className="px-2.5 py-1 rounded-lg bg-bg-dark/60 border border-border text-xs text-text-secondary"
+                      >
+                        {topic}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
-              <Link
-                href={`/tools/course-catalog?q=${encodeURIComponent(modalCourse.code)}`}
-                className="text-xs font-medium text-text-secondary hover:text-accent"
-              >
-                View in Course Catalog →
-              </Link>
-              <Link
-                href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(modalCourse.code)}&topic=${encodeURIComponent(modalCourse.title)}`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Practice AI Smart Quiz
-              </Link>
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
+                <Link
+                  href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
+                >
+                  <Library className="w-3.5 h-3.5 text-accent" />
+                  View in Catalog
+                </Link>
+                <Link
+                  href="/dashboard/ai"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Study with AI
+                </Link>
+              </div>
             </div>
           </div>
         </div>

@@ -2,46 +2,61 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Library, Search, X, Clock, ChevronDown, BookOpen, Sparkles } from "lucide-react";
+import {
+  Library,
+  Search,
+  X,
+  Clock,
+  ChevronDown,
+  BookOpen,
+  Sparkles,
+  GraduationCap,
+  Layers,
+  ExternalLink,
+} from "lucide-react";
+import {
+  extractPrereqCodes,
+  getProgramCatalogCourses,
+  normalizeCourseCode,
+  type FlattenedCatalogCourse,
+  type SeuProgramCurriculum,
+} from "@/lib/curriculum-data";
 
-export interface CatalogCourse {
-  code: string;
-  title: string;
-  credits: number;
-  prerequisites: string[];
-  topics?: string[];
-}
+type FilterKind = "all" | "core" | "elective" | "lab";
+const PAGE_SIZE = 48;
 
-export interface CatalogData {
-  course_catalog: CatalogCourse[];
-  electives: {
-    group_A_without_lab: CatalogCourse[];
-    group_B_with_lab: CatalogCourse[];
-  };
-}
-
-type CategoryKey = "all" | "core" | "electiveA" | "electiveB";
-
-function normCode(code: string): string {
-  return (code || "").replace(/\s+/g, "").toUpperCase();
-}
-
-export function CourseCatalogClient({ data }: { data: CatalogData }) {
+export function CourseCatalogClient({ programs }: { programs: SeuProgramCurriculum[] }) {
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [category, setCategory] = useState<CategoryKey>("all");
-  const [openCodes, setOpenCodes] = useState<Set<string>>(new Set());
+  const [filterKind, setFilterKind] = useState<FilterKind>("all");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const undergradPrograms = useMemo(
+    () => programs.filter((p) => p.level === "Undergraduate"),
+    [programs]
+  );
+  const gradPrograms = useMemo(
+    () => programs.filter((p) => p.level === "Graduate"),
+    [programs]
+  );
 
   useEffect(() => {
     try {
-      const qParam = new URLSearchParams(window.location.search).get("q");
+      const params = new URLSearchParams(window.location.search);
+      const qParam = params.get("q");
+      const progParam = params.get("program");
       if (qParam) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setQuery(qParam);
       }
+      if (progParam && (progParam === "all" || programs.some((p) => p.id === progParam))) {
+        setSelectedProgramId(progParam);
+      }
     } catch {
-      // Ignore
+      // Ignore URL parse errors
     }
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -54,260 +69,433 @@ export function CourseCatalogClient({ data }: { data: CatalogData }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [programs]);
 
-  // Deduplicate catalog & hydrate syllabus topics onto Group A/B electives from course_catalog
-  const normalizedCatalog = useMemo(() => {
-    const topicsByCode = new Map<string, string[]>();
-    for (const c of data.course_catalog) {
-      if (c.topics?.length) {
-        topicsByCode.set(normCode(c.code), c.topics);
-      }
+  const selectedProgram = useMemo(
+    () => programs.find((p) => p.id === selectedProgramId) ?? null,
+    [programs, selectedProgramId]
+  );
+
+  // Pre-flatten courses per program once
+  const coursesByProgram = useMemo(() => {
+    const map = new Map<string, FlattenedCatalogCourse[]>();
+    const all: FlattenedCatalogCourse[] = [];
+    for (const p of programs) {
+      const list = getProgramCatalogCourses(p);
+      map.set(p.id, list);
+      all.push(...list);
     }
+    return { map, all };
+  }, [programs]);
 
-    const hydrate = (list: CatalogCourse[]) =>
-      list.map((c) => ({
-        ...c,
-        topics: c.topics?.length ? c.topics : topicsByCode.get(normCode(c.code)) || [],
-      }));
+  const baseCourses = useMemo(
+    () =>
+      selectedProgramId === "all"
+        ? coursesByProgram.all
+        : coursesByProgram.map.get(selectedProgramId) ?? [],
+    [coursesByProgram, selectedProgramId]
+  );
 
-    const electiveA = hydrate(data.electives.group_A_without_lab);
-    const electiveB = hydrate(data.electives.group_B_with_lab);
-    const electiveCodes = new Set([
-      ...electiveA.map((c) => normCode(c.code)),
-      ...electiveB.map((c) => normCode(c.code)),
-    ]);
-
-    const seenAll = new Set<string>();
-    const all: CatalogCourse[] = [];
-    for (const c of [...data.course_catalog, ...electiveA, ...electiveB]) {
-      const key = normCode(c.code);
-      if (seenAll.has(key)) continue;
-      seenAll.add(key);
-      all.push({
-        ...c,
-        topics: c.topics?.length ? c.topics : topicsByCode.get(key) || [],
-      });
-    }
-
-    const core = all.filter((c) => !electiveCodes.has(normCode(c.code)));
-    return { all, core, electiveA, electiveB };
-  }, [data]);
-
-  const totalCount = normalizedCatalog.all.length;
-
-  const filtered = useMemo(() => {
+  const categorized = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    const filterList = (list: CatalogCourse[]) => {
-      if (!q) return list;
-      return list.filter(
-        (c) =>
-          c.code.toLowerCase().includes(q) ||
-          c.title.toLowerCase().includes(q) ||
-          c.prerequisites.some((p) => p.toLowerCase().includes(q)) ||
-          (c.topics || []).some((t) => t.toLowerCase().includes(q))
-      );
-    };
-    return {
-      all: filterList(normalizedCatalog.all),
-      core: filterList(normalizedCatalog.core),
-      electiveA: filterList(normalizedCatalog.electiveA),
-      electiveB: filterList(normalizedCatalog.electiveB),
-    };
-  }, [normalizedCatalog, deferredQuery]);
+    const matched = !q
+      ? baseCourses
+      : baseCourses.filter(
+          (c) =>
+            c.code.toLowerCase().includes(q) ||
+            c.title.toLowerCase().includes(q) ||
+            c.programCode.toLowerCase().includes(q) ||
+            c.category.toLowerCase().includes(q) ||
+            (c.trackName && c.trackName.toLowerCase().includes(q)) ||
+            c.prerequisite.toLowerCase().includes(q) ||
+            (c.topics || []).some((t) => t.toLowerCase().includes(q))
+        );
 
-  const activeList = filtered[category];
+    const core = matched.filter((c) => !c.trackName);
+    const elective = matched.filter((c) => Boolean(c.trackName));
+    const lab = matched.filter((c) =>
+      /practical|lab|sessional|studio/i.test(`${c.prototype} ${c.title}`)
+    );
 
-  const toggleTopics = (code: string) => {
-    setOpenCodes((prev) => {
+    return { all: matched, core, elective, lab };
+  }, [baseCourses, deferredQuery]);
+
+  const activeList = categorized[filterKind];
+  const visibleList = useMemo(
+    () => activeList.slice(0, visibleCount),
+    [activeList, visibleCount]
+  );
+  const remainingCount = Math.max(0, activeList.length - visibleList.length);
+
+  const toggleOpen = (key: string) => {
+    setOpenKeys((prev) => {
       const next = new Set(prev);
-      if (next.has(code)) next.delete(code);
-      else next.add(code);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/10 border border-accent/25 text-xs font-medium text-accent">
-          <Library className="w-3.5 h-3.5" /> {totalCount} SEU CSE Courses Available
-        </span>
-        <h1 className="text-2xl sm:text-4xl font-bold">SEU CSE Course Catalog</h1>
-        <p className="text-sm text-text-secondary max-w-2xl">
-          Search core courses and Group A / B electives by course code, title, prerequisites, or
-          syllabus topics. Press <kbd className="px-1.5 py-0.5 text-[11px] rounded bg-bg-card border border-border font-mono">/</kbd> to search.
-        </p>
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 text-xs font-semibold mb-2">
+            <Library className="w-3.5 h-3.5" /> Official SEU Course Catalog · {programs.length} Programs
+          </span>
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
+            {selectedProgram ? `${selectedProgram.code} Course Catalog` : "SEU All-Department Course Catalog"}
+          </h1>
+          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
+            {selectedProgram
+              ? `${selectedProgram.name} (${selectedProgram.effectiveFrom}) — ${selectedProgram.total_credits} credits across ${selectedProgram.total_semesters} semesters.`
+              : `Search ${coursesByProgram.all.length.toLocaleString()}+ courses across all 12 Southeast University undergraduate departments and graduate programs with credits, prerequisites, and major tracks.`}
+          </p>
+        </div>
+
+        <Link
+          href={
+            selectedProgram
+              ? `/tools/curriculum?program=${encodeURIComponent(selectedProgram.id)}`
+              : "/tools/curriculum"
+          }
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors self-start md:self-auto whitespace-nowrap"
+        >
+          <GraduationCap className="w-3.5 h-3.5 text-accent" />
+          Open Curriculum Roadmap →
+        </Link>
       </div>
 
-      {/* Sticky Search + Category Switcher */}
-      <div className="static [@media(min-height:520px)]:sticky top-[calc(env(safe-area-inset-top,0px)+3.5rem)] sm:top-[calc(env(safe-area-inset-top,0px)+4rem)] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-bg-dark/90 backdrop-blur-md border-y border-border space-y-3">
-        <div className="flex flex-col lg:flex-row gap-3">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              ref={searchRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search code (CSE261), title (Algorithms), or topic (Trees)..."
-              className="w-full rounded-xl bg-bg-card border border-border pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+      {/* Program / Department Selector */}
+      <div className="glass-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
+            <Layers className="w-4 h-4 text-accent flex-shrink-0" />
+            <span>Select Department / Program</span>
           </div>
+          <select
+            aria-label="Select SEU Program"
+            value={selectedProgramId}
+            onChange={(e) => {
+              setSelectedProgramId(e.target.value);
+              setFilterKind("all");
+              setVisibleCount(PAGE_SIZE);
+            }}
+            className="w-full sm:w-auto sm:min-w-[280px] px-3.5 py-2 rounded-xl bg-bg-dark/60 border border-border text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+          >
+            <option value="all">
+              All SEU Programs ({coursesByProgram.all.length} courses)
+            </option>
+            <optgroup label="Undergraduate Programs (13)">
+              {undergradPrograms.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name} ({p.total_credits} Cr)
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Graduate Programs (7)">
+              {gradPrograms.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name} ({p.total_credits} Cr)
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
 
-          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1 gap-1 self-start lg:self-auto lg:flex-shrink-0 overflow-x-auto hide-scrollbar max-w-full">
+        {/* Quick Undergraduate Department Pills */}
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedProgramId("all");
+              setFilterKind("all");
+              setVisibleCount(PAGE_SIZE);
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              selectedProgramId === "all"
+                ? "bg-amber-400 text-slate-950 border-amber-400"
+                : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+            }`}
+          >
+            All ({programs.length})
+          </button>
+          {undergradPrograms.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setSelectedProgramId(p.id);
+                setFilterKind("all");
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                selectedProgramId === p.id
+                  ? "bg-amber-400 text-slate-950 border-amber-400"
+                  : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+              }`}
+            >
+              {p.code}
+            </button>
+          ))}
+        </div>
+
+        {selectedProgram && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs text-text-muted">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>{selectedProgram.school}</span>
+              <span>Duration: {selectedProgram.duration}</span>
+              <span>Min CGPA: {selectedProgram.minCgpa}</span>
+              {selectedProgram.electiveTracks.length > 0 && (
+                <span>{selectedProgram.electiveTracks.length} Major / Elective Tracks</span>
+              )}
+            </div>
+            <a
+              href={selectedProgram.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
+            >
+              Official SEU Source <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Search + Category Filters */}
+      <div className="glass-card p-4 space-y-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleCount(PAGE_SIZE);
+            }}
+            placeholder="Search by course code (EEE1101, ACT1203, BPH1101), title, prerequisite, or track... (press /)"
+            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-bg-dark/60 border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setVisibleCount(PAGE_SIZE);
+              }}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-primary"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
             {(
               [
-                { key: "all", label: "All", count: filtered.all.length },
-                { key: "core", label: "Core", count: filtered.core.length },
-                { key: "electiveA", label: "Elective A (Theory)", count: filtered.electiveA.length },
-                { key: "electiveB", label: "Elective B (With Lab)", count: filtered.electiveB.length },
+                { key: "all", label: "All Courses", count: categorized.all.length },
+                { key: "core", label: "Core / Semester", count: categorized.core.length },
+                { key: "elective", label: "Majors & Electives", count: categorized.elective.length },
+                { key: "lab", label: "Labs & Studios", count: categorized.lab.length },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setCategory(tab.key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  category === tab.key
-                    ? "bg-amber-400 text-slate-950"
-                    : "text-text-secondary hover:text-text-primary"
+                onClick={() => {
+                  setFilterKind(tab.key);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  filterKind === tab.key
+                    ? "bg-amber-400 text-slate-950 border-amber-400"
+                    : "border-border text-text-secondary hover:text-text-primary"
                 }`}
               >
-                {tab.label}
-                <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
-                    category === tab.key ? "bg-slate-950/15" : "bg-bg-dark/60"
-                  }`}
-                >
-                  {tab.count}
-                </span>
+                {tab.label} <span className="opacity-75 font-mono">({tab.count})</span>
               </button>
             ))}
           </div>
+          <span className="text-xs text-text-muted">
+            Showing <strong className="text-text-primary">{visibleList.length}</strong> of{" "}
+            <strong className="text-text-primary">{activeList.length}</strong>
+          </span>
         </div>
-
-        {query.trim() && (
-          <p className="text-xs text-text-muted">
-            Showing <strong className="text-text-primary">{activeList.length}</strong> match
-            {activeList.length === 1 ? "" : "es"} in this tab for &ldquo;{query.trim()}&rdquo;
-          </p>
-        )}
       </div>
 
-      {/* Course Cards */}
+      {/* Results Grid */}
       {activeList.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-3">
-          <BookOpen className="w-9 h-9 text-text-muted mx-auto" />
-          <p className="text-sm font-semibold text-text-primary">No matching courses in this category</p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="px-3.5 py-2 rounded-xl border border-border text-xs font-medium text-text-primary hover:bg-bg-card-hover"
-            >
-              Clear Search
-            </button>
-            {category !== "all" && (
-              <button
-                type="button"
-                onClick={() => setCategory("all")}
-                className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
-              >
-                View All Courses
-              </button>
-            )}
-          </div>
+        <div className="glass-card p-10 text-center space-y-2">
+          <p className="text-sm font-semibold text-text-primary">
+            No courses match &ldquo;{query}&rdquo;
+          </p>
+          <p className="text-xs text-text-muted">
+            Try switching to &ldquo;All SEU Programs&rdquo; or searching by code like CSE2101,
+            EEE1101, BUS1101, BPH1101, or LLB1111.
+          </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {activeList.map((course) => {
-            const prereqs = course.prerequisites.filter((p) => p && p.toLowerCase() !== "nil");
-            const topics = course.topics || [];
-            const isOpen = openCodes.has(course.code);
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {visibleList.map((course, idx) => {
+              const cardKey = `${course.programId}-${normalizeCourseCode(course.code)}-${idx}`;
+              const isOpen = openKeys.has(cardKey);
+              const topics = course.topics || [];
+              const prereqCodes = extractPrereqCodes(course.prerequisite);
+              const isPractical = /practical|lab|sessional|studio/i.test(
+                `${course.prototype} ${course.title}`
+              );
 
-            return (
-              <div key={course.code} className="glass-card p-5 flex flex-col justify-between gap-3">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/25 font-mono text-xs font-bold text-accent">
-                      {course.code}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-text-muted font-mono">
-                      <Clock className="w-3.5 h-3.5" /> {course.credits} cr
-                    </span>
+              return (
+                <div
+                  key={cardKey}
+                  className="glass-card p-4 sm:p-5 flex flex-col justify-between gap-3 [content-visibility:auto] [contain-intrinsic-size:165px]"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/25 text-xs font-mono font-bold text-accent">
+                          {course.code}
+                        </span>
+                        {selectedProgramId === "all" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedProgramId(course.programId);
+                              setVisibleCount(PAGE_SIZE);
+                            }}
+                            title={`Filter by ${course.programName}`}
+                            className="px-2 py-0.5 rounded-md bg-bg-dark/70 border border-border text-[10px] font-bold text-text-secondary hover:border-accent hover:text-accent transition-colors"
+                          >
+                            {course.programCode}
+                          </button>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            isPractical
+                              ? "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400"
+                              : "bg-slate-500/15 text-text-secondary"
+                          }`}
+                        >
+                          {course.prototype}
+                        </span>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bg-dark/60 border border-border text-[11px] font-mono text-text-secondary whitespace-nowrap">
+                        <Clock className="w-3 h-3 text-accent" />
+                        {course.credits} Cr
+                      </span>
+                    </div>
+
+                    <div>
+                      <h2 className="text-sm sm:text-base font-bold text-text-primary leading-snug">
+                        {course.title}
+                      </h2>
+                      <p className="text-[11px] text-text-muted mt-0.5">
+                        {course.trackName
+                          ? `Track: ${course.trackName}`
+                          : course.semester
+                            ? `Semester ${course.semester} · ${course.category}`
+                            : course.category}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-text-muted">Prerequisites:</span>
+                      {course.prerequisite === "Nil" ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-medium">
+                          None
+                        </span>
+                      ) : prereqCodes.length > 0 ? (
+                        prereqCodes.map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => {
+                              setQuery(p);
+                              setVisibleCount(PAGE_SIZE);
+                            }}
+                            className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-mono font-semibold hover:bg-amber-500/25 transition-colors"
+                            title={`Search prerequisite ${p}`}
+                          >
+                            {p}
+                          </button>
+                        ))
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-medium">
+                          {course.prerequisite}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <h3 className="text-sm font-bold text-text-primary leading-snug">
-                    {course.title}
-                  </h3>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-text-muted">Prereq:</span>
-                    {prereqs.length === 0 ? (
-                      <span className="text-[11px] italic text-text-muted">None required</span>
-                    ) : (
-                      prereqs.map((p) => (
+                  {topics.length > 0 && (
+                    <div className="pt-2 border-t border-border/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
-                          key={p}
                           type="button"
-                          onClick={() => {
-                            setCategory("all");
-                            setQuery(p);
-                          }}
-                          title={`Search prerequisite ${p}`}
-                          className="px-2 py-0.5 rounded-md border border-border bg-bg-dark/60 font-mono text-[11px] text-text-secondary hover:border-accent hover:text-accent transition-colors"
+                          onClick={() => toggleOpen(cardKey)}
+                          aria-expanded={isOpen}
+                          className="inline-flex items-center gap-1.5 py-1 text-xs font-semibold text-accent hover:underline"
                         >
-                          {p}
+                          <BookOpen className="w-3.5 h-3.5" />
+                          {isOpen ? "Hide" : "View"} Syllabus Topics ({topics.length})
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                          />
                         </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                {topics.length > 0 && (
-                  <div className="pt-2 border-t border-border">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleTopics(course.code)}
-                      className="w-full flex items-center justify-between py-1.5 text-xs font-medium text-text-secondary hover:text-text-primary"
-                    >
-                      <span>Course Topics ({topics.length})</span>
-                      <ChevronDown
-                        className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="mt-2 space-y-3">
-                        <ul className="space-y-1 pl-4 list-disc text-xs text-text-secondary">
-                          {topics.map((topic, idx) => (
-                            <li key={idx}>{topic}</li>
-                          ))}
-                        </ul>
                         <Link
-                          href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(course.code)}&topic=${encodeURIComponent(course.title)}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/30 text-accent text-[11px] font-semibold hover:bg-accent/25 transition-colors"
+                          href="/dashboard/ai"
+                          className="inline-flex items-center gap-1 py-1 text-[11px] font-medium text-text-muted hover:text-accent transition-colors"
                         >
-                          <Sparkles className="w-3 h-3" /> Practice AI Smart Quiz
+                          <Sparkles className="w-3 h-3" /> Study with AI
                         </Link>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+
+                      {isOpen && (
+                        <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                          {topics.map((topic, tIdx) => (
+                            <li
+                              key={`${cardKey}-t-${tIdx}`}
+                              className="px-2.5 py-1 rounded-lg bg-bg-dark/60 border border-border text-[11px] text-text-secondary"
+                            >
+                              {topic}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {remainingCount > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-sm font-semibold text-text-primary transition-colors"
+              >
+                <ChevronDown className="w-4 h-4" />
+                Show More Courses ({remainingCount} remaining)
+              </button>
+              {remainingCount > PAGE_SIZE && remainingCount <= 250 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(activeList.length)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-medium text-text-muted hover:text-text-primary transition-colors"
+                >
+                  Show All ({activeList.length})
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

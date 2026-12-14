@@ -67,22 +67,33 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
   {
     slug: "course-catalog",
     path: "/tools/course-catalog",
-    title: "SEU CSE Course Catalog (80+ Courses, Prerequisites & Topics)",
+    title: "SEU All-Department Course Catalog (20 Programs, 1,200+ Courses)",
     shortTitle: "Course Catalog",
     description:
-      "Search 80+ Southeast University CSE core and elective courses with credits, prerequisite chains, full syllabus topics, and 1-click AI quiz practice.",
-    keywords: ["SEU course catalog", "Southeast University CSE courses", "SEU prerequisites", "CSE syllabus"],
+      "Search 1,200+ Southeast University courses across all 12 undergraduate departments (CSE, SWE, ICT, EEE, Textile, Architecture, BBA, Economics, English, Bangla, Law, Pharmacy) and 7 graduate programs with credits, prerequisites, and major tracks.",
+    keywords: [
+      "SEU course catalog",
+      "Southeast University courses",
+      "SEU prerequisites",
+      "SEU CSE EEE BBA Pharmacy Law Textile courses",
+    ],
     category: "Academics",
+    badge: "All 12 Depts",
   },
   {
     slug: "curriculum",
     path: "/tools/curriculum",
-    title: "SEU CSE Semester-Wise Curriculum Roadmap (150 Credits)",
-    shortTitle: "CSE Curriculum",
+    title: "SEU All-Department Semester-Wise Curriculum Roadmap (20 Programs)",
+    shortTitle: "SEU Curricula",
     description:
-      "Explore the complete 12-semester, 150-credit B.Sc. in CSE curriculum at Southeast University with interactive syllabus modals, prerequisite highlighting, and completion tracking.",
-    keywords: ["SEU CSE curriculum", "Southeast University semester plan", "CSE 150 credits roadmap"],
+      "Explore official semester-by-semester curricula for all 12 SEU undergraduate departments (CSE, SWE, ICT, EEE, Textile, Architecture, BBA, Economics, English, Bangla, Law, Pharmacy) plus MBA, LLM, MDS & MA with prerequisite highlighting and progress tracking.",
+    keywords: [
+      "SEU curriculum",
+      "Southeast University semester plan",
+      "SEU CSE EEE BBA Pharmacy Law Architecture Textile curriculum",
+    ],
     category: "Academics",
+    badge: "20 Programs",
   },
   {
     slug: "bus",

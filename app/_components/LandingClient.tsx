@@ -100,8 +100,8 @@ export function LandingClient() {
 
             <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed">
               CGPA &amp; 75% attendance calculators, tuition waiver estimator, free vector PDF cover
-              page &amp; ATS resume makers, 8-route interactive bus map, CSE curriculum, UMS
-              screenshot OCR, AI Smart Quizzes, and live bus GPS—built for Southeast University.
+              page &amp; ATS resume makers, 8-route interactive bus map, all-department curricula &amp;
+              catalog, UMS screenshot OCR, AI Smart Quizzes, and live bus GPS—built for Southeast University.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
@@ -406,8 +406,9 @@ export function LandingClient() {
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
-                11 instant calculators, cover page PDF generator, 8-route bus map, CSE catalog &amp;
-                curriculum, and campus utilities—engineered specifically for Southeast University.
+                11 instant calculators, cover page PDF generator, 8-route bus map, all-department
+                SEU course catalog &amp; 20 curricula, and campus utilities—engineered specifically
+                for Southeast University.
               </p>
             </div>
             <button

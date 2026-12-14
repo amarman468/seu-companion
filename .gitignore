@@ -51,6 +51,7 @@ text.txt
 !/records/faculty.json
 !/records/cse-catalog.json
 !/records/cse-curriculum.json
+!/records/seu-programs-curriculum.json
 
 # runtime uploads (local storage driver)
 /public/uploads/
