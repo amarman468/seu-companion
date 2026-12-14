@@ -115,3 +115,55 @@ export function getProgramCatalogCourses(program: SeuProgramCurriculum): Flatten
 
   return out;
 }
+
+/**
+ * Builds a deep link to AI Study Studio (Tutor Chat) pre-filled for studying a specific SEU course.
+ */
+export function buildAiStudyHref(
+  course: Pick<ProgramCourse, "code" | "title">,
+  programCode?: string
+): string {
+  const deptLabel = programCode ? `${programCode}, ` : "";
+  const prompt = `Help me study ${course.code} — ${course.title} (${deptLabel}Southeast University). Give me a concise overview of core concepts to master, important formulas or frameworks, likely midterm/final exam topics, and 3 quick practice questions.`;
+  const params = new URLSearchParams({
+    tab: "chat",
+    code: course.code,
+    topic: course.title,
+    prompt,
+  });
+  return `/dashboard/ai?${params.toString()}`;
+}
+
+/**
+ * Builds a deep link to AI Study Studio (Tutor Chat) pre-filled to generate a detailed syllabus & study guide.
+ */
+export function buildAiSyllabusHref(
+  course: Pick<ProgramCourse, "code" | "title" | "topics">,
+  programCode?: string
+): string {
+  const deptLabel = programCode ? `${programCode}, ` : "";
+  const topicHint =
+    course.topics && course.topics.length > 0
+      ? ` Cover these key topics: ${course.topics.join(", ")}.`
+      : "";
+  const prompt = `Create a structured week-by-week syllabus outline and study guide for ${course.code} — ${course.title} (${deptLabel}Southeast University).${topicHint} Include weekly modules, recommended textbooks, practical tips, and midterm/final preparation advice.`;
+  const params = new URLSearchParams({
+    tab: "chat",
+    code: course.code,
+    topic: course.title,
+    prompt,
+  });
+  return `/dashboard/ai?${params.toString()}`;
+}
+
+/**
+ * Builds a deep link to AI Study Studio (Smart Quiz Generator) pre-filled for a specific SEU course.
+ */
+export function buildAiQuizHref(course: Pick<ProgramCourse, "code" | "title">): string {
+  const params = new URLSearchParams({
+    tab: "quiz",
+    code: course.code,
+    topic: course.title,
+  });
+  return `/dashboard/ai?${params.toString()}`;
+}

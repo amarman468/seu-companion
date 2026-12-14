@@ -122,21 +122,36 @@ function AIAssistantContent() {
 
   const [initialQuizCode, setInitialQuizCode] = useState("");
   const [initialQuizTopic, setInitialQuizTopic] = useState("");
+  const prefilledPromptRef = useRef<string | null>(null);
 
   const tabParam = searchParams.get("tab");
   const codeParam = searchParams.get("code")?.trim() || "";
   const topicParam = searchParams.get("topic")?.trim() || "";
+  const promptParam = searchParams.get("prompt")?.trim() || "";
 
   useEffect(() => {
-    if (tabParam === "quiz" || codeParam || topicParam) {
+    if (tabParam === "chat" || (promptParam && tabParam !== "quiz")) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (tabParam === "quiz" || codeParam || topicParam) setStudioMode("quiz");
+      setStudioMode("chat");
       if (codeParam) setInitialQuizCode(codeParam);
       if (topicParam) setInitialQuizTopic(topicParam);
-    } else if (tabParam === "chat") {
-      setStudioMode("chat");
+      if (promptParam && prefilledPromptRef.current !== promptParam) {
+        prefilledPromptRef.current = promptParam;
+        setInput(promptParam.slice(0, MAX_CHAT_MESSAGE_CHARS));
+        window.setTimeout(() => {
+          if (inputRef.current) {
+            inputRef.current.focus();
+            inputRef.current.style.height = "auto";
+            inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 140)}px`;
+          }
+        }, 0);
+      }
+    } else if (tabParam === "quiz" || codeParam || topicParam) {
+      setStudioMode("quiz");
+      if (codeParam) setInitialQuizCode(codeParam);
+      if (topicParam) setInitialQuizTopic(topicParam);
     }
-  }, [tabParam, codeParam, topicParam]);
+  }, [tabParam, codeParam, topicParam, promptParam]);
 
   useEffect(() => {
     return () => {
@@ -541,6 +556,23 @@ function AIAssistantContent() {
 
       {/* Input Area */}
       <div className="mt-3 sm:mt-4 glass-card p-2.5 sm:p-3 flex flex-col gap-2">
+        {promptParam && messages.length === 0 && input.trim().length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-accent bg-accent/10 border border-accent/25 rounded-lg px-3 py-1.5">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
+              Course prompt loaded{codeParam ? ` for ${codeParam}` : ""} — edit if needed and press Enter to start.
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSend()}
+              disabled={isLoading}
+              className="px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 font-bold hover:opacity-95 transition-opacity"
+            >
+              Start Now
+            </button>
+          </div>
+        )}
+
         {attachError && (
           <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded-lg px-3 py-1.5">
             {attachError}
