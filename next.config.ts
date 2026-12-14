@@ -12,6 +12,11 @@ const devActionOrigins = rawDevOrigins.map((entry) =>
 );
 const isDev = process.env.NODE_ENV !== "production";
 
+// Vercel sets VERCEL_ENV to "production" | "preview" | "development".
+// Preview URLs must stay out of search results so they never compete with production.
+const isVercelPreview =
+  Boolean(process.env.VERCEL_ENV) && process.env.VERCEL_ENV !== "production";
+
 const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
@@ -85,6 +90,9 @@ const nextConfig: NextConfig = {
                   value: "max-age=31536000; includeSubDomains",
                 },
               ]
+            : []),
+          ...(isVercelPreview
+            ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]
             : []),
         ],
       },

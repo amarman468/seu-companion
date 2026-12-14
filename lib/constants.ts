@@ -1,6 +1,27 @@
 // SEU-specific constants
 
-export const SITE_URL = "https://seu-companion.vercel.app";
+const DEFAULT_SITE_URL = "https://seu-companion.vercel.app";
+
+export function resolveSiteUrl(raw?: string): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return DEFAULT_SITE_URL;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to default origin if NEXT_PUBLIC_SITE_URL is malformed
+  }
+  return DEFAULT_SITE_URL;
+}
+
+/**
+ * Canonical site origin used for metadata, sitemap, and structured data.
+ * Set NEXT_PUBLIC_SITE_URL (e.g. https://seucompanion.com) when moving to a custom domain.
+ */
+export const SITE_URL = resolveSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
+
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export const SEU_DEPARTMENTS = [

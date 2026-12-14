@@ -19,6 +19,7 @@ import {
   calculateGPA,
   calculateExactCGPA,
   calculateEarnedCredits,
+  resolveSiteUrl,
 } from "@/lib/constants";
 import { getDhakaNow, getDhakaIsoDate } from "@/lib/timezone";
 import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
@@ -265,5 +266,14 @@ describe("Persistent Rate Limiter & Client IP Resolution", () => {
     expect(hasUnsupportedPdfChars(["Southeast University — CSE"])).toBe(false);
     expect(hasUnsupportedPdfChars(["সাউথইস্ট বিশ্ববিদ্যালয়"])).toBe(true);
     expect(getDhakaIsoDate(new Date("2026-12-03T20:30:00.000Z"))).toBe("2026-12-04");
+  });
+
+  it("safely validates NEXT_PUBLIC_SITE_URL and falls back on malformed or non-HTTP values", () => {
+    expect(resolveSiteUrl(undefined)).toBe("https://seu-companion.vercel.app");
+    expect(resolveSiteUrl("")).toBe("https://seu-companion.vercel.app");
+    expect(resolveSiteUrl("https://seucompanion.com/")).toBe("https://seucompanion.com");
+    expect(resolveSiteUrl("https://seucompanion.com/extra/path")).toBe("https://seucompanion.com");
+    expect(resolveSiteUrl("seucompanion.com")).toBe("https://seu-companion.vercel.app");
+    expect(resolveSiteUrl("javascript:alert(1)")).toBe("https://seu-companion.vercel.app");
   });
 });

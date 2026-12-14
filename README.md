@@ -60,6 +60,10 @@ cp .env.example .env
 | `GEMINI_API_KEY` | Google Gemini API key for AI & OCR | `AIzaSy...` |
 | `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash-lite` |
 | `OPENAI_API_KEY` | OpenAI API key (optional CGPA OCR fallback) | `sk-proj-...` |
+| `NVIDIA_API_KEY` | NVIDIA NIM key (optional text fallback for the AI chat) | `nvapi-...` |
+| `NVIDIA_MODEL` | NVIDIA NIM model used for the chat fallback | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `OPENROUTER_API_KEY` | OpenRouter key (optional second text fallback) | `sk-or-v1-...` |
+| `OPENROUTER_MODEL` | OpenRouter model used for the chat fallback | `nvidia/nemotron-3.5-lightning:free` |
 
 ### 4. Database Setup & Seeding
 ```bash

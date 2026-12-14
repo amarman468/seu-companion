@@ -28,11 +28,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "SEU Companion — Free All-in-One Student Hub for Southeast University",
+    default: "SEU Companion — All-in-One Student Hub for Southeast University",
     template: "%s | SEU Companion",
   },
   description:
-    "100% free student companion app for Southeast University (SEU), Dhaka. Advising clash solver, CGPA & tuition calculators, cover page & ATS resume PDF generators, bus route map + live GPS, AI Study Studio, 318 faculty directory, and campus forum.",
+    "Student companion app for Southeast University (SEU), Dhaka. 11 free instant tools (CGPA, attendance, tuition, cover page PDF, bus map, CSE catalog) plus the SEU Student Pass for Advising OCR, Exam Routine, ATS Resume Studio, AI Study Studio & live bus GPS.",
   applicationName: "SEU Companion",
   keywords: [
     "SEU Companion",
@@ -66,9 +66,9 @@ export const metadata: Metadata = {
     title: "SEU Companion",
   },
   openGraph: {
-    title: "SEU Companion — Free Student Hub for Southeast University",
+    title: "SEU Companion — All-in-One Student Hub for Southeast University",
     description:
-      "11 zero-login student tools + cloud-synced Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & 318 Faculty Reviews — 100% free forever.",
+      "11 free zero-login student tools + SEU Student Pass for Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & 318 Faculty Reviews.",
     url: SITE_URL,
     siteName: "SEU Companion",
     locale: "en_US",
@@ -78,7 +78,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "SEU Companion — Southeast University Student Hub",
     description:
-      "Advising planner, free PDF cover page & ATS resume builders, CGPA/tuition calculators, live bus tracker, and AI Study Studio for SEU students.",
+      "11 free SEU tools (CGPA, 75% attendance, tuition, cover page PDF, bus map) + SEU Student Pass for AI Study Studio, UMS OCR, Exam Routine & ATS Resume Builder.",
   },
 };
 
@@ -91,7 +91,7 @@ const structuredData = {
       name: "SEU Companion",
       url: SITE_URL,
       description:
-        "Community-built, 100% free academic and campus utility platform for Southeast University (SEU) students in Dhaka, Bangladesh.",
+        "Student-built academic and campus utility platform for Southeast University (SEU) students in Dhaka, Bangladesh, with 11 free public tools and a Cloud Student Pass.",
     },
     {
       "@type": "WebSite",

@@ -5,11 +5,13 @@ import { GoogleGenAI, Type, Content, Tool } from "@google/genai";
 import { prisma } from "@/lib/prisma";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
-import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL } from "@/lib/constants";
+import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL, SITE_URL } from "@/lib/constants";
 import { SEU_ACADEMIC_RULES_CONTEXT } from "@/lib/seu-rules";
 import { formatDhakaDate } from "@/lib/timezone";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
+
+export const maxDuration = 60;
 
 const MAX_ATTACHMENT_BYTES = MAX_VALIDATION_PHOTO_BYTES;
 const MAX_OPEN_ASSIGNMENTS_PER_USER = 200;
@@ -274,6 +276,230 @@ function createSseSingleReply(reply: string): Response {
   });
 }
 
+const FALLBACK_TIMEOUT_MS = 15_000;
+const FALLBACK_MAX_TOKENS = 2048;
+
+type ChatTurn = { role: "user" | "assistant"; content: string };
+
+type OpenAiCompatibleProvider = {
+  name: string;
+  url: string;
+  apiKeyEnv: string;
+  modelEnv: string;
+  defaultModel: string;
+  headers?: Record<string, string>;
+};
+
+/**
+ * Text fallbacks used when Gemini is missing, rate-limited, or failing.
+ * Tried in order; attachments stay Gemini-only.
+ */
+const OPENAI_COMPATIBLE_PROVIDERS: OpenAiCompatibleProvider[] = [
+  {
+    name: "NVIDIA NIM",
+    url: "https://integrate.api.nvidia.com/v1/chat/completions",
+    apiKeyEnv: "NVIDIA_API_KEY",
+    modelEnv: "NVIDIA_MODEL",
+    defaultModel: "nvidia/nemotron-3.5-lightning-30b-a3b",
+  },
+  {
+    name: "OpenRouter",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    apiKeyEnv: "OPENROUTER_API_KEY",
+    modelEnv: "OPENROUTER_MODEL",
+    defaultModel: "nvidia/nemotron-3.5-lightning:free",
+    headers: {
+      "HTTP-Referer": SITE_URL,
+      "X-Title": "SEU Companion",
+    },
+  },
+];
+
+function extractSseDeltaContent(line: string): string | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("data:")) return null;
+  const payload = trimmed.slice(5).trim();
+  if (!payload || payload === "[DONE]") return null;
+  try {
+    const event = JSON.parse(payload) as {
+      choices?: Array<{ delta?: { content?: string } }>;
+    };
+    const delta = event.choices?.[0]?.delta?.content;
+    return typeof delta === "string" && delta ? delta : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requestOpenAiCompatibleReply(
+  provider: OpenAiCompatibleProvider,
+  messages: ChatTurn[],
+  systemInstruction: string,
+  wantsStream: boolean
+): Promise<Response | null> {
+  const apiKey = process.env[provider.apiKeyEnv]?.trim();
+  if (!apiKey) return null;
+
+  const model = process.env[provider.modelEnv]?.trim() || provider.defaultModel;
+  const res = await fetch(provider.url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Accept: wantsStream ? "text/event-stream" : "application/json",
+      ...provider.headers,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: systemInstruction },
+        ...messages.map((m) => ({ role: m.role, content: m.content || "" })),
+      ],
+      temperature: 0.4,
+      max_tokens: FALLBACK_MAX_TOKENS,
+      stream: wantsStream,
+    }),
+    signal: AbortSignal.timeout(FALLBACK_TIMEOUT_MS),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`${provider.name} API ${res.status}: ${detail.slice(0, 200)}`);
+  }
+
+  if (!wantsStream) {
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    return reply ? NextResponse.json({ reply }) : null;
+  }
+
+  if (!res.body) return null;
+
+  const encoder = new TextEncoder();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+
+  // Pull until the first real content chunk before committing to this provider,
+  // so empty/reasoning-only or errored 200 streams seamlessly fall through to the next provider.
+  let buffer = "";
+  const initialChunks: string[] = [];
+  let streamEnded = false;
+
+  try {
+    while (initialChunks.length === 0) {
+      const { done, value } = await reader.read();
+      if (done) {
+        streamEnded = true;
+        buffer += decoder.decode();
+        for (const line of buffer.split("\n")) {
+          const delta = extractSseDeltaContent(line);
+          if (delta) initialChunks.push(delta);
+        }
+        buffer = "";
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const delta = extractSseDeltaContent(line);
+        if (delta) initialChunks.push(delta);
+      }
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    throw err;
+  }
+
+  if (initialChunks.length === 0) {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+
+  const sseStream = new ReadableStream({
+    async start(controller) {
+      const emitChunk = (chunk: string) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chunk })}\n\n`));
+      };
+
+      try {
+        for (const chunk of initialChunks) {
+          emitChunk(chunk);
+        }
+
+        if (!streamEnded) {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              buffer += decoder.decode();
+              for (const line of buffer.split("\n")) {
+                const delta = extractSseDeltaContent(line);
+                if (delta) emitChunk(delta);
+              }
+              break;
+            }
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              const delta = extractSseDeltaContent(line);
+              if (delta) emitChunk(delta);
+            }
+          }
+        }
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
+      } catch (err) {
+        console.error(`${provider.name} streaming error:`, err);
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ chunk: "\n\n*(Stream interrupted.)*" })}\n\n`)
+        );
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed by the consumer.
+        }
+      }
+    },
+    async cancel() {
+      await reader.cancel().catch(() => {});
+    },
+  });
+
+  return new Response(sseStream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
+
+async function requestFallbackReply(
+  messages: ChatTurn[],
+  systemInstruction: string,
+  wantsStream: boolean
+): Promise<Response | null> {
+  for (const provider of OPENAI_COMPATIBLE_PROVIDERS) {
+    if (!process.env[provider.apiKeyEnv]?.trim()) continue;
+    try {
+      const response = await requestOpenAiCompatibleReply(
+        provider,
+        messages,
+        systemInstruction,
+        wantsStream
+      );
+      if (response) return response;
+    } catch (err) {
+      console.error(`${provider.name} call failed, trying next provider:`, err);
+    }
+  }
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const guard = await requireStudentOrAdmin();
@@ -411,7 +637,7 @@ export async function POST(req: NextRequest) {
 
     if (geminiKey) {
       try {
-        const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 22_000 } });
+        const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 18_000 } });
 
         const contents: Content[] = typedMessages.map((m, idx) => {
           if (idx === typedMessages.length - 1 && validatedAttachment) {
@@ -576,6 +802,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ reply: replyText });
       } catch (err: unknown) {
         console.error("Gemini API call failed, falling back to local assistant:", err);
+      }
+    }
+
+    // Text-only fallback chain: NVIDIA NIM -> OpenRouter (OpenAI-compatible).
+    if (!validatedAttachment) {
+      try {
+        const providerResponse = await requestFallbackReply(
+          typedMessages,
+          systemInstruction,
+          Boolean(wantsStream)
+        );
+        if (providerResponse) return providerResponse;
+      } catch (err) {
+        console.error("Fallback AI providers failed, using local assistant:", err);
       }
     }
 

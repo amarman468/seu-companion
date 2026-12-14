@@ -2,8 +2,11 @@ import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/constants";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 
+// Evaluated once at build time so lastModified reflects the deploy, not each request.
+const BUILD_TIME = new Date();
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
+  const now = BUILD_TIME;
   return [
     {
       url: SITE_URL,
