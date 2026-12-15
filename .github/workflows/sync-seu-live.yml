@@ -1,9 +1,11 @@
 name: Auto-Sync Official SEU Notices, Calendar & Tuition
 
 on:
-  schedule:
-    # Runs every 6 hours (00:15, 06:15, 12:15, 18:15 UTC = 06:15, 12:15, 18:15, 00:15 BST)
-    - cron: "15 */6 * * *"
+  # Note: seu.edu.bd's Cloudflare WAF currently returns HTTP 403 to GitHub-hosted
+  # cloud runners (cf-ray *-IAD). Re-enable the schedule below if you attach a
+  # Bangladesh self-hosted runner (runs-on: self-hosted) or SEU IT allowlists the bot.
+  # schedule:
+  #   - cron: "15 */6 * * *"
   workflow_dispatch:
 
 concurrency:
