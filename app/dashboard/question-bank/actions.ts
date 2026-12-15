@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { revalidatePath } from "next/cache";
 import { formatDhakaDate } from "@/lib/timezone";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { z } from "zod";
 
 const cuidSchema = z.string().cuid();
@@ -102,6 +103,11 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
 export async function trackExternalQuestionClick(id: string): Promise<void> {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok || !cuidSchema.safeParse(id).success) return;
+  const rl = await checkPersistentRateLimit(`qbank-click:${guard.user.id}`, {
+    maxRequests: 60,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return;
   await prisma.questionPaper
     .update({ where: { id }, data: { downloads: { increment: 1 } } })
     .catch(() => {});

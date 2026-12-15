@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Code2 } from "lucide-react";
@@ -5,6 +6,12 @@ import { getCodeSnippetBySlug } from "../actions";
 import { CodeSnippetViewerClient } from "./CodeSnippetViewerClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Shared Code Snippet — SEU CodeShare",
+  description: "Temporary shared lab code snippet on SEU Companion CodeShare.",
+  robots: { index: false, follow: false },
+};
 
 export default async function CodeSnippetPage({
   params,

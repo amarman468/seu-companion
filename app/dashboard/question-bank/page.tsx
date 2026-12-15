@@ -65,6 +65,18 @@ export default function QuestionBankPage() {
   // Preview modal
   const [previewPaper, setPreviewPaper] = useState<QuestionPaperItem | null>(null);
 
+  useEffect(() => {
+    if (!previewPaper && !showUpload) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (previewPaper) setPreviewPaper(null);
+        else if (!uploading) setShowUpload(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewPaper, showUpload, uploading]);
+
   const loadPapers = async () => {
     const res = await getQuestionPapers();
     if (res.error) setError(res.error);
@@ -413,7 +425,7 @@ export default function QuestionBankPage() {
                     View Files ({paper.files.length})
                   </button>
                 )}
-                {paper.externalUrl && (
+                {paper.externalUrl && /^https:\/\//i.test(paper.externalUrl) && (
                   <a
                     href={paper.externalUrl}
                     target="_blank"
@@ -481,12 +493,24 @@ export default function QuestionBankPage() {
                         )}
                         Page {idx + 1}: {f.fileName} ({formatBytes(f.sizeBytes)})
                       </span>
-                      <a
-                        href={dlUrl}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold flex-shrink-0"
-                      >
-                        <Download className="w-3 h-3" /> Download
-                      </a>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        {isPdf && (
+                          <a
+                            href={inlineUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-bg-card text-text-primary hover:border-accent text-[11px] font-semibold"
+                          >
+                            Open PDF <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        <a
+                          href={dlUrl}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold"
+                        >
+                          <Download className="w-3 h-3" /> Download
+                        </a>
+                      </div>
                     </div>
                     {isPdf ? (
                       <iframe

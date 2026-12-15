@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Rocket,
@@ -43,13 +43,21 @@ function formatEventDate(start: string, end?: string): string {
   return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
 }
 
-export function HackathonsClient() {
+export function HackathonsClient({ initialTodayIso }: { initialTodayIso?: string }) {
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [category, setCategory] = useState<"All" | HackathonCategory>("All");
   const [mode, setMode] = useState<"All" | HackathonMode>("All");
   const [query, setQuery] = useState("");
+  const [todayIso, setTodayIso] = useState<string>(initialTodayIso || "2026-12-16");
 
-  const todayIso = useMemo(() => getDhakaIsoDate(), []);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const live = getDhakaIsoDate();
+      setTodayIso((prev) => (prev === live ? prev : live));
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
   const { upcoming, past } = useMemo(
     () => splitHackathonsByDate(BANGLADESH_HACKATHONS, todayIso),
     [todayIso]

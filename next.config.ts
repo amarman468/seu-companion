@@ -21,7 +21,7 @@ const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.googleusercontent.com https://*.public.blob.vercel-storage.com https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://userpic.codeforces.org",
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
   "worker-src 'self' blob:",
@@ -94,6 +94,19 @@ const nextConfig: NextConfig = {
           ...(isVercelPreview
             ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]
             : []),
+        ],
+      },
+      {
+        source: "/api/question-bank/file/:fileId",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'self'; frame-ancestors 'self'; object-src 'self'",
+          },
+          {
+            key: "X-Frame-Options",
+            value: "SAMEORIGIN",
+          },
         ],
       },
       {

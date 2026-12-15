@@ -53,7 +53,7 @@ function detectSafeFileMime(buf: Buffer): string | null {
 function isSafeExternalUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" || u.protocol === "http:";
+    return u.protocol === "https:";
   } catch {
     return false;
   }
