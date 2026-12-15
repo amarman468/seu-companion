@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { readJsonBody } from "@/lib/read-json-body";
 import { runFullSeuDirectorySync } from "@/lib/seu-directory-sync";
 import {
   persistOfficialSeuSnapshots,
@@ -159,8 +160,17 @@ export async function POST(req: Request) {
   }
 
   try {
-    const rawBody = await req.json();
-    const parsed = pushSnapshotBodySchema.safeParse(rawBody);
+    const bodyResult = await readJsonBody(req, 1_500_000);
+    if (!bodyResult.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: bodyResult.status === 413 ? "Snapshot payload too large" : "Invalid JSON body",
+        },
+        { status: bodyResult.status }
+      );
+    }
+    const parsed = pushSnapshotBodySchema.safeParse(bodyResult.value);
     if (!parsed.success) {
       return NextResponse.json(
         { ok: false, error: "Invalid snapshot payload", issues: parsed.error.issues.slice(0, 5) },

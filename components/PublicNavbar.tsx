@@ -61,6 +61,12 @@ export function PublicNavbar() {
           : "bg-bg-dark/65 backdrop-blur-sm border-b border-transparent"
       }`}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-amber-400 focus:text-slate-950 focus:text-xs focus:font-bold"
+      >
+        Skip to main content
+      </a>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-3">
           {/* Brand */}
@@ -69,7 +75,7 @@ export function PublicNavbar() {
               <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
             <span className="text-sm sm:text-lg font-bold text-text-primary truncate whitespace-nowrap">
-              SEU <span className="gradient-text hidden min-[375px]:inline">Companion</span>
+              SEU <span className="gradient-text">Companion</span>
             </span>
           </Link>
 
@@ -169,7 +175,13 @@ export function PublicNavbar() {
 
       {/* Mobile Menu Sheet */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden fixed inset-0 top-14 sm:top-16 bg-black/50 backdrop-blur-[2px] -z-10"
+          />
+          <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
           {TOP_LINKS.map((link) => {
             const active =
               link.href === "/tools"
@@ -239,7 +251,8 @@ export function PublicNavbar() {
               Login to Cloud Dashboard
             </Link>
           )}
-        </div>
+          </div>
+        </>
       )}
     </header>
   );

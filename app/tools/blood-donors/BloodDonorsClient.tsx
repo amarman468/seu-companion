@@ -80,6 +80,19 @@ export function BloodDonorsClient({
   const [isAvailable, setIsAvailable] = useState(true);
   const [formStatus, setFormStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  const closeCaptcha = () => {
+    challengeReqRef.current++;
+    setCaptchaDonor(null);
+    setVerifying(false);
+  };
+
+  const closeFormModal = () => {
+    setFormOpen(false);
+    setConfirmOptOut(false);
+    setFormStatus("");
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -92,9 +105,12 @@ export function BloodDonorsClient({
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        challengeReqRef.current++;
         setCaptchaDonor(null);
+        setVerifying(false);
         setFormOpen(false);
         setConfirmOptOut(false);
+        setFormStatus("");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -152,10 +168,10 @@ export function BloodDonorsClient({
     return map;
   }, [donors]);
 
-  const loadFreshChallenge = async (donorId: string) => {
+  const loadFreshChallenge = async (donorId: string, preserveError = false) => {
     const reqId = ++challengeReqRef.current;
     setChallengeLoading(true);
-    setCaptchaErr("");
+    if (!preserveError) setCaptchaErr("");
     setChallengeQuestion("");
     setChallengeToken("");
     try {
@@ -192,27 +208,33 @@ export function BloodDonorsClient({
       setCaptchaErr("Please enter a valid number.");
       return;
     }
+    const targetDonor = captchaDonor;
+    const reqId = challengeReqRef.current;
     setVerifying(true);
     setCaptchaErr("");
     try {
       const res = await revealDonorPhone({
-        donorId: captchaDonor.id,
+        donorId: targetDonor.id,
         token: challengeToken,
         answer: numericAnswer,
       });
+      if (reqId !== challengeReqRef.current) return;
       if (res.phone) {
-        setRevealedPhones((prev) => ({ ...prev, [captchaDonor.id]: res.phone! }));
-        setCaptchaDonor(null);
-        toast.success(`Contact unlocked for ${captchaDonor.name}`);
+        setRevealedPhones((prev) => ({ ...prev, [targetDonor.id]: res.phone! }));
+        closeCaptcha();
+        toast.success(`Contact unlocked for ${targetDonor.name}`);
       } else {
         setCaptchaErr(res.error || "Incorrect answer. Try again.");
         setCaptchaInput("");
-        await loadFreshChallenge(captchaDonor.id);
+        await loadFreshChallenge(targetDonor.id, true);
       }
     } catch {
+      if (reqId !== challengeReqRef.current) return;
       setCaptchaErr("Network error verifying answer.");
     } finally {
-      setVerifying(false);
+      if (reqId === challengeReqRef.current) {
+        setVerifying(false);
+      }
     }
   };
 
@@ -235,11 +257,10 @@ export function BloodDonorsClient({
         toast.error(res.error);
       } else {
         setHasProfile(true);
-        setFormOpen(false);
-        setConfirmOptOut(false);
-        toast.success("Donor profile saved! Thank you for helping SEU students.");
+        closeFormModal();
+        toast.success("Donor profile saved. Thank you for volunteering.");
         const refreshed = await getBloodDonors();
-        if (refreshed.data) setDonors(refreshed.data);
+        if (!refreshed.error || refreshed.data.length > 0) setDonors(refreshed.data);
         setLoadError(refreshed.error ?? null);
       }
     } catch {
@@ -259,11 +280,10 @@ export function BloodDonorsClient({
         toast.error(res.error);
       } else {
         setHasProfile(false);
-        setFormOpen(false);
-        setConfirmOptOut(false);
+        closeFormModal();
         toast.info("Removed your donor profile from the directory.");
         const refreshed = await getBloodDonors();
-        if (refreshed.data) setDonors(refreshed.data);
+        if (!refreshed.error || refreshed.data.length > 0) setDonors(refreshed.data);
         setLoadError(refreshed.error ?? null);
       }
     } catch {
@@ -384,16 +404,27 @@ export function BloodDonorsClient({
           </span>
           <button
             type="button"
+            disabled={retrying}
             onClick={async () => {
-              const refreshed = await getBloodDonors().catch(() => null);
-              if (refreshed) {
-                setDonors(refreshed.data);
+              setRetrying(true);
+              try {
+                const refreshed = await getBloodDonors();
+                if (!refreshed.error || refreshed.data.length > 0) {
+                  setDonors(refreshed.data);
+                }
                 setLoadError(refreshed.error ?? null);
+                if (refreshed.error) {
+                  toast.error(refreshed.error);
+                }
+              } catch {
+                toast.error("Could not reload blood donors. Please try again.");
+              } finally {
+                setRetrying(false);
               }
             }}
-            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent"
+            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent disabled:opacity-50"
           >
-            Retry
+            {retrying ? "Retrying..." : "Retry"}
           </button>
         </div>
       )}
@@ -515,7 +546,7 @@ export function BloodDonorsClient({
           aria-modal="true"
           aria-label="Quick Human Verification"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
-          onClick={() => setCaptchaDonor(null)}
+          onClick={closeCaptcha}
         >
           <form
             onSubmit={submitCaptcha}
@@ -527,7 +558,7 @@ export function BloodDonorsClient({
               <button
                 type="button"
                 aria-label="Close verification modal"
-                onClick={() => setCaptchaDonor(null)}
+                onClick={closeCaptcha}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
                 <X className="w-4 h-4" />
@@ -572,10 +603,7 @@ export function BloodDonorsClient({
           aria-modal="true"
           aria-label={hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
-          onClick={() => {
-            setFormOpen(false);
-            setConfirmOptOut(false);
-          }}
+          onClick={closeFormModal}
         >
           <form
             onSubmit={handleSaveDonor}
@@ -589,7 +617,7 @@ export function BloodDonorsClient({
               <button
                 type="button"
                 aria-label="Close donor form"
-                onClick={() => setFormOpen(false)}
+                onClick={closeFormModal}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
                 <X className="w-4 h-4" />

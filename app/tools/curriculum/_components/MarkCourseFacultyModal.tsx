@@ -260,7 +260,9 @@ export function MarkCourseFacultyModal({
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center bg-black/65 backdrop-blur-sm modal-safe"
-      onClick={onClose}
+      onClick={() => {
+        if (!submitting) onClose();
+      }}
     >
       <div
         role="dialog"
@@ -285,9 +287,10 @@ export function MarkCourseFacultyModal({
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
+            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -577,8 +580,9 @@ export function MarkCourseFacultyModal({
         <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary"
+            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-40"
           >
             Cancel
           </button>
@@ -695,7 +699,9 @@ export function MarkSemesterFacultyModal({
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center bg-black/65 backdrop-blur-sm modal-safe"
-      onClick={onClose}
+      onClick={() => {
+        if (!submitting) onClose();
+      }}
     >
       <div
         role="dialog"
@@ -719,9 +725,10 @@ export function MarkSemesterFacultyModal({
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover"
+            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -779,8 +786,9 @@ export function MarkSemesterFacultyModal({
         <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary"
+            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-40"
           >
             Cancel
           </button>

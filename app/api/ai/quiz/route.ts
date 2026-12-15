@@ -7,6 +7,8 @@ import { readJsonBody } from "@/lib/read-json-body";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { getGeminiModel, isTimeoutError } from "@/lib/gemini-helpers";
 
+export const maxDuration = 60;
+
 const quizRequestSchema = z.object({
   topic: z.string().trim().min(2).max(200),
   courseCode: z.string().trim().max(40).optional(),

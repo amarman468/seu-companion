@@ -15,12 +15,6 @@ export const metadata: Metadata = buildPageMetadata({
 export default function LandingPage() {
   return (
     <div className="relative min-h-dvh flex flex-col overflow-x-clip bg-bg-dark text-text-primary">
-      {/* Subtle ambient background */}
-      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
-        <div className="absolute -top-[35%] -left-[15%] w-[560px] h-[560px] rounded-full bg-primary/12 blur-[128px]" />
-        <div className="absolute -bottom-[20%] -right-[15%] w-[480px] h-[480px] rounded-full bg-accent/10 blur-[128px]" />
-      </div>
-
       <PublicNavbar />
       <LandingClient />
       <SiteFooter />

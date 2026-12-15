@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import {
@@ -107,6 +107,7 @@ export function CpLeaderboardClient({
   const [verificationCode, setVerificationCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -137,9 +138,23 @@ export function CpLeaderboardClient({
     });
   }, [entries, search, filterTab]);
 
+  const applyLeaderboardSnapshot = (
+    reqId: number,
+    refreshed: Awaited<ReturnType<typeof getCpLeaderboard>>
+  ) => {
+    if (reqId !== fetchSeqRef.current) return;
+    if (!refreshed.error || refreshed.data.length > 0) {
+      setEntries(refreshed.data);
+      setLastSyncedAt(refreshed.lastSyncedAt);
+    }
+    setStale(refreshed.stale);
+    setLoadError(refreshed.error ?? null);
+  };
+
   const handleLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!handle.trim()) return;
+    const reqId = ++fetchSeqRef.current;
     setSubmitting(true);
     try {
       const res = await linkCodeforcesHandle({ handle: handle.trim(), batch: batch.trim() });
@@ -147,12 +162,9 @@ export function CpLeaderboardClient({
         toast.error(res.error);
       } else {
         setLinkedHandle(res.handle || handle.trim());
-        toast.success(`Verified & linked Codeforces handle "${res.handle}"!`);
+        toast.success(`Verified and linked Codeforces handle "${res.handle}".`);
         const refreshed = await getCpLeaderboard();
-        setEntries(refreshed.data);
-        setLastSyncedAt(refreshed.lastSyncedAt);
-        setStale(refreshed.stale);
-        setLoadError(refreshed.error ?? null);
+        applyLeaderboardSnapshot(reqId, refreshed);
       }
     } catch {
       toast.error("Network error while verifying Codeforces handle.");
@@ -162,6 +174,7 @@ export function CpLeaderboardClient({
   };
 
   const handleUnlink = async () => {
+    const reqId = ++fetchSeqRef.current;
     setSubmitting(true);
     try {
       const res = await removeMyCpProfile();
@@ -173,10 +186,7 @@ export function CpLeaderboardClient({
         setBatch("");
         toast.info("Unlinked your Codeforces profile.");
         const refreshed = await getCpLeaderboard();
-        setEntries(refreshed.data);
-        setLastSyncedAt(refreshed.lastSyncedAt);
-        setStale(refreshed.stale);
-        setLoadError(refreshed.error ?? null);
+        applyLeaderboardSnapshot(reqId, refreshed);
       }
     } catch {
       toast.error("Network error while unlinking Codeforces profile.");
@@ -186,17 +196,16 @@ export function CpLeaderboardClient({
   };
 
   const handleRefresh = async () => {
+    const reqId = ++fetchSeqRef.current;
     setRefreshing(true);
     try {
       const refreshed = await getCpLeaderboard({ forceRefresh: true });
-      setEntries(refreshed.data);
-      setLastSyncedAt(refreshed.lastSyncedAt);
-      setStale(refreshed.stale);
-      setLoadError(refreshed.error ?? null);
+      if (reqId !== fetchSeqRef.current) return;
+      applyLeaderboardSnapshot(reqId, refreshed);
       if (refreshed.error) {
         toast.info(refreshed.error);
       } else {
-        toast.success("Synced live ratings from Codeforces!");
+        toast.success("Synced live ratings from Codeforces.");
       }
     } catch {
       toast.error("Could not refresh ratings right now.");
@@ -241,7 +250,7 @@ export function CpLeaderboardClient({
           <button
             type="button"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || submitting}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -330,10 +339,14 @@ export function CpLeaderboardClient({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!navigator.clipboard) {
+                      toast.error("Could not copy verification code.");
+                      return;
+                    }
                     navigator.clipboard
-                      ?.writeText(verificationCode)
-                      .then(() => toast.success("Verification code copied!"))
-                      .catch(() => {});
+                      .writeText(verificationCode)
+                      .then(() => toast.success("Verification code copied."))
+                      .catch(() => toast.error("Could not copy verification code."));
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary hover:border-accent font-medium flex-shrink-0 whitespace-nowrap"
                 >

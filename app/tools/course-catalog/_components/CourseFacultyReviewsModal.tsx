@@ -112,6 +112,9 @@ export function CourseFacultyReviewsModal({
   const [addMode, setAddMode] = useState<"existing" | "visiting">("existing");
   const [allFacultyOptions, setAllFacultyOptions] = useState<PublicFacultyOption[]>([]);
   const [facultyListLoaded, setFacultyListLoaded] = useState(false);
+  const [facultyListLoading, setFacultyListLoading] = useState(false);
+  const [facultyListError, setFacultyListError] = useState("");
+  const [facultyListRetryCount, setFacultyListRetryCount] = useState(0);
   const [facultyQuery, setFacultyQuery] = useState("");
   const [selectedExistingId, setSelectedExistingId] = useState("");
   const [linkingExisting, setLinkingExisting] = useState(false);
@@ -137,20 +140,31 @@ export function CourseFacultyReviewsModal({
   useEffect(() => {
     if (!showAddPanel || addMode !== "existing" || facultyListLoaded) return;
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFacultyListLoading(true);
+    setFacultyListError("");
     getPublicFacultyOptionsAction()
       .then((res) => {
-        if (!cancelled && res.ok) setAllFacultyOptions(res.data);
+        if (cancelled) return;
+        if (res.ok) {
+          setAllFacultyOptions(res.data);
+          setFacultyListLoaded(true);
+        } else {
+          setFacultyListError(res.error || "Could not load faculty directory.");
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setFacultyListError("Network error loading faculty directory.");
+      })
       .finally(() => {
-        if (!cancelled) setFacultyListLoaded(true);
+        if (!cancelled) setFacultyListLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [showAddPanel, addMode, facultyListLoaded]);
+  }, [showAddPanel, addMode, facultyListLoaded, facultyListRetryCount]);
 
-  const loadingFacultyList = showAddPanel && addMode === "existing" && !facultyListLoaded;
+  const loadingFacultyList = facultyListLoading;
 
   const filteredExistingFaculty = useMemo(() => {
     const q = facultyQuery.trim().toLowerCase();
@@ -459,6 +473,10 @@ export function CourseFacultyReviewsModal({
                         onClick={() => {
                           setActiveFacultyId(d.facultyId);
                           setShowReviewForm(false);
+                          setReviewText("");
+                          setTeachingQuality(4);
+                          setGradingFairness(4);
+                          setHelpfulness(4);
                         }}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                           isActive
@@ -553,6 +571,17 @@ export function CourseFacultyReviewsModal({
                           <div className="p-3 text-center text-xs text-text-muted flex items-center justify-center gap-1.5">
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
                             Loading SEU faculty directory...
+                          </div>
+                        ) : facultyListError ? (
+                          <div className="p-3 text-center text-xs text-danger space-y-2">
+                            <p>{facultyListError}</p>
+                            <button
+                              type="button"
+                              onClick={() => setFacultyListRetryCount((c) => c + 1)}
+                              className="px-2.5 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-semibold hover:border-accent"
+                            >
+                              Retry
+                            </button>
                           </div>
                         ) : filteredExistingFaculty.length === 0 ? (
                           <div className="p-3 text-center text-xs text-text-muted">

@@ -17,7 +17,7 @@ import {
   Droplets,
   Trophy,
   ArrowRight,
-  Sparkles,
+  KeyRound,
   CalendarClock,
   Bot,
   Bus,
@@ -44,19 +44,7 @@ const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   "cp-leaderboard": Trophy,
 };
 
-const TOOL_ACCENTS: Record<string, string> = {
-  cgpa: "text-emerald-700 dark:text-emerald-400 bg-emerald-500/15",
-  attendance: "text-blue-700 dark:text-blue-400 bg-blue-500/15",
-  tuition: "text-amber-700 dark:text-amber-400 bg-amber-500/15",
-  marks: "text-rose-700 dark:text-rose-400 bg-rose-500/15",
-  "cover-page": "text-violet-700 dark:text-violet-400 bg-violet-500/15",
-  "course-catalog": "text-indigo-700 dark:text-indigo-400 bg-indigo-500/15",
-  curriculum: "text-teal-700 dark:text-teal-400 bg-teal-500/15",
-  bus: "text-sky-700 dark:text-sky-400 bg-sky-500/15",
-  "seu-hub": "text-blue-700 dark:text-sky-400 bg-sky-500/15",
-  "blood-donors": "text-red-700 dark:text-red-400 bg-red-500/15",
-  "cp-leaderboard": "text-amber-700 dark:text-yellow-400 bg-yellow-500/15",
-};
+const TOOL_ICON_CLASS = "bg-accent/12 text-accent";
 
 export function LandingClient() {
   const [showAllTools, setShowAllTools] = useState(false);
@@ -76,7 +64,7 @@ export function LandingClient() {
   });
 
   return (
-    <main className="flex-1 min-w-0">
+    <main id="main-content" className="flex-1 min-w-0">
       {/* Hero Section */}
       <section className="pt-[calc(5.5rem+env(safe-area-inset-top,0px))] lg:pt-[calc(7.5rem+env(safe-area-inset-top,0px))] pb-14 sm:pb-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -87,28 +75,28 @@ export function LandingClient() {
             transition={{ duration: 0.45 }}
             className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left"
           >
-            <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-2xl sm:rounded-full glass text-xs font-medium text-text-secondary">
-              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px] flex-shrink-0 whitespace-nowrap">
-                11 FREE TOOLS
+            <p className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
+              <span>11 free public tools</span>
+              <span className="text-text-muted">·</span>
+              <span className="text-text-secondary font-medium">
+                Cloud Student Pass for AI &amp; OCR
               </span>
-              <span>Instant Public Toolkit · Student Pass unlocks Cloud AI Dashboard</span>
-            </div>
+            </p>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06]">
               Your SEU semester, <span className="gradient-text">sorted.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-              CGPA &amp; 75% attendance calculators, tuition waiver estimator, free vector PDF cover
-              page maker, 8-route interactive bus map, all-department curricula &amp; catalog, plus
-              Student Pass ATS Resume Studio, UMS screenshot OCR, AI Smart Quizzes, and live bus
-              GPS—built for Southeast University.
+              Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and
+              20-program curricula for Southeast University students. Upgrade with a Student Pass
+              for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, and live bus GPS.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
               <a
                 href="#features"
-                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base hover:shadow-xl hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5"
+                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/20 transition-all hover:-translate-y-0.5"
               >
                 Explore 11 Free Tools
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -117,20 +105,20 @@ export function LandingClient() {
                 href="/register"
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl glass text-text-primary font-semibold text-sm sm:text-base hover:border-border-hover transition-all"
               >
-                <Sparkles className="w-4 h-4 text-accent" />
+                <KeyRound className="w-4 h-4 text-accent" />
                 Get Student Pass
               </Link>
             </div>
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs text-text-muted pt-2">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 11 public tools free forever
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 11 public tools without login
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Official SEU UGC 4.00 scale
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 3 free daily AI teaser chats
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 3 daily guest AI chats
               </span>
             </div>
           </motion.div>
@@ -153,7 +141,11 @@ export function LandingClient() {
                     <p className="text-[11px] text-text-muted truncate">Interactive SEU preview</p>
                   </div>
                 </div>
-                <div className="inline-flex flex-shrink-0 rounded-lg border border-border bg-bg-dark/60 p-0.5 text-[11px]">
+                <div
+                  role="tablist"
+                  aria-label="Interactive SEU preview tabs"
+                  className="inline-flex flex-shrink-0 rounded-lg border border-border bg-bg-dark/60 p-0.5 text-xs"
+                >
                   {(
                     [
                       { key: "attendance", label: "75%" },
@@ -164,6 +156,8 @@ export function LandingClient() {
                     <button
                       key={t.key}
                       type="button"
+                      role="tab"
+                      aria-selected={demoTab === t.key}
                       onClick={() => setDemoTab(t.key)}
                       className={`px-2.5 py-2 sm:py-1.5 min-h-9 sm:min-h-0 rounded-md font-semibold whitespace-nowrap transition-colors ${
                         demoTab === t.key
@@ -256,7 +250,7 @@ export function LandingClient() {
                       <p className="text-[11px] uppercase tracking-wider text-text-muted font-semibold">
                         CSE 12-Credit Semester Total
                       </p>
-                      <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums gradient-text mt-0.5">
+                      <p className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-accent mt-0.5">
                         ৳{demoBill.netTotal.toLocaleString("en-US")}
                       </p>
                     </div>
@@ -270,6 +264,7 @@ export function LandingClient() {
                       <button
                         key={w}
                         type="button"
+                        aria-pressed={demoWaiver === w}
                         onClick={() => setDemoWaiver(w)}
                         className={`px-3 py-2 sm:py-1.5 min-h-9 sm:min-h-0 rounded-lg text-xs font-mono font-bold border transition-colors ${
                           demoWaiver === w
@@ -402,18 +397,18 @@ export function LandingClient() {
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
-                No Sign-In Needed · 100% Free Forever
+              <p className="text-xs font-semibold text-accent mb-1.5">
+                No sign-in required
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
-                11 instant calculators, cover page PDF generator, 8-route bus map, all-department
-                SEU course catalog &amp; 20 curricula, and campus utilities—engineered specifically
-                for Southeast University.
+                11 instant calculators, a vector PDF cover page maker, an 8-route bus map, the
+                all-department course catalog, and 20 official SEU curricula.
               </p>
             </div>
             <button
               type="button"
+              aria-expanded={showAllTools}
               onClick={() => setShowAllTools((v) => !v)}
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors"
             >
@@ -432,7 +427,6 @@ export function LandingClient() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {displayedTools.map((tool) => {
               const Icon = TOOL_ICONS[tool.slug] || Calculator;
-              const accentCls = TOOL_ACCENTS[tool.slug] || "text-accent bg-accent/15";
               return (
                 <Link
                   key={tool.slug}
@@ -442,12 +436,12 @@ export function LandingClient() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform ${accentCls}`}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform ${TOOL_ICON_CLASS}`}
                       >
                         <Icon className="w-5 h-5" />
                       </div>
                       {tool.badge && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent/12 text-accent">
                           {tool.badge}
                         </span>
                       )}
@@ -462,7 +456,7 @@ export function LandingClient() {
                     </div>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
-                    Launch
+                    Open tool
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                   </span>
                 </Link>
@@ -472,6 +466,7 @@ export function LandingClient() {
 
           <button
             type="button"
+            aria-expanded={showAllTools}
             onClick={() => setShowAllTools((v) => !v)}
             className="sm:hidden w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary"
           >
@@ -480,15 +475,15 @@ export function LandingClient() {
         </div>
       </section>
 
-      {/* Bento Showcase: Authenticated Superpowers */}
+      {/* Bento Showcase: Cloud Student Pass Workspace */}
       <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="text-center max-w-2xl mx-auto">
-            <p className="text-xs font-bold uppercase tracking-widest text-accent mb-2">
+            <p className="text-xs font-semibold text-accent mb-1.5">
               SEU Student Pass · Cloud Sync &amp; AI Studios
             </p>
-            <h2 className="text-2xl sm:text-4xl font-bold">
-              Built Stronger for <span className="gradient-text">SEU Students</span>
+            <h2 className="text-2xl sm:text-4xl font-bold text-text-primary">
+              Built for SEU Students
             </h2>
           </div>
 
@@ -498,7 +493,7 @@ export function LandingClient() {
               className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
             >
               <div className="space-y-2.5">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
                   <CalendarClock className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
@@ -506,8 +501,8 @@ export function LandingClient() {
                 </h3>
                 <p className="text-sm text-text-secondary leading-relaxed">
                   Paste UMS advising tables or upload up to 10 screenshots at once. Rank clash-free
-                  routines by gaps, morning/afternoon preference, and favourite faculty—then export
-                  PNG/PDF or save straight to your Class Routine.
+                  routines by gaps, time window, and preferred faculty, then export PNG/PDF or save
+                  to your Class Routine.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
@@ -520,7 +515,7 @@ export function LandingClient() {
               className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
             >
               <div className="space-y-2.5">
-                <div className="w-11 h-11 rounded-2xl bg-violet-500/15 text-violet-700 dark:text-violet-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-primary/15 text-primary-light dark:text-accent flex items-center justify-center">
                   <Bot className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
@@ -533,7 +528,7 @@ export function LandingClient() {
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
-                Launch AI Study Studio <ArrowRight className="w-3.5 h-3.5" />
+                Open AI Study Studio <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </Link>
 
@@ -542,7 +537,7 @@ export function LandingClient() {
               className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
             >
               <div className="space-y-2.5">
-                <div className="w-11 h-11 rounded-2xl bg-orange-500/15 text-orange-700 dark:text-orange-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
                   <CalendarCheck className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
@@ -550,8 +545,8 @@ export function LandingClient() {
                 </h3>
                 <p className="text-sm text-text-secondary leading-relaxed">
                   Upload up to 10 SEU exam routine screenshots at once, auto-match your Class
-                  Routine, detect overlapping exam clashes &amp; double-exam days, and export .ics
-                  alarms, 2x PNG posters &amp; PDFs.
+                  Routine, detect overlapping exam clashes and double-exam days, and export .ics
+                  alarms, 2x PNG posters, and PDFs.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
@@ -564,15 +559,15 @@ export function LandingClient() {
               className="md:col-span-3 glass-card p-6 flex flex-col justify-between gap-4 group"
             >
               <div className="space-y-2.5">
-                <div className="w-11 h-11 rounded-2xl bg-sky-500/15 text-sky-700 dark:text-sky-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-primary/15 text-primary-light dark:text-accent flex items-center justify-center">
                   <FileUser className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-bold text-text-primary group-hover:text-accent transition-colors">
                   Cloud ATS Resume Builder (3 PDF Templates + AI Polish)
                 </h3>
                 <p className="text-sm text-text-secondary leading-relaxed">
-                  Autofill your SEU profile, exact cloud CGPA, and Codeforces rank in 1 click.
-                  Polish bullets with AI, reorder sections, check ATS readiness, and export true
+                  Autofill your SEU profile, exact cloud CGPA, and Codeforces rank in one click.
+                  Polish bullets with AI, reorder sections, check ATS readiness, and export
                   selectable-text vector A4 PDFs.
                 </p>
               </div>
@@ -581,42 +576,66 @@ export function LandingClient() {
               </span>
             </Link>
 
-            <Link href="/dashboard/bus" className="md:col-span-2 glass-card p-5 space-y-2 group">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 flex items-center justify-center">
-                <Bus className="w-5 h-5" />
+            <Link
+              href="/dashboard/bus"
+              className="md:col-span-2 glass-card p-5 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2">
+                <div className="w-10 h-10 rounded-xl bg-accent/12 text-accent flex items-center justify-center">
+                  <Bus className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Live GPS Bus Tracker
+                </h3>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  Real-time driver GPS shuttle locations on an interactive Dhaka map plus
+                  crowdsourced student updates.
+                </p>
               </div>
-              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
-                Live GPS Bus Tracker
-              </h3>
-              <p className="text-xs text-text-secondary leading-relaxed">
-                Real-time driver GPS shuttle locations on an interactive Dhaka map plus crowdsourced
-                student updates.
-              </p>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Open Bus Tracker <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
 
-            <Link href="/dashboard/faculty" className="md:col-span-2 glass-card p-5 space-y-2 group">
-              <div className="w-10 h-10 rounded-xl bg-pink-500/15 text-pink-700 dark:text-pink-400 flex items-center justify-center">
-                <Star className="w-5 h-5" />
+            <Link
+              href="/dashboard/faculty"
+              className="md:col-span-2 glass-card p-5 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2">
+                <div className="w-10 h-10 rounded-xl bg-accent/12 text-accent flex items-center justify-center">
+                  <Star className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Live SEU Faculty Reviews
+                </h3>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  Search every department&apos;s faculty directory and read ratings on teaching,
+                  grading fairness, and helpfulness.
+                </p>
               </div>
-              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
-                Live SEU Faculty Reviews
-              </h3>
-              <p className="text-xs text-text-secondary leading-relaxed">
-                Search every department&apos;s faculty directory and read ratings on teaching,
-                grading fairness, and helpfulness.
-              </p>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Browse Faculty <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
 
-            <Link href="/dashboard/routine" className="md:col-span-2 glass-card p-5 space-y-2 group">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 flex items-center justify-center">
-                <Clock className="w-5 h-5" />
+            <Link
+              href="/dashboard/routine"
+              className="md:col-span-2 glass-card p-5 flex flex-col justify-between gap-4 group"
+            >
+              <div className="space-y-2">
+                <div className="w-10 h-10 rounded-xl bg-accent/12 text-accent flex items-center justify-center">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
+                  Class Routine + Smart Alarms
+                </h3>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  Color-coded weekly timetable with Dhaka-timezone class reminders and sound alarms.
+                </p>
               </div>
-              <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
-                Class Routine + Smart Alarms
-              </h3>
-              <p className="text-xs text-text-secondary leading-relaxed">
-                Color-coded weekly timetable with Dhaka-timezone class reminders and sound alarms.
-              </p>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Open Routine <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
           </div>
         </div>
@@ -626,13 +645,13 @@ export function LandingClient() {
       <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 border-t border-border">
         <div className="max-w-4xl mx-auto glass-card p-5 sm:p-10 lg:p-12 text-center space-y-5">
           <GraduationCap className="w-11 h-11 text-accent mx-auto" />
-          <h2 className="text-2xl sm:text-3xl font-bold">
-            Ready to simplify your <span className="gradient-text">SEU semester</span>?
+          <h2 className="text-2xl sm:text-3xl font-bold text-text-primary">
+            Ready to simplify your SEU semester?
           </h2>
           <p className="text-sm text-text-secondary max-w-xl mx-auto">
-            Use all 11 public tools free with no sign-in required, or unlock the SEU Student Pass
-            for Cloud Exam Routine AI OCR, ATS Resume Studio, Advising Solver, AI Study Studio &amp;
-            Live Bus GPS.
+            Use all 11 public tools free with no sign-in required, or activate the SEU Student Pass
+            for Exam Routine OCR, ATS Resume Studio, Advising Solver, AI Study Studio, and Live Bus
+            GPS.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
             <Link

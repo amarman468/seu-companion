@@ -43,7 +43,7 @@ const reportSchema = z.object({
 const bulkReportSchema = z
   .array(reportSchema)
   .min(1, "Select at least one course and faculty")
-  .max(10, "Too many courses submitted at once");
+  .max(15, "Too many courses submitted at once");
 
 const customFacultySchema = z.object({
   name: z

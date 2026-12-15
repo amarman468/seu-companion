@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Lock, Pencil, Plus, Search, Star, Trash2, Check } from "lucide-react";
+import { CheckSquare, Lock, Pencil, Plus, Search, Star, Trash2, Check } from "lucide-react";
 import { ParsedCourse, ParsedSection } from "@/lib/routine-parser";
 
 interface CourseListProps {
@@ -73,7 +73,7 @@ export function CourseList({
     <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
-          <span>☑</span> 3. COURSES &amp; FACULTY
+          <CheckSquare className="w-3.5 h-3.5 flex-shrink-0" /> 3. COURSES &amp; FACULTY
         </h2>
         <div className="flex items-center gap-2 flex-shrink-0">
           <span className="text-[11px] text-amber-500">{includedCount} Active</span>

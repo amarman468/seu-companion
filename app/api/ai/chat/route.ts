@@ -674,40 +674,64 @@ export async function POST(req: NextRequest) {
             config: { systemInstruction },
           });
 
+          // Pull the first non-empty chunk BEFORE committing to 200 text/event-stream so
+          // immediate quota/stream errors fall through cleanly to NVIDIA NIM / OpenRouter.
+          const iterator = streamResult[Symbol.asyncIterator]();
+          let firstText = "";
+          while (!firstText) {
+            const next = await iterator.next();
+            if (next.done) break;
+            if (next.value?.text) {
+              firstText = next.value.text;
+            }
+          }
+          if (!firstText) {
+            throw new Error("Gemini stream produced no text chunks");
+          }
+
           const encoder = new TextEncoder();
+          let cancelled = false;
           const sseStream = new ReadableStream({
             async start(controller) {
-              let emittedAny = false;
+              const safeEnqueue = (payload: Record<string, unknown>) => {
+                if (cancelled) return;
+                try {
+                  controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+                } catch {
+                  cancelled = true;
+                }
+              };
+              const safeClose = () => {
+                if (cancelled) return;
+                try {
+                  controller.close();
+                } catch {
+                  // Stream already closed by consumer
+                }
+              };
+
               try {
-                for await (const chunk of streamResult) {
-                  const text = chunk.text;
+                safeEnqueue({ chunk: firstText });
+                while (!cancelled) {
+                  const next = await iterator.next();
+                  if (next.done) break;
+                  const text = next.value?.text;
                   if (text) {
-                    emittedAny = true;
-                    controller.enqueue(
-                      encoder.encode(`data: ${JSON.stringify({ chunk: text })}\n\n`)
-                    );
+                    safeEnqueue({ chunk: text });
                   }
                 }
-                if (!emittedAny) {
-                  controller.enqueue(
-                    encoder.encode(
-                      `data: ${JSON.stringify({ chunk: buildFallbackReply(userPrompt) })}\n\n`
-                    )
-                  );
-                }
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
-                controller.close();
+                safeEnqueue({ done: true });
+                safeClose();
               } catch (streamErr) {
                 console.error("Gemini streaming error:", streamErr);
-                const fallbackChunk = emittedAny
-                  ? "\n\n*(Stream interrupted.)*"
-                  : buildFallbackReply(userPrompt);
-                controller.enqueue(
-                  encoder.encode(`data: ${JSON.stringify({ chunk: fallbackChunk })}\n\n`)
-                );
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
-                controller.close();
+                safeEnqueue({ chunk: "\n\n*(Stream interrupted.)*" });
+                safeEnqueue({ done: true });
+                safeClose();
               }
+            },
+            cancel() {
+              cancelled = true;
+              iterator.return?.(undefined).catch(() => {});
             },
           });
 

@@ -148,7 +148,9 @@ async function writeDbSnapshot(
       },
     });
     return true;
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`[seu-live-sync] Failed to persist DB snapshot "${key}": ${msg}`);
     return false;
   }
 }

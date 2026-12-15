@@ -6,6 +6,8 @@ import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/read-json-body";
 import { getGeminiModel, isTimeoutError } from "@/lib/gemini-helpers";
 
+export const maxDuration = 60;
+
 const polishSchema = z.object({
   fieldType: z.enum(["summary", "project", "experience"]),
   text: z.string().trim().min(8, "Enter at least a short draft to polish").max(1500),

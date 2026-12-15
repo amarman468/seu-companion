@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { GraduationCap, ArrowUpRight, Heart } from "lucide-react";
+import { GraduationCap, ArrowUpRight } from "lucide-react";
 
 export function SiteFooter() {
   return (
@@ -17,11 +17,12 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="text-xs text-text-secondary leading-relaxed max-w-xs">
-              Student-built academic &amp; campus hub for Southeast University (SEU), Permanent
-              Campus, Tejgaon, Dhaka. 11 public tools free forever, plus the Cloud Student Pass.
+              Student-built academic and campus hub for Southeast University (SEU), Permanent
+              Campus, Tejgaon, Dhaka. 11 public tools free without login, plus the Cloud Student
+              Pass.
             </p>
-            <p className="text-[11px] text-text-muted inline-flex items-center gap-1">
-              Built with <Heart className="w-3 h-3 text-danger fill-danger" /> for SEU students
+            <p className="text-xs text-text-muted">
+              Independent project for Southeast University students
             </p>
           </div>
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { GraduationCap, ShieldCheck, Sparkles, Heart, ArrowRight } from "lucide-react";
+import { GraduationCap, ShieldCheck, Layers, KeyRound, ArrowRight } from "lucide-react";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { buildPageMetadata } from "@/lib/seo";
@@ -16,28 +16,32 @@ export default function AboutPage() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
       <PublicNavbar />
-      <main className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8">
+      <main
+        id="main-content"
+        className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full space-y-8"
+      >
         <div className="space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl sm:rounded-full bg-accent/15 text-accent text-xs font-semibold">
-            <GraduationCap className="w-3.5 h-3.5 flex-shrink-0" /> Built by SEU Students, for SEU Students
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
-            About <span className="gradient-text">SEU Companion</span>
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
+            <GraduationCap className="w-3.5 h-3.5 flex-shrink-0" /> Built by SEU students, for SEU
+            students
+          </p>
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-text-primary">
+            About SEU Companion
           </h1>
           <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
             SEU Companion is an independent, student-built web platform created to simplify daily
             academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All 11 core
-            calculators, cover page PDFs, bus maps, and academic references are 100% free without
-            sign-in—supported by our affordable SEU Student Dashboard Pass.
+            calculators, cover page PDFs, bus maps, and academic references stay free without
+            sign-in, supported by the SEU Student Dashboard Pass.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             {
-              icon: Sparkles,
+              icon: Layers,
               title: "11 Free Public Tools",
-              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, all-department curricula & more—always free with zero login.",
+              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, and all-department curricula, always free with no login.",
             },
             {
               icon: ShieldCheck,
@@ -45,9 +49,9 @@ export default function AboutPage() {
               desc: "Public calculators run locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
             },
             {
-              icon: Heart,
+              icon: KeyRound,
               title: "SEU Student Pass",
-              desc: "Activate a Student Pass via bKash, Nagad, or Access Code to unlock cloud sync, 10-screenshot UMS OCR, AI Study Studio, live bus GPS & ATS resumes.",
+              desc: "Activate a Student Pass via bKash, Nagad, or Access Code for cloud sync, 10-screenshot UMS OCR, AI Study Studio, live bus GPS, and ATS resumes.",
             },
           ].map((item) => (
             <div key={item.title} className="glass-card p-5 space-y-2.5">

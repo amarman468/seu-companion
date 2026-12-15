@@ -284,16 +284,17 @@ export default function AdvisingPlannerPage() {
     return overlapping;
   }, [displayedSections]);
 
-  const applyParsedText = (text: string, mode: "replace" | "merge") => {
+  const applyParsedText = (text: string, mode: "replace" | "merge"): boolean => {
     setError("");
     if (!text.trim()) {
       if (mode === "replace") {
+        coursesRef.current = [];
         setCourses([]);
         setIncludedCodes(new Set());
         setManualSections([]);
         setHasBuilt(false);
       }
-      return;
+      return false;
     }
 
     try {
@@ -302,7 +303,7 @@ export default function AdvisingPlannerPage() {
         setError(
           "No valid SEU advising lines found. Paste either the UMS advising table or lines like CSE383.3 [NR] Name MON # 10:00 ~ 11:20 @ SEU611."
         );
-        return;
+        return false;
       }
 
       const totalSections = parsed.reduce((sum, c) => sum + c.sections.length, 0);
@@ -326,18 +327,22 @@ export default function AdvisingPlannerPage() {
       showToast(
         `${mode === "merge" ? "Merged" : "Parsed"} ${parsed.length} course(s) (${totalSections} section${totalSections === 1 ? "" : "s"}).`
       );
+      return true;
     } catch {
       setError("Failed to parse portal data.");
+      return false;
     }
   };
 
   const handleLoadSample = () => {
     setRawText(SAMPLE_UMS_DATA);
     const parsed = parseSEUData(SAMPLE_UMS_DATA);
+    coursesRef.current = parsed;
     setCourses(parsed);
     setIncludedCodes(new Set(parsed.map((c) => c.courseCode)));
     setManualSections(defaultSelectionFor(parsed, []));
     setLockedSectionIds(new Set());
+    setPreferences(DEFAULT_PREFERENCES);
     setHasBuilt(true);
     setActiveIndex(0);
     setError("");
@@ -421,11 +426,17 @@ export default function AdvisingPlannerPage() {
       if (extractedChunks.length > 0) {
         const combinedText = extractedChunks.join("\n");
         setRawText((prev) => (prev ? `${prev}\n${combinedText}` : combinedText));
-        applyParsedText(combinedText, "merge");
+        const parsedOk = applyParsedText(combinedText, "merge");
         if (warnings.length > 0) {
-          setError(
-            `Extracted ${extractedChunks.length}/${validFiles.length} image(s). ${warnings.slice(0, 3).join(" ")}`
-          );
+          if (parsedOk) {
+            setError(
+              `Extracted ${extractedChunks.length}/${validFiles.length} image(s). ${warnings.slice(0, 3).join(" ")}`
+            );
+          } else {
+            setError(
+              `No valid SEU advising lines found in extracted text. ${warnings.slice(0, 3).join(" ")}`
+            );
+          }
         }
       } else {
         setError(warnings[0] || "Failed to extract routine from the selected images.");
@@ -507,35 +518,43 @@ export default function AdvisingPlannerPage() {
 
   // Manual section editor handlers
   const handleSaveEditedSection = (section: ParsedSection, previousId?: string) => {
-    setCourses((prev) => {
-      // Remove previousId if renamed/moved
-      const cleaned = prev
-        .map((c) => ({
-          ...c,
-          sections: previousId ? c.sections.filter((s) => s.id !== previousId) : [...c.sections],
-        }))
-        .filter((c) => c.sections.length > 0);
+    const cleaned = courses
+      .map((c) => ({
+        ...c,
+        sections: previousId ? c.sections.filter((s) => s.id !== previousId) : [...c.sections],
+      }))
+      .filter((c) => c.sections.length > 0);
 
-      const merged = mergeCatalogs(cleaned, [
-        {
-          courseCode: section.courseCode,
-          title: section.title,
-          credits: section.credits,
-          sections: [section],
-        },
-      ]);
-      return merged;
-    });
+    const nextCourses = mergeCatalogs(cleaned, [
+      {
+        courseCode: section.courseCode,
+        title: section.title,
+        credits: section.credits,
+        sections: [section],
+      },
+    ]);
+    const remainingCodes = new Set(nextCourses.map((c) => c.courseCode));
+    coursesRef.current = nextCourses;
+    setCourses(nextCourses);
 
     setIncludedCodes((prev) => {
-      const next = new Set(prev);
+      const next = new Set(Array.from(prev).filter((code) => remainingCodes.has(code)));
       next.add(section.courseCode);
       return next;
     });
-    setManualSections((prev) => [
-      ...prev.filter((s) => s.courseCode !== section.courseCode && s.id !== previousId),
-      section,
-    ]);
+    setPreferences((prev) => {
+      const nextFavs: Record<string, string[]> = {};
+      for (const [code, list] of Object.entries(prev.favouriteFaculty)) {
+        if (remainingCodes.has(code)) nextFavs[code] = list;
+      }
+      return { ...prev, favouriteFaculty: nextFavs };
+    });
+
+    const base = displayedSections.filter(
+      (s) => s.courseCode !== section.courseCode && s.id !== previousId
+    );
+    setManualSections(defaultSelectionFor(nextCourses, [...base, section]));
+
     if (previousId && previousId !== section.id) {
       setLockedSectionIds((prev) => {
         if (!prev.has(previousId)) return prev;
@@ -555,8 +574,20 @@ export default function AdvisingPlannerPage() {
     const nextCourses = courses
       .map((c) => ({ ...c, sections: c.sections.filter((s) => s.id !== sectionId) }))
       .filter((c) => c.sections.length > 0);
+    const remainingCodes = new Set(nextCourses.map((c) => c.courseCode));
+    coursesRef.current = nextCourses;
     setCourses(nextCourses);
-    setManualSections((curr) => defaultSelectionFor(nextCourses, curr.filter((s) => s.id !== sectionId)));
+    setIncludedCodes((prev) => new Set(Array.from(prev).filter((code) => remainingCodes.has(code))));
+    setPreferences((prev) => {
+      const nextFavs: Record<string, string[]> = {};
+      for (const [code, list] of Object.entries(prev.favouriteFaculty)) {
+        if (remainingCodes.has(code)) nextFavs[code] = list;
+      }
+      return { ...prev, favouriteFaculty: nextFavs };
+    });
+    setManualSections((curr) =>
+      defaultSelectionFor(nextCourses, curr.filter((s) => s.id !== sectionId))
+    );
     setLockedSectionIds((prev) => {
       const next = new Set(prev);
       next.delete(sectionId);
@@ -629,14 +660,13 @@ export default function AdvisingPlannerPage() {
       }
       return acc;
     }, []);
-    setCourses((prev) => mergeCatalogs(prev, loadedCourses));
+    const nextCatalog = mergeCatalogs(coursesRef.current, loadedCourses);
+    coursesRef.current = nextCatalog;
+    setCourses(nextCatalog);
     setManualSections(sections);
     setHasBuilt(false);
-    setIncludedCodes((prev) => {
-      const next = new Set(prev);
-      sections.forEach((s) => next.add(s.courseCode));
-      return next;
-    });
+    setError("");
+    setIncludedCodes(new Set(sections.map((s) => s.courseCode)));
     showToast("Loaded routine into timetable.");
   };
 
@@ -772,7 +802,7 @@ export default function AdvisingPlannerPage() {
           </div>
         )}
 
-        {displayedError && conflicts.length === 0 && (
+        {displayedError && (
           <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-3.5 rounded-md no-print">
             <div className="font-bold flex items-center gap-2 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" /> {displayedError}

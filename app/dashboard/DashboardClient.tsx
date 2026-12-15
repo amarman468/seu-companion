@@ -159,10 +159,10 @@ export default function DashboardClient({
       >
         <div>
           <h1 className="text-2xl font-bold">
-            Welcome back! 👋
+            Academic Overview
           </h1>
           <p className="text-text-secondary text-sm mt-1">
-            Here&apos;s what&apos;s happening with your academic life today.
+            Your classes, deadlines, CGPA, and live SEU notices in one place.
           </p>
         </div>
         <div className="flex items-center gap-2 text-sm text-text-muted" suppressHydrationWarning>

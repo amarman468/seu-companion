@@ -137,11 +137,16 @@ export function CurriculumClient({
   const [pendingMarkCourse, setPendingMarkCourse] = useState<{
     key: string;
     course: ProgramCourse;
+    programId: string;
+    placeholderKeys?: string[];
   } | null>(null);
   const [pendingMarkSemester, setPendingMarkSemester] = useState<{
     semesterNumber: number;
+    programId: string;
     courses: Array<{ key: string; course: ProgramCourse }>;
+    placeholderKeys?: string[];
   } | null>(null);
+  const activeProgramIdRef = useRef(selectedProgramId);
   const [focusedCode, setFocusedCode] = useState<string | null>(null);
   const [modalCourse, setModalCourse] = useState<
     (ProgramCourse & { semester?: number; trackName?: string }) | null
@@ -178,6 +183,7 @@ export function CurriculumClient({
 
   // Load saved completed courses & faculty tags whenever selected program changes
   useEffect(() => {
+    activeProgramIdRef.current = data.id;
     const saved = loadCompletedForProgram(data.id);
     const savedFac = loadCompletedFacultyForProgram(data.id);
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -257,19 +263,27 @@ export function CurriculumClient({
       setCompleted((prev) => (prev.includes(key) ? prev : [...prev, key]));
       toast.success(`Marked ${course.code} slot completed`);
     } else {
-      setPendingMarkCourse({ key, course });
+      setPendingMarkCourse({ key, course, programId: data.id });
     }
   };
 
   const handleCourseCompletedWithFaculty = (key: string, record: CompletedFacultyRecord) => {
-    setCompleted((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    const targetProgramId = pendingMarkCourse?.programId;
+    if (targetProgramId && targetProgramId !== activeProgramIdRef.current) return;
+    const extraKeys = pendingMarkCourse?.placeholderKeys ?? [];
+    setCompleted((prev) => Array.from(new Set([...prev, ...extraKeys, key])));
     setCompletedFacultyMap((prev) => ({ ...prev, [key]: record }));
   };
 
   const handleBulkCompletedWithFaculty = (
     entries: Array<{ key: string; record: CompletedFacultyRecord }>
   ) => {
-    setCompleted((prev) => Array.from(new Set([...prev, ...entries.map((e) => e.key)])));
+    const targetProgramId = pendingMarkSemester?.programId;
+    if (targetProgramId && targetProgramId !== activeProgramIdRef.current) return;
+    const extraKeys = pendingMarkSemester?.placeholderKeys ?? [];
+    setCompleted((prev) =>
+      Array.from(new Set([...prev, ...extraKeys, ...entries.map((e) => e.key)]))
+    );
     setCompletedFacultyMap((prev) => {
       const next = { ...prev };
       for (const e of entries) next[e.key] = e.record;
@@ -305,17 +319,25 @@ export function CurriculumClient({
       const realCourses = unmarked.filter(
         (x) => !isPlaceholderCourse(x.course.code, x.course.title)
       );
-      if (placeholders.length > 0) {
-        setCompleted((prev) => Array.from(new Set([...prev, ...placeholders.map((p) => p.key)])));
-      }
+      const placeholderKeys = placeholders.map((p) => p.key);
       if (realCourses.length === 0) {
-        if (placeholders.length > 0) {
+        if (placeholderKeys.length > 0) {
+          setCompleted((prev) => Array.from(new Set([...prev, ...placeholderKeys])));
           toast.success(`Marked Semester ${semNum} completed`);
         }
       } else if (realCourses.length === 1) {
-        setPendingMarkCourse(realCourses[0]);
+        setPendingMarkCourse({
+          ...realCourses[0],
+          programId: data.id,
+          placeholderKeys,
+        });
       } else {
-        setPendingMarkSemester({ semesterNumber: semNum, courses: realCourses });
+        setPendingMarkSemester({
+          semesterNumber: semNum,
+          programId: data.id,
+          courses: realCourses,
+          placeholderKeys,
+        });
       }
     }
   };

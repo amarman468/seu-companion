@@ -448,7 +448,7 @@ export function CourseCatalogClient({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {visibleList.map((course) => {
               const normCode = normalizeCourseCode(course.code);
-              const cardKey = `${course.programId}-${normCode}-${course.semester ?? course.trackName ?? "core"}`;
+              const cardKey = `${course.programId}-${normCode}-${course.semester ?? course.trackName ?? "core"}-${course.title}`;
               const isOpen = openKeys.has(cardKey);
               const topics = course.topics || [];
               const taughtBy = localFacultyMap[normCode] || [];
@@ -523,6 +523,7 @@ export function CourseCatalogClient({
                             key={p}
                             type="button"
                             onClick={() => {
+                              setFilterKind("all");
                               setQuery(p);
                               setVisibleCount(PAGE_SIZE);
                             }}

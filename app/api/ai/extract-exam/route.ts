@@ -13,6 +13,8 @@ import {
   type ExamType,
 } from "@/lib/exam-utils";
 
+export const maxDuration = 60;
+
 const nullishStr = (max: number, fallback: string) =>
   z.preprocess(
     (v) => (v == null ? undefined : typeof v === "number" ? String(v) : v),
@@ -196,6 +198,11 @@ Rules:
         if (response.ok) {
           const data = await response.json();
           extractedText = data.choices?.[0]?.message?.content?.trim() || "";
+        } else {
+          console.error(
+            `OpenAI Exam OCR fallback HTTP ${response.status}:`,
+            (await response.text()).slice(0, 300)
+          );
         }
       } catch (openAiErr) {
         console.error("OpenAI Exam OCR fallback error:", openAiErr);
@@ -228,7 +235,8 @@ Rules:
       }
       try {
         rawJson = JSON.parse(cleaned.slice(start, end + 1));
-      } catch {
+      } catch (parseErr) {
+        console.error("Exam OCR returned malformed JSON:", parseErr);
         return NextResponse.json(
           { error: "AI returned malformed JSON for this screenshot." },
           { status: 422 }
@@ -277,6 +285,19 @@ Rules:
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (rawJson.length > 0 && normalized.length === 0) {
+      console.warn(
+        `Exam OCR parsed ${rawJson.length} raw row(s) but 0 passed date/schema validation.`
+      );
+      return NextResponse.json(
+        {
+          error:
+            "Could not extract valid exam dates from this screenshot. Try cropping tighter around the exam table.",
+        },
+        { status: 422 }
+      );
+    }
 
     return NextResponse.json({ exams: normalized });
   } catch (err) {

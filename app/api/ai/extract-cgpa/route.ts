@@ -7,6 +7,8 @@ import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 
+export const maxDuration = 60;
+
 const extractedCourseSchema = z.object({
   courseName: z.preprocess(
     (v) => (typeof v === "number" ? String(v) : v),

@@ -13,7 +13,7 @@ import {
   Trophy,
   Bus,
   ArrowRight,
-  Sparkles,
+  Layers,
 } from "lucide-react";
 import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
 
@@ -44,16 +44,16 @@ export default function AllToolsPage() {
   return (
     <div className="space-y-10">
       <div className="text-center max-w-3xl mx-auto pt-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl sm:rounded-full bg-accent/10 border border-accent/25 text-xs font-medium text-accent mb-4">
-          <Sparkles className="w-3.5 h-3.5 flex-shrink-0" /> Zero Sign-In Required · Works Instantly
-        </span>
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
-          The Complete <span className="gradient-text">SEU Student Toolkit</span>
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent mb-3">
+          <Layers className="w-3.5 h-3.5 flex-shrink-0" /> Zero sign-in required · Works instantly
+        </p>
+        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-text-primary">
+          SEU Student Toolkit
         </h1>
         <p className="mt-3 text-sm sm:text-base text-text-secondary leading-relaxed">
-          All 11 calculators, academic references, PDF cover pages, and campus utilities tailored
-          for Southeast University—100% free on web with zero login. Unlock the Student Dashboard
-          Pass anytime for cloud sync, UMS OCR, AI Smart Quizzes, and Live Bus GPS.
+          All 11 calculators, academic references, PDF cover pages, and campus utilities built for
+          Southeast University, free on web with no login. Activate the Student Dashboard Pass
+          anytime for cloud sync, UMS OCR, AI Smart Quizzes, and Live Bus GPS.
         </p>
       </div>
 
@@ -79,7 +79,7 @@ export default function AllToolsPage() {
                           <Icon className="w-5 h-5" />
                         </div>
                         {tool.badge && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent border border-accent/25">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent/12 text-accent">
                             {tool.badge}
                           </span>
                         )}
