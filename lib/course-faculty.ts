@@ -3,25 +3,39 @@ import prisma from "@/lib/prisma";
 import { auth } from "@/auth";
 import { hasActiveMembership } from "@/lib/membership";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import {
+  canSafelyUpgradeInitials,
+  extractCanonicalCourseCode,
+  inferDepartmentCodeFromCourseCode,
+  isEligibleForAutoCreateFaculty,
   isPlaceholderCourse,
   normalizeCourseCodeKey,
   normalizeFacultyNameKey,
+  parseFacultyLabel,
   resolveProgramDepartmentCode,
   type CourseFacultyReviewDetail,
   type CourseFacultyReviewItem,
+  type ParsedFacultyLabel,
   type PublicCourseFacultyEntry,
   type PublicFacultyOption,
   type ViewerAccessLevel,
 } from "@/lib/course-faculty-utils";
 
 export {
+  canSafelyUpgradeInitials,
+  extractCanonicalCourseCode,
+  inferDepartmentCodeFromCourseCode,
+  isEligibleForAutoCreateFaculty,
   isPlaceholderCourse,
   normalizeCourseCodeKey,
   normalizeFacultyNameKey,
+  parseFacultyLabel,
   resolveProgramDepartmentCode,
   type CourseFacultyReviewDetail,
   type CourseFacultyReviewItem,
+  type ParsedFacultyLabel,
   type PublicCourseFacultyEntry,
   type PublicFacultyOption,
   type ViewerAccessLevel,
@@ -138,4 +152,243 @@ export async function getPublicCourseFacultyMap(): Promise<
   } catch {
     return {};
   }
+}
+
+export interface ScheduleFacultySyncInput {
+  courseCode: string;
+  faculty?: string | null;
+}
+
+export interface ScheduleFacultySyncResult {
+  createdFaculty: number;
+  enrichedFaculty: number;
+  mappingsAdded: number;
+}
+
+type FacultyIndexRow = {
+  id: string;
+  name: string;
+  initials: string | null;
+  departments: Array<{ id: string; code: string }>;
+};
+
+/**
+ * Ingests real SEU faculty details (`[GMRN] Gazi Maliha Raisa Noor`, `Dr. Name (MAI)`,
+ * or full names / unambiguous initials) and course-faculty pairs discovered when students
+ * import or save Exam Routine or Class Routine schedules.
+ *
+ * - Matches existing Faculty rows by normalized full name (or unambiguous initials).
+ * - Backfills missing initials and safely upgrades naive seeded initials (e.g. SKD -> SKDA)
+ *   when explicit UMS bracketed initials accompany a matching full name.
+ * - Creates missing Faculty entries (rate-limited per user, requiring a verified full name)
+ *   linked to the course's inferred SEU department.
+ * - Upserts CourseFacultyMapping deduplicated per user + course + faculty per 30 days.
+ */
+export async function ingestCourseFacultyFromSchedules(
+  userId: string,
+  entries: ScheduleFacultySyncInput[]
+): Promise<ScheduleFacultySyncResult> {
+  const empty: ScheduleFacultySyncResult = {
+    createdFaculty: 0,
+    enrichedFaculty: 0,
+    mappingsAdded: 0,
+  };
+  if (!userId || !Array.isArray(entries) || entries.length === 0) {
+    return empty;
+  }
+
+  // Parse & deduplicate batch before touching the database
+  const uniquePairs: Array<{
+    rootCode: string;
+    deptCode: string | null;
+    parsed: ParsedFacultyLabel;
+  }> = [];
+  const seenKeys = new Set<string>();
+
+  for (const entry of entries) {
+    const rootCode = extractCanonicalCourseCode(entry.courseCode);
+    if (!rootCode) continue;
+    const parsed = parseFacultyLabel(entry.faculty);
+    if (!parsed) continue;
+    const nameKey = parsed.name ? normalizeFacultyNameKey(parsed.name) : "";
+    const pairKey = `${rootCode}|${nameKey}|${parsed.initials || ""}`;
+    if (seenKeys.has(pairKey)) continue;
+    seenKeys.add(pairKey);
+    uniquePairs.push({
+      rootCode,
+      deptCode: inferDepartmentCodeFromCourseCode(rootCode),
+      parsed,
+    });
+  }
+
+  if (uniquePairs.length === 0) {
+    return empty;
+  }
+
+  const existingFaculty = await prisma.faculty.findMany({
+    select: {
+      id: true,
+      name: true,
+      initials: true,
+      departments: { select: { id: true, code: true } },
+    },
+    orderBy: { name: "asc" },
+    take: 2000,
+  });
+
+  const byNormName = new Map<string, FacultyIndexRow>();
+  const byInitials = new Map<string, FacultyIndexRow[]>();
+
+  const indexRow = (row: FacultyIndexRow) => {
+    const norm = normalizeFacultyNameKey(row.name);
+    if (norm.length >= 3 && !byNormName.has(norm)) {
+      byNormName.set(norm, row);
+    }
+    if (row.initials) {
+      const code = row.initials.trim().toUpperCase();
+      if (code) {
+        const list = byInitials.get(code) ?? [];
+        if (!list.some((r) => r.id === row.id)) {
+          list.push(row);
+          byInitials.set(code, list);
+        }
+      }
+    }
+  };
+
+  for (const row of existingFaculty) {
+    indexRow(row);
+  }
+
+  const deptIdCache = new Map<string, string>();
+  const resolveDepartmentId = async (deptCode: string | null): Promise<string | null> => {
+    if (!deptCode) return null;
+    const cached = deptIdCache.get(deptCode);
+    if (cached) return cached;
+    const meta = SEU_DEPARTMENTS.find((d) => d.code === deptCode);
+    if (!meta) return null;
+    const deptRow = await prisma.department.upsert({
+      where: { code: meta.code },
+      update: {},
+      create: { code: meta.code, name: meta.name, school: meta.school },
+      select: { id: true },
+    });
+    deptIdCache.set(deptCode, deptRow.id);
+    return deptRow.id;
+  };
+
+  let createdFaculty = 0;
+  let enrichedFaculty = 0;
+  let mappingsAdded = 0;
+  const actorKey = `u:${userId}`;
+
+  for (const { rootCode, deptCode, parsed } of uniquePairs) {
+    let target: FacultyIndexRow | undefined;
+
+    if (parsed.name) {
+      const targetNorm = normalizeFacultyNameKey(parsed.name);
+      target = byNormName.get(targetNorm);
+    } else if (parsed.initials) {
+      const candidates = byInitials.get(parsed.initials) ?? [];
+      if (candidates.length === 1) {
+        target = candidates[0];
+      } else if (candidates.length > 1 && deptCode) {
+        const deptFiltered = candidates.filter((f) =>
+          f.departments.some((d) => d.code === deptCode)
+        );
+        if (deptFiltered.length === 1) {
+          target = deptFiltered[0];
+        }
+      }
+    }
+
+    if (target) {
+      // Enrich missing or naive seeded initials when explicit UMS initials match the full name
+      const shouldUpdateInitials = Boolean(
+        parsed.name &&
+          parsed.initials &&
+          (parsed.hasExplicitInitials || !target.initials) &&
+          canSafelyUpgradeInitials(target.name, target.initials, parsed.initials)
+      );
+      const shouldConnectDept = Boolean(deptCode && target.departments.length === 0);
+
+      if (shouldUpdateInitials || shouldConnectDept) {
+        const deptId = shouldConnectDept ? await resolveDepartmentId(deptCode) : null;
+        if (shouldUpdateInitials || deptId) {
+          const updated = await prisma.faculty.update({
+            where: { id: target.id },
+            data: {
+              ...(shouldUpdateInitials && parsed.initials ? { initials: parsed.initials } : {}),
+              ...(deptId ? { departments: { connect: { id: deptId } } } : {}),
+            },
+            select: {
+              id: true,
+              name: true,
+              initials: true,
+              departments: { select: { id: true, code: true } },
+            },
+          });
+          target.initials = updated.initials;
+          target.departments = updated.departments;
+          indexRow(target);
+          enrichedFaculty++;
+        }
+      }
+    } else if (parsed.name && isEligibleForAutoCreateFaculty(parsed.name)) {
+      const createRate = await checkPersistentRateLimit(`cf-auto-fac:${actorKey}`, {
+        maxRequests: 25,
+        windowSeconds: 24 * 60 * 60,
+      });
+      if (createRate.success) {
+        const deptId = await resolveDepartmentId(deptCode);
+        const created = await prisma.faculty.create({
+          data: {
+            name: parsed.name,
+            initials: parsed.initials || null,
+            designation: "Faculty Member",
+            ...(deptId ? { departments: { connect: { id: deptId } } } : {}),
+          },
+          select: {
+            id: true,
+            name: true,
+            initials: true,
+            departments: { select: { id: true, code: true } },
+          },
+        });
+        target = created;
+        indexRow(created);
+        createdFaculty++;
+      }
+    }
+
+    if (!target) continue;
+
+    // Record crowdsourced CourseFacultyMapping (deduped 1 per user + course + faculty per 30 days)
+    const dedupe = await checkPersistentRateLimit(
+      `cf-dedupe:${actorKey}:${rootCode}:${target.id}`,
+      { maxRequests: 1, windowSeconds: 30 * 24 * 60 * 60 }
+    );
+    if (!dedupe.success) continue;
+
+    await prisma.courseFacultyMapping.upsert({
+      where: {
+        courseCode_facultyId: {
+          courseCode: rootCode,
+          facultyId: target.id,
+        },
+      },
+      update: {
+        reportCount: { increment: 1 },
+        lastReportedAt: new Date(),
+      },
+      create: {
+        courseCode: rootCode,
+        facultyId: target.id,
+        reportCount: 1,
+      },
+    });
+    mappingsAdded++;
+  }
+
+  return { createdFaculty, enrichedFaculty, mappingsAdded };
 }

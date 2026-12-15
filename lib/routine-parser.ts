@@ -13,6 +13,7 @@ export interface ParsedSection {
   section: string;
   facultyInitials: string;
   facultyName: string;
+  hasExplicitInitials?: boolean;
   slots: ParsedSlot[];
   isLocked?: boolean;
   /** Optional metadata available when pasting the full UMS advising table. */
@@ -175,14 +176,20 @@ function extractSlots(cell: string): ParsedSlot[] {
   return slots;
 }
 
-function parseFacultyCell(cell: string): { initials: string; name: string } {
+function parseFacultyCell(cell: string): {
+  initials: string;
+  name: string;
+  hasExplicitInitials: boolean;
+} {
   const trimmed = cell.trim();
   const bracket = trimmed.match(/^\[([^\]]+)\]\s*(.*)$/);
   if (bracket) {
     const initials = bracket[1].trim().toUpperCase();
-    return { initials, name: bracket[2].trim() || initials };
+    return { initials, name: bracket[2].trim() || initials, hasExplicitInitials: true };
   }
-  if (!trimmed || trimmed.toUpperCase() === "TBA") return { initials: "TBA", name: "To Be Announced" };
+  if (!trimmed || trimmed.toUpperCase() === "TBA") {
+    return { initials: "TBA", name: "To Be Announced", hasExplicitInitials: false };
+  }
   const initials = trimmed
     .replace(/^(Dr\.|Prof\.|Md\.|Mr\.|Ms\.|Mrs\.)\s*/gi, "")
     .split(/\s+/)
@@ -190,7 +197,7 @@ function parseFacultyCell(cell: string): { initials: string; name: string } {
     .map((w) => w[0].toUpperCase())
     .join("")
     .slice(0, 5);
-  return { initials: initials || "TBA", name: trimmed };
+  return { initials: initials || "TBA", name: trimmed, hasExplicitInitials: false };
 }
 
 /** Parses the advising table as copied from UMS (multi-line or tab-separated cells). */
@@ -221,7 +228,7 @@ function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
     let title: string | undefined;
     let credits: number | undefined;
     let seats: number | undefined;
-    let faculty: { initials: string; name: string } | undefined;
+    let faculty: { initials: string; name: string; hasExplicitInitials: boolean } | undefined;
     let advisingType: string | undefined;
     const slots: ParsedSlot[] = [];
 
@@ -261,7 +268,11 @@ function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
     }
 
     if (slots.length === 0) continue;
-    const fac = faculty ?? { initials: "TBA", name: "To Be Announced" };
+    const fac = faculty ?? {
+      initials: "TBA",
+      name: "To Be Announced",
+      hasExplicitInitials: false,
+    };
     const id = `${courseCode}.${section}`;
     const course = (courses[courseCode] ??= { courseCode, title, credits, sections: [] });
     course.title ??= title;
@@ -273,6 +284,7 @@ function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
         section,
         facultyInitials: fac.initials,
         facultyName: fac.name,
+        hasExplicitInitials: fac.hasExplicitInitials,
         slots,
         isLocked: false,
         title,
@@ -317,6 +329,7 @@ function parseCompactSEUData(rawText: string): ParsedCourse[] {
         section,
         facultyInitials,
         facultyName,
+        hasExplicitInitials: true,
         slots,
         isLocked: false,
       };

@@ -36,7 +36,7 @@ const extractedExamRowSchema = z.object({
   endTime: nullishStr(20, "11:00"),
   room: nullishStr(60, "TBA"),
   seatNumber: nullishStr(40, ""),
-  faculty: nullishStr(80, "TBA"),
+  faculty: nullishStr(100, "TBA"),
 });
 
 function normalizeExamType(raw?: string): ExamType {
@@ -112,7 +112,7 @@ Extract EVERY exam row visible in the image and return ONLY a raw JSON array (no
     "endTime": "HH:mm",
     "room": "SEU502",
     "seatNumber": "",
-    "faculty": "RIC"
+    "faculty": "[GMRN] Gazi Maliha Raisa Noor"
   }
 ]
 
@@ -120,6 +120,7 @@ Rules:
 - Convert any date format (e.g. "18 Dec 2026", "18/12/26", "Dec 18") into ISO "YYYY-MM-DD" (assume year ${currentYear} if omitted).
 - Convert 12-hour AM/PM times (e.g. "9:30 AM - 11:30 AM" or "2:00 PM - 4:00 PM") to 24-hour "HH:mm" ("09:30", "11:30", "14:00", "16:00").
 - Preserve course section suffix if present (e.g., "CSE261.2" or "CSE261 (2)" -> "CSE261.2").
+- If faculty shows both initials and full name (e.g. "[GMRN] Gazi Maliha Raisa Noor"), preserve BOTH verbatim in "faculty".
 - If room, seatNumber, or faculty is missing, use "TBA" for room/faculty and "" for seatNumber.
 - Return [] if no exam schedule entries exist in the image.`;
 

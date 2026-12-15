@@ -19,6 +19,14 @@ const getCachedFacultyDirectory = unstable_cache(
         departments: {
           select: { code: true },
         },
+        courseMappings: {
+          select: {
+            courseCode: true,
+            reportCount: true,
+          },
+          orderBy: [{ reportCount: "desc" }, { lastReportedAt: "desc" }],
+          take: 12,
+        },
       },
       orderBy: [{ overallRating: "desc" }, { name: "asc" }],
       take: 2000,
@@ -38,10 +46,14 @@ const getCachedFacultyDirectory = unstable_cache(
       avgHelpfulness: f.avgHelpfulness,
       overallRating: f.overallRating,
       totalReviews: f.totalReviews,
+      coursesTaught: f.courseMappings.map((m) => ({
+        courseCode: m.courseCode,
+        reportCount: m.reportCount,
+      })),
     }));
   },
-  ["faculty-directory-v2"],
-  { tags: [CACHE_TAGS.faculty], revalidate: 300 }
+  ["faculty-directory-v3"],
+  { tags: [CACHE_TAGS.faculty, CACHE_TAGS.courseFaculty], revalidate: 300 }
 );
 
 export async function getFacultyList() {

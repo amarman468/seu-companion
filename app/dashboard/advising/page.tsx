@@ -27,7 +27,7 @@ import {
   WEEK_DAYS,
 } from "@/lib/routine-ranking";
 import { exportRoutinePng, MATRIX_PALETTE } from "@/lib/routine-export";
-import { importBulkClasses } from "../routine/actions";
+import { importBulkClasses, syncAdvisingCatalogFaculty } from "../routine/actions";
 import { PreferencesPanel } from "./_components/PreferencesPanel";
 import { CourseList } from "./_components/CourseList";
 import { RoutineStats } from "./_components/RoutineStats";
@@ -127,6 +127,7 @@ export default function AdvisingPlannerPage() {
   );
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [isSampleData, setIsSampleData] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const coursesRef = useRef<ParsedCourse[]>([]);
   const toastTimerRef = useRef<number | null>(null);
@@ -324,6 +325,27 @@ export default function AdvisingPlannerPage() {
       }
       setHasBuilt(false);
       setActiveIndex(0);
+      setIsSampleData(false);
+
+      // Quietly crowdsource real UMS course -> faculty pairs from all parsed sections
+      const syncPairs: Array<{ courseCode: string; faculty: string }> = [];
+      for (const course of parsed) {
+        for (const sec of course.sections) {
+          const cleanName = (sec.facultyName || "").trim();
+          if (!cleanName || /^to be announced$/i.test(cleanName) || /^tba$/i.test(cleanName)) {
+            continue;
+          }
+          const label =
+            sec.hasExplicitInitials && sec.facultyInitials && sec.facultyInitials !== "TBA"
+              ? `[${sec.facultyInitials}] ${cleanName}`.slice(0, 100)
+              : cleanName.slice(0, 100);
+          syncPairs.push({ courseCode: course.courseCode.slice(0, 40), faculty: label });
+        }
+      }
+      if (syncPairs.length > 0) {
+        void syncAdvisingCatalogFaculty(syncPairs.slice(0, 100)).catch(() => {});
+      }
+
       showToast(
         `${mode === "merge" ? "Merged" : "Parsed"} ${parsed.length} course(s) (${totalSections} section${totalSections === 1 ? "" : "s"}).`
       );
@@ -345,6 +367,7 @@ export default function AdvisingPlannerPage() {
     setPreferences(DEFAULT_PREFERENCES);
     setHasBuilt(true);
     setActiveIndex(0);
+    setIsSampleData(true);
     setError("");
     showToast("Loaded sample UMS advising catalog and ranked routines.");
   };
@@ -686,6 +709,9 @@ export default function AdvisingPlannerPage() {
           courseCode: section.courseCode.slice(0, 20),
           courseName,
           teacher: section.facultyName.slice(0, 100),
+          ...(section.hasExplicitInitials && section.facultyInitials && section.facultyInitials !== "TBA"
+            ? { facultyInitials: section.facultyInitials.slice(0, 12) }
+            : {}),
           room: slot.room.slice(0, 50),
           dayOfWeek: dayOfWeek >= 0 ? dayOfWeek : 0,
           startTime: slot.startTime,
@@ -698,15 +724,23 @@ export default function AdvisingPlannerPage() {
     });
 
     try {
-      const res = await importBulkClasses(formattedData);
+      const res = await importBulkClasses(formattedData, { skipFacultySync: isSampleData });
       if (res.success) {
         if ((res.count ?? 0) > 0 && typeof window !== "undefined") {
           window.dispatchEvent(new Event("seu:classes-updated"));
         }
+        const facNotes: string[] = [];
+        if ((res.facultySynced?.createdFaculty ?? 0) > 0) {
+          facNotes.push(`${res.facultySynced!.createdFaculty} new faculty added`);
+        }
+        if ((res.facultySynced?.mappingsAdded ?? 0) > 0) {
+          facNotes.push(`${res.facultySynced!.mappingsAdded} course links synced`);
+        }
+        const facSuffix = facNotes.length > 0 ? ` · Directory: ${facNotes.join(", ")}` : "";
         showToast(
-          res.count === 0
+          (res.count === 0
             ? "All selected classes are already in your Class Routine!"
-            : `Saved ${res.count} new class slot(s) to your Class Routine!`,
+            : `Saved ${res.count} new class slot(s) to your Class Routine!`) + facSuffix,
           5000
         );
       } else {

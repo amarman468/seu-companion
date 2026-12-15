@@ -517,7 +517,7 @@ export function ExamRoutineStudioClient({
         endTime: s.endTime,
         room: s.room.slice(0, 60),
         seatNumber: s.seatNumber.slice(0, 40),
-        faculty: s.faculty.slice(0, 80),
+        faculty: s.faculty.slice(0, 100),
         notes: s.notes.slice(0, 500),
       }));
     if (picked.length === 0) {
@@ -529,6 +529,9 @@ export function ExamRoutineStudioClient({
       let totalAdded = 0;
       let totalDupes = 0;
       let totalCapped = 0;
+      let totalCreatedFaculty = 0;
+      let totalEnrichedFaculty = 0;
+      let totalMappingsAdded = 0;
       let latestExams: ExamItem[] | null = null;
       let batchErr: string | null = null;
 
@@ -541,6 +544,9 @@ export function ExamRoutineStudioClient({
         totalAdded += res.added ?? 0;
         totalDupes += res.skippedDuplicates ?? 0;
         totalCapped += res.skippedLimit ?? 0;
+        totalCreatedFaculty += res.facultySynced?.createdFaculty ?? 0;
+        totalEnrichedFaculty += res.facultySynced?.enrichedFaculty ?? 0;
+        totalMappingsAdded += res.facultySynced?.mappingsAdded ?? 0;
         if (res.data) latestExams = res.data;
         if (totalCapped > 0) break;
       }
@@ -556,10 +562,27 @@ export function ExamRoutineStudioClient({
         const notes: string[] = [];
         if (totalDupes > 0) notes.push(`${totalDupes} duplicate${totalDupes === 1 ? "" : "s"} skipped`);
         if (totalCapped > 0) notes.push(`${totalCapped} skipped at 100-exam limit`);
+        const facultyNotes: string[] = [];
+        if (totalCreatedFaculty > 0) {
+          facultyNotes.push(
+            `${totalCreatedFaculty} new faculty added`
+          );
+        }
+        if (totalEnrichedFaculty > 0) {
+          facultyNotes.push(
+            `${totalEnrichedFaculty} faculty code${totalEnrichedFaculty === 1 ? "" : "s"} updated`
+          );
+        }
+        if (totalMappingsAdded > 0) {
+          facultyNotes.push(
+            `${totalMappingsAdded} course-faculty link${totalMappingsAdded === 1 ? "" : "s"} synced`
+          );
+        }
+        const facultySuffix = facultyNotes.length > 0 ? ` · Directory: ${facultyNotes.join(", ")}` : "";
         toast.success(
           `Imported ${totalAdded} exam${totalAdded === 1 ? "" : "s"} to cloud${
             notes.length ? ` (${notes.join(", ")})` : ""
-          }!`
+          }${facultySuffix}!`
         );
       }
     } catch {
@@ -606,7 +629,7 @@ export function ExamRoutineStudioClient({
           unique.set(code, {
             code,
             name: (c.courseName || code).slice(0, 140),
-            teacher: (c.teacher || "TBA").slice(0, 80),
+            teacher: (c.teacher || "TBA").slice(0, 100),
             room: (c.room || "TBA").slice(0, 60),
           });
         }
@@ -1024,7 +1047,9 @@ export function ExamRoutineStudioClient({
                 Paste exam rows directly from SEU UMS (supports{" "}
                 <code className="font-mono">14.12.2026</code>,{" "}
                 <code className="font-mono">YYYY-MM-DD</code>,{" "}
-                <code className="font-mono">18 Dec 2026</code>, and 12h/24h times):
+                <code className="font-mono">18 Dec 2026</code>, and{" "}
+                <code className="font-mono">[INITIALS] Faculty Name</code> — auto-synced to SEU
+                Faculty Directory):
               </p>
               <select
                 aria-label="Default exam type for pasted rows"
@@ -1549,7 +1574,7 @@ export function ExamRoutineStudioClient({
                   type="text"
                   value={form.faculty}
                   onChange={(e) => setForm((p) => ({ ...p, faculty: e.target.value }))}
-                  placeholder="RIC"
+                  placeholder="[GMRN] Full Name"
                   className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
                 />
               </label>

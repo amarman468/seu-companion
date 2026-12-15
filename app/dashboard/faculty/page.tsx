@@ -24,6 +24,11 @@ import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
 import { addCustomVisitingFacultyAction } from "@/app/tools/curriculum/actions";
 
+interface FacultyCourseTag {
+  courseCode: string;
+  reportCount: number;
+}
+
 interface FacultyMember {
   id: string;
   name: string;
@@ -38,6 +43,7 @@ interface FacultyMember {
   avgHelpfulness: number;
   overallRating: number;
   totalReviews: number;
+  coursesTaught?: FacultyCourseTag[];
 }
 
 interface Review {
@@ -204,11 +210,16 @@ export default function FacultyPage() {
 
   const filteredFaculty = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
+    const compactQ = q.replace(/[^a-z0-9]/g, "");
     return faculty.filter((f) => {
       const matchesSearch =
         !q ||
         f.name.toLowerCase().includes(q) ||
-        (f.initials ? f.initials.toLowerCase().includes(q) : false);
+        (f.initials ? f.initials.toLowerCase().includes(q) : false) ||
+        (compactQ.length >= 2 &&
+          Boolean(
+            f.coursesTaught?.some((c) => c.courseCode.toLowerCase().includes(compactQ))
+          ));
       const matchesDept =
         selectedDept === "ALL" ||
         f.department
@@ -412,7 +423,7 @@ export default function FacultyPage() {
               setSearchQuery(e.target.value);
               setVisibleCount(FACULTY_PAGE_SIZE);
             }}
-            placeholder="Search faculty by name or initials..."
+            placeholder="Search by faculty name, initials, or course code (e.g. CSE443)..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
           />
         </div>
@@ -593,6 +604,27 @@ export default function FacultyPage() {
                     </div>
                   ))}
                 </div>
+
+                {member.coursesTaught && member.coursesTaught.length > 0 && (
+                  <div className="mt-3 pt-2.5 border-t border-border/60 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-medium text-text-muted uppercase tracking-wide">
+                      Courses:
+                    </span>
+                    {member.coursesTaught.slice(0, 4).map((c) => (
+                      <span
+                        key={c.courseCode}
+                        className="px-1.5 py-0.5 rounded-md bg-accent/12 border border-accent/25 text-accent text-[10px] font-mono font-semibold"
+                      >
+                        {c.courseCode}
+                      </span>
+                    ))}
+                    {member.coursesTaught.length > 4 && (
+                      <span className="text-[10px] text-text-muted font-medium">
+                        +{member.coursesTaught.length - 4} more
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -741,6 +773,40 @@ export default function FacultyPage() {
                   </div>
                 </div>
               </div>
+
+              {selectedFaculty.coursesTaught && selectedFaculty.coursesTaught.length > 0 && (
+                <div className="mb-4 p-3 rounded-xl bg-bg-dark/45 border border-border/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-text-secondary flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-accent" />
+                      Courses Taught ({selectedFaculty.coursesTaught.length})
+                    </span>
+                    <span className="text-[10px] text-text-muted">
+                      Click a course to review
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedFaculty.coursesTaught.map((c) => (
+                      <button
+                        key={c.courseCode}
+                        type="button"
+                        onClick={() => {
+                          setReviewError("");
+                          setReviewForm((prev) => ({ ...prev, courseCode: c.courseCode }));
+                          setShowReviewForm(true);
+                        }}
+                        title={`Reported ${c.reportCount} time${c.reportCount === 1 ? "" : "s"} — click to review for ${c.courseCode}`}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-accent/12 border border-accent/30 hover:bg-accent/20 text-accent text-[11px] font-mono font-semibold transition-colors"
+                      >
+                        {c.courseCode}
+                        {c.reportCount > 1 && (
+                          <span className="text-[10px] opacity-75">· {c.reportCount}x</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {reviewError && (
                 <div

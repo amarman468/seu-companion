@@ -3,8 +3,13 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
+import { CACHE_TAGS } from "@/lib/cache-tags";
+import {
+  ingestCourseFacultyFromSchedules,
+  type ScheduleFacultySyncResult,
+} from "@/lib/course-faculty";
 import { isValidIsoDate, type ExamItem, type ExamType } from "@/lib/exam-utils";
 
 const MAX_EXAMS_PER_USER = 100;
@@ -25,7 +30,7 @@ const examEntrySchema = z
     endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid end time"),
     room: z.string().trim().max(60).optional().default("TBA"),
     seatNumber: z.string().trim().max(40).optional().default(""),
-    faculty: z.string().trim().max(80).optional().default("TBA"),
+    faculty: z.string().trim().max(100).optional().default("TBA"),
     notes: z.string().trim().max(500).optional().default(""),
   })
   .refine((d) => d.endTime > d.startTime, {
@@ -33,6 +38,28 @@ const examEntrySchema = z
   });
 
 const batchImportSchema = z.array(examEntrySchema).min(1).max(100);
+
+async function syncExamFacultyBestEffort(
+  userId: string,
+  entries: Array<{ courseCode: string; faculty?: string | null }>
+): Promise<ScheduleFacultySyncResult> {
+  try {
+    const synced = await ingestCourseFacultyFromSchedules(userId, entries);
+    if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0) {
+      updateTag(CACHE_TAGS.faculty);
+      revalidatePath("/dashboard/faculty");
+    }
+    if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0 || synced.mappingsAdded > 0) {
+      updateTag(CACHE_TAGS.courseFaculty);
+      revalidatePath("/tools/curriculum");
+      revalidatePath("/tools/course-catalog");
+    }
+    return synced;
+  } catch (err) {
+    console.warn("Non-fatal exam faculty sync error:", err);
+    return { createdFaculty: 0, enrichedFaculty: 0, mappingsAdded: 0 };
+  }
+}
 
 function mapRow(r: {
   id: string;
@@ -122,6 +149,10 @@ export async function createExamSchedule(raw: unknown) {
       });
     });
 
+    await syncExamFacultyBestEffort(guard.user.id, [
+      { courseCode: created.courseCode, faculty: created.faculty },
+    ]);
+
     revalidatePath("/dashboard/exams");
     return { success: true, data: mapRow(created) };
   } catch (err) {
@@ -174,6 +205,10 @@ export async function updateExamSchedule(id: string, raw: unknown) {
     });
     if (!updated) return { error: "Exam not found" };
 
+    await syncExamFacultyBestEffort(guard.user.id, [
+      { courseCode: updated.courseCode, faculty: updated.faculty },
+    ]);
+
     revalidatePath("/dashboard/exams");
     return { success: true, data: mapRow(updated) };
   } catch (err) {
@@ -210,6 +245,7 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
   skipped?: number;
   skippedDuplicates?: number;
   skippedLimit?: number;
+  facultySynced?: ScheduleFacultySyncResult;
   data?: ExamItem[];
   error?: string;
 }> {
@@ -303,8 +339,16 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
       };
     });
 
+    const facultySynced = await syncExamFacultyBestEffort(
+      guard.user.id,
+      parsed.data.map((row) => ({
+        courseCode: row.courseCode,
+        faculty: row.faculty,
+      }))
+    );
+
     revalidatePath("/dashboard/exams");
-    return { success: true, ...result };
+    return { success: true, ...result, facultySynced };
   } catch (err) {
     console.error("Batch import exam error:", err);
     return { error: "Failed to import exams" };

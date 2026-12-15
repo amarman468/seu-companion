@@ -3,8 +3,12 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { revalidatePath, unstable_cache } from "next/cache";
+import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import {
+  ingestCourseFacultyFromSchedules,
+  type ScheduleFacultySyncResult,
+} from "@/lib/course-faculty";
 import { z } from "zod";
 
 const MAX_CLASSES_PER_USER = 100;
@@ -30,6 +34,49 @@ const classBaseSchema = z.object({
 const classSchema = classBaseSchema.refine((d) => d.endTime > d.startTime, {
   message: "End time must be later than start time",
 });
+
+const bulkClassItemSchema = classBaseSchema
+  .extend({
+    facultyInitials: z.string().trim().max(12).optional().nullable(),
+  })
+  .refine((d) => d.endTime > d.startTime, {
+    message: "End time must be later than start time",
+  });
+
+function formatTeacherLabelForSync(
+  teacher?: string | null,
+  facultyInitials?: string | null
+): string | null {
+  const cleanTeacher = (teacher || "").trim();
+  const cleanInitials = (facultyInitials || "").trim().toUpperCase();
+  if (!cleanTeacher && !cleanInitials) return null;
+  if (cleanInitials && cleanTeacher && !/^\[/.test(cleanTeacher)) {
+    return `[${cleanInitials}] ${cleanTeacher}`;
+  }
+  return cleanTeacher || (cleanInitials ? `[${cleanInitials}]` : null);
+}
+
+async function syncRoutineFacultyBestEffort(
+  userId: string,
+  entries: Array<{ courseCode: string; faculty?: string | null }>
+): Promise<ScheduleFacultySyncResult> {
+  try {
+    const synced = await ingestCourseFacultyFromSchedules(userId, entries);
+    if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0) {
+      updateTag(CACHE_TAGS.faculty);
+      revalidatePath("/dashboard/faculty");
+    }
+    if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0 || synced.mappingsAdded > 0) {
+      updateTag(CACHE_TAGS.courseFaculty);
+      revalidatePath("/tools/curriculum");
+      revalidatePath("/tools/course-catalog");
+    }
+    return synced;
+  } catch (err) {
+    console.warn("Non-fatal routine faculty sync error:", err);
+    return { createdFaculty: 0, enrichedFaculty: 0, mappingsAdded: 0 };
+  }
+}
 
 const classSelect = {
   id: true,
@@ -94,6 +141,10 @@ export async function addClass(rawData: unknown) {
       });
     });
 
+    await syncRoutineFacultyBestEffort(authRes.user.id, [
+      { courseCode: parsed.data.courseCode, faculty: parsed.data.teacher },
+    ]);
+
     revalidatePath("/dashboard/routine");
     revalidatePath("/dashboard");
     return { success: true, data: newClass };
@@ -132,6 +183,10 @@ export async function updateClass(id: string, rawData: unknown) {
       where: { id },
       select: classSelect,
     });
+
+    await syncRoutineFacultyBestEffort(authRes.user.id, [
+      { courseCode: parsed.data.courseCode, faculty: parsed.data.teacher },
+    ]);
 
     revalidatePath("/dashboard/routine");
     revalidatePath("/dashboard");
@@ -255,7 +310,10 @@ export async function getFacultyList() {
   }
 }
 
-export async function importBulkClasses(classesData: unknown[]) {
+export async function importBulkClasses(
+  classesData: unknown[],
+  options?: { skipFacultySync?: boolean }
+) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
 
@@ -270,17 +328,23 @@ export async function importBulkClasses(classesData: unknown[]) {
   if (!rl.success) return { error: `Too many import attempts. Try again in ${rl.resetInSeconds}s.` };
 
   const validatedClasses: Array<z.infer<typeof classSchema> & { userId: string }> = [];
+  const facultySyncEntries: Array<{ courseCode: string; faculty: string | null }> = [];
   const seenBatchKeys = new Set<string>();
   for (const rawData of classesData) {
-    const parsed = classSchema.safeParse(rawData);
+    const parsed = bulkClassItemSchema.safeParse(rawData);
     if (!parsed.success) {
       return { error: `Validation failed: ${parsed.error.issues[0].message}` };
     }
-    const batchKey = `${parsed.data.dayOfWeek}|${parsed.data.startTime}|${parsed.data.endTime}|${parsed.data.courseCode}`;
+    const { facultyInitials, ...classRow } = parsed.data;
+    facultySyncEntries.push({
+      courseCode: classRow.courseCode,
+      faculty: formatTeacherLabelForSync(classRow.teacher, facultyInitials),
+    });
+    const batchKey = `${classRow.dayOfWeek}|${classRow.startTime}|${classRow.endTime}|${classRow.courseCode}`;
     if (seenBatchKeys.has(batchKey)) continue;
     seenBatchKeys.add(batchKey);
     validatedClasses.push({
-      ...parsed.data,
+      ...classRow,
       userId: authRes.user.id,
     });
   }
@@ -313,13 +377,52 @@ export async function importBulkClasses(classesData: unknown[]) {
       return result.count;
     });
 
+    const facultySynced = options?.skipFacultySync
+      ? { createdFaculty: 0, enrichedFaculty: 0, mappingsAdded: 0 }
+      : await syncRoutineFacultyBestEffort(authRes.user.id, facultySyncEntries);
+
     revalidatePath("/dashboard/routine");
     revalidatePath("/dashboard");
-    return { success: true, count };
+    return { success: true, count, facultySynced };
   } catch (err) {
     if (err instanceof Error && err.message === "LIMIT_EXCEEDED") {
       return { error: `Importing these classes would exceed the ${MAX_CLASSES_PER_USER}-class limit.` };
     }
     return { error: "Failed to import classes" };
   }
+}
+
+const advisingFacultySyncSchema = z
+  .array(
+    z.object({
+      courseCode: z.string().trim().min(3).max(40),
+      faculty: z.string().trim().min(2).max(100),
+    })
+  )
+  .min(1)
+  .max(100);
+
+/**
+ * Crowdsources course -> faculty mappings from real UMS Advising Planner pastes/OCR
+ * so every parsed section (not only the sections saved into Class Routine) helps
+ * students discover which faculty takes which courses.
+ */
+export async function syncAdvisingCatalogFaculty(rawEntries: unknown): Promise<{
+  ok: boolean;
+  facultySynced?: ScheduleFacultySyncResult;
+}> {
+  const authRes = await requireStudentOrAdmin();
+  if (!authRes.ok) return { ok: false };
+
+  const parsed = advisingFacultySyncSchema.safeParse(rawEntries);
+  if (!parsed.success) return { ok: false };
+
+  const rl = await checkPersistentRateLimit(`advising-faculty-sync:${authRes.user.id}`, {
+    maxRequests: 20,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return { ok: false };
+
+  const facultySynced = await syncRoutineFacultyBestEffort(authRes.user.id, parsed.data);
+  return { ok: true, facultySynced };
 }
