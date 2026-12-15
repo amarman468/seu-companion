@@ -107,7 +107,11 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-semibold self-start sm:self-auto whitespace-nowrap"
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
-          {tuitionData.isLive ? "Live from seu.edu.bd" : "Verified Official Rates"}
+          {tuitionData.isLive
+            ? "Live from seu.edu.bd"
+            : tuitionData.dataSource === "database" || tuitionData.dataSource === "snapshot"
+              ? "Synced from seu.edu.bd"
+              : "Verified Official Rates"}
           <ExternalLink className="w-3 h-3" />
         </a>
       </div>

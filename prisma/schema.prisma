@@ -573,3 +573,11 @@ model AccessCode {
 
   @@index([isActive, expiresAt])
 }
+
+model SeuSyncSnapshot {
+  key       String   @id
+  payload   Json
+  sourceUrl String?
+  syncedAt  DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

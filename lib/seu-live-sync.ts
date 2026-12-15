@@ -2,10 +2,19 @@ import { unstable_cache } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { getDhakaIsoDate } from "@/lib/timezone";
 import { SEU_ACADEMIC_RULES_CONTEXT } from "@/lib/seu-rules";
+import bundledSnapshotRaw from "@/records/seu-live-snapshot.json";
 
 const SEU_BASE_URL = "https://seu.edu.bd";
-const FETCH_TIMEOUT_MS = 4500;
+const FETCH_TIMEOUT_MS = 9000;
 const USER_AGENT = "SEU-Companion/2.0 (+https://seu-companion.vercel.app)";
+
+export type SeuDataSource = "live" | "database" | "snapshot" | "fallback";
+
+export const SEU_SNAPSHOT_KEYS = {
+  notices: "seu_notices",
+  calendar: "seu_calendar",
+  tuition: "seu_tuition",
+} as const;
 
 // ─── Shared Types ────────────────────────────────────────────────────────────
 
@@ -24,6 +33,7 @@ export interface OfficialSeuNoticesPayload {
   items: OfficialSeuNotice[];
   syncedAt: string;
   isLive: boolean;
+  dataSource?: SeuDataSource;
   sourceUrl: string;
 }
 
@@ -31,6 +41,7 @@ export interface OfficialCalendarItem {
   id: string;
   dateLabel: string; // Raw official SEU date string, e.g. "May 11 - 14"
   isoDate: string | null; // Parsed start date YYYY-MM-DD (for calendar grid & .ics export)
+  isoEndDate: string | null; // Parsed end date YYYY-MM-DD for multi-day ranges, else null
   semesterLabel: string; // e.g. "Fall - 2026"
   semester: "Spring" | "Summer" | "Fall";
   year: number;
@@ -46,6 +57,7 @@ export interface OfficialSeuCalendarPayload {
   biSemesterSourceUrl: string;
   syncedAt: string;
   isLive: boolean;
+  dataSource?: SeuDataSource;
 }
 
 export interface OfficialProgramTuition {
@@ -82,8 +94,109 @@ export interface OfficialSeuTuitionPayload {
   waiverSlabs: OfficialWaiverSlab[];
   syncedAt: string;
   isLive: boolean;
+  dataSource?: SeuDataSource;
   sourceUrl: string;
   waiverSourceUrl: string;
+}
+
+interface BundledSeuSnapshotFile {
+  generatedAt?: string;
+  notices?: OfficialSeuNoticesPayload | null;
+  calendar?: OfficialSeuCalendarPayload | null;
+  tuition?: OfficialSeuTuitionPayload | null;
+}
+
+const BUNDLED_SNAPSHOT = bundledSnapshotRaw as unknown as BundledSeuSnapshotFile;
+
+async function readDbSnapshot<T>(key: string): Promise<{ payload: T; syncedAt: string } | null> {
+  try {
+    const { prisma } = await import("@/lib/prisma");
+    const row = await prisma.seuSyncSnapshot.findUnique({ where: { key } });
+    if (!row || !row.payload || typeof row.payload !== "object") return null;
+    return {
+      payload: row.payload as unknown as T,
+      syncedAt: row.syncedAt.toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function writeDbSnapshot(
+  key: string,
+  payload: unknown,
+  sourceUrl?: string,
+  syncedAtIso?: string
+): Promise<boolean> {
+  try {
+    const { prisma } = await import("@/lib/prisma");
+    const syncedAt = syncedAtIso && !Number.isNaN(Date.parse(syncedAtIso))
+      ? new Date(syncedAtIso)
+      : new Date();
+    await prisma.seuSyncSnapshot.upsert({
+      where: { key },
+      create: {
+        key,
+        payload: JSON.parse(JSON.stringify(payload)),
+        sourceUrl: sourceUrl ?? null,
+        syncedAt,
+      },
+      update: {
+        payload: JSON.parse(JSON.stringify(payload)),
+        sourceUrl: sourceUrl ?? null,
+        syncedAt,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function pickFreshestSnapshot<T extends { syncedAt: string }>(
+  dbCandidate: { payload: T; syncedAt: string } | null,
+  bundledCandidate: T | null | undefined,
+  isValid: (val: T) => boolean
+): (T & { isLive: false; dataSource: "database" | "snapshot" }) | null {
+  const validDb = dbCandidate && isValid(dbCandidate.payload) ? dbCandidate : null;
+  const validBundled = bundledCandidate && isValid(bundledCandidate) ? bundledCandidate : null;
+
+  if (validDb && validBundled) {
+    const dbMs = Date.parse(validDb.payload.syncedAt || validDb.syncedAt) || 0;
+    const bundledMs = Date.parse(validBundled.syncedAt) || 0;
+    if (dbMs >= bundledMs) {
+      return {
+        ...validDb.payload,
+        syncedAt: validDb.payload.syncedAt || validDb.syncedAt,
+        isLive: false,
+        dataSource: "database",
+      };
+    }
+    return {
+      ...validBundled,
+      isLive: false,
+      dataSource: "snapshot",
+    };
+  }
+
+  if (validDb) {
+    return {
+      ...validDb.payload,
+      syncedAt: validDb.payload.syncedAt || validDb.syncedAt,
+      isLive: false,
+      dataSource: "database",
+    };
+  }
+
+  if (validBundled) {
+    return {
+      ...validBundled,
+      isLive: false,
+      dataSource: "snapshot",
+    };
+  }
+
+  return null;
 }
 
 // ─── Dynamic Semester Helper (Asia/Dhaka) ────────────────────────────────────
@@ -150,18 +263,31 @@ export function parseInertiaDataPage(html: string): Record<string, unknown> | nu
 async function fetchSeuInertiaProps(url: string): Promise<Record<string, unknown> | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const startedAt = Date.now();
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Accept: "text/html" },
       signal: controller.signal,
       cache: "no-store",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(
+        `[seu-live-sync] Upstream ${url} returned HTTP ${res.status} (${Date.now() - startedAt}ms, cf-ray=${res.headers.get("cf-ray") ?? "none"})`
+      );
+      return null;
+    }
     const html = await res.text();
     const page = parseInertiaDataPage(html);
-    if (!page || typeof page.props !== "object" || !page.props) return null;
+    if (!page || typeof page.props !== "object" || !page.props) {
+      console.warn(
+        `[seu-live-sync] Upstream ${url} returned HTML without Inertia data-page (${html.length} bytes, ${Date.now() - startedAt}ms)`
+      );
+      return null;
+    }
     return page.props as Record<string, unknown>;
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.warn(`[seu-live-sync] Upstream ${url} failed (${Date.now() - startedAt}ms): ${msg}`);
     return null;
   } finally {
     clearTimeout(timer);
@@ -187,6 +313,26 @@ interface RawSeuPost {
   category?: { name?: string } | null;
 }
 
+function parseSeuTimestampMs(raw: string | null | undefined): number {
+  const s = String(raw || "").trim();
+  if (!s) return 0;
+  // Date-only "YYYY-MM-DD" or midnight MySQL datetime "YYYY-MM-DD 00:00:00" from seu.edu.bd:
+  // anchor at 06:00+06:00 (= 00:00 UTC) so calendar date matches in both UTC and Asia/Dhaka.
+  const dateOnly = s.match(/^(\d{4}-\d{2}-\d{2})$/);
+  if (dateOnly) {
+    const ms = Date.parse(`${dateOnly[1]}T06:00:00+06:00`);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  const naiveDateTime = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?$/);
+  if (naiveDateTime) {
+    const timePart = naiveDateTime[2] === "00:00:00" ? "06:00:00" : naiveDateTime[2];
+    const ms = Date.parse(`${naiveDateTime[1]}T${timePart}+06:00`);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  const ms = Date.parse(s);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 export function extractNoticesFromProps(props: Record<string, unknown>): OfficialSeuNotice[] {
   const sections = Array.isArray(props.sections) ? props.sections : [];
   const neSection = sections.find(
@@ -202,13 +348,18 @@ export function extractNoticesFromProps(props: Record<string, unknown>): Officia
   if (!Array.isArray(posts) || posts.length === 0) return [];
 
   const seen = new Set<string>();
-  const out: OfficialSeuNotice[] = [];
+  const ranked: Array<{
+    item: OfficialSeuNotice;
+    publishedMs: number;
+    createdMs: number;
+    numericId: number;
+  }> = [];
 
   for (const p of posts) {
     const title = stripHtmlTags(p.title || "");
     const rawSlug = String(p.slug || "").trim();
     const slug = rawSlug.replace(/^https?:\/\/[^/]+\/?/i, "").replace(/^\/+/, "");
-    if (!title || !slug || seen.has(slug)) continue;
+    if (!title || !slug || /^(?:javascript|data):/i.test(slug) || seen.has(slug)) continue;
     seen.add(slug);
 
     const rawCat = String(p.category?.name || "").toLowerCase();
@@ -216,12 +367,10 @@ export function extractNoticesFromProps(props: Record<string, unknown>): Officia
       ? "Notice"
       : "News & Events";
 
-    const rawDate = p.published_at || p.created_at || "";
-    const parsedDate = rawDate ? new Date(rawDate) : new Date(0);
+    const publishedMs = parseSeuTimestampMs(p.published_at || p.created_at);
+    const createdMs = parseSeuTimestampMs(p.created_at || p.published_at);
     // Undated posts fall back to epoch so stale items never float to the top of the feed
-    const publishedAt = Number.isNaN(parsedDate.getTime())
-      ? new Date(0).toISOString()
-      : parsedDate.toISOString();
+    const publishedAt = new Date(publishedMs).toISOString();
 
     const rawImg = p.featured_image ? String(p.featured_image).trim() : "";
     const imageUrl = rawImg
@@ -232,37 +381,65 @@ export function extractNoticesFromProps(props: Record<string, unknown>): Officia
           : `${SEU_BASE_URL}/${rawImg.replace(/^\/+/, "")}`
       : null;
 
-    out.push({
-      id: `seu-post-${p.id ?? slug}`,
-      title,
-      slug,
-      url: `${SEU_BASE_URL}/${slug}`,
-      category,
-      publishedAt,
-      excerpt: stripHtmlTags(p.excerpt || "").slice(0, 220),
-      imageUrl,
+    const parsedNumericId = Number(p.id);
+    ranked.push({
+      item: {
+        id: `seu-post-${p.id ?? slug}`,
+        title,
+        slug,
+        url: `${SEU_BASE_URL}/${encodeURI(slug)}`,
+        category,
+        publishedAt,
+        excerpt: stripHtmlTags(p.excerpt || "").slice(0, 220),
+        imageUrl,
+      },
+      publishedMs,
+      createdMs,
+      numericId: Number.isFinite(parsedNumericId) ? parsedNumericId : 0,
     });
   }
 
-  out.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-  return out.slice(0, 60);
+  ranked.sort((a, b) => {
+    if (b.publishedMs !== a.publishedMs) return b.publishedMs - a.publishedMs;
+    if (b.createdMs !== a.createdMs) return b.createdMs - a.createdMs;
+    return b.numericId - a.numericId;
+  });
+
+  return ranked.slice(0, 120).map((entry) => entry.item);
+}
+
+export async function fetchLiveOfficialSeuNotices(): Promise<OfficialSeuNoticesPayload | null> {
+  const props = await fetchSeuInertiaProps(`${SEU_BASE_URL}/`);
+  const items = props ? extractNoticesFromProps(props) : [];
+  if (items.length === 0) return null;
+  return {
+    items,
+    syncedAt: new Date().toISOString(),
+    isLive: true,
+    dataSource: "live",
+    sourceUrl: `${SEU_BASE_URL}/`,
+  };
 }
 
 const getCachedOfficialSeuNotices = unstable_cache(
   async (): Promise<OfficialSeuNoticesPayload> => {
-    const props = await fetchSeuInertiaProps(`${SEU_BASE_URL}/`);
-    const items = props ? extractNoticesFromProps(props) : [];
-    if (items.length === 0) {
-      throw new Error("Official SEU notices fetch returned empty — skip caching failure");
+    const live = await fetchLiveOfficialSeuNotices();
+    if (live) {
+      await writeDbSnapshot(SEU_SNAPSHOT_KEYS.notices, live, live.sourceUrl, live.syncedAt);
+      return live;
     }
-    return {
-      items,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      sourceUrl: `${SEU_BASE_URL}/`,
-    };
+
+    const dbSnap = await readDbSnapshot<OfficialSeuNoticesPayload>(SEU_SNAPSHOT_KEYS.notices);
+    const fallbackSnap = pickFreshestSnapshot(
+      dbSnap,
+      BUNDLED_SNAPSHOT.notices,
+      (p) => Array.isArray(p.items) && p.items.length > 0
+    );
+    if (fallbackSnap) return fallbackSnap;
+
+    throw new Error("Official SEU notices unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-notices-v2"],
+  ["official-seu-notices-v4"],
   { revalidate: 3600, tags: [CACHE_TAGS.seuNotices] }
 );
 
@@ -274,6 +451,7 @@ export async function getOfficialSeuNotices(): Promise<OfficialSeuNoticesPayload
       items: [],
       syncedAt: new Date().toISOString(),
       isLive: false,
+      dataSource: "fallback",
       sourceUrl: `${SEU_BASE_URL}/`,
     };
   }
@@ -321,75 +499,207 @@ function formatValidIsoDate(year: number, month: number, day: number): string | 
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function parseOfficialCalendarIsoDate(
+function finalizeCalendarRange(
+  isoStart: string | null,
+  isoEnd: string | null
+): { isoDate: string | null; isoEndDate: string | null } {
+  if (!isoStart) return { isoDate: null, isoEndDate: null };
+  if (!isoEnd || isoEnd <= isoStart) return { isoDate: isoStart, isoEndDate: null };
+  const diffDays = (Date.parse(`${isoEnd}T00:00:00Z`) - Date.parse(`${isoStart}T00:00:00Z`)) / 86_400_000;
+  if (!Number.isFinite(diffDays) || diffDays <= 0 || diffDays > 60) {
+    return { isoDate: isoStart, isoEndDate: null };
+  }
+  return { isoDate: isoStart, isoEndDate: isoEnd };
+}
+
+export function parseOfficialCalendarDateRange(
   dateLabel: string,
   fallbackYear: number,
   semester?: "Spring" | "Summer" | "Fall"
-): string | null {
+): { isoDate: string | null; isoEndDate: string | null } {
   const text = String(dateLabel || "").trim();
-  if (!text) return null;
+  if (!text) return { isoDate: null, isoEndDate: null };
 
-  const explicitYearMatch = text.match(/\b(20\d{2})\b/);
-  const explicitYear = explicitYearMatch ? Number(explicitYearMatch[1]) : null;
+  const explicitYears = [...text.matchAll(/\b(20\d{2})\b/g)].map((m) => Number(m[1]));
+  const firstExplicitYear = explicitYears[0] ?? null;
+  const lastExplicitYear = explicitYears[explicitYears.length - 1] ?? null;
 
-  const resolveYear = (month: number) => {
-    if (explicitYear) return explicitYear;
+  const resolveYear = (month: number, explicitOverride: number | null = firstExplicitYear) => {
+    if (explicitOverride) return explicitOverride;
+    // Nov/Dec pre-registration rows inside a "Spring - 2026" table belong to 2025
+    if (semester === "Spring" && month >= 11) return fallbackYear - 1;
     // Jan/Feb milestones inside a "Fall - 2026" table belong to 2027
     if (semester === "Fall" && month <= 2) return fallbackYear + 1;
     return fallbackYear;
   };
 
+  const resolveCrossMonthYears = (startMonth: number, endMonth: number) => {
+    if (endMonth < startMonth) {
+      if (explicitYears.length >= 2) {
+        return { startYear: firstExplicitYear!, endYear: lastExplicitYear! };
+      }
+      if (explicitYears.length === 1) {
+        return { startYear: explicitYears[0] - 1, endYear: explicitYears[0] };
+      }
+      const startYear = resolveYear(startMonth, null);
+      return { startYear, endYear: startYear + 1 };
+    }
+    const startYear = resolveYear(startMonth, firstExplicitYear);
+    const endYear = resolveYear(endMonth, lastExplicitYear ?? startYear);
+    return { startYear, endYear };
+  };
+
   // Numeric ISO "2026-05-15"
   const isoMatch = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (isoMatch) {
-    return formatValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+    return {
+      isoDate: formatValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3])),
+      isoEndDate: null,
+    };
   }
 
   // Numeric BD "15/05/2026" or "15-05-2026"
   const dmyMatch = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
   if (dmyMatch) {
-    return formatValidIsoDate(Number(dmyMatch[3]), Number(dmyMatch[2]), Number(dmyMatch[1]));
+    return {
+      isoDate: formatValidIsoDate(Number(dmyMatch[3]), Number(dmyMatch[2]), Number(dmyMatch[1])),
+      isoEndDate: null,
+    };
   }
 
   const monthRegex =
     "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  const sepRegex = "(?:\\s*[-–—]\\s*|\\s+to\\s+)";
 
-  // Day-range before month: "11 - 14 May 2026" -> capture START day (11)
-  const dayRangeFirst = text.match(
-    new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*[-–to]+\\s*\\d{1,2}(?:st|nd|rd|th)?\\s+${monthRegex}\\.?`, "i")
+  // 1. Cross-month Month-first to Month-first: "Oct 25 - Nov 07", "May 22 - June 01", "July 19 - August 1"
+  const crossMonthFirst = text.match(
+    new RegExp(
+      `\\b${monthRegex}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*,?\\s*20\\d{2})?${sepRegex}${monthRegex}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`,
+      "i"
+    )
   );
-  if (dayRangeFirst) {
-    const d = Number(dayRangeFirst[1]);
-    const m = MONTH_MAP[dayRangeFirst[2].toLowerCase()];
-    if (m) return formatValidIsoDate(resolveYear(m), m, d);
+  if (crossMonthFirst) {
+    const m1 = MONTH_MAP[crossMonthFirst[1].toLowerCase()];
+    const d1 = Number(crossMonthFirst[2]);
+    const m2 = MONTH_MAP[crossMonthFirst[3].toLowerCase()];
+    const d2 = Number(crossMonthFirst[4]);
+    if (m1 && m2) {
+      const { startYear, endYear } = resolveCrossMonthYears(m1, m2);
+      return finalizeCalendarRange(
+        formatValidIsoDate(startYear, m1, d1),
+        formatValidIsoDate(endYear, m2, d2)
+      );
+    }
   }
 
-  // Month-first: "May 11 - 14, 2026" / "May 30 - 3 Jun 2026" / "Sep 20"
+  // 2. Cross-month Month-first to Day-first: "May 30 - 3 Jun 2026"
+  const crossMonthMixed = text.match(
+    new RegExp(
+      `\\b${monthRegex}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*,?\\s*20\\d{2})?${sepRegex}(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthRegex}\\.?\\b`,
+      "i"
+    )
+  );
+  if (crossMonthMixed) {
+    const m1 = MONTH_MAP[crossMonthMixed[1].toLowerCase()];
+    const d1 = Number(crossMonthMixed[2]);
+    const d2 = Number(crossMonthMixed[3]);
+    const m2 = MONTH_MAP[crossMonthMixed[4].toLowerCase()];
+    if (m1 && m2) {
+      const { startYear, endYear } = resolveCrossMonthYears(m1, m2);
+      return finalizeCalendarRange(
+        formatValidIsoDate(startYear, m1, d1),
+        formatValidIsoDate(endYear, m2, d2)
+      );
+    }
+  }
+
+  // 3. Cross-month Day-first to Day-first: "25 Oct - 07 Nov 2026"
+  const crossDayFirst = text.match(
+    new RegExp(
+      `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthRegex}\\.?(?:\\s*,?\\s*20\\d{2})?${sepRegex}(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthRegex}\\.?\\b`,
+      "i"
+    )
+  );
+  if (crossDayFirst) {
+    const d1 = Number(crossDayFirst[1]);
+    const m1 = MONTH_MAP[crossDayFirst[2].toLowerCase()];
+    const d2 = Number(crossDayFirst[3]);
+    const m2 = MONTH_MAP[crossDayFirst[4].toLowerCase()];
+    if (m1 && m2) {
+      const { startYear, endYear } = resolveCrossMonthYears(m1, m2);
+      return finalizeCalendarRange(
+        formatValidIsoDate(startYear, m1, d1),
+        formatValidIsoDate(endYear, m2, d2)
+      );
+    }
+  }
+
+  // 4. Same-month Month-first range: "Dec 28 - 31", "May 11 - 14, 2026", "Jan 04 - 09 , 2027", "Oct 20 -21"
+  const sameMonthFirst = text.match(
+    new RegExp(
+      `\\b${monthRegex}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?${sepRegex}(\\d{1,2})(?:st|nd|rd|th)?\\b`,
+      "i"
+    )
+  );
+  if (sameMonthFirst) {
+    const m = MONTH_MAP[sameMonthFirst[1].toLowerCase()];
+    const d1 = Number(sameMonthFirst[2]);
+    const d2 = Number(sameMonthFirst[3]);
+    if (m) {
+      const y = resolveYear(m);
+      return finalizeCalendarRange(formatValidIsoDate(y, m, d1), formatValidIsoDate(y, m, d2));
+    }
+  }
+
+  // 5. Same-month Day-range before month: "11 - 14 May 2026"
+  const dayRangeFirst = text.match(
+    new RegExp(
+      `\\b(\\d{1,2})(?:st|nd|rd|th)?${sepRegex}(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthRegex}\\.?\\b`,
+      "i"
+    )
+  );
+  if (dayRangeFirst) {
+    const d1 = Number(dayRangeFirst[1]);
+    const d2 = Number(dayRangeFirst[2]);
+    const m = MONTH_MAP[dayRangeFirst[3].toLowerCase()];
+    if (m) {
+      const y = resolveYear(m);
+      return finalizeCalendarRange(formatValidIsoDate(y, m, d1), formatValidIsoDate(y, m, d2));
+    }
+  }
+
+  // 6. Single Month-first or Day-first date: "Sep 20", "16 Dec. 2026"
   const monthFirst = text.match(
     new RegExp(`\\b${monthRegex}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, "i")
   );
-  // Day-first: "16 Dec 2026" / "16 Dec. 2026"
   const dayFirst = text.match(
     new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${monthRegex}\\.?`, "i")
   );
 
-  // Choose whichever format appears earlier in the string so "May 30 - 3 Jun" picks May 30!
   const monthFirstIdx = monthFirst?.index ?? Infinity;
   const dayFirstIdx = dayFirst?.index ?? Infinity;
 
   if (monthFirst && monthFirstIdx <= dayFirstIdx) {
     const m = MONTH_MAP[monthFirst[1].toLowerCase()];
     const d = Number(monthFirst[2]);
-    if (m) return formatValidIsoDate(resolveYear(m), m, d);
+    if (m) return { isoDate: formatValidIsoDate(resolveYear(m), m, d), isoEndDate: null };
   }
 
   if (dayFirst) {
     const d = Number(dayFirst[1]);
     const m = MONTH_MAP[dayFirst[2].toLowerCase()];
-    if (m) return formatValidIsoDate(resolveYear(m), m, d);
+    if (m) return { isoDate: formatValidIsoDate(resolveYear(m), m, d), isoEndDate: null };
   }
 
-  return null;
+  return { isoDate: null, isoEndDate: null };
+}
+
+export function parseOfficialCalendarIsoDate(
+  dateLabel: string,
+  fallbackYear: number,
+  semester?: "Spring" | "Summer" | "Fall"
+): string | null {
+  return parseOfficialCalendarDateRange(dateLabel, fallbackYear, semester).isoDate;
 }
 
 export function classifyCalendarEvent(title: string): {
@@ -400,11 +710,14 @@ export function classifyCalendarEvent(title: string): {
   if (/tuition|installment|payment|fine|fee|clearance/i.test(lower)) {
     return { category: "Payment", critical: true };
   }
-  if (/exam|mid-?term|final|result|grade|admit/i.test(lower)) {
+  if (/(?:course\s+add\/?drop|add\s*\/\s*drop|semester\s+drop|withdrawal|\bwithdraw\b)/i.test(lower)) {
+    return { category: "Academic", critical: true };
+  }
+  if (/exam|mid-?term|final|result|grade|admit\s+card/i.test(lower)) {
     return { category: "Exam", critical: /mid-?term|final/i.test(lower) };
   }
   if (
-    /holiday|eid|puja|victory day|independence day|language day|martyrs'? day|may day|pahela|baishakh|shab-?e|ashura|christmas|buddha|closed|closure|vacation|muharram|janmashtami|milad|mourning day/i.test(
+    /holiday|eid|puja|victory day|independence day|language day|martyrs'? day|may day|pahela|baishakh|nababorsho|shab-?e|ashura|christmas|buddha|closed|closure|vacation|muharram|janmashtami|milad|mourning day|mass\s+upr?aising|gono[- ]?obbhutthan|dibos|dibash|revolution\s+and\s+solidarity/i.test(
       lower
     )
   ) {
@@ -413,7 +726,7 @@ export function classifyCalendarEvent(title: string): {
   return {
     category: "Academic",
     critical:
-      /classes begin|class(?:es)? start|registration|advising|last day.*(?:add|drop|withdraw)|withdrawal/i.test(
+      /classes begin|class(?:es)? start|registration|self-?advising|advising|last\s+(?:day|date).*(?:add|drop|withdraw|classes)|attendance\s+disabling/i.test(
         lower
       ),
   };
@@ -442,13 +755,20 @@ interface RawCalendarModule {
   }>;
 }
 
+const SEMESTER_ORDER: Record<"Spring" | "Summer" | "Fall", number> = {
+  Spring: 1,
+  Summer: 2,
+  Fall: 3,
+};
+
 export function extractCalendarModules(
   props: Record<string, unknown>,
   system: "Trimester" | "Bi-Semester",
   defaultYear: number
 ): OfficialCalendarItem[] {
   const sections = Array.isArray(props.sections) ? props.sections : [];
-  const items: OfficialCalendarItem[] = [];
+  const collected: Array<{ item: OfficialCalendarItem; seq: number }> = [];
+  let seq = 0;
 
   for (const s of sections as Array<{ contents?: { module_contents?: { modules?: RawCalendarModule[] } } }>) {
     const modules = s?.contents?.module_contents?.modules;
@@ -468,25 +788,41 @@ export function extractCalendarModules(
         const title = stripHtmlTags(cols[1] || "");
         if (!title) continue;
 
-        const isoDate = parseOfficialCalendarIsoDate(dateLabel, year, semester);
+        const { isoDate, isoEndDate } = parseOfficialCalendarDateRange(dateLabel, year, semester);
         const { category, critical } = classifyCalendarEvent(title);
-        items.push({
-          id: `seu-cal-${system.toLowerCase()}-${mod.id ?? semester}-${row.id ?? i}`,
-          dateLabel: dateLabel || "TBA",
-          isoDate,
-          semesterLabel: modName || `${semester} ${year}`,
-          semester,
-          year,
-          system,
-          title,
-          category,
-          critical,
+        collected.push({
+          seq: seq++,
+          item: {
+            id: `seu-cal-${system.toLowerCase()}-${mod.id ?? semester}-${row.id ?? i}`,
+            dateLabel: dateLabel || "TBA",
+            isoDate,
+            isoEndDate,
+            semesterLabel: modName || `${semester} ${year}`,
+            semester,
+            year,
+            system,
+            title,
+            category,
+            critical,
+          },
         });
       }
     }
   }
 
-  return items;
+  // Sort chronologically across out-of-order CMS modules (e.g., Summer -> Spring -> Fall)
+  collected.sort((a, b) => {
+    const da = a.item.isoDate ?? "9999-12-31";
+    const db = b.item.isoDate ?? "9999-12-31";
+    if (da !== db) return da.localeCompare(db);
+    if (a.item.year !== b.item.year) return a.item.year - b.item.year;
+    const sa = SEMESTER_ORDER[a.item.semester];
+    const sb = SEMESTER_ORDER[b.item.semester];
+    if (sa !== sb) return sa - sb;
+    return a.seq - b.seq;
+  });
+
+  return collected.map((entry) => entry.item);
 }
 
 function buildFallbackTrimesterCalendar(year: number): OfficialCalendarItem[] {
@@ -527,6 +863,7 @@ function buildFallbackTrimesterCalendar(year: number): OfficialCalendarItem[] {
     id: r.id,
     dateLabel: r.label,
     isoDate: r.date,
+    isoEndDate: null,
     semesterLabel: `${r.semester} ${year}`,
     semester: r.semester,
     year,
@@ -537,60 +874,82 @@ function buildFallbackTrimesterCalendar(year: number): OfficialCalendarItem[] {
   }));
 }
 
+export async function fetchLiveOfficialSeuCalendar(): Promise<OfficialSeuCalendarPayload | null> {
+  const currentYear = Number(getDhakaIsoDate().slice(0, 4)) || 2026;
+  let triSlug = `tri-semester-${currentYear}`;
+  let biSlug = "by-semester-academic-calendar";
+
+  const indexProps = await fetchSeuInertiaProps(`${SEU_BASE_URL}/academic-calendar`);
+  if (indexProps && Array.isArray(indexProps.sections)) {
+    const childPages = (
+      indexProps.sections as Array<{
+        contents?: { module_contents?: { pages?: Array<{ name?: string; slug?: string }> } };
+      }>
+    ).flatMap((s) => s?.contents?.module_contents?.pages || []);
+
+    const triCandidates = childPages
+      .filter((p) => p.slug && /tri-?semester/i.test(`${p.slug} ${p.name || ""}`))
+      .sort((a, b) => {
+        const yA = Number((a.slug || "").match(/20\d{2}/)?.[0] || 0);
+        const yB = Number((b.slug || "").match(/20\d{2}/)?.[0] || 0);
+        return yB - yA;
+      });
+    if (triCandidates[0]?.slug) triSlug = triCandidates[0].slug.replace(/^\/+/, "");
+
+    const biCandidate = childPages.find(
+      (p) => p.slug && /bi-?semester|by-?semester/i.test(`${p.slug} ${p.name || ""}`)
+    );
+    if (biCandidate?.slug) biSlug = biCandidate.slug.replace(/^\/+/, "");
+  }
+
+  const trimesterSourceUrl = `${SEU_BASE_URL}/${triSlug}`;
+  const biSemesterSourceUrl = `${SEU_BASE_URL}/${biSlug}`;
+
+  const [triProps, biProps] = await Promise.all([
+    fetchSeuInertiaProps(trimesterSourceUrl),
+    fetchSeuInertiaProps(biSemesterSourceUrl),
+  ]);
+
+  const triItems = triProps ? extractCalendarModules(triProps, "Trimester", currentYear) : [];
+  const biItems = biProps ? extractCalendarModules(biProps, "Bi-Semester", currentYear) : [];
+  const combined = [...triItems, ...biItems];
+
+  if (combined.length === 0) return null;
+
+  return {
+    items: combined,
+    trimesterSourceUrl,
+    biSemesterSourceUrl,
+    syncedAt: new Date().toISOString(),
+    isLive: true,
+    dataSource: "live",
+  };
+}
+
 const getCachedOfficialSeuCalendar = unstable_cache(
   async (): Promise<OfficialSeuCalendarPayload> => {
-    const currentYear = Number(getDhakaIsoDate().slice(0, 4)) || 2026;
-    let triSlug = `tri-semester-${currentYear}`;
-    let biSlug = "by-semester-academic-calendar";
-
-    const indexProps = await fetchSeuInertiaProps(`${SEU_BASE_URL}/academic-calendar`);
-    if (indexProps && Array.isArray(indexProps.sections)) {
-      const childPages = (
-        indexProps.sections as Array<{
-          contents?: { module_contents?: { pages?: Array<{ name?: string; slug?: string }> } };
-        }>
-      ).flatMap((s) => s?.contents?.module_contents?.pages || []);
-
-      const triCandidates = childPages
-        .filter((p) => p.slug && /tri-?semester/i.test(`${p.slug} ${p.name || ""}`))
-        .sort((a, b) => {
-          const yA = Number((a.slug || "").match(/20\d{2}/)?.[0] || 0);
-          const yB = Number((b.slug || "").match(/20\d{2}/)?.[0] || 0);
-          return yB - yA;
-        });
-      if (triCandidates[0]?.slug) triSlug = triCandidates[0].slug.replace(/^\/+/, "");
-
-      const biCandidate = childPages.find(
-        (p) => p.slug && /bi-?semester|by-?semester/i.test(`${p.slug} ${p.name || ""}`)
+    const live = await fetchLiveOfficialSeuCalendar();
+    if (live) {
+      await writeDbSnapshot(
+        SEU_SNAPSHOT_KEYS.calendar,
+        live,
+        live.trimesterSourceUrl,
+        live.syncedAt
       );
-      if (biCandidate?.slug) biSlug = biCandidate.slug.replace(/^\/+/, "");
+      return live;
     }
 
-    const trimesterSourceUrl = `${SEU_BASE_URL}/${triSlug}`;
-    const biSemesterSourceUrl = `${SEU_BASE_URL}/${biSlug}`;
+    const dbSnap = await readDbSnapshot<OfficialSeuCalendarPayload>(SEU_SNAPSHOT_KEYS.calendar);
+    const fallbackSnap = pickFreshestSnapshot(
+      dbSnap,
+      BUNDLED_SNAPSHOT.calendar,
+      (p) => Array.isArray(p.items) && p.items.length > 0
+    );
+    if (fallbackSnap) return fallbackSnap;
 
-    const [triProps, biProps] = await Promise.all([
-      fetchSeuInertiaProps(trimesterSourceUrl),
-      fetchSeuInertiaProps(biSemesterSourceUrl),
-    ]);
-
-    const triItems = triProps ? extractCalendarModules(triProps, "Trimester", currentYear) : [];
-    const biItems = biProps ? extractCalendarModules(biProps, "Bi-Semester", currentYear) : [];
-    const combined = [...triItems, ...biItems];
-
-    if (combined.length === 0) {
-      throw new Error("Official SEU calendar fetch returned empty — skip caching failure");
-    }
-
-    return {
-      items: combined,
-      trimesterSourceUrl,
-      biSemesterSourceUrl,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-    };
+    throw new Error("Official SEU calendar unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-calendar-v2"],
+  ["official-seu-calendar-v4"],
   { revalidate: 43200, tags: [CACHE_TAGS.seuCalendar] }
 );
 
@@ -605,6 +964,7 @@ export async function getOfficialSeuCalendar(): Promise<OfficialSeuCalendarPaylo
       biSemesterSourceUrl: `${SEU_BASE_URL}/by-semester-academic-calendar`,
       syncedAt: new Date().toISOString(),
       isLive: false,
+      dataSource: "fallback",
     };
   }
 }
@@ -867,35 +1227,105 @@ export const FALLBACK_OFFICIAL_TUITION: OfficialSeuTuitionPayload = {
   ],
 };
 
+export async function fetchLiveOfficialSeuTuition(): Promise<OfficialSeuTuitionPayload | null> {
+  const [tuitionProps, waiverProps] = await Promise.all([
+    fetchSeuInertiaProps(`${SEU_BASE_URL}/tuitions-fees`),
+    fetchSeuInertiaProps(`${SEU_BASE_URL}/scholarship-and-waiver`),
+  ]);
+
+  const parsed = extractTuitionFromProps(tuitionProps, waiverProps);
+  if (parsed.programs.length < 6) return null;
+
+  return {
+    programs: parsed.programs,
+    admissionFees:
+      parsed.admissionFees.length > 0
+        ? parsed.admissionFees
+        : FALLBACK_OFFICIAL_TUITION.admissionFees,
+    waiverSlabs:
+      parsed.waiverSlabs.length > 0
+        ? parsed.waiverSlabs
+        : FALLBACK_OFFICIAL_TUITION.waiverSlabs,
+    syncedAt: new Date().toISOString(),
+    isLive: true,
+    dataSource: "live",
+    sourceUrl: `${SEU_BASE_URL}/tuitions-fees`,
+    waiverSourceUrl: `${SEU_BASE_URL}/scholarship-and-waiver`,
+  };
+}
+
+export async function persistOfficialSeuSnapshots(data: {
+  notices?: OfficialSeuNoticesPayload | null;
+  calendar?: OfficialSeuCalendarPayload | null;
+  tuition?: OfficialSeuTuitionPayload | null;
+}): Promise<{ noticesSaved: boolean; calendarSaved: boolean; tuitionSaved: boolean }> {
+  const [noticesSaved, calendarSaved, tuitionSaved] = await Promise.all([
+    data.notices && data.notices.items.length > 0
+      ? writeDbSnapshot(
+          SEU_SNAPSHOT_KEYS.notices,
+          data.notices,
+          data.notices.sourceUrl,
+          data.notices.syncedAt
+        )
+      : Promise.resolve(false),
+    data.calendar && data.calendar.items.length > 0
+      ? writeDbSnapshot(
+          SEU_SNAPSHOT_KEYS.calendar,
+          data.calendar,
+          data.calendar.trimesterSourceUrl,
+          data.calendar.syncedAt
+        )
+      : Promise.resolve(false),
+    data.tuition && data.tuition.programs.length >= 6
+      ? writeDbSnapshot(
+          SEU_SNAPSHOT_KEYS.tuition,
+          data.tuition,
+          data.tuition.sourceUrl,
+          data.tuition.syncedAt
+        )
+      : Promise.resolve(false),
+  ]);
+
+  return { noticesSaved, calendarSaved, tuitionSaved };
+}
+
+export async function syncOfficialSeuLiveSnapshotsToDb(): Promise<{
+  noticesCount: number;
+  calendarCount: number;
+  tuitionCount: number;
+}> {
+  const [notices, calendar, tuition] = await Promise.all([
+    fetchLiveOfficialSeuNotices(),
+    fetchLiveOfficialSeuCalendar(),
+    fetchLiveOfficialSeuTuition(),
+  ]);
+  await persistOfficialSeuSnapshots({ notices, calendar, tuition });
+  return {
+    noticesCount: notices?.items.length ?? 0,
+    calendarCount: calendar?.items.length ?? 0,
+    tuitionCount: tuition?.programs.length ?? 0,
+  };
+}
+
 const getCachedOfficialSeuTuition = unstable_cache(
   async (): Promise<OfficialSeuTuitionPayload> => {
-    const [tuitionProps, waiverProps] = await Promise.all([
-      fetchSeuInertiaProps(`${SEU_BASE_URL}/tuitions-fees`),
-      fetchSeuInertiaProps(`${SEU_BASE_URL}/scholarship-and-waiver`),
-    ]);
-
-    const parsed = extractTuitionFromProps(tuitionProps, waiverProps);
-    if (parsed.programs.length < 6) {
-      throw new Error("Official SEU tuition fetch returned incomplete table — skip caching failure");
+    const live = await fetchLiveOfficialSeuTuition();
+    if (live) {
+      await writeDbSnapshot(SEU_SNAPSHOT_KEYS.tuition, live, live.sourceUrl, live.syncedAt);
+      return live;
     }
 
-    return {
-      programs: parsed.programs,
-      admissionFees:
-        parsed.admissionFees.length > 0
-          ? parsed.admissionFees
-          : FALLBACK_OFFICIAL_TUITION.admissionFees,
-      waiverSlabs:
-        parsed.waiverSlabs.length > 0
-          ? parsed.waiverSlabs
-          : FALLBACK_OFFICIAL_TUITION.waiverSlabs,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      sourceUrl: `${SEU_BASE_URL}/tuitions-fees`,
-      waiverSourceUrl: `${SEU_BASE_URL}/scholarship-and-waiver`,
-    };
+    const dbSnap = await readDbSnapshot<OfficialSeuTuitionPayload>(SEU_SNAPSHOT_KEYS.tuition);
+    const fallbackSnap = pickFreshestSnapshot(
+      dbSnap,
+      BUNDLED_SNAPSHOT.tuition,
+      (p) => Array.isArray(p.programs) && p.programs.length >= 6
+    );
+    if (fallbackSnap) return fallbackSnap;
+
+    throw new Error("Official SEU tuition unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-tuition-v2"],
+  ["official-seu-tuition-v3"],
   { revalidate: 86400, tags: [CACHE_TAGS.seuTuition] }
 );
 
@@ -903,7 +1333,7 @@ export async function getOfficialSeuTuition(): Promise<OfficialSeuTuitionPayload
   try {
     return await getCachedOfficialSeuTuition();
   } catch {
-    return FALLBACK_OFFICIAL_TUITION;
+    return { ...FALLBACK_OFFICIAL_TUITION, dataSource: "fallback" };
   }
 }
 
@@ -924,7 +1354,7 @@ export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
     const topNotices = notices.items
       .filter((n) => n.category === "Notice")
       .slice(0, 5)
-      .map((n) => `  - [${n.publishedAt.slice(0, 10)}] ${n.title.slice(0, 140)} (${n.url})`)
+      .map((n) => `  - [${getDhakaIsoDate(new Date(n.publishedAt))}] ${n.title.slice(0, 140)} (${n.url})`)
       .join("\n");
 
     const tuitionSnippet = tuition.programs

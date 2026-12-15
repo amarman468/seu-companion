@@ -49,6 +49,7 @@ text.txt
 /records/*
 !/records/faculty.json
 !/records/seu-programs-curriculum.json
+!/records/seu-live-snapshot.json
 
 # runtime uploads (local storage driver)
 /public/uploads/
