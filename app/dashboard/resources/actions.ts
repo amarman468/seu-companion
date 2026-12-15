@@ -5,6 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
+import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 
 const cuidSchema = z.string().cuid();
 const deptFilterSchema = z.string().trim().max(20).optional();
@@ -114,7 +115,9 @@ export async function createResource(rawData: z.infer<typeof createResourceSchem
         userId: authRes.user.id,
         title: parsed.data.title,
         description: parsed.data.description || null,
-        courseCode: parsed.data.courseCode || null,
+        courseCode: parsed.data.courseCode
+          ? normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 20)
+          : null,
         departmentId,
         fileUrl: parsed.data.fileUrl,
         fileType: parsed.data.fileType,

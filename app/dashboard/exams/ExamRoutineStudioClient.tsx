@@ -624,7 +624,7 @@ export function ExamRoutineStudioClient({
         { code: string; name: string; teacher: string; room: string }
       >();
       for (const c of res.data) {
-        const code = (c.courseCode || c.courseName).trim().toUpperCase().slice(0, 40);
+        const code = normalizeCourseRoot(c.courseCode || c.courseName).slice(0, 40);
         if (code && !unique.has(code)) {
           unique.set(code, {
             code,
@@ -685,7 +685,7 @@ export function ExamRoutineStudioClient({
             et = st >= "23:00" ? "23:55" : "11:00";
           }
           return {
-            courseCode: (typeof x.courseCode === "string" ? x.courseCode.trim().toUpperCase() : "").slice(0, 40),
+            courseCode: normalizeCourseRoot(typeof x.courseCode === "string" ? x.courseCode : "").slice(0, 40),
             courseTitle: (typeof x.courseTitle === "string" ? x.courseTitle.trim() : "").slice(0, 140),
             examType: "Final" as const,
             date: typeof x.date === "string" ? x.date.trim() : "",
@@ -1484,7 +1484,7 @@ export function ExamRoutineStudioClient({
                   required
                   value={form.courseCode}
                   onChange={(e) => setForm((p) => ({ ...p, courseCode: e.target.value }))}
-                  placeholder="CSE261.2"
+                  placeholder="CSE261"
                   className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono uppercase text-text-primary"
                 />
               </label>

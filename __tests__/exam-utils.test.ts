@@ -27,6 +27,7 @@ const baseExam = (overrides: Partial<ExamItem>): ExamItem => ({
 describe("exam-utils", () => {
   it("normalizes course roots by stripping section suffix and whitespace", () => {
     expect(normalizeCourseRoot("CSE 261.1")).toBe("CSE261");
+    expect(normalizeCourseRoot("CSE359.1")).toBe("CSE359");
     expect(normalizeCourseRoot("cse261L.3")).toBe("CSE261L");
     expect(normalizeCourseRoot("MAT141")).toBe("MAT141");
   });
@@ -93,7 +94,7 @@ describe("exam-utils", () => {
     const parsed = parseBulkExamText(raw, "Final");
     expect(parsed).toHaveLength(2);
     expect(parsed[0]).toMatchObject({
-      courseCode: "CSE261.1",
+      courseCode: "CSE261",
       examType: "Midterm",
       date: "2026-12-18",
       startTime: "09:00",
@@ -117,7 +118,7 @@ describe("exam-utils", () => {
     const parsed = parseBulkExamText(raw, "Final");
     expect(parsed).toHaveLength(2);
     expect(parsed[0]).toMatchObject({
-      courseCode: "CSE346.1",
+      courseCode: "CSE346",
       courseTitle: "Algorithm Lab",
       date: "2026-12-18",
       startTime: "14:00",
@@ -125,7 +126,7 @@ describe("exam-utils", () => {
       room: "TBA",
     });
     expect(parsed[1]).toMatchObject({
-      courseCode: "CSE261.2",
+      courseCode: "CSE261",
       courseTitle: "Numerical Methods",
       date: "2026-12-19",
       startTime: "09:30",
@@ -142,7 +143,7 @@ describe("exam-utils", () => {
     const parsed = parseBulkExamText(raw, "Final");
     expect(parsed).toHaveLength(2);
     expect(parsed[0]).toMatchObject({
-      courseCode: "CSE443.2",
+      courseCode: "CSE443",
       courseTitle: "Computer Graphics & Animation",
       examType: "Final",
       date: "2026-12-14",
@@ -153,7 +154,7 @@ describe("exam-utils", () => {
       notes: "Slot-15",
     });
     expect(parsed[1]).toMatchObject({
-      courseCode: "ECO461.6",
+      courseCode: "ECO461",
       courseTitle: "Introduction to Economics",
       examType: "Final",
       date: "2026-12-17",
@@ -185,7 +186,7 @@ describe("exam-utils", () => {
     const parsed = parseBulkExamText(raw, "Midterm");
     expect(parsed).toHaveLength(2);
     expect(parsed[0]).toMatchObject({
-      courseCode: "CSE443.2",
+      courseCode: "CSE443",
       courseTitle: "Computer Graphics & Animation",
       examType: "Midterm",
       date: "2026-12-14",
@@ -195,7 +196,7 @@ describe("exam-utils", () => {
       notes: "Slot-15",
     });
     expect(parsed[1]).toMatchObject({
-      courseCode: "ECO461.6",
+      courseCode: "ECO461",
       courseTitle: "Introduction to Economics",
       date: "2026-12-17",
       faculty: "[SKDA] Snigdha Krishna Das",

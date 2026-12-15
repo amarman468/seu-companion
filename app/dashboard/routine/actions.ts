@@ -7,6 +7,7 @@ import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   ingestCourseFacultyFromSchedules,
+  normalizeDisplayCourseCode,
   type ScheduleFacultySyncResult,
 } from "@/lib/course-faculty";
 import { z } from "zod";
@@ -132,9 +133,11 @@ export async function addClass(rawData: unknown) {
         throw new Error("LIMIT_EXCEEDED");
       }
 
+      const cleanCourseCode = normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 20);
       return tx.classSchedule.create({
         data: {
           ...parsed.data,
+          courseCode: cleanCourseCode || parsed.data.courseCode,
           userId: authRes.user.id,
         },
         select: classSelect,
@@ -171,9 +174,13 @@ export async function updateClass(id: string, rawData: unknown) {
   if (!rl.success) return { error: `Too many requests. Try again in ${rl.resetInSeconds}s.` };
 
   try {
+    const cleanCourseCode = normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 20);
     const updated = await prisma.classSchedule.updateMany({
       where: { id, userId: authRes.user.id },
-      data: parsed.data,
+      data: {
+        ...parsed.data,
+        courseCode: cleanCourseCode || parsed.data.courseCode,
+      },
     });
     if (updated.count === 0) {
       return { error: "Class not found or unauthorized" };
@@ -335,7 +342,12 @@ export async function importBulkClasses(
     if (!parsed.success) {
       return { error: `Validation failed: ${parsed.error.issues[0].message}` };
     }
-    const { facultyInitials, ...classRow } = parsed.data;
+    const { facultyInitials, ...rawClassRow } = parsed.data;
+    const cleanCourseCode = normalizeDisplayCourseCode(rawClassRow.courseCode).slice(0, 20);
+    const classRow = {
+      ...rawClassRow,
+      courseCode: cleanCourseCode || rawClassRow.courseCode,
+    };
     facultySyncEntries.push({
       courseCode: classRow.courseCode,
       faculty: formatTeacherLabelForSync(classRow.teacher, facultyInitials),

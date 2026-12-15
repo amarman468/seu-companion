@@ -700,9 +700,7 @@ export default function AdvisingPlannerPage() {
     setError("");
     const formattedData = displayedSections.flatMap((section, index) => {
       const color = ["#ef4444", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4"][index % 6];
-      const courseName = (
-        section.title ? `${section.courseCode}.${section.section} - ${section.title}` : `${section.courseCode}.${section.section}`
-      ).slice(0, 100);
+      const courseName = (section.title ? section.title : section.courseCode).slice(0, 100);
       return section.slots.map((slot) => {
         const dayOfWeek = WEEK_DAYS.indexOf(slot.day.toUpperCase() as (typeof WEEK_DAYS)[number]);
         return {

@@ -8,6 +8,7 @@ import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers
 import { getDhakaYear } from "@/lib/timezone";
 import {
   normalizeClockTo24h,
+  normalizeCourseRoot,
   normalizeDateToIso,
   timeToMinutes,
   type ExamType,
@@ -104,7 +105,7 @@ I am providing a screenshot of a university exam routine, UMS exam schedule, adm
 Extract EVERY exam row visible in the image and return ONLY a raw JSON array (no markdown fences, no commentary) matching this schema:
 [
   {
-    "courseCode": "CSE261.2",
+    "courseCode": "CSE261",
     "courseTitle": "Data Structures",
     "examType": "Midterm" | "Final" | "Lab Exam" | "Quiz",
     "date": "YYYY-MM-DD",
@@ -119,7 +120,7 @@ Extract EVERY exam row visible in the image and return ONLY a raw JSON array (no
 Rules:
 - Convert any date format (e.g. "18 Dec 2026", "18/12/26", "Dec 18") into ISO "YYYY-MM-DD" (assume year ${currentYear} if omitted).
 - Convert 12-hour AM/PM times (e.g. "9:30 AM - 11:30 AM" or "2:00 PM - 4:00 PM") to 24-hour "HH:mm" ("09:30", "11:30", "14:00", "16:00").
-- Preserve course section suffix if present (e.g., "CSE261.2" or "CSE261 (2)" -> "CSE261.2").
+- Drop any section number after '.' or in parentheses from "courseCode" (e.g., "CSE359.1" -> "CSE359", "CSE261 (2)" -> "CSE261").
 - If faculty shows both initials and full name (e.g. "[GMRN] Gazi Maliha Raisa Noor"), preserve BOTH verbatim in "faculty".
 - If room, seatNumber, or faculty is missing, use "TBA" for room/faculty and "" for seatNumber.
 - Return [] if no exam schedule entries exist in the image.`;
@@ -271,7 +272,7 @@ Rules:
           const endMin = Math.min(23 * 60 + 55, timeToMinutes(startTime) + 120);
           endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
         }
-        const code = row.courseCode.replace(/\s+/g, "").toUpperCase();
+        const code = normalizeCourseRoot(row.courseCode);
         return {
           courseCode: code,
           courseTitle: row.courseTitle.trim() || code,

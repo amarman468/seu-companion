@@ -26,9 +26,14 @@ export interface SameDayCluster {
 }
 
 export function normalizeCourseRoot(code: string): string {
-  const cleaned = (code || "").toUpperCase().replace(/\s+/g, "");
-  const match = cleaned.match(/^([A-Z]{2,5}\d{3,4}[A-Z]?)/);
-  return match ? match[1] : cleaned;
+  const cleaned = (code || "")
+    .trim()
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  const match = cleaned.match(/^([A-Z]{2,6}\d{2,4}[A-Z]?)/);
+  if (match) return match[1];
+  return cleaned.replace(/[./]\d+[A-Z]?$/, "");
 }
 
 export function timeToMinutes(hhmm: string): number {
@@ -181,7 +186,7 @@ export function detectExamConflicts(exams: ExamItem[]): {
 const NON_COURSE_CODE_PREFIX_RE = /^(?:SEU|ROOM|HALL|LAB|SLOT|SEAT)\d/i;
 
 function extractCourseCodeMatch(line: string): RegExpExecArray | null {
-  const re = /\b([A-Z]{2,5}\s?\d{3,4}[A-Z]?(?:\.\d+)?)\b/gi;
+  const re = /\b([A-Z]{2,6}\s?\d{2,4}[A-Z]?(?:\.\d+[A-Z]?)?)\b/gi;
   let fallback: RegExpExecArray | null = null;
   let match: RegExpExecArray | null;
   while ((match = re.exec(line)) !== null) {
@@ -283,7 +288,8 @@ function parseSingleExamLine(
         !/^[-–—:]+$/.test(p)
     );
 
-  const courseCode = codeMatch[1].replace(/\s+/g, "").toUpperCase();
+  // Strip section suffix (e.g. "CSE359.1" -> "CSE359") — digits after '.' are section numbers
+  const courseCode = normalizeCourseRoot(codeMatch[1]);
 
   const isRoomCandidate = (p: string): boolean => {
     if (/^20\d{2}$/.test(p)) return false; // Never treat standalone year as room

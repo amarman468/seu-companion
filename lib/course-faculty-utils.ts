@@ -45,10 +45,40 @@ export interface CourseFacultyReviewDetail {
 }
 
 /**
- * Normalizes a course code by stripping spaces, hyphens, and punctuation (e.g. "CSE-2101" -> "CSE2101").
+ * Strips UMS section suffixes after a course code (e.g. "CSE359.1" -> "CSE359",
+ * "CSE 443.12" -> "CSE 443", "CSE261L.3" -> "CSE261L", "BPH1102 (Sec 2)" -> "BPH1102").
+ * In SEU UMS codes, the token after `.` is the section number, never part of the course code.
+ */
+export function stripCourseSectionSuffix(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/([A-Za-z]{2,6}\s*[-]?\s*\d{2,4}[A-Za-z]?)\s*[./]\s*[A-Za-z0-9-]+\b.*$/, "$1")
+    .trim();
+}
+
+/**
+ * Cleans a user-entered or UMS-imported course code for storage and display by removing
+ * section suffixes (e.g. "CSE359.1" -> "CSE359", "cse 443.2" -> "CSE443") while leaving
+ * non-code free-text labels (e.g. "General") intact.
+ */
+export function normalizeDisplayCourseCode(raw: string): string {
+  const stripped = stripCourseSectionSuffix(raw).replace(/\s+/g, " ").trim();
+  if (!stripped) return "";
+  const compact = stripped.replace(/[\s-]+/g, "").toUpperCase();
+  if (/^[A-Z]{2,6}\d{2,4}[A-Z]?$/.test(compact)) {
+    return compact;
+  }
+  return stripped;
+}
+
+/**
+ * Normalizes a course code by stripping section suffixes (e.g. "CSE359.1" -> "CSE359"),
+ * spaces, hyphens, and punctuation (e.g. "CSE-2101" -> "CSE2101").
  */
 export function normalizeCourseCodeKey(raw: string): string {
-  return String(raw || "")
+  return stripCourseSectionSuffix(raw)
     .replace(/[^a-zA-Z0-9]/g, "")
     .toUpperCase()
     .slice(0, 20);
@@ -177,12 +207,8 @@ const COURSE_PREFIX_TO_DEPT_CODE: Record<string, string> = {
  * and validates that it is a real catalog course code (not a placeholder like `CSE4XXX` or `GED01`).
  */
 export function extractCanonicalCourseCode(raw: string): string | null {
-  const trimmed = String(raw || "").trim().toUpperCase();
-  if (!trimmed) return null;
-  const withoutSection = trimmed
-    .replace(/\s*\([^)]*\)\s*$/, "")
-    .replace(/[./]\d+[A-Z]?\b.*$/, "")
-    .trim();
+  const withoutSection = stripCourseSectionSuffix(raw).toUpperCase();
+  if (!withoutSection) return null;
   const norm = normalizeCourseCodeKey(withoutSection);
   if (norm.length < 4 || norm.length > 16) return null;
   if (isPlaceholderCourse(withoutSection) || isPlaceholderCourse(norm)) return null;

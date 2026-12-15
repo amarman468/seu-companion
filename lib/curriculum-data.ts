@@ -1,4 +1,4 @@
-import { isPlaceholderCourse } from "@/lib/course-faculty-utils";
+import { isPlaceholderCourse, stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 
 export interface ProgramCourse {
   code: string;
@@ -59,7 +59,7 @@ export interface FlattenedCatalogCourse extends ProgramCourse {
 }
 
 export function normalizeCourseCode(code: string): string {
-  return (code || "").replace(/\s+/g, "").toUpperCase();
+  return stripCourseSectionSuffix(code).replace(/\s+/g, "").toUpperCase();
 }
 
 export function extractPrereqCodes(raw: string): string[] {

@@ -6,16 +6,25 @@ import {
   isEligibleForAutoCreateFaculty,
   isPlaceholderCourse,
   normalizeCourseCodeKey,
+  normalizeDisplayCourseCode,
   normalizeFacultyNameKey,
   parseFacultyLabel,
   resolveProgramDepartmentCode,
+  stripCourseSectionSuffix,
 } from "@/lib/course-faculty-utils";
 
 describe("Course-Faculty Mapping & Deduplication Helpers", () => {
-  it("normalizes course codes consistently regardless of spacing, hyphens, or case", () => {
+  it("normalizes course codes consistently regardless of section suffix, spacing, hyphens, or case", () => {
     expect(normalizeCourseCodeKey("cse 2101")).toBe("CSE2101");
     expect(normalizeCourseCodeKey("  EEE  1101 ")).toBe("EEE1101");
     expect(normalizeCourseCodeKey("bph-1102")).toBe("BPH1102");
+    expect(normalizeCourseCodeKey("CSE359.1")).toBe("CSE359");
+    expect(normalizeCourseCodeKey("CSE443.2")).toBe("CSE443");
+    expect(normalizeCourseCodeKey("CSE261L.12")).toBe("CSE261L");
+    expect(stripCourseSectionSuffix("CSE359.1")).toBe("CSE359");
+    expect(normalizeDisplayCourseCode("CSE359.1")).toBe("CSE359");
+    expect(normalizeDisplayCourseCode("eco 461.6")).toBe("ECO461");
+    expect(normalizeDisplayCourseCode("General")).toBe("General");
   });
 
   it("extracts canonical root course codes by stripping UMS section suffixes", () => {

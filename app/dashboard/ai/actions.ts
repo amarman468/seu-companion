@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
+import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 import { z } from "zod";
 
 const MAX_QUIZ_ATTEMPTS_PER_USER = 100;
@@ -68,7 +69,9 @@ export async function saveQuizAttempt(raw: unknown) {
     const created = await prisma.smartQuizAttempt.create({
       data: {
         userId: guard.user.id,
-        courseCode: parsed.data.courseCode || null,
+        courseCode: parsed.data.courseCode
+          ? normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 40)
+          : null,
         topic: parsed.data.topic,
         score: Math.min(parsed.data.score, parsed.data.totalQuestions),
         totalQuestions: parsed.data.totalQuestions,

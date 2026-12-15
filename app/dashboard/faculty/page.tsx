@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { normalizeDisplayCourseCode, stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
 import { addCustomVisitingFacultyAction } from "@/app/tools/curriculum/actions";
@@ -210,7 +211,7 @@ export default function FacultyPage() {
 
   const filteredFaculty = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
-    const compactQ = q.replace(/[^a-z0-9]/g, "");
+    const compactQ = stripCourseSectionSuffix(q).toLowerCase().replace(/[^a-z0-9]/g, "");
     return faculty.filter((f) => {
       const matchesSearch =
         !q ||
@@ -352,7 +353,7 @@ export default function FacultyPage() {
           ? `Found existing faculty: ${res.faculty.name}`
           : `Added ${res.faculty.name} to SEU Faculty Reviews!`
       );
-      const addedCourseCode = newFacForm.courseCode.trim().toUpperCase();
+      const addedCourseCode = normalizeDisplayCourseCode(newFacForm.courseCode).toUpperCase();
       setShowAddFacultyModal(false);
       setNewFacForm({
         name: "",

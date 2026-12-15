@@ -5,6 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 
 const MAX_ASSIGNMENTS_PER_USER = 200;
 
@@ -87,7 +88,7 @@ export async function createAssignment(raw: {
       data: {
         userId: authRes.user.id,
         title: parsed.data.title,
-        courseCode: parsed.data.course || null,
+        courseCode: parsed.data.course ? normalizeDisplayCourseCode(parsed.data.course) : null,
         dueDate,
         status: "TODO",
       },

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   ingestCourseFacultyFromSchedules,
+  normalizeDisplayCourseCode,
   type ScheduleFacultySyncResult,
 } from "@/lib/course-faculty";
 import { isValidIsoDate, type ExamItem, type ExamType } from "@/lib/exam-utils";
@@ -131,7 +132,7 @@ export async function createExamSchedule(raw: unknown) {
       if (count >= MAX_EXAMS_PER_USER) {
         throw new Error("LIMIT_REACHED");
       }
-      const code = parsed.data.courseCode.toUpperCase();
+      const code = normalizeDisplayCourseCode(parsed.data.courseCode).toUpperCase();
       return tx.examSchedule.create({
         data: {
           userId: guard.user.id,
@@ -182,7 +183,7 @@ export async function updateExamSchedule(id: string, raw: unknown) {
   }
 
   try {
-    const code = parsed.data.courseCode.toUpperCase();
+    const code = normalizeDisplayCourseCode(parsed.data.courseCode).toUpperCase();
     const res = await prisma.examSchedule.updateMany({
       where: { id, userId: guard.user.id },
       data: {
@@ -294,7 +295,7 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
       let skippedLimit = 0;
 
       for (const row of parsed.data) {
-        const code = row.courseCode.toUpperCase();
+        const code = normalizeDisplayCourseCode(row.courseCode).toUpperCase();
         const key = `${code}|${row.date}|${row.startTime}`;
         if (existingKeys.has(key)) {
           skippedDuplicates++;
