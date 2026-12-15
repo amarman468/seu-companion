@@ -573,7 +573,7 @@ export function ExamRoutineStudioClient({
     const parsed = parseBulkExamText(bulkText, bulkType);
     if (parsed.length === 0) {
       toast.error(
-        "No valid exam rows found. Include a course code (e.g. CSE261) and date (YYYY-MM-DD or 18 Dec 2026) per line."
+        "No valid exam rows found. Include a course code (e.g. CSE443.2) and date (14.12.2026, YYYY-MM-DD, or 18 Dec 2026) per row."
       );
       return;
     }
@@ -1021,8 +1021,10 @@ export function ExamRoutineStudioClient({
           <div className="p-3.5 rounded-xl bg-bg-dark/60 border border-border space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-text-secondary">
-                Paste exam rows (supports <code className="font-mono">YYYY-MM-DD</code>,{" "}
-                <code className="font-mono">18 Dec 2026</code>, and 12h AM/PM or 24h times):
+                Paste exam rows directly from SEU UMS (supports{" "}
+                <code className="font-mono">14.12.2026</code>,{" "}
+                <code className="font-mono">YYYY-MM-DD</code>,{" "}
+                <code className="font-mono">18 Dec 2026</code>, and 12h/24h times):
               </p>
               <select
                 aria-label="Default exam type for pasted rows"
@@ -1041,7 +1043,7 @@ export function ExamRoutineStudioClient({
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               placeholder={
-                "CSE261.2 | Data Structures | 18 Dec 2026 | 9:30 AM - 11:30 AM | SEU502\nCSE383.1 | Database Systems | 2026-12-20 | 14:00-16:00 | SEU604"
+                "Slot-15 14.12.2026   14:30  16:00   CSE443.2   Computer Graphics & Animation   [GMRN] Gazi Maliha Raisa Noor\nCSE261.2 | Numerical Methods | 18 Dec 2026 | 9:30 AM - 11:30 AM | SEU502"
               }
               className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs font-mono text-text-primary"
             />

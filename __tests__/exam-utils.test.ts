@@ -42,6 +42,9 @@ describe("exam-utils", () => {
 
   it("normalizes ISO, DD/MM/YYYY, and natural English dates to YYYY-MM-DD and rejects impossible calendar dates", () => {
     expect(normalizeDateToIso("2026-12-18")).toBe("2026-12-18");
+    expect(normalizeDateToIso("14.12.2026")).toBe("2026-12-14");
+    expect(normalizeDateToIso("14.12.26")).toBe("2026-12-14");
+    expect(normalizeDateToIso("2026.12.14")).toBe("2026-12-14");
     expect(normalizeDateToIso("18/12/2026")).toBe("2026-12-18");
     expect(normalizeDateToIso("18/12/26")).toBe("2026-12-18");
     expect(normalizeDateToIso("18 Dec 2026")).toBe("2026-12-18");
@@ -128,6 +131,75 @@ describe("exam-utils", () => {
       startTime: "09:30",
       endTime: "11:30",
       room: "502",
+    });
+  });
+
+  it("parses real SEU UMS exam routine rows with Slot-XX, DD.MM.YYYY dates, space-separated 24h times, and [INITIALS] faculty", () => {
+    const raw = `
+      Slot-15 14.12.2026   14:30  16:00   CSE443.2   Computer Graphics & Animation   [GMRN] Gazi Maliha Raisa Noor
+      Slot-21 17.12.2026   14:30  16:00   ECO461.6   Introduction to Economics   [SKDA] Snigdha Krishna Das   SEU611
+    `;
+    const parsed = parseBulkExamText(raw, "Final");
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({
+      courseCode: "CSE443.2",
+      courseTitle: "Computer Graphics & Animation",
+      examType: "Final",
+      date: "2026-12-14",
+      startTime: "14:30",
+      endTime: "16:00",
+      room: "TBA",
+      faculty: "[GMRN] Gazi Maliha Raisa Noor",
+      notes: "Slot-15",
+    });
+    expect(parsed[1]).toMatchObject({
+      courseCode: "ECO461.6",
+      courseTitle: "Introduction to Economics",
+      examType: "Final",
+      date: "2026-12-17",
+      startTime: "14:30",
+      endTime: "16:00",
+      room: "SEU611",
+      faculty: "[SKDA] Snigdha Krishna Das",
+      notes: "Slot-21",
+    });
+  });
+
+  it("parses vertically wrapped SEU UMS table pastes (one cell per line)", () => {
+    const raw = `
+      Slot-15
+      14.12.2026
+      14:30
+      16:00
+      CSE443.2
+      Computer Graphics & Animation
+      [GMRN] Gazi Maliha Raisa Noor
+      Slot-21
+      17.12.2026
+      14:30
+      16:00
+      ECO461.6
+      Introduction to Economics
+      [SKDA] Snigdha Krishna Das
+    `;
+    const parsed = parseBulkExamText(raw, "Midterm");
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({
+      courseCode: "CSE443.2",
+      courseTitle: "Computer Graphics & Animation",
+      examType: "Midterm",
+      date: "2026-12-14",
+      startTime: "14:30",
+      endTime: "16:00",
+      faculty: "[GMRN] Gazi Maliha Raisa Noor",
+      notes: "Slot-15",
+    });
+    expect(parsed[1]).toMatchObject({
+      courseCode: "ECO461.6",
+      courseTitle: "Introduction to Economics",
+      date: "2026-12-17",
+      faculty: "[SKDA] Snigdha Krishna Das",
+      notes: "Slot-21",
     });
   });
 
