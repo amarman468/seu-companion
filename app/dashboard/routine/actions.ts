@@ -203,10 +203,10 @@ const getCachedCoursesByDepartment = unstable_cache(
     return prisma.course.findMany({
       where: departmentId ? { departmentId } : undefined,
       orderBy: { code: "asc" },
-      take: 500,
+      take: 2000,
     });
   },
-  ["routine-courses-v1"],
+  ["routine-courses-v2"],
   { tags: [CACHE_TAGS.courses], revalidate: 3600 }
 );
 
@@ -218,10 +218,10 @@ const getCachedRoutineFaculty = unstable_cache(
         id: true,
         name: true,
       },
-      take: 500,
+      take: 2000,
     });
   },
-  ["routine-faculty-v1"],
+  ["routine-faculty-v2"],
   { tags: [CACHE_TAGS.faculty], revalidate: 3600 }
 );
 

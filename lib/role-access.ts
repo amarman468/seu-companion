@@ -4,6 +4,33 @@ export const DASHBOARD_HOME_PATH = "/dashboard";
 export const LOGIN_PATH = "/login";
 export const ACTIVATE_PATH = "/activate";
 
+export function getSafeCallbackUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    /[\r\n]/.test(trimmed)
+  ) {
+    return null;
+  }
+  if (
+    trimmed === "/login" ||
+    trimmed.startsWith("/login?") ||
+    trimmed.startsWith("/login/") ||
+    trimmed === "/register" ||
+    trimmed.startsWith("/register?") ||
+    trimmed.startsWith("/register/") ||
+    trimmed === "/activate" ||
+    trimmed.startsWith("/activate?") ||
+    trimmed.startsWith("/activate/")
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function matchesRoutePrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }

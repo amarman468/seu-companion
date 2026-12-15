@@ -386,7 +386,13 @@ export function FloatingAIWidget() {
                       Grounded in SEU grading, 75% attendance, waivers, bus routes &amp; coursework.
                       For unlimited chat, PDF slide uploads &amp; Smart Quizzes,{" "}
                       <Link
-                        href={hasActivePass ? "/dashboard/ai" : "/register"}
+                        href={
+                          status === "authenticated"
+                            ? hasActivePass
+                              ? "/dashboard/ai"
+                              : "/activate"
+                            : "/register"
+                        }
                         onClick={() => setOpen(false)}
                         className="text-accent font-medium underline"
                       >

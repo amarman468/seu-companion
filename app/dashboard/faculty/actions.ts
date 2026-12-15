@@ -7,7 +7,8 @@ import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
-import { normalizeCourseCodeKey } from "@/lib/course-faculty";
+import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
+import { recordMappingWithDedupe } from "@/app/tools/curriculum/actions";
 
 const cuidSchema = z.string().cuid();
 
@@ -20,7 +21,7 @@ const getCachedFacultyDirectory = unstable_cache(
         },
       },
       orderBy: [{ overallRating: "desc" }, { name: "asc" }],
-      take: 500,
+      take: 2000,
     });
 
     return faculty.map((f) => ({
@@ -86,8 +87,22 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
 
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${facultyId} FOR UPDATE`;
-      await tx.facultyReview.create({
-        data: {
+      // Allow updating an existing review seamlessly while preserving admin moderation state
+      await tx.facultyReview.upsert({
+        where: {
+          facultyId_userId: {
+            facultyId,
+            userId: authRes.user.id,
+          },
+        },
+        update: {
+          teachingQuality,
+          gradingFairness,
+          helpfulness,
+          reviewText,
+          ...(normalizedCourseCode ? { courseCode: normalizedCourseCode } : {}),
+        },
+        create: {
           facultyId,
           userId: authRes.user.id,
           courseCode: normalizedCourseCode,
@@ -95,6 +110,7 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
           gradingFairness,
           helpfulness,
           reviewText,
+          isApproved: true,
         },
       });
 
@@ -123,27 +139,15 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
           totalReviews: count,
         },
       });
-
-      if (normalizedCourseCode) {
-        await tx.courseFacultyMapping.upsert({
-          where: {
-            courseCode_facultyId: {
-              courseCode: normalizedCourseCode,
-              facultyId,
-            },
-          },
-          update: {
-            reportCount: { increment: 1 },
-            lastReportedAt: new Date(),
-          },
-          create: {
-            courseCode: normalizedCourseCode,
-            facultyId,
-            reportCount: 1,
-          },
-        });
-      }
     });
+
+    if (normalizedCourseCode) {
+      try {
+        await recordMappingWithDedupe(`u:${authRes.user.id}`, normalizedCourseCode, facultyId);
+      } catch (mapErr) {
+        console.warn("Non-fatal mapping error after faculty review:", mapErr);
+      }
+    }
 
     updateTag(CACHE_TAGS.faculty);
     updateTag(CACHE_TAGS.courseFaculty);

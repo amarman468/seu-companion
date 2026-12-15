@@ -37,7 +37,7 @@ export default function AboutPage() {
             {
               icon: Sparkles,
               title: "11 Free Public Tools",
-              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, CSE curriculum & more—always free with zero login.",
+              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, all-department curricula & more—always free with zero login.",
             },
             {
               icon: ShieldCheck,

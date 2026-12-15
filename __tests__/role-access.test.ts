@@ -4,6 +4,7 @@ import {
   DASHBOARD_HOME_PATH,
   DRIVER_PORTAL_PATH,
   getHomePathForRole,
+  getSafeCallbackUrl,
   LOGIN_PATH,
   matchesRoutePrefix,
   resolveRouteRedirect,
@@ -102,5 +103,17 @@ describe("Role-Based Route Access Matrix", () => {
     ]) {
       expect(resolveRouteRedirect(allowedPath, true, "ADMIN")).toBeNull();
     }
+  });
+
+  it("validates safe internal callbackUrl paths and blocks open redirects or auth loops", () => {
+    expect(getSafeCallbackUrl("/dashboard/ai?tab=chat")).toBe("/dashboard/ai?tab=chat");
+    expect(getSafeCallbackUrl("/tools/course-catalog")).toBe("/tools/course-catalog");
+    expect(getSafeCallbackUrl("https://evil.example/phish")).toBeNull();
+    expect(getSafeCallbackUrl("//evil.example")).toBeNull();
+    expect(getSafeCallbackUrl("/\\evil.example")).toBeNull();
+    expect(getSafeCallbackUrl("/login?next=/dashboard")).toBeNull();
+    expect(getSafeCallbackUrl("/register")).toBeNull();
+    expect(getSafeCallbackUrl("/activate?renew=1")).toBeNull();
+    expect(getSafeCallbackUrl("/dashboard\r\nSet-Cookie: bad=1")).toBeNull();
   });
 });

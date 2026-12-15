@@ -425,7 +425,7 @@ export function CpLeaderboardClient({
               onClick={() => setFilterTab("all")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 filterTab === "all"
-                  ? "bg-accent text-slate-950"
+                  ? "bg-amber-400 text-slate-950"
                   : "text-text-secondary hover:text-text-primary"
               }`}
             >
@@ -436,7 +436,7 @@ export function CpLeaderboardClient({
               onClick={() => setFilterTab("active")}
               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 filterTab === "active"
-                  ? "bg-accent text-slate-950"
+                  ? "bg-amber-400 text-slate-950"
                   : "text-text-secondary hover:text-text-primary"
               }`}
             >

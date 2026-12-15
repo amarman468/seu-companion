@@ -1,6 +1,7 @@
 import { buildToolMetadata } from "@/lib/seo";
 import { ToolStructuredData } from "@/components/ToolStructuredData";
 import { getOfficialSeuCalendar, getOfficialSeuNotices } from "@/lib/seu-live-sync";
+import { getDhakaIsoDate } from "@/lib/timezone";
 import { SeuHubClient } from "./SeuHubClient";
 
 export const metadata = buildToolMetadata("seu-hub");
@@ -11,11 +12,16 @@ export default async function SeuHubPage() {
     getOfficialSeuNotices(),
     getOfficialSeuCalendar(),
   ]);
+  const initialTodayIso = getDhakaIsoDate();
 
   return (
     <>
       <ToolStructuredData slug="seu-hub" />
-      <SeuHubClient noticesData={noticesData} calendarData={calendarData} />
+      <SeuHubClient
+        noticesData={noticesData}
+        calendarData={calendarData}
+        initialTodayIso={initialTodayIso}
+      />
     </>
   );
 }

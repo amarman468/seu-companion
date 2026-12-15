@@ -100,8 +100,9 @@ export function LandingClient() {
 
             <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed">
               CGPA &amp; 75% attendance calculators, tuition waiver estimator, free vector PDF cover
-              page &amp; ATS resume makers, 8-route interactive bus map, all-department curricula &amp;
-              catalog, UMS screenshot OCR, AI Smart Quizzes, and live bus GPS—built for Southeast University.
+              page maker, 8-route interactive bus map, all-department curricula &amp; catalog, plus
+              Student Pass ATS Resume Studio, UMS screenshot OCR, AI Smart Quizzes, and live bus
+              GPS—built for Southeast University.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
@@ -354,7 +355,7 @@ export function LandingClient() {
                       4 Styles
                     </p>
                     <p className="text-[11px] text-violet-700 dark:text-violet-400 mt-0.5 truncate">
-                      318 Faculty Autofill
+                      Live SEU Faculty Autofill
                     </p>
                   </Link>
 
@@ -598,7 +599,7 @@ export function LandingClient() {
                 <Star className="w-5 h-5" />
               </div>
               <h3 className="text-base font-bold text-text-primary group-hover:text-accent transition-colors">
-                318 SEU Faculty Reviews
+                Live SEU Faculty Reviews
               </h3>
               <p className="text-xs text-text-secondary leading-relaxed">
                 Search every department&apos;s faculty directory and read ratings on teaching,

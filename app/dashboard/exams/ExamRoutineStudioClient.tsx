@@ -41,6 +41,7 @@ import {
   type ExamType,
 } from "@/lib/exam-utils";
 import { getDhakaIsoDate } from "@/lib/timezone";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getClasses } from "@/app/dashboard/routine/actions";
 import {
   clearAllExamSchedules,
@@ -87,12 +88,16 @@ function getCountdown(dateStr: string): {
   days: number;
   state: "today" | "soon" | "future" | "done";
 } {
-  if (!dateStr) return { label: "TBD", days: 999, state: "future" };
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${dateStr}T00:00:00`);
-  if (Number.isNaN(target.getTime())) return { label: "TBD", days: 999, state: "future" };
-  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return { label: "TBD", days: 999, state: "future" };
+  }
+  const todayIso = getDhakaIsoDate();
+  const [ty, tm, td] = todayIso.split("-").map(Number);
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const targetMs = Date.UTC(y, m - 1, d);
+  if (Number.isNaN(targetMs)) return { label: "TBD", days: 999, state: "future" };
+  const diffDays = Math.round((targetMs - todayMs) / (1000 * 60 * 60 * 24));
   if (diffDays < 0) return { label: "Done", days: diffDays, state: "done" };
   if (diffDays === 0) return { label: "Today", days: 0, state: "today" };
   if (diffDays === 1) return { label: "Tomorrow", days: 1, state: "soon" };
@@ -177,20 +182,19 @@ export function ExamRoutineStudioClient({
 
   useEffect(() => {
     if (!modalOpen && !confirmClearOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !clearingAll) {
         setModalOpen(false);
         setConfirmClearOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [modalOpen, confirmClearOpen]);
+  }, [modalOpen, confirmClearOpen, clearingAll]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -352,6 +356,8 @@ export function ExamRoutineStudioClient({
             : `Added ${res.data.courseCode} to cloud exam schedule!`
         );
       }
+    } catch {
+      toast.error("Network error while saving exam. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -797,7 +803,7 @@ export function ExamRoutineStudioClient({
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 text-xs font-bold hover:opacity-95"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95"
           >
             <Plus className="w-4 h-4" /> Add Exam
           </button>
@@ -856,7 +862,7 @@ export function ExamRoutineStudioClient({
             <button
               type="button"
               onClick={handleMigrateLegacyLocal}
-              className="px-3.5 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-bold"
+              className="px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
             >
               Sync to Cloud
             </button>
@@ -879,7 +885,7 @@ export function ExamRoutineStudioClient({
         <div className="no-print glass-card p-5 border-accent/35 bg-gradient-to-r from-primary/15 via-bg-card to-accent/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-accent text-slate-950">
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">
                 Next Up · {getCountdown(nextUpcomingExam.date).label}
               </span>
               <span
@@ -915,7 +921,7 @@ export function ExamRoutineStudioClient({
           </div>
           <Link
             href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(nextUpcomingExam.courseCode)}&topic=${encodeURIComponent(nextUpcomingExam.courseTitle)}`}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-slate-950 text-xs font-bold hover:opacity-95 flex-shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 flex-shrink-0"
           >
             <Sparkles className="w-4 h-4" /> Practice AI Smart Quiz
           </Link>
@@ -1050,7 +1056,7 @@ export function ExamRoutineStudioClient({
               <button
                 type="button"
                 onClick={handleBulkParseToStaging}
-                className="px-4 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-bold"
+                className="px-4 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
               >
                 Parse to Review Queue
               </button>
@@ -1173,7 +1179,7 @@ export function ExamRoutineStudioClient({
                 type="button"
                 disabled={importingStaged || selectedStagedCount === 0}
                 onClick={handleCommitStaged}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
               >
                 {importingStaged ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1206,7 +1212,7 @@ export function ExamRoutineStudioClient({
                 onClick={() => setStatusTab(t.key)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   statusTab === t.key
-                    ? "bg-accent text-slate-950"
+                    ? "bg-amber-400 text-slate-950"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -1283,7 +1289,7 @@ export function ExamRoutineStudioClient({
             const cd = mounted ? getCountdown(examDate) : { label: examDate, state: "future" as const };
             const pillClass =
               cd.state === "today"
-                ? "bg-accent text-slate-950 font-bold"
+                ? "bg-amber-400 text-slate-950 font-bold"
                 : cd.state === "soon"
                   ? "bg-danger/15 text-danger border border-danger/30 font-semibold"
                   : cd.state === "done"
@@ -1569,7 +1575,7 @@ export function ExamRoutineStudioClient({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-xl bg-accent text-slate-950 text-xs font-bold disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors disabled:opacity-50"
               >
                 {saving ? "Saving..." : editingId ? "Save Changes" : "Add to Schedule"}
               </button>
@@ -1585,7 +1591,7 @@ export function ExamRoutineStudioClient({
           aria-modal="true"
           aria-label="Clear All Saved Exams"
           className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
-          onClick={() => setConfirmClearOpen(false)}
+          onClick={() => !clearingAll && setConfirmClearOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1598,17 +1604,19 @@ export function ExamRoutineStudioClient({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={clearingAll}
                 onClick={() => setConfirmClearOpen(false)}
-                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary"
+                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={clearingAll}
                 onClick={handleConfirmClearAll}
-                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold"
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold disabled:opacity-50"
               >
-                Clear All
+                {clearingAll ? "Clearing..." : "Clear All"}
               </button>
             </div>
           </div>

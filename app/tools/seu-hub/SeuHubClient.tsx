@@ -21,6 +21,7 @@ import {
   Bell,
   CheckCircle2,
   Newspaper,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDhakaIsoDate } from "@/lib/timezone";
@@ -137,6 +138,14 @@ function nextCalendarDayCompact(isoDate: string): string {
   ).padStart(2, "0")}`;
 }
 
+function escapeIcsText(raw: string): string {
+  return raw
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
 function exportIcsCalendar(events: OfficialCalendarItem[], year: number) {
   const dated = events.filter((e): e is OfficialCalendarItem & { isoDate: string } =>
     Boolean(e.isoDate)
@@ -164,8 +173,8 @@ function exportIcsCalendar(events: OfficialCalendarItem[], year: number) {
       `DTSTAMP:${nowStamp}`,
       `DTSTART;VALUE=DATE:${dt}`,
       `DTEND;VALUE=DATE:${dtEnd}`,
-      `SUMMARY:[SEU ${ev.semesterLabel}] ${ev.title}`,
-      `DESCRIPTION:${ev.system} ${ev.category} milestone (${ev.dateLabel}) synced from seu.edu.bd/academic-calendar.`,
+      `SUMMARY:${escapeIcsText(`[SEU ${ev.semesterLabel}] ${ev.title}`)}`,
+      `DESCRIPTION:${escapeIcsText(`${ev.system} ${ev.category} milestone (${ev.dateLabel}) synced from seu.edu.bd/academic-calendar.`)}`,
       "END:VEVENT"
     );
   }
@@ -198,10 +207,20 @@ function formatNoticeDate(iso: string): string {
 export function SeuHubClient({
   noticesData,
   calendarData,
+  initialTodayIso,
 }: {
   noticesData: OfficialSeuNoticesPayload;
   calendarData: OfficialSeuCalendarPayload;
+  initialTodayIso?: string;
 }) {
+  const parsedInit = useMemo(() => {
+    if (initialTodayIso && /^\d{4}-\d{2}-\d{2}$/.test(initialTodayIso)) {
+      const [y, m] = initialTodayIso.split("-").map(Number);
+      return { year: y, month: m - 1, iso: initialTodayIso };
+    }
+    return { year: 2026, month: 0, iso: "" };
+  }, [initialTodayIso]);
+
   const [tab, setTab] = useState<HubTab>(noticesData.items.length > 0 ? "notices" : "calendar");
   const [noticeCategory, setNoticeCategory] = useState<"ALL" | "Notice" | "News & Events">("ALL");
   const [noticeSearch, setNoticeSearch] = useState("");
@@ -210,19 +229,20 @@ export function SeuHubClient({
   const [systemFilter, setSystemFilter] = useState<"Trimester" | "Bi-Semester">("Trimester");
   const [semFilter, setSemFilter] = useState("ALL");
   const [search, setSearch] = useState("");
-  const [viewYear, setViewYear] = useState(2026);
-  const [viewMonth, setViewMonth] = useState(0); // 0-indexed
-  const [todayIso, setTodayIso] = useState("");
+  const [viewYear, setViewYear] = useState(parsedInit.year);
+  const [viewMonth, setViewMonth] = useState(parsedInit.month); // 0-indexed
+  const [todayIso, setTodayIso] = useState(parsedInit.iso);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   useEffect(() => {
     const iso = getDhakaIsoDate();
+    if (iso === parsedInit.iso) return;
     const [y, m] = iso.split("-").map(Number);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setViewYear(y);
     setViewMonth(m - 1);
     setTodayIso(iso);
-  }, []);
+  }, [parsedInit.iso]);
 
   const hasBiSemester = useMemo(
     () => calendarData.items.some((e) => e.system === "Bi-Semester"),
@@ -274,8 +294,8 @@ export function SeuHubClient({
   }, [noticesData.items, noticeCategory, noticeSearch]);
 
   const calendarCells = useMemo(() => {
-    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const firstDay = new Date(Date.UTC(viewYear, viewMonth, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
     const cells: Array<{ day: number | null; iso: string | null }> = [];
     for (let i = 0; i < firstDay; i++) cells.push({ day: null, iso: null });
     for (let day = 1; day <= daysInMonth; day++) {
@@ -287,7 +307,8 @@ export function SeuHubClient({
 
   const monthHeading = useMemo(
     () =>
-      new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
+      new Date(Date.UTC(viewYear, viewMonth, 1)).toLocaleDateString("en-US", {
+        timeZone: "UTC",
         month: "long",
         year: "numeric",
       }),
@@ -300,20 +321,20 @@ export function SeuHubClient({
     if (viewMonth === 0) {
       setViewYear((y) => y - 1);
       setViewMonth(11);
-      setSelectedDate(null);
     } else {
       setViewMonth((m) => m - 1);
     }
+    setSelectedDate(null);
   };
 
   const goNextMonth = () => {
     if (viewMonth === 11) {
       setViewYear((y) => y + 1);
       setViewMonth(0);
-      setSelectedDate(null);
     } else {
       setViewMonth((m) => m + 1);
     }
+    setSelectedDate(null);
   };
 
   const goToday = () => {
@@ -360,7 +381,11 @@ export function SeuHubClient({
       </div>
 
       {/* Tabs */}
-      <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-border bg-bg-card p-1 gap-1">
+      <div
+        role="tablist"
+        aria-label="SEU Quick Hub sections"
+        className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-border bg-bg-card p-1 gap-1"
+      >
         {(
           [
             { key: "notices", label: `Live Notices (${noticesData.items.length})`, icon: Bell },
@@ -373,6 +398,8 @@ export function SeuHubClient({
           <button
             key={item.key}
             type="button"
+            role="tab"
+            aria-selected={tab === item.key}
             onClick={() => setTab(item.key)}
             className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
               tab === item.key
@@ -400,8 +427,21 @@ export function SeuHubClient({
                   setNoticeLimit(16);
                 }}
                 placeholder="Search official notices, exams, payment deadlines, holidays..."
-                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-9 py-2 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
               />
+              {noticeSearch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNoticeSearch("");
+                    setNoticeLimit(16);
+                  }}
+                  aria-label="Clear notice search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-1.5">
@@ -516,7 +556,7 @@ export function SeuHubClient({
         <div className="space-y-5">
           {hasBiSemester && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border border-border bg-bg-card p-1 gap-1">
+              <div className="flex flex-wrap rounded-xl border border-border bg-bg-card p-1 gap-1">
                 {(["Trimester", "Bi-Semester"] as const).map((sys) => (
                   <button
                     key={sys}
@@ -524,6 +564,7 @@ export function SeuHubClient({
                     onClick={() => {
                       setSystemFilter(sys);
                       setSemFilter("ALL");
+                      setSelectedDate(null);
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       systemFilter === sys
@@ -614,9 +655,11 @@ export function SeuHubClient({
                       key={cell.iso}
                       type="button"
                       onClick={() => setSelectedDate(cell.iso)}
+                      aria-label={`${cell.iso}${dayEvents.length > 0 ? `, ${dayEvents.length} event${dayEvents.length > 1 ? "s" : ""}` : ""}`}
+                      aria-pressed={isSelected}
                       className={`h-10 sm:h-11 md:aspect-square md:h-auto md:max-h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono tabular-nums transition-all border ${
                         isSelected
-                          ? "bg-accent text-slate-950 border-accent font-bold"
+                          ? "bg-amber-400 text-slate-950 border-amber-400 font-bold"
                           : isToday
                             ? "border-accent/60 bg-accent/10 text-accent font-bold"
                             : dayEvents.length > 0
@@ -709,11 +752,24 @@ export function SeuHubClient({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search deadlines, exams, holidays..."
-                    className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                    className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-8 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      aria-label="Clear calendar search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {["ALL", "Spring", "Summer", "Fall"].map((s) => (
+                  {(systemFilter === "Bi-Semester"
+                    ? ["ALL", "Spring", "Fall"]
+                    : ["ALL", "Spring", "Summer", "Fall"]
+                  ).map((s) => (
                     <button
                       key={s}
                       type="button"

@@ -1,7 +1,9 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   GraduationCap,
   Search,
@@ -30,11 +32,19 @@ import {
   type SeuProgramCurriculum,
 } from "@/lib/curriculum-data";
 import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
-import {
-  MarkCourseFacultyModal,
-  MarkSemesterFacultyModal,
-  type CompletedFacultyRecord,
-} from "./_components/MarkCourseFacultyModal";
+import { isPlaceholderCourse } from "@/lib/course-faculty-utils";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import type { CompletedFacultyRecord } from "./_components/MarkCourseFacultyModal";
+
+const MarkCourseFacultyModal = dynamic(
+  () => import("./_components/MarkCourseFacultyModal").then((m) => m.MarkCourseFacultyModal),
+  { ssr: false }
+);
+
+const MarkSemesterFacultyModal = dynamic(
+  () => import("./_components/MarkCourseFacultyModal").then((m) => m.MarkSemesterFacultyModal),
+  { ssr: false }
+);
 
 const LEGACY_CSE_STORAGE_KEY = "seu_cse_curriculum_done_v1";
 const STORAGE_PREFIX = "seu_curriculum_done_v2:";
@@ -102,12 +112,17 @@ function loadCompletedFacultyForProgram(
 export function CurriculumClient({
   programs,
   facultyOptions = [],
-  viewerAccess = "guest",
 }: {
   programs: SeuProgramCurriculum[];
   facultyOptions?: PublicFacultyOption[];
-  viewerAccess?: ViewerAccessLevel;
 }) {
+  const { data: session, status: sessionStatus } = useSession();
+  const viewerAccess: ViewerAccessLevel = useMemo(() => {
+    if (sessionStatus !== "authenticated" || !session?.user) return "guest";
+    const user = session.user as { role?: string; hasActiveMembership?: boolean };
+    if (user.role === "DRIVER") return "guest";
+    return user.role === "ADMIN" || user.hasActiveMembership ? "active" : "unpaid";
+  }, [session, sessionStatus]);
   const [selectedProgramId, setSelectedProgramId] = useState<string>(programs[0]?.id ?? "cse");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -191,10 +206,18 @@ export function CurriculumClient({
     }
   }, [completed, completedFacultyMap, data.id, hydratedProgramId]);
 
+  const anyModalOpen = Boolean(modalCourse || pendingMarkCourse || pendingMarkSemester);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+      if (
+        e.key === "/" &&
+        !anyModalOpen &&
+        tag !== "INPUT" &&
+        tag !== "TEXTAREA" &&
+        tag !== "SELECT"
+      ) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === "Escape") {
@@ -205,16 +228,12 @@ export function CurriculumClient({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [anyModalOpen]);
 
   useEffect(() => {
-    if (!modalCourse && !pendingMarkCourse && !pendingMarkSemester) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [modalCourse, pendingMarkCourse, pendingMarkSemester]);
+    if (!anyModalOpen) return;
+    return acquireBodyScrollLock();
+  }, [anyModalOpen]);
 
   const semsPerYear = getSemestersPerYear(data);
   const totalYears = useMemo(() => {
@@ -233,6 +252,10 @@ export function CurriculumClient({
         delete next[key];
         return next;
       });
+    } else if (isPlaceholderCourse(course.code, course.title)) {
+      // Placeholder elective/major slots don't map to a fixed course code in DB — toggle locally
+      setCompleted((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      toast.success(`Marked ${course.code} slot completed`);
     } else {
       setPendingMarkCourse({ key, course });
     }
@@ -276,10 +299,23 @@ export function CurriculumClient({
       toast.info(`Cleared Semester ${semNum}`);
     } else {
       const unmarked = origCourses.filter((x) => !completedSet.has(x.key));
-      if (unmarked.length === 1) {
-        setPendingMarkCourse(unmarked[0]);
-      } else if (unmarked.length > 1) {
-        setPendingMarkSemester({ semesterNumber: semNum, courses: unmarked });
+      const placeholders = unmarked.filter((x) =>
+        isPlaceholderCourse(x.course.code, x.course.title)
+      );
+      const realCourses = unmarked.filter(
+        (x) => !isPlaceholderCourse(x.course.code, x.course.title)
+      );
+      if (placeholders.length > 0) {
+        setCompleted((prev) => Array.from(new Set([...prev, ...placeholders.map((p) => p.key)])));
+      }
+      if (realCourses.length === 0) {
+        if (placeholders.length > 0) {
+          toast.success(`Marked Semester ${semNum} completed`);
+        }
+      } else if (realCourses.length === 1) {
+        setPendingMarkCourse(realCourses[0]);
+      } else {
+        setPendingMarkSemester({ semesterNumber: semNum, courses: realCourses });
       }
     }
   };
@@ -408,14 +444,14 @@ export function CurriculumClient({
             onChange={(e) => setSelectedProgramId(e.target.value)}
             className="w-full sm:w-auto sm:min-w-[300px] px-3.5 py-2 rounded-xl bg-bg-dark/60 border border-border text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
           >
-            <optgroup label="Undergraduate Programs (13)">
+            <optgroup label={`Undergraduate Programs (${undergradPrograms.length})`}>
               {undergradPrograms.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} — {p.name} ({p.total_credits} Cr)
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Graduate Programs (7)">
+            <optgroup label={`Graduate Programs (${gradPrograms.length})`}>
               {gradPrograms.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} — {p.name} ({p.total_credits} Cr)
@@ -475,7 +511,7 @@ export function CurriculumClient({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
             <div className="px-3 py-1.5 rounded-xl bg-bg-dark/60 border border-border font-mono">
               <span className="text-text-muted">Completed: </span>
               <strong className="text-text-primary">
@@ -688,7 +724,7 @@ export function CurriculumClient({
                               ? `Mark ${course.code} incomplete`
                               : `Mark ${course.code} completed`
                           }
-                          className="mt-0.5 flex-shrink-0 text-text-muted hover:text-emerald-500 transition-colors"
+                          className="-ml-1.5 -mt-1 p-2 rounded-lg flex-shrink-0 text-text-muted hover:text-emerald-500 transition-colors"
                         >
                           {done ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -832,7 +868,7 @@ export function CurriculumClient({
             aria-modal="true"
             aria-label={`${modalCourse.code} details`}
             onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
+            className="modal-surface w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
           >
             <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
               <div className="min-w-0">
@@ -950,13 +986,15 @@ export function CurriculumClient({
               )}
 
               <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
-                <Link
-                  href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
-                  className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
-                >
-                  <Library className="w-3.5 h-3.5 text-accent" />
-                  Catalog
-                </Link>
+                {!isPlaceholderCourse(modalCourse.code, modalCourse.title) && (
+                  <Link
+                    href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
+                    className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
+                  >
+                    <Library className="w-3.5 h-3.5 text-accent" />
+                    Catalog
+                  </Link>
+                )}
                 <Link
                   href={buildAiQuizHref(modalCourse)}
                   className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"

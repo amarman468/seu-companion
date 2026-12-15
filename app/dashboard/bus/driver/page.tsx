@@ -10,7 +10,7 @@ import {
   verifyBusSession,
 } from "./actions";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
-import { getDhakaNow } from "@/lib/timezone";
+import { formatDhakaTime, getDhakaNow } from "@/lib/timezone";
 
 const DIRECT_ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -432,7 +432,7 @@ export default function DriverPortal() {
               type="button"
               onClick={handleStartRoute}
               disabled={isLoading}
-              className="w-full mt-2 bg-accent text-slate-950 font-bold px-4 py-3 text-sm sm:text-base rounded-xl hover:bg-accent-glow transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              className="w-full mt-2 bg-amber-400 text-slate-950 font-bold px-4 py-3 text-sm sm:text-base rounded-xl hover:bg-amber-300 transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
               {isLoading ? "Starting Trip..." : "Continue to Photo Check"}
               {!isLoading && <ArrowRight className="w-4 h-4 flex-shrink-0" />}
@@ -521,7 +521,7 @@ export default function DriverPortal() {
                 <div className="flex items-center justify-center gap-2 text-sm">
                   <CheckCircle className="w-4 h-4 text-success flex-shrink-0" />
                   {lastBroadcast ? (
-                    <span>Last update: {lastBroadcast.toLocaleTimeString()}</span>
+                    <span>Last update: {formatDhakaTime(lastBroadcast)} BST</span>
                   ) : (
                     <span className="animate-pulse">Acquiring GPS fix...</span>
                   )}

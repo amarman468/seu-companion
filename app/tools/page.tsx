@@ -20,7 +20,7 @@ import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "SEU Student Toolkit — 11 Free Instant Tools (No Sign-In Needed)",
   description:
-    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, CSE catalog & curriculum, SEU Quick Hub, blood donors, and CP leaderboard.",
+    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, all-department course catalog & 20 curricula, SEU Quick Hub, blood donors, and CP leaderboard.",
   path: "/tools",
 });
 

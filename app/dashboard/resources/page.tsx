@@ -13,7 +13,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
-import { useState, useEffect, useCallback, useDeferredValue, useMemo } from "react";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { useState, useEffect, useCallback, useDeferredValue, useMemo, useRef } from "react";
 import { getResources, downloadResource, createResource } from "./actions";
 
 interface Resource {
@@ -56,6 +57,7 @@ export default function ResourcesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [shareError, setShareError] = useState("");
   const [shareNotice, setShareNotice] = useState("");
+  const shareNoticeTimerRef = useRef<number | null>(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -95,12 +97,24 @@ export default function ResourcesPage() {
   }, [dept, fetchResources]);
 
   useEffect(() => {
+    return () => {
+      if (shareNoticeTimerRef.current !== null) {
+        window.clearTimeout(shareNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!showShareModal) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShowShareModal(false);
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
   }, [showShareModal]);
 
   const handleDownload = async (id: string, url: string) => {
@@ -135,7 +149,13 @@ export default function ResourcesPage() {
             ? "Resource submitted! It will appear once approved by moderators."
             : "Resource published successfully!"
         );
-        window.setTimeout(() => setShareNotice(""), 5000);
+        if (shareNoticeTimerRef.current !== null) {
+          window.clearTimeout(shareNoticeTimerRef.current);
+        }
+        shareNoticeTimerRef.current = window.setTimeout(() => {
+          setShareNotice("");
+          shareNoticeTimerRef.current = null;
+        }, 5000);
         fetchResources(dept);
       } else {
         setShareError(res.error || "Failed to share resource");
@@ -265,10 +285,12 @@ export default function ResourcesPage() {
                     {resource.course}
                   </span>
                   <span className="uppercase">{resource.type}</span>
-                  <span className="flex items-center gap-0.5">
-                    <Star className="w-3 h-3 fill-accent text-accent" />
-                    {resource.rating.toFixed(1)}
-                  </span>
+                  {resource.rating > 0 && (
+                    <span className="flex items-center gap-0.5">
+                      <Star className="w-3 h-3 fill-accent text-accent" />
+                      {resource.rating.toFixed(1)}
+                    </span>
+                  )}
                   <span className="flex items-center gap-0.5">
                     <Download className="w-3 h-3" />
                     {resource.downloads}
@@ -309,7 +331,7 @@ export default function ResourcesPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
+              className="modal-surface w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
             >
               <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
                 <h2 className="text-lg font-bold">Share Study Resource</h2>

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/login" },
   openGraph: {
     title: "Sign In | SEU Companion",
-    description: "Sign in to your free Southeast University Companion cloud workspace.",
+    description: "Sign in to your Southeast University Companion Student Dashboard workspace.",
     url: `${SITE_URL}/login`,
     siteName: "SEU Companion",
     type: "website",

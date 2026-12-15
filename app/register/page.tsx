@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { ACTIVATE_PATH, getSafeCallbackUrl } from "@/lib/role-access";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -20,12 +21,17 @@ import {
 import { SEU_PROGRAMS } from "@/lib/constants";
 import { registerUser, getAuthProviders } from "./actions";
 
-export default function RegisterPage() {
+function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const safeCallbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
+  const activateTarget = safeCallbackUrl
+    ? `${ACTIVATE_PATH}?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+    : ACTIVATE_PATH;
 
   useEffect(() => {
     getAuthProviders()
@@ -57,9 +63,13 @@ export default function RegisterPage() {
       });
 
       if (!res || res.error || !res.ok) {
-        router.push("/login?registered=1");
+        router.push(
+          safeCallbackUrl
+            ? `/login?registered=1&callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+            : "/login?registered=1"
+        );
       } else {
-        router.push("/activate");
+        router.push(activateTarget);
         router.refresh();
       }
     } catch {
@@ -112,7 +122,7 @@ export default function RegisterPage() {
             <>
               <button
                 type="button"
-                onClick={() => signIn("google", { callbackUrl: "/activate" })}
+                onClick={() => signIn("google", { callbackUrl: activateTarget })}
                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-primary text-sm font-medium transition-all mb-4"
               >
                 Sign up with Google
@@ -288,7 +298,11 @@ export default function RegisterPage() {
         <p className="text-center text-sm text-text-secondary mt-6">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={
+              safeCallbackUrl
+                ? `/login?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+                : "/login"
+            }
             className="text-accent hover:text-accent-glow font-medium transition-colors"
           >
             Sign in
@@ -296,5 +310,13 @@ export default function RegisterPage() {
         </p>
       </motion.div>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <RegisterForm />
+    </Suspense>
   );
 }

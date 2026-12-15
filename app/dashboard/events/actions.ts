@@ -62,7 +62,8 @@ export async function getEvents() {
     ]);
 
     const officialEvents: UnifiedCampusEvent[] = official.items.slice(0, 35).map((item) => {
-      const dt = new Date(item.publishedAt);
+      const parsedDt = new Date(item.publishedAt);
+      const validDt = Number.isNaN(parsedDt.getTime()) ? new Date(0) : parsedDt;
       const isUrgent = /closure|closed|urgent|cancel|postpone|deadline|last date|exam/i.test(
         item.title
       );
@@ -72,12 +73,13 @@ export async function getEvents() {
         description:
           item.excerpt ||
           `Official ${item.category.toLowerCase()} published on Southeast University's website (seu.edu.bd).`,
-        date: formatDhakaDate(dt),
+        date: validDt.getTime() > 0 ? formatDhakaDate(validDt) : "Recent",
         location: "Official seu.edu.bd",
-        type: item.category === "Notice" ? (isUrgent ? "URGENT" : "GENERAL") : "EVENT",
+        // Use NEWS for official articles so press releases don't show a misleading local RSVP button
+        type: item.category === "Notice" ? (isUrgent ? "URGENT" : "GENERAL") : "NEWS",
         source: "OFFICIAL_SEU",
         externalUrl: item.url,
-        sortTs: dt.getTime(),
+        sortTs: validDt.getTime(),
       };
     });
 

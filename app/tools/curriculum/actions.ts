@@ -8,19 +8,34 @@ import { auth } from "@/auth";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
-import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 import {
+  isPlaceholderCourse,
   normalizeCourseCodeKey,
   normalizeFacultyNameKey,
   type CourseFacultyReviewDetail,
   type PublicFacultyOption,
-} from "@/lib/course-faculty";
+} from "@/lib/course-faculty-utils";
+import { getPublicFacultyPickerList } from "@/lib/course-faculty";
 
 const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
 
+function isValidRealCourseCode(raw: string): boolean {
+  const norm = normalizeCourseCodeKey(raw);
+  if (norm.length < 4 || norm.length > 16) return false;
+  if (isPlaceholderCourse(raw)) return false;
+  // Real SEU course codes always contain letters + digits (e.g. CSE2101, BPH1102L, MAT101)
+  return /^[A-Z]{2,6}\d{2,4}[A-Z]?$/.test(norm);
+}
+
 const reportSchema = z.object({
-  courseCode: z.string().trim().min(2).max(24),
+  courseCode: z
+    .string()
+    .trim()
+    .min(4)
+    .max(24)
+    .refine(isValidRealCourseCode, "Invalid or placeholder course code"),
   facultyId: z.string().cuid("Invalid faculty selection"),
   programId: z.string().trim().max(32).optional(),
 });
@@ -28,7 +43,7 @@ const reportSchema = z.object({
 const bulkReportSchema = z
   .array(reportSchema)
   .min(1, "Select at least one course and faculty")
-  .max(12, "Too many courses submitted at once");
+  .max(10, "Too many courses submitted at once");
 
 const customFacultySchema = z.object({
   name: z
@@ -36,7 +51,10 @@ const customFacultySchema = z.object({
     .trim()
     .min(3, "Faculty name must be at least 3 characters")
     .max(80, "Faculty name is too long")
-    .refine((v) => /[a-zA-Z]{2,}/.test(v), "Please enter a valid faculty name"),
+    .refine(
+      (v) => normalizeFacultyNameKey(v).length >= 3,
+      "Please enter the faculty's full name (not just a title)"
+    ),
   initials: z
     .string()
     .trim()
@@ -54,13 +72,23 @@ const customFacultySchema = z.object({
     .max(60)
     .optional()
     .transform((v) => v || "Visiting / Adjunct Faculty"),
-  courseCode: z.string().trim().max(24).optional(),
+  courseCode: z
+    .string()
+    .trim()
+    .max(24)
+    .optional()
+    .refine((v) => !v || isValidRealCourseCode(v), "Invalid course code"),
   programId: z.string().trim().max(32).optional(),
 });
 
 const inlineReviewSchema = z.object({
   facultyId: z.string().cuid("Invalid faculty selection"),
-  courseCode: z.string().trim().min(2).max(24).optional(),
+  courseCode: z
+    .string()
+    .trim()
+    .max(24)
+    .optional()
+    .refine((v) => !v || isValidRealCourseCode(v), "Invalid course code"),
   programId: z.string().trim().max(32).optional(),
   teachingQuality: z.number().int().min(1).max(5),
   gradingFairness: z.number().int().min(1).max(5),
@@ -76,19 +104,18 @@ async function resolveActorKey(): Promise<string> {
   const session = await auth();
   if (session?.user?.id) return `u:${session.user.id}`;
   const hdrs = await headers();
-  const fwd = hdrs.get("x-forwarded-for") || hdrs.get("x-real-ip") || "unknown";
-  const ip = fwd.split(",")[0]?.trim() || "unknown";
+  const ip = resolveClientIp(hdrs) || "unknown";
   return `ip:${ip}`;
 }
 
-async function recordMappingWithDedupe(
+export async function recordMappingWithDedupe(
   actorKey: string,
   courseCode: string,
   facultyId: string,
   programId?: string
 ): Promise<{ counted: boolean }> {
   const normalizedCode = normalizeCourseCodeKey(courseCode);
-  if (!normalizedCode) return { counted: false };
+  if (!normalizedCode || !isValidRealCourseCode(normalizedCode)) return { counted: false };
 
   // Dedupe: allow at most 1 increment per actor + courseCode + facultyId per 30 days
   const dedupe = await checkPersistentRateLimit(
@@ -135,7 +162,7 @@ export async function reportCourseFacultyAction(input: z.infer<typeof reportSche
 
     const actorKey = await resolveActorKey();
     const rate = await checkPersistentRateLimit(`cf-report:${actorKey}`, {
-      maxRequests: 40,
+      maxRequests: 30,
       windowSeconds: 60 * 60,
     });
     if (!rate.success) {
@@ -182,11 +209,12 @@ export async function reportBulkCourseFacultyAction(
     }
 
     const actorKey = await resolveActorKey();
-    const rate = await checkPersistentRateLimit(`cf-report:${actorKey}`, {
-      maxRequests: 40,
+    // Bulk action rate limit: at most 6 semester bulk submissions per hour per actor
+    const bulkRate = await checkPersistentRateLimit(`cf-bulk:${actorKey}`, {
+      maxRequests: 6,
       windowSeconds: 60 * 60,
     });
-    if (!rate.success) {
+    if (!bulkRate.success) {
       return { ok: false as const, error: "Too many submissions right now. Please try again later." };
     }
 
@@ -266,10 +294,14 @@ export async function addCustomVisitingFacultyAction(
         designation: true,
         departments: { select: { code: true } },
       },
-      take: 700,
+      orderBy: { name: "asc" },
+      take: 2000,
     });
 
-    const matched = existingList.find((f) => normalizeFacultyNameKey(f.name) === targetNorm);
+    const matched = existingList.find((f) => {
+      const n = normalizeFacultyNameKey(f.name);
+      return n.length >= 3 && n === targetNorm;
+    });
 
     let facultyOption: PublicFacultyOption;
     let alreadyExisted = false;
@@ -313,12 +345,16 @@ export async function addCustomVisitingFacultyAction(
     }
 
     if (parsed.data.courseCode) {
-      await recordMappingWithDedupe(
-        `u:${authRes.user.id}`,
-        parsed.data.courseCode,
-        facultyOption.id,
-        parsed.data.programId
-      );
+      try {
+        await recordMappingWithDedupe(
+          `u:${authRes.user.id}`,
+          parsed.data.courseCode,
+          facultyOption.id,
+          parsed.data.programId
+        );
+      } catch (mapErr) {
+        console.warn("Non-fatal course mapping error after adding faculty:", mapErr);
+      }
     }
 
     updateTag(CACHE_TAGS.faculty);
@@ -337,8 +373,8 @@ export async function addCustomVisitingFacultyAction(
 /**
  * PAID STUDENT PASS ONLY:
  * Submits or updates a student's review for a faculty member directly from
- * `/tools/curriculum` or `/tools/course-catalog`, tagging the optional `courseCode`
- * and ensuring the course-faculty mapping is recorded.
+ * `/tools/curriculum` or `/tools/course-catalog`, using row-level locking on Faculty
+ * and preserving admin moderation state if a review was previously hidden.
  */
 export async function submitCourseFacultyReviewAction(
   input: z.infer<typeof inlineReviewSchema>
@@ -355,7 +391,7 @@ export async function submitCourseFacultyReviewAction(
     }
 
     const rate = await checkPersistentRateLimit(`faculty-review:${authRes.user.id}`, {
-      maxRequests: 8,
+      maxRequests: 5,
       windowSeconds: 60 * 60,
     });
     if (!rate.success) {
@@ -375,6 +411,10 @@ export async function submitCourseFacultyReviewAction(
       : null;
 
     await prisma.$transaction(async (tx) => {
+      // Lock the Faculty row so concurrent reviews/moderation cannot cause aggregate drift
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${parsed.data.facultyId} FOR UPDATE`;
+
+      // Do NOT force `isApproved: true` on update — preserves admin moderation decisions
       await tx.facultyReview.upsert({
         where: {
           facultyId_userId: {
@@ -388,7 +428,6 @@ export async function submitCourseFacultyReviewAction(
           helpfulness: parsed.data.helpfulness,
           reviewText: parsed.data.reviewText,
           ...(normalizedCode ? { courseCode: normalizedCode } : {}),
-          isApproved: true,
         },
         create: {
           facultyId: parsed.data.facultyId,
@@ -409,34 +448,38 @@ export async function submitCourseFacultyReviewAction(
           gradingFairness: true,
           helpfulness: true,
         },
-        _count: { id: true },
+        _count: { _all: true },
       });
 
       const avgT = stats._avg.teachingQuality ?? 0;
       const avgG = stats._avg.gradingFairness ?? 0;
       const avgH = stats._avg.helpfulness ?? 0;
-      const count = stats._count.id;
+      const count = stats._count._all;
       const overall = count > 0 ? (avgT + avgG + avgH) / 3 : 0;
 
       await tx.faculty.update({
         where: { id: parsed.data.facultyId },
         data: {
-          avgTeachingQuality: Math.round(avgT * 10) / 10,
-          avgGradingFairness: Math.round(avgG * 10) / 10,
-          avgHelpfulness: Math.round(avgH * 10) / 10,
-          overallRating: Math.round(overall * 10) / 10,
+          avgTeachingQuality: count > 0 ? Number(avgT.toFixed(1)) : 0,
+          avgGradingFairness: count > 0 ? Number(avgG.toFixed(1)) : 0,
+          avgHelpfulness: count > 0 ? Number(avgH.toFixed(1)) : 0,
+          overallRating: count > 0 ? Number(overall.toFixed(1)) : 0,
           totalReviews: count,
         },
       });
     });
 
     if (normalizedCode) {
-      await recordMappingWithDedupe(
-        `u:${authRes.user.id}`,
-        normalizedCode,
-        parsed.data.facultyId,
-        parsed.data.programId
-      );
+      try {
+        await recordMappingWithDedupe(
+          `u:${authRes.user.id}`,
+          normalizedCode,
+          parsed.data.facultyId,
+          parsed.data.programId
+        );
+      } catch (mapErr) {
+        console.warn("Non-fatal mapping error after review submit:", mapErr);
+      }
     }
 
     updateTag(CACHE_TAGS.faculty);
@@ -466,10 +509,19 @@ export async function getPaidCourseFacultyRatingsMap(): Promise<
       return { ok: false, error: authRes.error, status: authRes.status };
     }
 
+    const rate = await checkPersistentRateLimit(`cf-ratings:${authRes.user.id}`, {
+      maxRequests: 60,
+      windowSeconds: 60,
+    });
+    if (!rate.success) {
+      return { ok: false, error: "Too many requests. Please try again shortly." };
+    }
+
     const mappedIds = await prisma.courseFacultyMapping.findMany({
       distinct: ["facultyId"],
       select: { facultyId: true },
-      take: 700,
+      orderBy: { reportCount: "desc" },
+      take: 2000,
     });
     if (mappedIds.length === 0) return { ok: true, ratings: {} };
 
@@ -491,7 +543,8 @@ export async function getPaidCourseFacultyRatingsMap(): Promise<
 
 /**
  * PAID STUDENT PASS ONLY:
- * Returns detailed ratings + all approved student reviews for every faculty mapped to `courseCode`.
+ * Returns detailed ratings + all approved student reviews for every faculty mapped to `courseCode`,
+ * explicitly prioritizing reviews tagged with `courseCode` so they are never truncated past top 30.
  */
 export async function getCourseFacultyReviewsAction(courseCode: string): Promise<
   | { ok: true; data: CourseFacultyReviewDetail[] }
@@ -501,6 +554,14 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) {
       return { ok: false, error: authRes.error, status: authRes.status };
+    }
+
+    const rate = await checkPersistentRateLimit(`cf-reviews:${authRes.user.id}`, {
+      maxRequests: 60,
+      windowSeconds: 60,
+    });
+    if (!rate.success) {
+      return { ok: false, error: "Too many requests. Please try again shortly." };
     }
 
     const normalizedCode = normalizeCourseCodeKey(courseCode);
@@ -535,14 +596,42 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
       take: 15,
     });
 
+    const facultyIds = mappings.map((m) => m.faculty.id);
+    const courseSpecificReviews =
+      facultyIds.length > 0
+        ? await prisma.facultyReview.findMany({
+            where: {
+              facultyId: { in: facultyIds },
+              isApproved: true,
+              courseCode: normalizedCode,
+            },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            select: {
+              id: true,
+              facultyId: true,
+              courseCode: true,
+              teachingQuality: true,
+              gradingFairness: true,
+              helpfulness: true,
+              reviewText: true,
+              createdAt: true,
+            },
+          })
+        : [];
+
+    const courseReviewsByFac = new Map<string, typeof courseSpecificReviews>();
+    for (const r of courseSpecificReviews) {
+      const list = courseReviewsByFac.get(r.facultyId) ?? [];
+      list.push(r);
+      courseReviewsByFac.set(r.facultyId, list);
+    }
+
     const data: CourseFacultyReviewDetail[] = mappings.map((m) => {
-      // Prioritize reviews specifically tagged with this courseCode first
-      const sortedReviews = [...m.faculty.reviews].sort((a, b) => {
-        const aMatch = a.courseCode === normalizedCode ? 1 : 0;
-        const bMatch = b.courseCode === normalizedCode ? 1 : 0;
-        if (aMatch !== bMatch) return bMatch - aMatch;
-        return b.createdAt.getTime() - a.createdAt.getTime();
-      });
+      const exactList = courseReviewsByFac.get(m.faculty.id) ?? [];
+      const seenIds = new Set(exactList.map((r) => r.id));
+      const generalList = m.faculty.reviews.filter((r) => !seenIds.has(r.id));
+      const merged = [...exactList, ...generalList].slice(0, 35);
 
       return {
         facultyId: m.faculty.id,
@@ -557,7 +646,7 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
         avgGradingFairness: m.faculty.avgGradingFairness,
         avgHelpfulness: m.faculty.avgHelpfulness,
         totalReviews: m.faculty.totalReviews,
-        reviews: sortedReviews.map((r) => ({
+        reviews: merged.map((r) => ({
           id: r.id,
           courseCode: r.courseCode,
           teachingQuality: r.teachingQuality,
@@ -573,5 +662,22 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
   } catch (err) {
     console.error("getCourseFacultyReviewsAction error:", err);
     return { ok: false, error: "Failed to load faculty reviews for this course." };
+  }
+}
+
+/**
+ * PUBLIC (CACHED):
+ * Returns the lightweight SEU faculty list on demand (e.g. when a Student Pass holder
+ * opens the "Link Existing Faculty" picker inside the Course Catalog modal).
+ */
+export async function getPublicFacultyOptionsAction(): Promise<
+  { ok: true; data: PublicFacultyOption[] } | { ok: false; error: string }
+> {
+  try {
+    const data = await getPublicFacultyPickerList();
+    return { ok: true, data };
+  } catch (err) {
+    console.error("getPublicFacultyOptionsAction error:", err);
+    return { ok: false, error: "Could not load SEU faculty directory." };
   }
 }

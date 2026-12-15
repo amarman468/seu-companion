@@ -4,7 +4,7 @@ import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
-import { getHomePathForRole } from "@/lib/role-access";
+import { ACTIVATE_PATH, getHomePathForRole, getSafeCallbackUrl } from "@/lib/role-access";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -38,18 +38,6 @@ function mapAuthErrorCode(code: string | null): string {
     default:
       return "Sign in failed. Please try again.";
   }
-}
-
-function getSafeCallbackUrl(raw: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
-    return null;
-  }
-  if (trimmed.startsWith("/login") || trimmed.startsWith("/register")) {
-    return null;
-  }
-  return trimmed;
 }
 
 function LoginForm() {
@@ -92,14 +80,22 @@ function LoginForm() {
       if (!res || res.error || !res.ok) {
         setError(mapAuthErrorCode(res?.code || res?.error || "CredentialsSignin"));
       } else {
-        const session = await getSession();
+        let session = await getSession();
+        if (!session?.user) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          session = await getSession();
+        }
         const role = session?.user?.role;
         const hasActivePass = session?.user?.hasActiveMembership ?? false;
-        const destination =
-          role === "DRIVER"
+        const activateTarget = safeCallbackUrl
+          ? `${ACTIVATE_PATH}?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+          : ACTIVATE_PATH;
+        const destination = !session?.user
+          ? safeCallbackUrl || "/dashboard"
+          : role === "DRIVER"
             ? getHomePathForRole("DRIVER")
             : role !== "ADMIN" && !hasActivePass
-              ? getHomePathForRole(role, false)
+              ? activateTarget
               : safeCallbackUrl || getHomePathForRole(role, hasActivePass);
         router.push(destination);
         router.refresh();
@@ -250,7 +246,11 @@ function LoginForm() {
         <p className="text-center text-sm text-text-secondary mt-6">
           Don&apos;t have an account?{" "}
           <Link
-            href="/register"
+            href={
+              safeCallbackUrl
+                ? `/register?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+                : "/register"
+            }
             className="text-accent hover:text-accent-glow font-medium transition-colors"
           >
             Get Student Pass

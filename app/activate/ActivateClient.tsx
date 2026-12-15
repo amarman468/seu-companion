@@ -36,7 +36,7 @@ const DASHBOARD_BENEFITS = [
   "AI Study Studio (PDF Slide Analysis + Interactive Smart Quizzes)",
   "Cloud CGPA Sync, UMS Transcript OCR & What-If Simulator",
   "Live Driver GPS Bus Tracker & Crowdsourced Campus Updates",
-  "318 SEU Faculty Reviews, Student Forum & Study Resource Library",
+  "Live SEU Faculty Directory & Course Reviews, Student Forum & Study Resource Library",
   "Blood Donor Registration & Codeforces CP Leaderboard Verification",
 ];
 
@@ -44,11 +44,18 @@ interface ActivateClientProps {
   initialSnapshot: MyMembershipSnapshot;
   plans: Record<PlanCode, MembershipPlan>;
   channels: PaymentChannels;
+  callbackUrl?: string | null;
 }
 
-export function ActivateClient({ initialSnapshot, plans, channels }: ActivateClientProps) {
+export function ActivateClient({
+  initialSnapshot,
+  plans,
+  channels,
+  callbackUrl,
+}: ActivateClientProps) {
   const router = useRouter();
   const { update } = useSession();
+  const postActivateDestination = callbackUrl || "/dashboard";
   const [snapshot, setSnapshot] = useState<MyMembershipSnapshot>(initialSnapshot);
   const [selectedPlan, setSelectedPlan] = useState<PlanCode>("SEMESTER");
   const [activeTab, setActiveTab] = useState<"mobile" | "code">("mobile");
@@ -95,7 +102,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
         setSnapshot(res.data);
         if (res.data.hasActiveMembership) {
           await update({});
-          router.push("/dashboard");
+          router.push(postActivateDestination);
           router.refresh();
           return;
         }
@@ -156,7 +163,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
       setAccessCode("");
       setSuccessMsg("Access code redeemed! Unlocking your SEU Dashboard...");
       await update({});
-      router.push("/dashboard");
+      router.push(postActivateDestination);
       router.refresh();
     } catch {
       setError("Network error while redeeming access code.");
@@ -492,7 +499,7 @@ export function ActivateClient({ initialSnapshot, plans, channels }: ActivateCli
 
               <button
                 type="submit"
-                disabled={isSubmitting || Boolean(pendingPayment)}
+                disabled={isSubmitting || Boolean(pendingPayment) || !activeChannelNumber}
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? "Submitting..." : `Submit ৳${activePlan.priceBdt} Payment for Verification`}

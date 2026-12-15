@@ -4,7 +4,7 @@ import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
 import { getMembershipPlans, getPaymentChannels } from "@/lib/membership";
-import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
+import { DRIVER_PORTAL_PATH, getSafeCallbackUrl } from "@/lib/role-access";
 import { getMyMembershipStatus } from "./actions";
 import { ActivateClient } from "./ActivateClient";
 
@@ -17,7 +17,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ActivatePage() {
+export default async function ActivatePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const resolvedSearchParams = await searchParams;
+  const rawCb = Array.isArray(resolvedSearchParams.callbackUrl)
+    ? resolvedSearchParams.callbackUrl[0]
+    : resolvedSearchParams.callbackUrl;
+  const safeCallbackUrl = getSafeCallbackUrl(rawCb);
+
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) {
     if (guard.status === 403) {
@@ -31,7 +41,27 @@ export default async function ActivatePage() {
 
   const statusRes = await getMyMembershipStatus();
   if (!statusRes.ok) {
-    redirect("/login");
+    // Render a safe retry state instead of redirecting to /login (which proxy.ts bounces back to /activate)
+    return (
+      <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
+        <PublicNavbar />
+        <main className="flex-1 flex items-center justify-center px-4 py-24">
+          <div className="glass-card max-w-md w-full p-6 text-center space-y-3">
+            <h1 className="text-lg font-bold">Could not load your pass status</h1>
+            <p className="text-xs text-text-secondary">
+              {statusRes.error || "A temporary database issue occurred. Please refresh this page."}
+            </p>
+            <a
+              href="/activate"
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95"
+            >
+              Retry
+            </a>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
   }
 
   return (
@@ -42,6 +72,7 @@ export default async function ActivatePage() {
           initialSnapshot={statusRes.data}
           plans={getMembershipPlans()}
           channels={getPaymentChannels()}
+          callbackUrl={safeCallbackUrl}
         />
       </main>
       <SiteFooter />

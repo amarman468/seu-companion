@@ -59,7 +59,7 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
     title: "SEU Assignment & Lab Cover Page Generator (Free PDF)",
     shortTitle: "Cover Page Generator",
     description:
-      "Generate Classic, Modern, Minimal, or Lab Report Southeast University cover pages with 13-digit SEU student ID boxes, 318 faculty autofill, custom crest, and 1-click free vector PDF download.",
+      "Generate Classic, Modern, Minimal, or Lab Report Southeast University cover pages with 13-digit SEU student ID boxes, live SEU faculty autofill, custom crest, and 1-click free vector PDF download.",
     keywords: ["SEU cover page generator", "Southeast University assignment cover page PDF", "SEU lab report cover"],
     category: "Documents",
     badge: "Free PDF",
@@ -143,7 +143,7 @@ const DEFAULT_OG_IMAGES = [
     url: "/opengraph-image",
     width: 1200,
     height: 630,
-    alt: "SEU Companion — Free All-in-One Student Hub for Southeast University",
+    alt: "SEU Companion — All-in-One Student Hub for Southeast University",
   },
 ];
 

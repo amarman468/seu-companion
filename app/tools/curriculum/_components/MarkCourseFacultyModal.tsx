@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import type { ProgramCourse } from "@/lib/curriculum-data";
 import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
+import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
 import {
   addCustomVisitingFacultyAction,
   reportBulkCourseFacultyAction,
@@ -70,7 +71,7 @@ function sortFacultyForDept(
   facultyList: PublicFacultyOption[],
   deptCode: string
 ): PublicFacultyOption[] {
-  const cleanDept = deptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  const cleanDept = resolveProgramDepartmentCode(deptCode);
   return [...facultyList].sort((a, b) => {
     const aMatch = a.departments.includes(cleanDept) ? 1 : 0;
     const bMatch = b.departments.includes(cleanDept) ? 1 : 0;
@@ -102,7 +103,7 @@ export function MarkCourseFacultyModal({
   onCompleted: (key: string, record: CompletedFacultyRecord) => void;
   onClose: () => void;
 }) {
-  const cleanDept = programDeptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  const cleanDept = resolveProgramDepartmentCode(programDeptCode);
   const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
 
   const [query, setQuery] = useState("");
@@ -130,17 +131,17 @@ export function MarkCourseFacultyModal({
     [facultyOptions, cleanDept]
   );
 
-  const filteredFaculty = useMemo(() => {
+  const { filteredFaculty, totalMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return orderedFaculty.slice(0, 40);
-    return orderedFaculty
-      .filter(
-        (f) =>
-          f.name.toLowerCase().includes(q) ||
-          (f.initials && f.initials.toLowerCase().includes(q)) ||
-          f.departments.some((d) => d.toLowerCase().includes(q))
-      )
-      .slice(0, 40);
+    const matches = !q
+      ? orderedFaculty
+      : orderedFaculty.filter(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            (f.initials && f.initials.toLowerCase().includes(q)) ||
+            f.departments.some((d) => d.toLowerCase().includes(q))
+        );
+    return { filteredFaculty: matches.slice(0, 40), totalMatches: matches.length };
   }, [orderedFaculty, query]);
 
   const selectedFaculty = useMemo(
@@ -266,7 +267,7 @@ export function MarkCourseFacultyModal({
         aria-modal="true"
         aria-label={`Mark ${course.code} completed`}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
+        className="modal-surface w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
@@ -376,6 +377,29 @@ export function MarkCourseFacultyModal({
               </div>
             )}
 
+            {selectedId && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px]">
+                <span className="truncate text-text-primary font-medium">
+                  Selected:{" "}
+                  <strong className="text-accent">
+                    {selectedId === VISITING_SENTINEL
+                      ? "Visiting / Adjunct Faculty (Not Listed)"
+                      : selectedFaculty
+                        ? `${selectedFaculty.name}${selectedFaculty.initials ? ` (${selectedFaculty.initials})` : ""}`
+                        : "Faculty"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId("")}
+                  className="text-text-muted hover:text-text-primary flex-shrink-0"
+                  aria-label="Clear selected faculty"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -383,40 +407,58 @@ export function MarkCourseFacultyModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${cleanDept} or any SEU faculty by name / initials...`}
-                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-8 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Clear faculty search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="max-h-48 overflow-y-auto rounded-xl border border-border bg-bg-dark/40 divide-y divide-border/50">
-              {filteredFaculty.map((f) => {
-                const isSelected = selectedId === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setSelectedId(f.id)}
-                    className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
-                      isSelected ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-text-primary truncate">
-                        {f.name}
-                        {f.initials && (
-                          <span className="ml-1.5 font-mono text-[11px] text-accent">
-                            ({f.initials})
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-text-muted truncate">
-                        {f.designation}
-                        {f.departments.length > 0 ? ` · ${f.departments.join(", ")}` : ""}
-                      </p>
-                    </div>
-                    {isSelected && <CheckCircle2 className="w-4 h-4 text-accent flex-shrink-0" />}
-                  </button>
-                );
-              })}
+              {filteredFaculty.length === 0 ? (
+                <div className="px-3 py-3 text-center text-[11px] text-text-muted">
+                  {facultyOptions.length === 0
+                    ? "Faculty directory is temporarily unavailable. Select Visiting / Adjunct below."
+                    : `No SEU faculty matched "${query.trim()}". Try initials or select Visiting / Adjunct below.`}
+                </div>
+              ) : (
+                filteredFaculty.map((f) => {
+                  const isSelected = selectedId === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSelectedId(f.id)}
+                      className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                        isSelected ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-text-primary truncate">
+                          {f.name}
+                          {f.initials && (
+                            <span className="ml-1.5 font-mono text-[11px] text-accent">
+                              ({f.initials})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-text-muted truncate">
+                          {f.designation}
+                          {f.departments.length > 0 ? ` · ${f.departments.join(", ")}` : ""}
+                        </p>
+                      </div>
+                      {isSelected && <CheckCircle2 className="w-4 h-4 text-accent flex-shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
 
               {/* Fallback Visiting / Not Listed option */}
               <button
@@ -441,6 +483,12 @@ export function MarkCourseFacultyModal({
                 )}
               </button>
             </div>
+            {totalMatches > filteredFaculty.length && (
+              <p className="text-[10px] text-text-muted">
+                Showing {filteredFaculty.length} of {totalMatches} SEU faculty — type a name or
+                initials above to narrow results.
+              </p>
+            )}
           </div>
 
           {/* Step 2: Optional Inline Review (Paid Student Pass Feature) */}
@@ -477,13 +525,23 @@ export function MarkCourseFacultyModal({
                       value={helpfulness}
                       onChange={setHelpfulness}
                     />
-                    <textarea
-                      value={reviewText}
-                      onChange={(e) => setReviewText(e.target.value)}
-                      rows={3}
-                      placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
-                      className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none"
-                    />
+                    <div className="space-y-1">
+                      <textarea
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        rows={3}
+                        maxLength={1000}
+                        placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
+                        className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none"
+                      />
+                      <p
+                        className={`text-[10px] text-right font-mono ${
+                          reviewText.trim().length >= 20 ? "text-emerald-600 dark:text-emerald-400" : "text-text-muted"
+                        }`}
+                      >
+                        {reviewText.trim().length} / 20 min chars
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -501,7 +559,11 @@ export function MarkCourseFacultyModal({
                 in the Course Catalog.
               </p>
               <Link
-                href={viewerAccess === "unpaid" ? "/activate" : "/register"}
+                href={
+                  viewerAccess === "unpaid"
+                    ? "/activate?callbackUrl=%2Ftools%2Fcurriculum"
+                    : "/register?callbackUrl=%2Ftools%2Fcurriculum"
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold hover:opacity-95"
               >
                 <Crown className="w-3 h-3" />
@@ -512,7 +574,7 @@ export function MarkCourseFacultyModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-border/60 flex items-center justify-end gap-2">
+        <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -562,7 +624,7 @@ export function MarkSemesterFacultyModal({
   onCompletedBulk: (entries: Array<{ key: string; record: CompletedFacultyRecord }>) => void;
   onClose: () => void;
 }) {
-  const cleanDept = programDeptCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  const cleanDept = resolveProgramDepartmentCode(programDeptCode);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -640,7 +702,7 @@ export function MarkSemesterFacultyModal({
         aria-modal="true"
         aria-label={`Mark Semester ${semesterNumber} completed`}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
+        className="modal-surface w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
       >
         <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
           <div>
@@ -714,7 +776,7 @@ export function MarkSemesterFacultyModal({
           ))}
         </div>
 
-        <div className="p-4 sm:p-5 border-t border-border/60 flex items-center justify-end gap-2">
+        <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}

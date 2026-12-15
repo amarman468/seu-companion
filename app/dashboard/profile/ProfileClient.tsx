@@ -181,7 +181,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               type="button"
               aria-label="Upload new photo"
               onClick={() => fileInputRef.current?.click()}
-              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-accent text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
+              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
             >
               {isUploading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

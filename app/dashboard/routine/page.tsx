@@ -23,6 +23,7 @@ import {
   evaluateDueClassAlarms,
 } from "@/lib/alarm";
 import { getDhakaNow } from "@/lib/timezone";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   getClasses,
   addClass,
@@ -69,6 +70,7 @@ function notifyClassesUpdated() {
 
 export default function RoutinePage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [courses, setCourses] = useState<{ code: string; title: string }[]>([]);
   const [faculty, setFaculty] = useState<{ id: string; name: string }[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -83,11 +85,15 @@ export default function RoutinePage() {
 
   useEffect(() => {
     if (!showModal) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShowModal(false);
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
   }, [showModal]);
 
   useEffect(() => {
@@ -120,6 +126,9 @@ export default function RoutinePage() {
       })
       .catch(() => {
         if (!cancelled) setPageError("Failed to load your class routine. Please refresh.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
       });
 
     return () => {
@@ -604,7 +613,14 @@ export default function RoutinePage() {
             </AnimatePresence>
           </div>
 
-          {positionedDayClasses.length === 0 && (
+          {isLoading ? (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="text-center space-y-2 animate-pulse" aria-busy="true">
+                <Clock className="w-10 h-10 text-text-muted mx-auto opacity-60" />
+                <p className="text-text-muted text-sm">Loading your class routine...</p>
+              </div>
+            </div>
+          ) : positionedDayClasses.length === 0 ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="text-center">
                 <Clock className="w-10 h-10 text-text-muted mx-auto mb-2" />
@@ -619,7 +635,7 @@ export default function RoutinePage() {
                 </button>
               </div>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -641,7 +657,7 @@ export default function RoutinePage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto"
+              className="modal-surface p-4 sm:p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold">
@@ -870,14 +886,15 @@ export default function RoutinePage() {
                   {editingClass && (
                     <button
                       type="button"
+                      disabled={isSaving || busyIds.has(editingClass.id)}
                       onClick={async () => {
                         const deleted = await handleDelete(editingClass.id);
                         if (deleted) setShowModal(false);
                       }}
-                      className="col-span-2 sm:col-span-1 order-last sm:order-first px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5"
+                      className="col-span-2 sm:col-span-1 order-last sm:order-first px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition-all flex items-center justify-center gap-1.5 disabled:opacity-40"
                     >
                       <Trash2 className="w-4 h-4" />
-                      Delete
+                      {busyIds.has(editingClass.id) ? "Deleting..." : "Delete"}
                     </button>
                   )}
                   <button

@@ -4,17 +4,23 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { parseInertiaDataPage } from "@/lib/seu-live-sync";
 import { getProgramCatalogCourses, type SeuCurriculaDataset } from "@/lib/curriculum-data";
+import {
+  isPlaceholderCourse,
+  normalizeCourseCodeKey,
+  normalizeFacultyNameKey,
+  resolveProgramDepartmentCode,
+} from "@/lib/course-faculty-utils";
 import curriculaDatasetRaw from "@/records/seu-programs-curriculum.json";
 
 const FETCH_TIMEOUT_MS = 9000;
 const USER_AGENT = "SEU-Companion/2.0 (+https://seu-companion.vercel.app)";
 
-export interface DepartmentFacultySource {
+interface DepartmentFacultySource {
   deptCode: string;
   url: string;
 }
 
-export const SEU_FACULTY_DIRECTORY_SOURCES: DepartmentFacultySource[] = [
+const SEU_FACULTY_DIRECTORY_SOURCES: DepartmentFacultySource[] = [
   { deptCode: "CSE", url: "https://cse.seu.edu.bd/faculty-list-cse" },
   { deptCode: "SWE", url: "https://swe.seu.edu.bd/faculty-list-swe" },
   { deptCode: "ICT", url: "https://ict.seu.edu.bd/faculty-page-information-communication-technology" },
@@ -43,29 +49,27 @@ export interface DirectorySyncResult {
   facultyFetched: number;
   facultyAdded: number;
   facultyUpdated: number;
+  facultyUnchanged: number;
   coursesUpserted: number;
   departmentCounts: Record<string, number>;
   warnings: string[];
   syncedAt: string;
 }
 
+const GENERIC_OFFICE_EMAIL_RE = /^(chair|chairman|dean|office|info|registrar|admission|dept|coordinator|head|admin)\b/i;
+
 function normalizeEmail(raw?: string | null): string | null {
   if (!raw) return null;
-  // Some entries have comma-separated emails ("vc@seu.edu.bd, ymislam@seu.edu.bd") — take the primary SEU email
   const parts = String(raw)
     .split(/[,;\s]+/)
     .map((p) => p.trim().toLowerCase())
     .filter((p) => p.includes("@"));
   if (parts.length === 0) return null;
-  return parts.find((p) => p.endsWith("@seu.edu.bd")) || parts[0];
-}
-
-function normalizeNameKey(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/\b(prof\.?|dr\.?|engr\.?|mr\.?|ms\.?|mrs\.?|md\.?|ph\.?d\.?)\b/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  // Prefer personal SEU email over shared office aliases like "dean.sit@seu.edu.bd"
+  const personalSeu = parts.find(
+    (p) => p.endsWith("@seu.edu.bd") && !GENERIC_OFFICE_EMAIL_RE.test(p)
+  );
+  return personalSeu || parts.find((p) => p.endsWith("@seu.edu.bd")) || parts[0];
 }
 
 async function fetchDepartmentFacultyList(source: DepartmentFacultySource): Promise<{
@@ -119,16 +123,17 @@ async function ensureDepartmentsInDb(): Promise<Map<string, string>> {
 
 /**
  * Syncs live official SEU faculty directories (name, designation, initials, room, email, departments)
- * into Prisma without overwriting student reviews or existing local /faculty_extracted/*.webp portraits.
+ * into Prisma — diffing before writing to skip no-op updates, bounding concurrency, and isolating
+ * per-record errors so one conflict never aborts the entire sync.
  */
-export async function syncOfficialSeuFacultyToDb(): Promise<{
+async function syncOfficialSeuFacultyToDb(deptIdMap: Map<string, string>): Promise<{
   facultyFetched: number;
   facultyAdded: number;
   facultyUpdated: number;
+  facultyUnchanged: number;
   departmentCounts: Record<string, number>;
   warnings: string[];
 }> {
-  const deptIdMap = await ensureDepartmentsInDb();
   const results = await Promise.all(
     SEU_FACULTY_DIRECTORY_SOURCES.map((src) => fetchDepartmentFacultyList(src))
   );
@@ -136,7 +141,6 @@ export async function syncOfficialSeuFacultyToDb(): Promise<{
   const warnings: string[] = [];
   const departmentCounts: Record<string, number> = {};
 
-  // Deduplicate across departments (a faculty member can appear in >1 department)
   const merged = new Map<
     string,
     {
@@ -168,7 +172,15 @@ export async function syncOfficialSeuFacultyToDb(): Promise<{
       facultyFetched++;
 
       const email = normalizeEmail(raw.email);
-      const dedupeKey = email || `name:${normalizeNameKey(name)}`;
+      const nameKey = normalizeFacultyNameKey(name);
+      // Avoid merging two distinct people if they share a generic office email
+      const useEmailAsKey = Boolean(email && !GENERIC_OFFICE_EMAIL_RE.test(email));
+      const dedupeKey = useEmailAsKey
+        ? `email:${email}`
+        : nameKey.length >= 3
+          ? `name:${nameKey}`
+          : `raw:${name.toLowerCase()}`;
+
       const designation = raw.designation ? String(raw.designation).trim() : null;
       const initials = raw.facultyInitial ? String(raw.facultyInitial).trim().toUpperCase() : null;
       const room = raw.room ? String(raw.room).replace(/\s+/g, " ").trim() : null;
@@ -183,7 +195,7 @@ export async function syncOfficialSeuFacultyToDb(): Promise<{
         merged.set(dedupeKey, {
           name,
           designation,
-          email,
+          email: useEmailAsKey ? email : null,
           initials,
           room,
           deptCodes: new Set([res.deptCode]),
@@ -192,130 +204,224 @@ export async function syncOfficialSeuFacultyToDb(): Promise<{
     }
   }
 
-  // Load existing DB faculty once to avoid N+1 lookup queries and preserve reviews & local photos
   const existingRows = await prisma.faculty.findMany({
-    select: { id: true, name: true, email: true },
+    select: {
+      id: true,
+      name: true,
+      designation: true,
+      email: true,
+      initials: true,
+      room: true,
+      departments: { select: { code: true } },
+    },
+    take: 2500,
   });
-  const byEmail = new Map<string, string>();
-  const byName = new Map<string, string>();
+
+  type ExistingFac = (typeof existingRows)[number];
+  const byEmail = new Map<string, ExistingFac>();
+  const byName = new Map<string, ExistingFac>();
   for (const r of existingRows) {
-    if (r.email) byEmail.set(r.email.toLowerCase(), r.id);
-    byName.set(normalizeNameKey(r.name), r.id);
+    if (r.email) byEmail.set(r.email.toLowerCase(), r);
+    const nk = normalizeFacultyNameKey(r.name);
+    if (nk.length >= 3 && !byName.has(nk)) byName.set(nk, r);
   }
 
   let facultyAdded = 0;
   let facultyUpdated = 0;
+  let facultyUnchanged = 0;
 
-  for (const entry of merged.values()) {
-    const deptConnect = [...entry.deptCodes]
-      .map((code) => deptIdMap.get(code))
-      .filter((id): id is string => Boolean(id))
-      .map((id) => ({ id }));
+  const entries = [...merged.values()];
+  const CHUNK_SIZE = 8;
 
-    const matchedId =
-      (entry.email ? byEmail.get(entry.email) : undefined) ||
-      byName.get(normalizeNameKey(entry.name));
-
-    if (matchedId) {
-      await prisma.faculty.update({
-        where: { id: matchedId },
-        data: {
-          name: entry.name,
-          designation: entry.designation ?? undefined,
-          initials: entry.initials ?? undefined,
-          room: entry.room ?? undefined,
-          ...(entry.email && !byEmail.has(entry.email) ? { email: entry.email } : {}),
-          ...(deptConnect.length > 0 ? { departments: { connect: deptConnect } } : {}),
-        },
-      });
-      if (entry.email) byEmail.set(entry.email, matchedId);
-      facultyUpdated++;
-    } else {
-      const created = await prisma.faculty.create({
-        data: {
-          name: entry.name,
-          designation: entry.designation,
-          email: entry.email,
-          initials: entry.initials,
-          room: entry.room,
-          departments: deptConnect.length > 0 ? { connect: deptConnect } : undefined,
-        },
-      });
-      if (entry.email) byEmail.set(entry.email, created.id);
-      byName.set(normalizeNameKey(entry.name), created.id);
-      facultyAdded++;
-    }
-  }
-
-  return { facultyFetched, facultyAdded, facultyUpdated, departmentCounts, warnings };
-}
-
-/**
- * Syncs all official SEU curriculum courses (1,200+ courses across all 20 programs)
- * into Prisma `Course` table so `/dashboard/routine` and `/dashboard/cgpa` autocomplete works for every department.
- */
-export async function syncCurriculumCoursesToDb(): Promise<number> {
-  const deptIdMap = await ensureDepartmentsInDb();
-  const dataset = curriculaDatasetRaw as SeuCurriculaDataset;
-
-  const uniqueCourses = new Map<
-    string,
-    { code: string; title: string; credits: number; deptCode: string }
-  >();
-
-  for (const prog of dataset.programs) {
-    const deptCode = prog.code.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
-    const catalog = getProgramCatalogCourses(prog);
-    for (const c of catalog) {
-      const code = c.code.replace(/\s+/g, "").toUpperCase();
-      if (!code || /X{2,}|\*{2,}/i.test(code)) continue;
-      if (!uniqueCourses.has(code)) {
-        uniqueCourses.set(code, {
-          code,
-          title: c.title.trim(),
-          credits: Number(c.credits) || 3,
-          deptCode,
-        });
-      }
-    }
-  }
-
-  // Batch upserts in chunks of 40 for fast Neon/Postgres execution
-  const entries = [...uniqueCourses.values()];
-  const CHUNK_SIZE = 40;
   for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
     const chunk = entries.slice(i, i + CHUNK_SIZE);
     await Promise.all(
-      chunk.map((item) => {
-        const departmentId = deptIdMap.get(item.deptCode) ?? null;
-        return prisma.course.upsert({
-          where: { code: item.code },
-          update: {
-            title: item.title,
-            credits: item.credits,
-            ...(departmentId ? { departmentId } : {}),
-          },
-          create: {
-            code: item.code,
-            title: item.title,
-            credits: item.credits,
-            departmentId,
-          },
-        });
+      chunk.map(async (entry) => {
+        try {
+          const nk = normalizeFacultyNameKey(entry.name);
+          const matched =
+            (entry.email ? byEmail.get(entry.email) : undefined) ||
+            (nk.length >= 3 ? byName.get(nk) : undefined);
+
+          if (matched) {
+            const existingDeptCodes = new Set(matched.departments.map((d) => d.code));
+            const missingDeptIds = [...entry.deptCodes]
+              .filter((code) => !existingDeptCodes.has(code))
+              .map((code) => deptIdMap.get(code))
+              .filter((id): id is string => Boolean(id))
+              .map((id) => ({ id }));
+
+            const nextDesignation = entry.designation ?? matched.designation;
+            const nextInitials = entry.initials ?? matched.initials;
+            const nextRoom = entry.room ?? matched.room;
+            const canSetEmail =
+              Boolean(entry.email) &&
+              !matched.email &&
+              !byEmail.has(entry.email!);
+
+            const needsUpdate =
+              matched.name !== entry.name ||
+              matched.designation !== nextDesignation ||
+              matched.initials !== nextInitials ||
+              matched.room !== nextRoom ||
+              canSetEmail ||
+              missingDeptIds.length > 0;
+
+            if (!needsUpdate) {
+              facultyUnchanged++;
+              return;
+            }
+
+            await prisma.faculty.update({
+              where: { id: matched.id },
+              data: {
+                name: entry.name,
+                designation: nextDesignation,
+                initials: nextInitials,
+                room: nextRoom,
+                ...(canSetEmail ? { email: entry.email } : {}),
+                ...(missingDeptIds.length > 0 ? { departments: { connect: missingDeptIds } } : {}),
+              },
+            });
+            if (canSetEmail && entry.email) byEmail.set(entry.email, matched);
+            facultyUpdated++;
+          } else {
+            const deptConnect = [...entry.deptCodes]
+              .map((code) => deptIdMap.get(code))
+              .filter((id): id is string => Boolean(id))
+              .map((id) => ({ id }));
+
+            const safeEmail = entry.email && !byEmail.has(entry.email) ? entry.email : null;
+            const created = await prisma.faculty.create({
+              data: {
+                name: entry.name,
+                designation: entry.designation,
+                email: safeEmail,
+                initials: entry.initials,
+                room: entry.room,
+                departments: deptConnect.length > 0 ? { connect: deptConnect } : undefined,
+              },
+              select: {
+                id: true,
+                name: true,
+                designation: true,
+                email: true,
+                initials: true,
+                room: true,
+                departments: { select: { code: true } },
+              },
+            });
+            if (safeEmail) byEmail.set(safeEmail, created);
+            if (nk.length >= 3) byName.set(nk, created);
+            facultyAdded++;
+          }
+        } catch (err) {
+          warnings.push(
+            `Faculty "${entry.name}": ${err instanceof Error ? err.message.slice(0, 80) : "upsert failed"}`
+          );
+        }
       })
     );
   }
 
-  return entries.length;
+  return {
+    facultyFetched,
+    facultyAdded,
+    facultyUpdated,
+    facultyUnchanged,
+    departmentCounts,
+    warnings,
+  };
+}
+
+/**
+ * Syncs all official SEU curriculum courses (1,000+ unique courses across all 20 programs,
+ * properly mapping all 7 graduate programs to their parent SEU department and preserving 0-credit courses).
+ */
+async function syncCurriculumCoursesToDb(deptIdMap: Map<string, string>): Promise<number> {
+  const dataset = curriculaDatasetRaw as SeuCurriculaDataset;
+
+  const uniqueCourses = new Map<
+    string,
+    { code: string; title: string; credits: number; departmentId: string | null }
+  >();
+
+  for (const prog of dataset.programs) {
+    const deptCode = resolveProgramDepartmentCode(prog.code);
+    const departmentId = deptIdMap.get(deptCode) ?? null;
+    const catalog = getProgramCatalogCourses(prog);
+
+    for (const c of catalog) {
+      if (isPlaceholderCourse(c.code, c.title)) continue;
+      const code = normalizeCourseCodeKey(c.code);
+      if (!code || uniqueCourses.has(code)) continue;
+      const parsedCredits = Number(c.credits);
+      uniqueCourses.set(code, {
+        code,
+        title: c.title.trim(),
+        credits: Number.isFinite(parsedCredits) && parsedCredits >= 0 ? parsedCredits : 3,
+        departmentId,
+      });
+    }
+  }
+
+  const existingCourses = await prisma.course.findMany({
+    select: { code: true, title: true, credits: true, departmentId: true },
+    take: 3000,
+  });
+  const existingByCode = new Map(existingCourses.map((c) => [c.code, c]));
+
+  const toCreate: Array<{ code: string; title: string; credits: number; departmentId: string | null }> = [];
+  const toUpdate: Array<{ code: string; title: string; credits: number; departmentId: string | null }> = [];
+
+  for (const item of uniqueCourses.values()) {
+    const prev = existingByCode.get(item.code);
+    if (!prev) {
+      toCreate.push(item);
+    } else if (
+      prev.title !== item.title ||
+      prev.credits !== item.credits ||
+      (item.departmentId && prev.departmentId !== item.departmentId)
+    ) {
+      toUpdate.push(item);
+    }
+  }
+
+  if (toCreate.length > 0) {
+    await prisma.course.createMany({
+      data: toCreate,
+      skipDuplicates: true,
+    });
+  }
+
+  // Gentle chunk size (10) prevents exhausting Neon/Prisma connection pools
+  const CHUNK_SIZE = 10;
+  for (let i = 0; i < toUpdate.length; i += CHUNK_SIZE) {
+    const chunk = toUpdate.slice(i, i + CHUNK_SIZE);
+    await Promise.all(
+      chunk.map((item) =>
+        prisma.course.update({
+          where: { code: item.code },
+          data: {
+            title: item.title,
+            credits: item.credits,
+            ...(item.departmentId ? { departmentId: item.departmentId } : {}),
+          },
+        })
+      )
+    );
+  }
+
+  return uniqueCourses.size;
 }
 
 export async function runFullSeuDirectorySync(): Promise<DirectorySyncResult> {
-  const [facResult, coursesUpserted] = await Promise.all([
-    syncOfficialSeuFacultyToDb(),
-    syncCurriculumCoursesToDb(),
-  ]);
+  // Run sequentially to avoid duplicate concurrent Department upserts & Neon pool pressure
+  const deptIdMap = await ensureDepartmentsInDb();
+  const facResult = await syncOfficialSeuFacultyToDb(deptIdMap);
+  const coursesUpserted = await syncCurriculumCoursesToDb(deptIdMap);
 
-  // Bust Next.js caches across faculty, courses, notices, calendar, and tuition
+  // Expire immediately ({ expire: 0 }) rather than stale-while-revalidate ("max")
   for (const tag of [
     CACHE_TAGS.faculty,
     CACHE_TAGS.courses,
@@ -323,11 +429,12 @@ export async function runFullSeuDirectorySync(): Promise<DirectorySyncResult> {
     CACHE_TAGS.seuNotices,
     CACHE_TAGS.seuCalendar,
     CACHE_TAGS.seuTuition,
+    CACHE_TAGS.courseFaculty,
   ]) {
     try {
-      revalidateTag(tag, "max");
+      revalidateTag(tag, { expire: 0 });
     } catch {
-      // Ignore outside request context (e.g. CLI scripts)
+      // Ignore outside Next.js request context (e.g. CLI scripts)
     }
   }
 

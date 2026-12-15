@@ -221,7 +221,17 @@ export function CoverPageClient({
     setData((prev) => ({
       ...prev,
       facultyName: value,
-      facultyInitial: matched?.initials || prev.facultyInitial,
+      facultyInitial: matched ? matched.initials : "",
+    }));
+  };
+
+  const handleProgramChange = (programId: string) => {
+    const prog = SEU_PROGRAMS.find((p) => p.id === programId);
+    const dept = prog ? SEU_DEPARTMENTS.find((d) => d.code === prog.departmentCode) : undefined;
+    setData((p) => ({
+      ...p,
+      program: programId,
+      ...(dept ? { department: dept.name } : {}),
     }));
   };
 
@@ -442,7 +452,7 @@ export function CoverPageClient({
               <span className="text-xs text-text-muted">Program</span>
               <select
                 value={data.program}
-                onChange={(e) => setData((p) => ({ ...p, program: e.target.value }))}
+                onChange={(e) => handleProgramChange(e.target.value)}
                 className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
               >
                 {SEU_PROGRAMS.map((pr) => (
@@ -582,7 +592,7 @@ export function CoverPageClient({
         {/* Live 1:1 A4 Preview */}
         <div className="lg:col-span-7 min-w-0 print:block flex justify-center">
           <div
-            className={`a4-print-sheet a4-single-page w-full max-w-[680px] sm:aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 flex flex-col justify-between p-4 sm:p-11 md:p-14 overflow-hidden ${
+            className={`a4-print-sheet a4-single-page w-full max-w-[680px] sm:min-h-[820px] sm:aspect-[210/297] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 flex flex-col justify-between p-4 sm:p-11 md:p-14 overflow-x-hidden break-words ${
               template === "classic" || template === "minimal" ? "font-serif" : "font-sans"
             }`}
           >

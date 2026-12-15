@@ -1,7 +1,9 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   Library,
   Search,
@@ -34,7 +36,11 @@ import type {
   ViewerAccessLevel,
 } from "@/lib/course-faculty";
 import { getPaidCourseFacultyRatingsMap } from "@/app/tools/curriculum/actions";
-import { CourseFacultyReviewsModal } from "./_components/CourseFacultyReviewsModal";
+
+const CourseFacultyReviewsModal = dynamic(
+  () => import("./_components/CourseFacultyReviewsModal").then((m) => m.CourseFacultyReviewsModal),
+  { ssr: false }
+);
 
 type FilterKind = "all" | "core" | "elective" | "lab";
 const PAGE_SIZE = 48;
@@ -42,12 +48,17 @@ const PAGE_SIZE = 48;
 export function CourseCatalogClient({
   programs,
   courseFacultyMap = {},
-  viewerAccess = "guest",
 }: {
   programs: SeuProgramCurriculum[];
   courseFacultyMap?: Record<string, PublicCourseFacultyEntry[]>;
-  viewerAccess?: ViewerAccessLevel;
 }) {
+  const { data: session, status: sessionStatus } = useSession();
+  const viewerAccess: ViewerAccessLevel = useMemo(() => {
+    if (sessionStatus !== "authenticated" || !session?.user) return "guest";
+    const user = session.user as { role?: string; hasActiveMembership?: boolean };
+    if (user.role === "DRIVER") return "guest";
+    return user.role === "ADMIN" || user.hasActiveMembership ? "active" : "unpaid";
+  }, [session, sessionStatus]);
   const [selectedProgramId, setSelectedProgramId] = useState<string>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -62,6 +73,7 @@ export function CourseCatalogClient({
   const [reviewModalState, setReviewModalState] = useState<{
     course: FlattenedCatalogCourse;
     initialFacultyId?: string | null;
+    initialShowAdd?: boolean;
   } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -136,9 +148,19 @@ export function CourseCatalogClient({
     } catch {
       // Ignore URL parse errors
     }
+  }, [programs]);
+
+  const modalOpen = Boolean(reviewModalState);
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+      if (
+        e.key === "/" &&
+        !modalOpen &&
+        tag !== "INPUT" &&
+        tag !== "TEXTAREA" &&
+        tag !== "SELECT"
+      ) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === "Escape" && document.activeElement === searchRef.current) {
@@ -147,7 +169,7 @@ export function CourseCatalogClient({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [programs]);
+  }, [modalOpen]);
 
   const selectedProgram = useMemo(
     () => programs.find((p) => p.id === selectedProgramId) ?? null,
@@ -233,7 +255,7 @@ export function CourseCatalogClient({
           <p className="text-sm text-text-secondary mt-1 max-w-2xl">
             {selectedProgram
               ? `${selectedProgram.name} (${selectedProgram.effectiveFrom}) — ${selectedProgram.total_credits} credits across ${selectedProgram.total_semesters} semesters.`
-              : `Search ${coursesByProgram.all.length.toLocaleString()}+ courses across all 12 Southeast University undergraduate departments and graduate programs with credits, prerequisites, and major tracks.`}
+              : `Search ${coursesByProgram.all.length.toLocaleString("en-US")}+ courses across all 12 Southeast University undergraduate departments and graduate programs with credits, prerequisites, faculty tags, and major tracks.`}
           </p>
         </div>
 
@@ -270,14 +292,14 @@ export function CourseCatalogClient({
             <option value="all">
               All SEU Programs ({coursesByProgram.all.length} courses)
             </option>
-            <optgroup label="Undergraduate Programs (13)">
+            <optgroup label={`Undergraduate Programs (${undergradPrograms.length})`}>
               {undergradPrograms.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} — {p.name} ({p.total_credits} Cr)
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Graduate Programs (7)">
+            <optgroup label={`Graduate Programs (${gradPrograms.length})`}>
               {gradPrograms.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} — {p.name} ({p.total_credits} Cr)
@@ -358,7 +380,7 @@ export function CourseCatalogClient({
               setQuery(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
-            placeholder="Search by course code (EEE1101, ACT1203, BPH1101), title, prerequisite, or track... (press /)"
+            placeholder="Search by course code (EEE1101, ACT1203, BPH1101), title, prerequisite, track, or faculty... (press /)"
             className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-bg-dark/60 border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
           {query && (
@@ -424,11 +446,11 @@ export function CourseCatalogClient({
       ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {visibleList.map((course, idx) => {
-              const cardKey = `${course.programId}-${normalizeCourseCode(course.code)}-${idx}`;
+            {visibleList.map((course) => {
+              const normCode = normalizeCourseCode(course.code);
+              const cardKey = `${course.programId}-${normCode}-${course.semester ?? course.trackName ?? "core"}`;
               const isOpen = openKeys.has(cardKey);
               const topics = course.topics || [];
-              const normCode = normalizeCourseCode(course.code);
               const taughtBy = localFacultyMap[normCode] || [];
               const prereqCodes = extractPrereqCodes(course.prerequisite);
               const isPractical = /practical|lab|sessional|studio/i.test(
@@ -556,6 +578,15 @@ export function CourseCatalogClient({
                               </button>
                             );
                           })}
+                          {taughtBy.length > 4 && (
+                            <button
+                              type="button"
+                              onClick={() => setReviewModalState({ course, initialFacultyId: null })}
+                              className="px-2 py-0.5 rounded-full bg-bg-dark/60 border border-border text-[10px] font-mono text-text-muted hover:border-accent hover:text-accent transition-colors"
+                            >
+                              +{taughtBy.length - 4} more
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setReviewModalState({ course, initialFacultyId: null })}
@@ -580,7 +611,11 @@ export function CourseCatalogClient({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setReviewModalState({ course, initialFacultyId: null })
+                                  setReviewModalState({
+                                    course,
+                                    initialFacultyId: null,
+                                    initialShowAdd: true,
+                                  })
                                 }
                                 className="text-accent hover:underline font-medium"
                               >
@@ -706,6 +741,7 @@ export function CourseCatalogClient({
             localFacultyMap[normalizeCourseCode(reviewModalState.course.code)] || []
           }
           initialFacultyId={reviewModalState.initialFacultyId}
+          initialShowAdd={reviewModalState.initialShowAdd}
           viewerAccess={viewerAccess}
           onReviewSubmitted={refreshPaidRatings}
           onFacultyAdded={(fac) =>

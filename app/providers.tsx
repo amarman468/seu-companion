@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { SessionProvider } from "next-auth/react";
 import { MotionConfig } from "framer-motion";
@@ -18,9 +19,23 @@ const LazyFloatingAIWidget = dynamic(
   { ssr: false }
 );
 
+function isFloatingAiHiddenRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname.startsWith("/activate") ||
+    pathname.startsWith("/dashboard/ai") ||
+    pathname.startsWith("/dashboard/admin") ||
+    pathname.startsWith("/dashboard/bus/driver")
+  );
+}
+
 function DeferredGlobalWidgets() {
+  const pathname = usePathname();
   const [paletteMounted, setPaletteMounted] = useState(false);
   const [aiReady, setAiReady] = useState(false);
+  const hideAiWidget = isFloatingAiHiddenRoute(pathname);
 
   // Only download & mount the 30-icon CommandPalette chunk on first Ctrl+K / Search click
   useEffect(() => {
@@ -42,8 +57,9 @@ function DeferredGlobalWidgets() {
   }, [paletteMounted]);
 
   // Defer FloatingAIWidget hydration until the browser is idle so initial paint stays fast
+  // and skip loading the markdown/AI widget chunk entirely on hidden routes
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || hideAiWidget || aiReady) return;
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
@@ -54,12 +70,12 @@ function DeferredGlobalWidgets() {
     }
     const timer = window.setTimeout(() => setAiReady(true), 250);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [hideAiWidget, aiReady]);
 
   return (
     <>
       {paletteMounted && <LazyCommandPalette initialOpen />}
-      {aiReady && <LazyFloatingAIWidget />}
+      {aiReady && !hideAiWidget && <LazyFloatingAIWidget />}
     </>
   );
 }

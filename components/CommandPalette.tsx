@@ -8,6 +8,7 @@ import {
   COMMAND_PALETTE_OPEN_EVENT,
   openCommandPalette,
 } from "@/lib/command-palette-trigger";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 export { openCommandPalette };
 import {
   Search,
@@ -92,7 +93,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "tool-coverpage",
     label: "Assignment Cover Page Generator",
-    description: "4 SEU cover page styles with 318 faculty autofill & direct PDF export",
+    description: "4 SEU cover page styles with live SEU faculty autofill & direct PDF export",
     href: "/tools/cover-page",
     category: "Academic Tools",
     keywords: ["cover", "page", "assignment", "lab", "report", "pdf"],
@@ -118,20 +119,56 @@ const COMMAND_ITEMS: CommandItem[] = [
   },
   {
     id: "tool-catalog",
-    label: "Course Catalog",
-    description: "Browse 80+ SEU CSE core & elective courses with syllabus topics",
+    label: "All-Department Course Catalog",
+    description: "Browse 1,000+ courses across all 20 SEU programs with syllabus topics & faculty",
     href: "/tools/course-catalog",
     category: "Academic Tools",
-    keywords: ["course", "catalog", "syllabus", "topics", "prerequisites", "electives"],
+    keywords: [
+      "course",
+      "catalog",
+      "syllabus",
+      "topics",
+      "prerequisites",
+      "electives",
+      "cse",
+      "swe",
+      "eee",
+      "bba",
+      "mba",
+      "pharmacy",
+      "law",
+      "textile",
+      "architecture",
+      "english",
+      "economics",
+      "bangla",
+      "faculty",
+    ],
     icon: Library,
   },
   {
     id: "tool-curriculum",
-    label: "CSE Semester-Wise Curriculum",
-    description: "12-semester roadmap with prerequisites & progress tracking",
+    label: "All-Department Semester Curriculum",
+    description: "Semester-wise roadmap across all 20 SEU programs with progress & faculty tagging",
     href: "/tools/curriculum",
     category: "Academic Tools",
-    keywords: ["curriculum", "roadmap", "semester", "cse", "credits", "150"],
+    keywords: [
+      "curriculum",
+      "roadmap",
+      "semester",
+      "cse",
+      "swe",
+      "eee",
+      "bba",
+      "mba",
+      "pharmacy",
+      "law",
+      "textile",
+      "architecture",
+      "credits",
+      "degree",
+      "faculty",
+    ],
     icon: GraduationCap,
   },
   // Campus & Community
@@ -184,10 +221,10 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "page-about",
     label: "About SEU Companion",
-    description: "Mission, 100% free pledge, privacy & campus credits",
+    description: "Mission, 11 free public tools, Student Pass & campus credits",
     href: "/about",
     category: "Campus & Community",
-    keywords: ["about", "mission", "privacy", "terms", "free"],
+    keywords: ["about", "mission", "privacy", "terms", "pass"],
     icon: Info,
   },
   {
@@ -256,7 +293,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "dash-faculty",
     label: "Faculty Directory & Reviews",
-    description: "Browse 318 SEU faculty profiles & anonymous ratings",
+    description: "Browse live SEU faculty profiles, rooms & anonymous student ratings",
     href: "/dashboard/faculty",
     category: "Campus & Community",
     keywords: ["faculty", "teacher", "review", "rating", "directory"],
@@ -323,8 +360,6 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((prev) => !prev);
-      } else if (e.key === "Escape") {
-        setOpen(false);
       }
     };
     const onCustomOpen = () => setOpen(true);
@@ -339,15 +374,24 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    // Capture phase ensures Escape closes the palette first without dismissing an underlying modal
+    window.addEventListener("keydown", onEscape, { capture: true });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuery("");
     setActiveIndex(0);
     const t = window.setTimeout(() => inputRef.current?.focus(), 10);
     return () => {
       window.clearTimeout(t);
-      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onEscape, { capture: true });
+      releaseLock();
     };
   }, [open]);
 

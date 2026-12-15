@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Target, Plus, Trash2, Edit3, CheckCircle2, AlertTriangle, X } from "lucide-react";
 import { toast } from "sonner";
 import { GRADING_SCALE } from "@/lib/constants";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   CourseMarksComponents,
   DEFAULT_MARKS_COMPONENTS,
@@ -138,8 +139,7 @@ export function MarksTrackerClient() {
 
   useEffect(() => {
     if (!modalOpen && !confirmDeleteCourse) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setModalOpen(false);
@@ -148,7 +148,7 @@ export function MarksTrackerClient() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [modalOpen, confirmDeleteCourse]);
@@ -267,7 +267,7 @@ export function MarksTrackerClient() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition-colors"
           >
             <Plus className="w-4 h-4" /> Add Your First Course
           </button>
@@ -527,7 +527,7 @@ export function MarksTrackerClient() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-accent text-slate-950 text-xs font-semibold"
+                  className="px-5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition-colors"
                 >
                   Save Course
                 </button>

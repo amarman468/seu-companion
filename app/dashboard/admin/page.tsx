@@ -147,6 +147,7 @@ export default function AdminDashboardPage() {
   const [isCreatingCode, setIsCreatingCode] = useState(false);
   const [isSyncingSeu, setIsSyncingSeu] = useState(false);
   const [seuSyncSummary, setSeuSyncSummary] = useState<string>("");
+  const [seuSyncWarnings, setSeuSyncWarnings] = useState<string[]>([]);
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   const [stats, setStats] = useState({
@@ -555,13 +556,8 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    const matchSearch =
-      u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.studentId.toLowerCase().includes(userSearch.toLowerCase());
-    const matchDept = selectedDept === "ALL" || u.department === selectedDept;
-    return matchSearch && matchDept;
-  });
+  // Server-side search already filters by name, studentId, email, and department
+  const filteredUsers = users;
 
   const refreshPayments = async () => {
     try {
@@ -594,9 +590,16 @@ export default function AdminDashboardPage() {
       const res = await reviewMembershipPayment(paymentId, decision, adminNote);
       if (res.success) {
         await refreshPayments();
-        const refreshedUsers = await getAdminUsers({ pageSize: 200 });
+        const refreshedUsers = await getAdminUsers({
+          pageSize: 200,
+          search: userSearch.trim() || undefined,
+          departmentCode: selectedDept !== "ALL" ? selectedDept : undefined,
+        });
         if (refreshedUsers.success && refreshedUsers.data) {
           setUsers(refreshedUsers.data as StudentUser[]);
+          if (typeof refreshedUsers.totalMatched === "number") {
+            setTotalMatchedUsers(refreshedUsers.totalMatched);
+          }
         }
       } else {
         setActionError(res.error || "Failed to review payment");
@@ -617,6 +620,14 @@ export default function AdminDashboardPage() {
     action: "GRANT_SEMESTER" | "GRANT_LIFETIME" | "REVOKE"
   ) => {
     if (busyUserIds.has(userId)) return;
+    const targetUser = users.find((u) => u.id === userId);
+    if (
+      action === "REVOKE" &&
+      typeof window !== "undefined" &&
+      !window.confirm(`Revoke Student Pass for ${targetUser?.name || "this student"}?`)
+    ) {
+      return;
+    }
     setActionError("");
     setBusyUserIds((prev) => new Set(prev).add(userId));
     try {
@@ -696,10 +707,13 @@ export default function AdminDashboardPage() {
     if (isSyncingSeu) return;
     setActionError("");
     setSeuSyncSummary("");
+    setSeuSyncWarnings([]);
     setIsSyncingSeu(true);
     try {
       const res = await syncOfficialSeuDirectory();
       if (res.success && res.data) {
+        const warnings = res.data.warnings || [];
+        setSeuSyncWarnings(warnings);
         setSeuSyncSummary(
           `Synced ${res.data.facultyFetched} live faculty (${res.data.facultyAdded} added, ${res.data.facultyUpdated} updated) and ${res.data.coursesUpserted} curriculum courses, plus refreshed notices, calendar & tuition caches.`
         );
@@ -764,11 +778,12 @@ export default function AdminDashboardPage() {
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() =>
+            onClick={() => {
+              setActionError("");
               setActiveTab(
                 tab.id as "overview" | "payments" | "moderation" | "users" | "announcements" | "bus"
-              )
-            }
+              );
+            }}
             className={`flex-shrink-0 flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${
               activeTab === tab.id
                 ? "bg-primary text-accent border border-primary-light shadow-lg shadow-primary/20"
@@ -833,9 +848,22 @@ export default function AdminDashboardPage() {
                     all 1,200+ curriculum courses, notices, calendar, and tuition caches.
                   </p>
                   {seuSyncSummary && (
-                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 pt-0.5">
-                      ✓ {seuSyncSummary}
+                    <p
+                      className={`text-xs font-medium pt-0.5 ${
+                        seuSyncWarnings.length > 0
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }`}
+                    >
+                      {seuSyncWarnings.length > 0 ? "⚠" : "✓"} {seuSyncSummary}
                     </p>
+                  )}
+                  {seuSyncWarnings.length > 0 && (
+                    <ul className="text-[11px] text-amber-700 dark:text-amber-300 list-disc pl-4 space-y-0.5 pt-0.5">
+                      {seuSyncWarnings.slice(0, 5).map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
                   )}
                 </div>
                 <button
@@ -1104,7 +1132,7 @@ export default function AdminDashboardPage() {
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
               <input
                 type="text"
-                placeholder="Search student by Name or Student ID..."
+                placeholder="Search by Name, Student ID, or Email..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
@@ -1285,19 +1313,31 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         {user.role === "STUDENT" && (
-                          <button
-                            type="button"
-                            disabled={busyUserIds.has(user.id)}
-                            onClick={() =>
-                              handleSetMembership(
-                                user.id,
-                                user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
-                              )
-                            }
-                            className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
-                          >
-                            {user.hasActiveMembership ? "Revoke Pass" : "Grant Pass"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyUserIds.has(user.id)}
+                              onClick={() =>
+                                handleSetMembership(
+                                  user.id,
+                                  user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
+                                )
+                              }
+                              className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                            >
+                              {user.hasActiveMembership ? "Revoke Pass" : "Grant Semester"}
+                            </button>
+                            {(!user.hasActiveMembership || user.membershipExpiresAt) && (
+                              <button
+                                type="button"
+                                disabled={busyUserIds.has(user.id)}
+                                onClick={() => handleSetMembership(user.id, "GRANT_LIFETIME")}
+                                className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                              >
+                                Grant Lifetime
+                              </button>
+                            )}
+                          </>
                         )}
                         {!isProtected && (
                           <button
@@ -1414,19 +1454,31 @@ export default function AdminDashboardPage() {
                         <td className="p-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
                             {user.role === "STUDENT" && (
-                              <button
-                                type="button"
-                                disabled={busyUserIds.has(user.id)}
-                                onClick={() =>
-                                  handleSetMembership(
-                                    user.id,
-                                    user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
-                                  )
-                                }
-                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40"
-                              >
-                                {user.hasActiveMembership ? "Revoke Pass" : "Grant Pass"}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyUserIds.has(user.id)}
+                                  onClick={() =>
+                                    handleSetMembership(
+                                      user.id,
+                                      user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40"
+                                >
+                                  {user.hasActiveMembership ? "Revoke Pass" : "Grant Semester"}
+                                </button>
+                                {(!user.hasActiveMembership || user.membershipExpiresAt) && (
+                                  <button
+                                    type="button"
+                                    disabled={busyUserIds.has(user.id)}
+                                    onClick={() => handleSetMembership(user.id, "GRANT_LIFETIME")}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-all disabled:opacity-40"
+                                  >
+                                    Lifetime
+                                  </button>
+                                )}
+                              </>
                             )}
                             {!isProtected && (
                               <button
@@ -1579,7 +1631,9 @@ export default function AdminDashboardPage() {
                         className={`text-[10px] font-bold px-2 py-0.5 rounded ${
                           ann.type === "URGENT"
                             ? "bg-danger/20 text-danger"
-                            : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                            : ann.type === "EVENT"
+                              ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
+                              : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
                         }`}
                       >
                         {ann.type}
@@ -1668,7 +1722,7 @@ export default function AdminDashboardPage() {
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-sm text-accent">
+                          <span className="font-mono font-bold text-sm text-accent break-all">
                             {p.trxId}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-bg-card border border-border text-[10px] font-bold uppercase">

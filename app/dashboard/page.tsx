@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
 import { getOfficialSeuNotices } from "@/lib/seu-live-sync";
 import { getDashboardStats } from "./actions";
 import DashboardClient from "./DashboardClient";
@@ -10,18 +11,29 @@ export default async function DashboardPage() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) {
     if (guard.status === 402) redirect("/activate");
-    redirect(guard.status === 403 ? "/login?error=AccountSuspended" : "/login");
+    if (guard.status === 403) {
+      if (guard.error.includes("Driver")) redirect(DRIVER_PORTAL_PATH);
+      redirect("/login?error=AccountSuspended");
+    }
+    redirect("/login?callbackUrl=%2Fdashboard");
   }
+
+  // Budget official notices fetch to 2s so /dashboard TTFB never stalls if seu.edu.bd hangs
+  const noticesWithBudget = Promise.race([
+    getOfficialSeuNotices(),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+  ]);
+
   const [{ data: stats }, noticesPayload] = await Promise.all([
     getDashboardStats(),
-    getOfficialSeuNotices(),
+    noticesWithBudget,
   ]);
 
   return (
     <DashboardClient
       stats={stats || {}}
-      officialNotices={noticesPayload.items.slice(0, 4)}
-      noticesLive={noticesPayload.isLive}
+      officialNotices={noticesPayload?.items.slice(0, 4) ?? []}
+      noticesLive={Boolean(noticesPayload?.isLive)}
     />
   );
 }

@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
-import { getDashboardStats } from "./actions";
+import { getPendingAssignmentCount } from "./actions";
 import { getClasses } from "./routine/actions";
 import {
   evaluateDueClassAlarms,
@@ -154,10 +154,10 @@ export default function DashboardLayout({
 
     registerServiceWorker();
 
-    getDashboardStats()
+    getPendingAssignmentCount()
       .then((res) => {
-        if (!cancelled && res.data) {
-          setPendingTasks(res.data.pendingTasks ?? 0);
+        if (!cancelled) {
+          setPendingTasks(res.count ?? 0);
         }
       })
       .catch(() => {});

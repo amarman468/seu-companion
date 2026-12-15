@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Wallet, AlertCircle, Info, Bus, CheckCircle2, ExternalLink, Award } from "lucide-react";
+import { toast } from "sonner";
 import { calculateSeuTuition } from "@/lib/academic-tools";
 import type { OfficialProgramTuition, OfficialSeuTuitionPayload } from "@/lib/seu-live-sync";
 
@@ -44,7 +45,8 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
   );
 
   const isBiSemesterProgram = selectedProgramId === "phr" || selectedProgramId === "law";
-  const minCreditsForWaiver = isBiSemesterProgram ? 18 : 12;
+  const isGraduateProgram = selectedProgram?.level === "Graduate";
+  const minCreditsForWaiver = isBiSemesterProgram ? 18 : isGraduateProgram ? 6 : 12;
 
   const breakdown = calculateSeuTuition({
     perCreditFee: parseFloat(perCreditFee) || 0,
@@ -52,12 +54,13 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
     labFee: parseFloat(labFee) || 0,
     waiverPercent: parseFloat(waiverPercent) || 0,
     busFee: busEnabled ? parseFloat(busFee) || 0 : 0,
+    minCreditsForWaiver,
   });
 
   const clampedWaiver = Math.max(0, Math.min(100, parseFloat(waiverPercent) || 0));
   const extraFees = Math.max(0, breakdown.grossTotal - breakdown.baseTuition);
   const creditsNum = parseFloat(totalCredits) || 0;
-  const waiverCreditWarning = clampedWaiver > 0 && creditsNum > 0 && creditsNum < minCreditsForWaiver;
+  const waiverCreditWarning = !breakdown.waiverEligible && creditsNum > 0;
 
   const showSecond = breakdown.installments.second > 0 || breakdown.installments.third > 0;
   const showThird = breakdown.installments.third > 0;
@@ -66,10 +69,20 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
     setSelectedProgramId(prog.id);
     setPerCreditFee(String(prog.perCreditFee));
     setLabFee(String(prog.suggestedSemesterLab));
-    if ((prog.id === "phr" || prog.id === "law") && creditsNum < 18) {
-      setTotalCredits("18");
-    } else if (prog.id !== "phr" && prog.id !== "law" && creditsNum === 18) {
+    if (prog.id === "phr" || prog.id === "law") {
+      if (creditsNum < 18) setTotalCredits("18");
+    } else if (prog.level === "Graduate") {
+      if (creditsNum === 18 || creditsNum === 12) setTotalCredits("9");
+    } else if (creditsNum === 18 || creditsNum === 9) {
       setTotalCredits("12");
+    }
+  };
+
+  const handleLevelSwitch = (lvl: "Undergraduate" | "Graduate") => {
+    setPresetLevel(lvl);
+    const matching = tuitionData.programs.filter((p) => p.level === lvl);
+    if (matching.length > 0 && !matching.some((p) => p.id === selectedProgramId)) {
+      applyProgram(matching[0]);
     }
   };
 
@@ -110,7 +123,7 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
               <button
                 key={lvl}
                 type="button"
-                onClick={() => setPresetLevel(lvl)}
+                onClick={() => handleLevelSwitch(lvl)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
                   presetLevel === lvl
                     ? "bg-amber-400 text-slate-950"
@@ -271,8 +284,10 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
                 <strong>SEU Waiver Policy Reminder:</strong>{" "}
                 {isBiSemesterProgram
                   ? "B.Pharm & LL.B. merit waivers require at least 18 credits per bi-semester."
-                  : "Trimester merit waivers require at least 12 credits per semester."}{" "}
-                The summary on the right shows the estimate assuming the waiver applies.
+                  : isGraduateProgram
+                    ? "Graduate merit waivers generally require at least 6 credits per semester."
+                    : "Trimester merit waivers require at least 12 credits per semester."}{" "}
+                The estimate in the summary assumes the waiver applies.
               </span>
             </div>
           )}
@@ -383,7 +398,12 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
                 <button
                   key={`${slab.group}-${slab.criteria}-${idx}`}
                   type="button"
-                  onClick={() => pctVal && setWaiverPercent(pctVal)}
+                  onClick={() => {
+                    if (pctVal) {
+                      setWaiverPercent(pctVal);
+                      toast.success(`Applied ${pctVal}% waiver (${slab.group})`);
+                    }
+                  }}
                   className="text-left p-3 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/50 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">

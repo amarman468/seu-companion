@@ -1,3 +1,5 @@
+import { isPlaceholderCourse } from "@/lib/course-faculty-utils";
+
 export interface ProgramCourse {
   code: string;
   title: string;
@@ -76,9 +78,9 @@ export function getProgramCatalogCourses(program: SeuProgramCurriculum): Flatten
 
   for (const sem of program.semesters) {
     for (const c of sem.courses) {
-      // Skip generic placeholder slots like "CSE4XXX" or "Elective I" in catalog view when real tracks exist
+      // Skip generic placeholder slots like "CSE4XXX", "Elective I", or "Major Course I" in catalog view when real tracks exist
       const norm = normalizeCourseCode(c.code);
-      if (program.electiveTracks.length > 0 && (/X{2,}|\*{2,}/i.test(norm) || /^ELECTIVE/i.test(c.code))) {
+      if (program.electiveTracks.length > 0 && isPlaceholderCourse(c.code, c.title)) {
         continue;
       }
       const key = `${norm}|${c.title.toLowerCase()}`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   X,
@@ -14,9 +14,14 @@ import {
   BookOpen,
   Award,
   Heart,
+  Search,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { getMembershipPlans } from "@/lib/membership";
+import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import type { FlattenedCatalogCourse } from "@/lib/curriculum-data";
 import type {
   CourseFacultyReviewDetail,
@@ -27,6 +32,8 @@ import type {
 import {
   addCustomVisitingFacultyAction,
   getCourseFacultyReviewsAction,
+  getPublicFacultyOptionsAction,
+  reportCourseFacultyAction,
   submitCourseFacultyReviewAction,
 } from "@/app/tools/curriculum/actions";
 
@@ -67,6 +74,7 @@ export function CourseFacultyReviewsModal({
   course,
   publicEntries,
   initialFacultyId,
+  initialShowAdd = false,
   viewerAccess,
   onReviewSubmitted,
   onFacultyAdded,
@@ -75,11 +83,13 @@ export function CourseFacultyReviewsModal({
   course: FlattenedCatalogCourse;
   publicEntries: PublicCourseFacultyEntry[];
   initialFacultyId?: string | null;
+  initialShowAdd?: boolean;
   viewerAccess: ViewerAccessLevel;
   onReviewSubmitted: () => void;
   onFacultyAdded: (fac: PublicFacultyOption) => void;
   onClose: () => void;
 }) {
+  const semesterPriceBdt = useMemo(() => getMembershipPlans().SEMESTER.priceBdt, []);
   const [loading, setLoading] = useState(viewerAccess === "active");
   const [details, setDetails] = useState<CourseFacultyReviewDetail[]>([]);
   const [activeFacultyId, setActiveFacultyId] = useState<string>(
@@ -95,17 +105,73 @@ export function CourseFacultyReviewsModal({
   const [reviewText, setReviewText] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Add missing/visiting faculty for this course (Active Pass)
-  const cleanDept = course.programCode.replace(/\s*\(.*\)$/, "").trim().toUpperCase();
+  // Add existing or visiting faculty for this course (Active Pass)
+  const cleanDept = resolveProgramDepartmentCode(course.programCode);
   const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
-  const [showAddVisiting, setShowAddVisiting] = useState(false);
+  const [showAddPanel, setShowAddPanel] = useState(initialShowAdd && viewerAccess === "active");
+  const [addMode, setAddMode] = useState<"existing" | "visiting">("existing");
+  const [allFacultyOptions, setAllFacultyOptions] = useState<PublicFacultyOption[]>([]);
+  const [facultyListLoaded, setFacultyListLoaded] = useState(false);
+  const [facultyQuery, setFacultyQuery] = useState("");
+  const [selectedExistingId, setSelectedExistingId] = useState("");
+  const [linkingExisting, setLinkingExisting] = useState(false);
+
   const [vName, setVName] = useState("");
   const [vInitials, setVInitials] = useState("");
   const [vDept, setVDept] = useState(defaultDept);
   const [vDesignation, setVDesignation] = useState("Visiting / Adjunct Faculty");
   const [addingVisiting, setAddingVisiting] = useState(false);
 
-  const reloadDetails = async () => {
+  useEffect(() => {
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!showAddPanel || addMode !== "existing" || facultyListLoaded) return;
+    let cancelled = false;
+    getPublicFacultyOptionsAction()
+      .then((res) => {
+        if (!cancelled && res.ok) setAllFacultyOptions(res.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setFacultyListLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showAddPanel, addMode, facultyListLoaded]);
+
+  const loadingFacultyList = showAddPanel && addMode === "existing" && !facultyListLoaded;
+
+  const filteredExistingFaculty = useMemo(() => {
+    const q = facultyQuery.trim().toLowerCase();
+    const sorted = [...allFacultyOptions].sort((a, b) => {
+      const aMatch = a.departments.includes(cleanDept) ? 1 : 0;
+      const bMatch = b.departments.includes(cleanDept) ? 1 : 0;
+      if (aMatch !== bMatch) return bMatch - aMatch;
+      return a.name.localeCompare(b.name);
+    });
+    const matched = !q
+      ? sorted
+      : sorted.filter(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            (f.initials && f.initials.toLowerCase().includes(q)) ||
+            f.departments.some((d) => d.toLowerCase().includes(q))
+        );
+    return matched.slice(0, 30);
+  }, [allFacultyOptions, cleanDept, facultyQuery]);
+
+  const reloadDetails = async (preferredFacultyId?: string) => {
     if (viewerAccess !== "active") return;
     setLoading(true);
     setLoadError("");
@@ -113,9 +179,11 @@ export function CourseFacultyReviewsModal({
       const res = await getCourseFacultyReviewsAction(course.code);
       if (res.ok) {
         setDetails(res.data);
-        if (res.data.length > 0 && !res.data.some((d) => d.facultyId === activeFacultyId)) {
-          setActiveFacultyId(res.data[0].facultyId);
-        }
+        setActiveFacultyId((cur) => {
+          const target = preferredFacultyId ?? cur;
+          if (target && res.data.some((d) => d.facultyId === target)) return target;
+          return res.data[0]?.facultyId ?? "";
+        });
       } else {
         setLoadError(res.error);
       }
@@ -183,12 +251,42 @@ export function CourseFacultyReviewsModal({
       toast.success(`Review published for ${activeDetail.name}!`);
       setReviewText("");
       setShowReviewForm(false);
-      await reloadDetails();
+      await reloadDetails(activeDetail.facultyId);
       onReviewSubmitted();
     } catch {
       toast.error("Network error while submitting review.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleLinkExistingFaculty = async () => {
+    const fac = allFacultyOptions.find((f) => f.id === selectedExistingId);
+    if (!fac) {
+      toast.error("Select a faculty member first.");
+      return;
+    }
+    setLinkingExisting(true);
+    try {
+      const res = await reportCourseFacultyAction({
+        courseCode: course.code,
+        facultyId: fac.id,
+        programId: course.programId,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Linked ${fac.name} to ${course.code}!`);
+      onFacultyAdded(fac);
+      setSelectedExistingId("");
+      setShowAddPanel(false);
+      await reloadDetails(fac.id);
+      onReviewSubmitted();
+    } catch {
+      toast.error("Network error while linking faculty.");
+    } finally {
+      setLinkingExisting(false);
     }
   };
 
@@ -220,9 +318,8 @@ export function CourseFacultyReviewsModal({
       onFacultyAdded(res.faculty);
       setVName("");
       setVInitials("");
-      setShowAddVisiting(false);
-      setActiveFacultyId(res.faculty.id);
-      await reloadDetails();
+      setShowAddPanel(false);
+      await reloadDetails(res.faculty.id);
       onReviewSubmitted();
     } catch {
       toast.error("Network error while adding faculty.");
@@ -241,7 +338,7 @@ export function CourseFacultyReviewsModal({
         aria-modal="true"
         aria-label={`Faculty reviews for ${course.code}`}
         onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+        className="modal-surface w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
@@ -312,11 +409,15 @@ export function CourseFacultyReviewsModal({
                 <p className="text-xs text-text-secondary max-w-md mx-auto leading-relaxed">
                   See exact Teaching, Grading Fairness, and Helpfulness scores + honest student
                   reviews for every teacher who takes this course before advising — included with
-                  the SEU Student Pass (৳99/semester).
+                  the SEU Student Pass (৳{semesterPriceBdt}/semester).
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <Link
-                    href={viewerAccess === "unpaid" ? "/activate" : "/register"}
+                    href={
+                      viewerAccess === "unpaid"
+                        ? "/activate?callbackUrl=%2Ftools%2Fcourse-catalog"
+                        : "/register?callbackUrl=%2Ftools%2Fcourse-catalog"
+                    }
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95"
                   >
                     <Crown className="w-3.5 h-3.5" />
@@ -326,7 +427,7 @@ export function CourseFacultyReviewsModal({
                   </Link>
                   {viewerAccess === "guest" && (
                     <Link
-                      href="/login"
+                      href="/login?callbackUrl=%2Ftools%2Fcourse-catalog"
                       className="px-4 py-2.5 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent"
                     >
                       Already have a pass? Log In
@@ -384,71 +485,177 @@ export function CourseFacultyReviewsModal({
 
                 <button
                   type="button"
-                  onClick={() => setShowAddVisiting((v) => !v)}
+                  onClick={() => setShowAddPanel((v) => !v)}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  {showAddVisiting ? "Cancel" : "+ Add Visiting Faculty"}
+                  {showAddPanel ? "Cancel" : "+ Add / Link Faculty"}
                 </button>
               </div>
 
-              {/* Add Visiting Faculty Inline Form */}
-              {showAddVisiting && (
-                <form
-                  onSubmit={handleAddVisiting}
-                  className="p-3.5 rounded-xl bg-accent/5 border border-accent/30 space-y-2.5"
-                >
-                  <p className="text-xs font-semibold text-text-primary">
-                    Add a Visiting / Missing Faculty Who Teaches {course.code}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={vName}
-                      onChange={(e) => setVName(e.target.value)}
-                      placeholder="Faculty Full Name *"
-                      required
-                      className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
-                    />
-                    <input
-                      type="text"
-                      value={vInitials}
-                      onChange={(e) => setVInitials(e.target.value.toUpperCase().slice(0, 8))}
-                      placeholder="Initials (optional)"
-                      className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
-                    />
-                    <select
-                      value={vDept}
-                      onChange={(e) => setVDept(e.target.value)}
-                      className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
-                    >
-                      {SEU_DEPARTMENTS.map((d) => (
-                        <option key={d.code} value={d.code}>
-                          {d.code} — {d.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={vDesignation}
-                      onChange={(e) => setVDesignation(e.target.value)}
-                      placeholder="Designation (e.g. Visiting Lecturer)"
-                      className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
-                    />
+              {/* Add Existing or Visiting Faculty Inline Panel */}
+              {showAddPanel && (
+                <div className="p-3.5 rounded-xl bg-accent/5 border border-accent/30 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-text-primary">
+                      Add a Faculty Member Who Teaches {course.code}
+                    </p>
+                    <div className="inline-flex rounded-lg bg-bg-dark/60 border border-border p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setAddMode("existing")}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                          addMode === "existing"
+                            ? "bg-amber-400 text-slate-950"
+                            : "text-text-secondary hover:text-text-primary"
+                        }`}
+                      >
+                        Existing SEU Faculty
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAddMode("visiting")}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                          addMode === "visiting"
+                            ? "bg-amber-400 text-slate-950"
+                            : "text-text-secondary hover:text-text-primary"
+                        }`}
+                      >
+                        Visiting / New
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="submit"
-                    disabled={addingVisiting}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
-                  >
-                    {addingVisiting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <UserPlus className="w-3.5 h-3.5" />
-                    )}
-                    {addingVisiting ? "Adding..." : `Add & Link to ${course.code}`}
-                  </button>
-                </form>
+
+                  {addMode === "existing" ? (
+                    <div className="space-y-2.5">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={facultyQuery}
+                          onChange={(e) => setFacultyQuery(e.target.value)}
+                          placeholder={`Search ${cleanDept} or any SEU faculty by name / initials...`}
+                          className="w-full rounded-lg bg-bg-dark/70 border border-border pl-8 pr-8 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                        />
+                        {facultyQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setFacultyQuery("")}
+                            aria-label="Clear faculty search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-text-primary"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-40 overflow-y-auto rounded-lg border border-border bg-bg-dark/40 divide-y divide-border/50">
+                        {loadingFacultyList ? (
+                          <div className="p-3 text-center text-xs text-text-muted flex items-center justify-center gap-1.5">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                            Loading SEU faculty directory...
+                          </div>
+                        ) : filteredExistingFaculty.length === 0 ? (
+                          <div className="p-3 text-center text-xs text-text-muted">
+                            No faculty matched. Switch to &ldquo;Visiting / New&rdquo; to add them.
+                          </div>
+                        ) : (
+                          filteredExistingFaculty.map((f) => {
+                            const isSel = selectedExistingId === f.id;
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setSelectedExistingId(f.id)}
+                                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+                                  isSel ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-text-primary truncate">
+                                    {f.name}
+                                    {f.initials && (
+                                      <span className="ml-1 font-mono text-[11px] text-accent">
+                                        ({f.initials})
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-text-muted truncate">
+                                    {f.designation}
+                                    {f.departments.length > 0 ? ` · ${f.departments.join(", ")}` : ""}
+                                  </p>
+                                </div>
+                                {isSel && <CheckCircle2 className="w-4 h-4 text-accent flex-shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!selectedExistingId || linkingExisting}
+                        onClick={handleLinkExistingFaculty}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                      >
+                        {linkingExisting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <UserPlus className="w-3.5 h-3.5" />
+                        )}
+                        {linkingExisting ? "Linking..." : `Link Selected Faculty to ${course.code}`}
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleAddVisiting} className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={vName}
+                          onChange={(e) => setVName(e.target.value)}
+                          placeholder="Faculty Full Name *"
+                          required
+                          className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                        />
+                        <input
+                          type="text"
+                          value={vInitials}
+                          onChange={(e) => setVInitials(e.target.value.toUpperCase().slice(0, 8))}
+                          placeholder="Initials (optional)"
+                          className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                        />
+                        <select
+                          value={vDept}
+                          onChange={(e) => setVDept(e.target.value)}
+                          className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                        >
+                          {SEU_DEPARTMENTS.map((d) => (
+                            <option key={d.code} value={d.code}>
+                              {d.code} — {d.name}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={vDesignation}
+                          onChange={(e) => setVDesignation(e.target.value)}
+                          placeholder="Designation (e.g. Visiting Lecturer)"
+                          className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={addingVisiting}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                      >
+                        {addingVisiting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <UserPlus className="w-3.5 h-3.5" />
+                        )}
+                        {addingVisiting ? "Adding..." : `Add & Link to ${course.code}`}
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
 
               {/* Active Faculty Rating Card & Reviews */}
@@ -488,13 +695,15 @@ export function CourseFacultyReviewsModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/60 text-center">
+                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 pt-2 border-t border-border/60 text-center">
                       <div className="p-2 rounded-lg bg-bg-card/60">
                         <p className="text-[10px] text-text-muted inline-flex items-center gap-1">
                           <BookOpen className="w-3 h-3" /> Teaching
                         </p>
                         <p className="text-sm font-bold font-mono text-text-primary">
-                          {activeDetail.avgTeachingQuality.toFixed(1)}
+                          {activeDetail.totalReviews > 0
+                            ? activeDetail.avgTeachingQuality.toFixed(1)
+                            : "—"}
                         </p>
                       </div>
                       <div className="p-2 rounded-lg bg-bg-card/60">
@@ -502,7 +711,9 @@ export function CourseFacultyReviewsModal({
                           <Award className="w-3 h-3" /> Grading
                         </p>
                         <p className="text-sm font-bold font-mono text-text-primary">
-                          {activeDetail.avgGradingFairness.toFixed(1)}
+                          {activeDetail.totalReviews > 0
+                            ? activeDetail.avgGradingFairness.toFixed(1)
+                            : "—"}
                         </p>
                       </div>
                       <div className="p-2 rounded-lg bg-bg-card/60">
@@ -510,12 +721,14 @@ export function CourseFacultyReviewsModal({
                           <Heart className="w-3 h-3" /> Helpfulness
                         </p>
                         <p className="text-sm font-bold font-mono text-text-primary">
-                          {activeDetail.avgHelpfulness.toFixed(1)}
+                          {activeDetail.totalReviews > 0
+                            ? activeDetail.avgHelpfulness.toFixed(1)
+                            : "—"}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <Link
                         href="/dashboard/faculty"
                         className="text-[11px] text-text-muted hover:text-accent underline"
@@ -555,15 +768,27 @@ export function CourseFacultyReviewsModal({
                         value={helpfulness}
                         onChange={setHelpfulness}
                       />
-                      <textarea
-                        value={reviewText}
-                        onChange={(e) => setReviewText(e.target.value)}
-                        rows={3}
-                        required
-                        minLength={20}
-                        placeholder="Share quizzes, grading style, lab difficulty, or tips for juniors (min 20 chars)..."
-                        className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
-                      />
+                      <div className="space-y-1">
+                        <textarea
+                          value={reviewText}
+                          onChange={(e) => setReviewText(e.target.value)}
+                          rows={3}
+                          required
+                          minLength={20}
+                          maxLength={1000}
+                          placeholder="Share quizzes, grading style, lab difficulty, or tips for juniors (min 20 chars)..."
+                          className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
+                        />
+                        <p
+                          className={`text-[10px] text-right font-mono ${
+                            reviewText.trim().length >= 20
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-text-muted"
+                          }`}
+                        >
+                          {reviewText.trim().length} / 20 min chars
+                        </p>
+                      </div>
                       <button
                         type="submit"
                         disabled={submitting}

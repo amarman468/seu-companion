@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import { GraduationCap, Search, Menu, X, LayoutDashboard, Crown } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
 const TOP_LINKS = [
   { href: "/tools", label: "All Tools" },
@@ -16,6 +17,13 @@ const TOP_LINKS = [
   { href: "/tools/seu-hub", label: "SEU Hub" },
   { href: "/tools/cp-leaderboard", label: "CP Rank" },
   { href: "/tools/blood-donors", label: "Blood Bank" },
+];
+
+const MOBILE_DAILY_TOOLS = [
+  { href: "/tools/cgpa", label: "CGPA Calculator" },
+  { href: "/tools/attendance", label: "75% Attendance" },
+  { href: "/tools/tuition", label: "Tuition & Waiver" },
+  { href: "/tools/cover-page", label: "Cover Page PDF" },
 ];
 
 export function PublicNavbar() {
@@ -34,14 +42,13 @@ export function PublicNavbar() {
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [mobileOpen]);
@@ -80,6 +87,7 @@ export function PublicNavbar() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={`px-2 xl:px-3 py-1.5 rounded-lg text-xs xl:text-sm font-medium whitespace-nowrap transition-colors ${
                     active
                       ? "bg-primary/15 text-accent"
@@ -162,24 +170,63 @@ export function PublicNavbar() {
       {/* Mobile Menu Sheet */}
       {mobileOpen && (
         <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
-          {TOP_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setMobileOpen(false)}
-              className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
-                pathname === link.href
-                  ? "bg-primary/15 text-accent"
-                  : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
+          {TOP_LINKS.map((link) => {
+            const active =
+              link.href === "/tools"
+                ? pathname === "/tools"
+                : pathname === link.href || pathname.startsWith(`${link.href}/`);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
+                className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
+                  active
+                    ? "bg-primary/15 text-accent"
+                    : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+                }`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+
+          <div className="pt-2 mt-1 border-t border-border">
+            <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+              Quick Daily Tools
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {MOBILE_DAILY_TOOLS.map((tool) => {
+                const active = pathname === tool.href || pathname.startsWith(`${tool.href}/`);
+                return (
+                  <Link
+                    key={tool.href}
+                    href={tool.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileOpen(false)}
+                    className={`px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                      active
+                        ? "bg-primary/15 text-accent border-primary/30"
+                        : "bg-bg-card/60 border-border text-text-secondary hover:text-text-primary"
+                    }`}
+                  >
+                    {tool.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
           <Link
             href="/about"
+            aria-current={pathname === "/about" ? "page" : undefined}
             onClick={() => setMobileOpen(false)}
-            className="block px-3.5 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
+              pathname === "/about"
+                ? "bg-primary/15 text-accent"
+                : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            }`}
           >
             About SEU Companion
           </Link>

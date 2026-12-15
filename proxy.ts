@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { ACTIVATE_PATH, LOGIN_PATH, resolveRouteRedirect } from "@/lib/role-access";
+import {
+  ACTIVATE_PATH,
+  getSafeCallbackUrl,
+  LOGIN_PATH,
+  resolveRouteRedirect,
+} from "@/lib/role-access";
 
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
@@ -39,6 +44,16 @@ export default auth((req) => {
     ) {
       const requested = `${req.nextUrl.pathname}${req.nextUrl.search}`;
       targetUrl.searchParams.set("callbackUrl", requested);
+    } else if (redirectTo === ACTIVATE_PATH) {
+      if (req.nextUrl.pathname.startsWith("/dashboard")) {
+        const requested = `${req.nextUrl.pathname}${req.nextUrl.search}`;
+        targetUrl.searchParams.set("callbackUrl", requested);
+      } else {
+        const existingCb = getSafeCallbackUrl(req.nextUrl.searchParams.get("callbackUrl"));
+        if (existingCb) {
+          targetUrl.searchParams.set("callbackUrl", existingCb);
+        }
+      }
     }
     return NextResponse.redirect(targetUrl);
   }
@@ -48,7 +63,7 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, SEO endpoints, manifest, and static files
-    "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
+    // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, SEO endpoints, OG image, manifest, and static files
+    "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|opengraph-image|manifest\\.webmanifest|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
   ],
 };

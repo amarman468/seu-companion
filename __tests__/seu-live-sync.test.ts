@@ -68,9 +68,14 @@ describe("SEU Live Official Sync Parsers", () => {
     expect(items[1].category).toBe("Notice");
   });
 
-  it("parses official SEU academic calendar dates and modules", () => {
+  it("parses official SEU academic calendar dates, ranges, rollover, and invalid dates", () => {
     expect(parseOfficialCalendarIsoDate("May 11 - 14", 2026)).toBe("2026-05-11");
-    expect(parseOfficialCalendarIsoDate("16 Dec 2026", 2026)).toBe("2026-12-16");
+    expect(parseOfficialCalendarIsoDate("11 - 14 May 2026", 2026)).toBe("2026-05-11");
+    expect(parseOfficialCalendarIsoDate("May 11 - 14, 2026", 2026)).toBe("2026-05-11");
+    expect(parseOfficialCalendarIsoDate("16 Dec. 2026", 2026)).toBe("2026-12-16");
+    expect(parseOfficialCalendarIsoDate("2026-09-12", 2026)).toBe("2026-09-12");
+    expect(parseOfficialCalendarIsoDate("Feb 30, 2026", 2026)).toBeNull();
+    expect(parseOfficialCalendarIsoDate("Jan 05", 2026, "Fall")).toBe("2027-01-05");
     expect(parseOfficialCalendarIsoDate("TBA", 2026)).toBeNull();
 
     const items = extractCalendarModules(
@@ -96,6 +101,18 @@ describe("SEU Live Official Sync Parsers", () => {
                         status: "active",
                         content: ["Jul 15", "Last Date of 2nd Installment Payment"],
                       },
+                      {
+                        id: 3,
+                        order: 3,
+                        status: "active",
+                        content: ["May 20", "Last Day to Add/Drop/Withdrawal without W"],
+                      },
+                      {
+                        id: 4,
+                        order: 4,
+                        status: "active",
+                        content: ["Dec 16", "Victory Day"],
+                      },
                     ],
                   },
                 ],
@@ -108,21 +125,23 @@ describe("SEU Live Official Sync Parsers", () => {
       2026
     );
 
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(4);
     expect(items[0].isoDate).toBe("2026-05-11");
     expect(items[0].semester).toBe("Summer");
     expect(items[1].category).toBe("Payment");
     expect(items[1].critical).toBe(true);
+    expect(items[2].category).not.toBe("Holiday");
+    expect(items[3].category).toBe("Holiday");
   });
 
-  it("extracts official tuition programs and merit waiver slabs from static HTML tables", () => {
+  it("extracts official tuition programs, preserves entity math, and assigns distinct MBA IDs", () => {
     const tuitionProps = {
       sections: [
         {
           contents: {
             static_contents: JSON.stringify({
               content: {
-                content: `<h3>School of Engineering (SE)</h3><table><tr><th>Program Name & Duration</th><th>Total Credits Required</th><th>Tuition Per Credit (Tk)</th><th>Total Tuition (Tk)</th><th>Student Activity Fee</th><th>Laboratory Fee</th><th>Non Credit</th><th>Approximate Total Cost (Tk)</th></tr><tr><td>B.Sc. in Computer Science & Engineering (4 Years)</td><td>141</td><td>5,500</td><td>7,75,500</td><td>25,000</td><td>42,000</td><td>N/A</td><td>8,42,500</td></tr></table>`,
+                content: `<h3>School of Engineering (SE)</h3><table><tr><th>Program Name & Duration</th><th>Total Credits Required</th><th>Tuition Per Credit (Tk)</th><th>Total Tuition (Tk)</th><th>Student Activity Fee</th><th>Laboratory Fee</th><th>Non Credit</th><th>Approximate Total Cost (Tk)</th></tr><tr><td>B.Sc. in Computer Science & Engineering (4 Years)</td><td>141</td><td>5,500</td><td>7,75,500</td><td>25,000</td><td>42,000</td><td>N/A</td><td>8,42,500</td></tr></table><h3>Southeast Business School</h3><table><tr><th>Program Name</th><th>Credits</th><th>Per Credit</th><th>Total Tuition</th><th>Activity Fee</th><th>Lab</th><th>Non Credit</th><th>Approx Total</th></tr><tr><td>MBA (Regular)</td><td>60</td><td>4,500</td><td>2,70,000</td><td>10,000</td><td>0</td><td>N/A</td><td>2,80,000</td></tr><tr><td>MBA (Friday)</td><td>48</td><td>4,500</td><td>2,16,000</td><td>10,000</td><td>0</td><td>N/A</td><td>2,26,000</td></tr></table>`,
               },
             }),
           },
@@ -136,7 +155,7 @@ describe("SEU Live Official Sync Parsers", () => {
           contents: {
             static_contents: JSON.stringify({
               content: {
-                content: `<h3>Scholarship Based on Semester Results</h3><table><tr><th>GPA Range</th><th>Waiver</th><th>Minimum Credit Load</th></tr><tr><td>4.00</td><td>40%</td><td>Min 12 credits</td></tr></table>`,
+                content: `<h3>Scholarship Based on Semester Results</h3><table><tr><th>GPA Range</th><th>Waiver</th><th>Minimum Credit Load</th></tr><tr><td>4.00 (Marks &gt;= 80% &amp; &lt; 100%)</td><td>40%</td><td>Min 12 credits</td></tr></table>`,
               },
             }),
           },
@@ -145,12 +164,21 @@ describe("SEU Live Official Sync Parsers", () => {
     };
 
     const parsed = extractTuitionFromProps(tuitionProps, waiverProps);
-    expect(parsed.programs).toHaveLength(1);
+    expect(parsed.programs).toHaveLength(3);
     expect(parsed.programs[0].shortLabel).toBe("CSE");
     expect(parsed.programs[0].perCreditFee).toBe(5500);
     expect(parsed.programs[0].totalCredits).toBe(141);
+    const mbaIds = parsed.programs.filter((p) => p.id.startsWith("mba")).map((p) => p.id);
+    expect(new Set(mbaIds).size).toBe(2);
     expect(parsed.waiverSlabs).toHaveLength(1);
     expect(parsed.waiverSlabs[0].waiver).toBe("40%");
-    expect(FALLBACK_OFFICIAL_TUITION.programs.length).toBeGreaterThanOrEqual(15);
+    expect(parsed.waiverSlabs[0].criteria).toContain("< 100%");
+
+    const fallbackIds = new Set(FALLBACK_OFFICIAL_TUITION.programs.map((p) => p.id));
+    expect(fallbackIds.has("arc")).toBe(true);
+    expect(fallbackIds.has("mba-friday")).toBe(true);
+    expect(fallbackIds.has("ma-eng")).toBe(true);
+    expect(fallbackIds.has("ma-ban")).toBe(true);
+    expect(FALLBACK_OFFICIAL_TUITION.programs.find((p) => p.id === "eee")?.totalCredits).toBe(142);
   });
 });

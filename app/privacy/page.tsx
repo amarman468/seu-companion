@@ -25,22 +25,26 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-text-primary">1. Local-First Public Tools</h2>
             <p>
               Our unsigned public calculators and document tools (CGPA, Attendance, Tuition, Marks
-              Tracker, Cover Page Generator, and CSE Curriculum checklist) store your inputs locally
-              in your browser&apos;s{" "}
+              Tracker, Cover Page Generator, and All-Department Curriculum checklist) store your
+              personal inputs locally in your browser&apos;s{" "}
               <code className="font-mono text-xs">localStorage</code>. We do not collect or transmit
-              your cover page or public calculator entries to our servers.
+              your cover page or calculator entries to our servers. When you optionally mark which
+              SEU faculty member taught a course on the Curriculum Tracker, we record only the
+              anonymous aggregate course-faculty count (never your completed course list) and apply
+              short-lived IP-based rate limiting to prevent abuse.
             </p>
           </section>
 
           <section className="space-y-1.5">
             <h2 className="text-base font-bold text-text-primary">2. Optional Cloud Accounts &amp; Studios</h2>
             <p>
-              When you choose to create a free account, we store your name, email, hashed password
-              (bcrypt), optional SEU student ID/department/batch, and the content you explicitly
-              save in your Cloud Dashboard—including your Class Routine, Cloud Exam Routine, Cloud
-              ATS Resume, CGPA transcript records, quiz attempts, assignments, and forum posts.
-              Passwords are never stored in plaintext, and you can reset or delete saved resume and
-              exam records directly from their studios at any time.
+              When you create an account and activate a Student Pass, we store your name, email,
+              hashed password (bcrypt), optional SEU student ID/department/batch, payment
+              verification metadata (sender number and TrxID), and the content you explicitly save
+              in your Cloud Dashboard—including your Class Routine, Cloud Exam Routine, Cloud ATS
+              Resume, CGPA transcript records, quiz attempts, assignments, faculty reviews, and
+              forum posts. Passwords are never stored in plaintext, and you can reset or delete
+              saved resume and exam records directly from their studios at any time.
             </p>
           </section>
 

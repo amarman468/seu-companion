@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDhakaTime } from "@/lib/timezone";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   EMPTY_RESUME,
   RESUME_TEMPLATES,
@@ -125,17 +126,16 @@ export function ResumeStudioClient({
 
   useEffect(() => {
     if (!confirmResetOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setConfirmResetOpen(false);
+      if (e.key === "Escape" && !resetting) setConfirmResetOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [confirmResetOpen]);
+  }, [confirmResetOpen, resetting]);
 
   // Check for legacy localStorage resume draft from before cloud migration
   useEffect(() => {
@@ -333,6 +333,8 @@ export function ResumeStudioClient({
           ? `Autofilled SEU profile & exact CGPA (${p.cgpa})!`
           : "Autofilled your SEU profile & education!"
       );
+    } catch {
+      toast.error("Network error while loading your SEU profile. Please try again.");
     } finally {
       setAutofilling(false);
     }
@@ -723,7 +725,7 @@ export function ResumeStudioClient({
             <button
               type="button"
               onClick={handleImportLegacy}
-              className="px-3 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-bold hover:opacity-90"
+              className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-90"
             >
               Import to Cloud
             </button>
@@ -832,7 +834,7 @@ export function ResumeStudioClient({
                 onClick={() => setActiveTab(t)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   activeTab === t
-                    ? "bg-accent text-slate-950"
+                    ? "bg-amber-400 text-slate-950"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -1056,7 +1058,7 @@ export function ResumeStudioClient({
                     ],
                   }))
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Education
               </button>
@@ -1170,7 +1172,7 @@ export function ResumeStudioClient({
                     ],
                   }))
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Project
               </button>
@@ -1330,7 +1332,7 @@ export function ResumeStudioClient({
                     ],
                   }))
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-slate-950 text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Experience
               </button>

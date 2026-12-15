@@ -5,34 +5,6 @@ import { SEU_DEPARTMENTS } from '../lib/constants'
 
 const prisma = new PrismaClient()
 
-// Map program names from courses.json to department codes
-const PROGRAM_TO_DEPT: Record<string, string> = {
-  "B.Sc. in Computer Science & Engineering": "CSE",
-  "B.Sc in Electrical & Electronic Engineering": "EEE",
-  "Bachelor of Architecture": "ARC",
-  "BSS (Hons.) in Economics": "ECO",
-  "BA (Hons) in English": "ENG",
-  // Future additions:
-  "Bachelor of Business Administration": "BBA",
-  "BBA": "BBA",
-  "LLB (Hons.)": "LAW",
-  "BA (Hons.) in Bangla": "BAN",
-  "B.Sc in Textile Engineering": "TEX",
-  "B. Pharm": "PHR",
-  "Bachelor of Pharmacy": "PHR",
-  "B.Sc in Information & Communication Technology": "ICT",
-  "MBA": "BBA",
-  "EMBA": "BBA",
-  "Master of Business Administration": "BBA",
-  "Executive MBA": "BBA",
-  "LLM": "LAW",
-  "LLM (Final)": "LAW",
-  "MA in English": "ENG",
-  "MA in Bangla": "BAN",
-  "MDS": "ECO",
-  "Master of Development Studies": "ECO",
-}
-
 async function main() {
   console.log('Seeding database...')
 
@@ -57,37 +29,71 @@ async function main() {
   const allDepts = await prisma.department.findMany()
   const deptByCode = Object.fromEntries(allDepts.map(d => [d.code, d]))
 
-  // 3. Seed Courses (with department mapping)
-  const coursesPath = path.join(__dirname, '../records/courses.json')
-  if (fs.existsSync(coursesPath)) {
-    const coursesRaw = fs.readFileSync(coursesPath, 'utf8')
-    const courses = JSON.parse(coursesRaw)
-    
-    interface CourseSeedItem {
-      code: string;
-      title: string;
-      credits: number;
-      program: string;
+  // 3. Seed Courses from official all-department curricula dataset (1,000+ courses)
+  const curriculaPath = path.join(__dirname, '../records/seu-programs-curriculum.json')
+  if (fs.existsSync(curriculaPath)) {
+    const curriculaRaw = fs.readFileSync(curriculaPath, 'utf8')
+    const curricula = JSON.parse(curriculaRaw) as {
+      programs: Array<{
+        code: string;
+        semesters: Array<{ courses: Array<{ code: string; title: string; credits: number }> }>;
+        electiveTracks: Array<{ courses: Array<{ code: string; title: string; credits: number }> }>;
+      }>;
     }
 
-    const courseData = courses.map((course: CourseSeedItem) => {
-      const deptCode = PROGRAM_TO_DEPT[course.program]
-      const dept = deptCode ? deptByCode[deptCode] : undefined
-      return {
-        code: course.code,
-        title: course.title,
-        credits: course.credits,
-        departmentId: dept?.id || null,
+    const gradDeptMap: Record<string, string> = {
+      MBA: 'BBA',
+      'MBA-F': 'BBA',
+      EMBA: 'BBA',
+      'MBA-1Y': 'BBA',
+      MDS: 'ECO',
+      'MA-BAN': 'BAN',
+      'MA-ENG': 'ENG',
+      LLM: 'LAW',
+    }
+
+    const uniqueCourses = new Map<
+      string,
+      { code: string; title: string; credits: number; departmentId: string | null }
+    >()
+
+    for (const prog of curricula.programs) {
+      const strippedCode = prog.code.replace(/\s*\(.*\)$/, '').trim().toUpperCase()
+      const deptCode = gradDeptMap[strippedCode] || strippedCode
+      const dept = deptByCode[deptCode]
+
+      const allCourses = [
+        ...prog.semesters.flatMap((s) => s.courses),
+        ...prog.electiveTracks.flatMap((t) => t.courses),
+      ]
+
+      for (const c of allCourses) {
+        const cleanCode = String(c.code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+        if (
+          !cleanCode ||
+          /X{2,}|\*{2,}/i.test(c.code) ||
+          /^(ELECTIVE|MAJORCOURSE|OPTIONAL)/i.test(cleanCode) ||
+          uniqueCourses.has(cleanCode)
+        ) {
+          continue
+        }
+        const parsedCredits = Number(c.credits)
+        uniqueCourses.set(cleanCode, {
+          code: cleanCode,
+          title: String(c.title || '').trim(),
+          credits: Number.isFinite(parsedCredits) && parsedCredits >= 0 ? parsedCredits : 3,
+          departmentId: dept?.id || null,
+        })
       }
-    })
-    
-    // Use createMany to insert new courses without overwriting existing rows
+    }
+
+    const courseData = [...uniqueCourses.values()]
     const inserted = await prisma.course.createMany({
       data: courseData,
-      skipDuplicates: true
+      skipDuplicates: true,
     })
-    
-    console.log(`Seeded ${inserted.count} new courses (${courses.length} in dataset).`)
+
+    console.log(`Seeded ${inserted.count} new courses (${courseData.length} total in official SEU curricula).`)
   }
 
   // 4. Seed Faculty

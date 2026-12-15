@@ -2,8 +2,9 @@
  * Automated weekly sync script for Southeast University (seu.edu.bd) curricula.
  *
  * Fetches every official program curriculum page from seu.edu.bd, parses any updated
- * semester course tables & elective tracks, preserves all curated `topics[]`,
- * and writes `records/seu-programs-curriculum.json` only when changes are detected.
+ * semester course tables (using header column detection & skipping elective/track tables),
+ * preserves all curated `topics[]`, and writes `records/seu-programs-curriculum.json`
+ * only when valid changes are detected.
  *
  * Usage: node scripts/sync-seu-curricula.mjs
  */
@@ -17,24 +18,25 @@ const USER_AGENT = "SEU-Companion-Bot/2.0 (+https://seu-companion.vercel.app)";
 
 function unescapeHtml(raw) {
   return String(raw || "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;|&#x27;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&");
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&rsquo;|&lsquo;|&apos;|&#039;|&#x27;|&#39;/gi, "'")
+    .replace(/&ldquo;|&rdquo;|&quot;/gi, '"')
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
 }
 
 function stripTags(raw) {
-  return unescapeHtml(raw)
+  const noTags = String(raw || "")
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/<[^>]+>/g, " ");
+  return unescapeHtml(noTags).replace(/\s+/g, " ").trim();
 }
 
 function normalizeCode(code) {
-  return String(code || "").replace(/\s+/g, "").toUpperCase();
+  return String(code || "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 }
 
 async function fetchHtml(url) {
@@ -55,20 +57,25 @@ async function fetchHtml(url) {
 }
 
 function parseSemesterRowsFromHtml(html) {
-  const m = html.match(/data-page="([^"]+)"/);
+  const m = html.match(/data-page=(["'])([\s\S]*?)\1/);
   if (!m) return null;
 
   let page;
   try {
     page = JSON.parse(
-      m[1].replace(/&quot;/g, '"').replace(/&#039;|&#x27;/g, "'").replace(/&amp;/g, "&")
+      m[2]
+        .replace(/&quot;/g, '"')
+        .replace(/&#039;|&#x27;|&#39;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&")
     );
   } catch {
     return null;
   }
 
   const sections = page?.props?.sections || [];
-  const semesters = [];
+  const semestersByNum = new Map();
 
   for (const s of sections) {
     const raw = s?.contents?.static_contents;
@@ -83,9 +90,8 @@ function parseSemesterRowsFromHtml(html) {
     }
     const contentRaw = parsed?.content?.content;
     if (!contentRaw) continue;
-    const unescaped = unescapeHtml(contentRaw);
+    const unescaped = contentRaw.includes("<table") ? contentRaw : unescapeHtml(contentRaw);
 
-    // Look for "Semester N" headings paired with a course table
     const tableBlocks = [...unescaped.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)];
     for (const tb of tableBlocks) {
       const tableHtml = tb[1];
@@ -96,45 +102,62 @@ function parseSemesterRowsFromHtml(html) {
         .filter((r) => r.length >= 4);
 
       if (rows.length < 2) continue;
-      const header = rows[0].join(" ").toLowerCase();
-      if (!header.includes("course code") && !header.includes("code")) continue;
-      if (!header.includes("credit")) continue;
 
-      // Determine semester number from preceding heading text if available
-      const before = unescaped.slice(Math.max(0, tb.index - 400), tb.index);
-      const semMatch = before.match(/semester\s*[-:#]?\s*(\d{1,2})/i);
-      const semNum = semMatch ? Number(semMatch[1]) : semesters.length + 1;
+      const headerCols = rows[0].map((h) => h.toLowerCase());
+      const codeIdx = headerCols.findIndex((h) => h.includes("code"));
+      const titleIdx = headerCols.findIndex((h) => h.includes("title") || h.includes("course name"));
+      const creditIdx = headerCols.findIndex((h) => h.includes("credit"));
+      if (codeIdx === -1 || titleIdx === -1 || creditIdx === -1) continue;
+
+      const catIdx = headerCols.findIndex((h) => h.includes("category") || h.includes("area"));
+      const protoIdx = headerCols.findIndex((h) => h.includes("prototype") || h.includes("type"));
+      const prereqIdx = headerCols.findIndex((h) => h.includes("pre-?req") || h.includes("prereq"));
+
+      // Inspect the nearest preceding heading — skip Elective / Major / Specialization / Concentration tables
+      const before = stripTags(unescaped.slice(Math.max(0, (tb.index ?? 0) - 500), tb.index ?? 0));
+      if (/(elective|specialization|concentration|major\s+area|optional\s+group|list\s+of\s+majors)/i.test(before.slice(-180))) {
+        continue;
+      }
+
+      // Take the LAST (nearest) "Semester N" match before the table
+      const semMatches = [...before.matchAll(/semester\s*[-:#]?\s*(\d{1,2})\b/gi)];
+      if (semMatches.length === 0) continue;
+      const semNum = Number(semMatches[semMatches.length - 1][1]);
+      if (!Number.isInteger(semNum) || semNum < 1 || semNum > 18 || semestersByNum.has(semNum)) {
+        continue;
+      }
 
       const courses = [];
       for (const row of rows.slice(1)) {
-        const code = row[0]?.trim();
-        const title = row[1]?.trim();
+        const code = row[codeIdx]?.trim();
+        const title = row[titleIdx]?.trim();
         if (!code || !title || /^total/i.test(code) || /^total/i.test(title)) continue;
-        const creditCell = row.find((cell) => /^\d+(?:\.\d+)?$/.test(cell.trim()));
-        const credits = creditCell ? Number.parseFloat(creditCell) : 3;
-        const category = row.length >= 6 ? row[2] || "Core" : "Core";
-        const prototype = row.length >= 6 ? row[3] || "Theory" : "Theory";
-        const prerequisite = row.length >= 6 ? row[5] || "Nil" : row[row.length - 1] || "Nil";
+
+        const rawCred = row[creditIdx]?.trim() || "";
+        const parsedCred = Number.parseFloat(rawCred);
+        const credits = Number.isFinite(parsedCred) && parsedCred >= 0 ? parsedCred : 3;
+        const category = catIdx >= 0 && row[catIdx] ? row[catIdx] : "Core";
+        const prototype = protoIdx >= 0 && row[protoIdx] ? row[protoIdx] : "Theory";
+        const prerequisite = prereqIdx >= 0 && row[prereqIdx] ? row[prereqIdx] : "Nil";
 
         courses.push({
           code,
           title,
           category,
           prototype,
-          credits: Number.isFinite(credits) ? credits : 3,
+          credits,
           prerequisite: prerequisite || "Nil",
         });
       }
 
       if (courses.length > 0) {
-        const totalCredits = Number(
-          courses.reduce((sum, c) => sum + c.credits, 0).toFixed(2)
-        );
-        semesters.push({ semester: semNum, total_credits: totalCredits, courses });
+        const totalCredits = Number(courses.reduce((sum, c) => sum + c.credits, 0).toFixed(2));
+        semestersByNum.set(semNum, { semester: semNum, total_credits: totalCredits, courses });
       }
     }
   }
 
+  const semesters = [...semestersByNum.values()].sort((a, b) => a.semester - b.semester);
   return semesters.length > 0 ? semesters : null;
 }
 
@@ -142,7 +165,6 @@ async function main() {
   const originalRaw = fs.readFileSync(DATASET_PATH, "utf8");
   const dataset = JSON.parse(originalRaw);
 
-  // Build topic preservation maps so curated syllabus topics are never lost
   const topicsByProgCode = new Map();
   const topicsByCode = new Map();
   const topicsByTitle = new Map();
@@ -185,15 +207,24 @@ async function main() {
     const existingCourseCount = prog.semesters.reduce((sum, s) => sum + s.courses.length, 0);
     const parsedCourseCount = parsedSemesters.reduce((sum, s) => sum + s.courses.length, 0);
 
-    // Safety guard: never replace a full curriculum with a partial/broken scrape (< 70% of known courses)
-    if (parsedSemesters.length < Math.max(2, Math.floor(prog.semesters.length * 0.7)) || parsedCourseCount < Math.floor(existingCourseCount * 0.7)) {
+    // Lower AND upper sanity bounds prevent partial scrapes or accidental elective-table absorption
+    const minSems = Math.max(2, Math.floor(prog.semesters.length * 0.75));
+    const maxSems = Math.ceil(prog.semesters.length * 1.25) + 1;
+    const minCourses = Math.floor(existingCourseCount * 0.75);
+    const maxCourses = Math.ceil(existingCourseCount * 1.35) + 5;
+
+    if (
+      parsedSemesters.length < minSems ||
+      parsedSemesters.length > maxSems ||
+      parsedCourseCount < minCourses ||
+      parsedCourseCount > maxCourses
+    ) {
       console.log(
         `[guard] ${prog.id}: parsed ${parsedCourseCount} courses across ${parsedSemesters.length} sems vs existing ${existingCourseCount} across ${prog.semesters.length} (keeping existing)`
       );
       continue;
     }
 
-    // Re-attach preserved syllabus topics
     for (const sem of parsedSemesters) {
       for (const c of sem.courses) {
         const nc = normalizeCode(c.code);
@@ -208,7 +239,6 @@ async function main() {
       }
     }
 
-    // Only replace if semester course codes/titles actually differ from existing
     const sig = (sems) =>
       JSON.stringify(
         sems.map((s) => ({
@@ -218,7 +248,6 @@ async function main() {
       );
 
     if (sig(parsedSemesters) !== sig(prog.semesters)) {
-      // Ensure every updated course still has at least 3 topics before saving
       const missingTopics = parsedSemesters
         .flatMap((s) => s.courses)
         .filter((c) => !Array.isArray(c.topics) || c.topics.length < 3);
@@ -234,6 +263,7 @@ async function main() {
 
       prog.semesters = parsedSemesters;
       prog.total_semesters = parsedSemesters.length;
+      prog.required_courses = parsedCourseCount;
       updatedPrograms++;
       console.log(`[updated] ${prog.id}: ${parsedCourseCount} courses across ${parsedSemesters.length} semesters`);
     } else {

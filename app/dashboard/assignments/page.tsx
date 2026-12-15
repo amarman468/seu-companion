@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {  Plus, Calendar, CheckCircle2, Circle, Clock, Trash2, X } from "lucide-react";
 import { getAssignments, createAssignment, updateAssignmentStatus, deleteAssignment } from "./actions";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
 interface Assignment {
   id: string; title: string; course: string; dueDate: string; status: "TODO" | "IN_PROGRESS" | "DONE";
@@ -20,11 +21,13 @@ export default function AssignmentsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTask, setNewTask] = useState({ title: "", course: "", dueDateStr: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [errorMsg, setErrorMsg] = useState("");
   const [modalError, setModalError] = useState("");
 
   useEffect(() => {
     if (!showAddModal) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowAddModal(false);
@@ -32,7 +35,10 @@ export default function AssignmentsPage() {
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
   }, [showAddModal]);
 
   const fetchAssignments = async () => {
@@ -75,7 +81,9 @@ export default function AssignmentsPage() {
   }, []);
 
   const cycleStatus = async (id: string, currentStatus: "TODO" | "IN_PROGRESS" | "DONE") => {
+    if (busyIds.has(id)) return;
     const next = currentStatus === "TODO" ? "IN_PROGRESS" : currentStatus === "IN_PROGRESS" ? "DONE" : "TODO";
+    setBusyIds((prev) => new Set(prev).add(id));
     setAssignments((prev) => prev.map((a) => (a.id === id ? { ...a, status: next } : a)));
     try {
       const res = await updateAssignmentStatus(id, next);
@@ -86,6 +94,12 @@ export default function AssignmentsPage() {
     } catch {
       setErrorMsg("Network error while updating task status");
       void fetchAssignments();
+    } finally {
+      setBusyIds((prev) => {
+        const nextSet = new Set(prev);
+        nextSet.delete(id);
+        return nextSet;
+      });
     }
   };
 
@@ -116,12 +130,20 @@ export default function AssignmentsPage() {
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    if (busyIds.has(id)) return;
+    setBusyIds((prev) => new Set(prev).add(id));
     try {
       const res = await deleteAssignment(id);
       if (res.success) void fetchAssignments();
       else setErrorMsg(res.error || "Failed to delete assignment");
     } catch {
       setErrorMsg("Network error while deleting assignment");
+    } finally {
+      setBusyIds((prev) => {
+        const nextSet = new Set(prev);
+        nextSet.delete(id);
+        return nextSet;
+      });
     }
   };
 
@@ -192,7 +214,25 @@ export default function AssignmentsPage() {
               </div>
               <div className="space-y-3">
                 {items.map((item, i) => (
-                  <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.24) }} className="glass-card p-3.5 xl:p-4 cursor-pointer relative group" onClick={() => cycleStatus(item.id, item.status)}>
+                  <motion.div
+                    key={item.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${item.title} — click to move to next status`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(i * 0.03, 0.24) }}
+                    className={`glass-card p-3.5 xl:p-4 cursor-pointer relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      busyIds.has(item.id) ? "opacity-60 pointer-events-none" : ""
+                    }`}
+                    onClick={() => void cycleStatus(item.id, item.status)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void cycleStatus(item.id, item.status);
+                      }
+                    }}
+                  >
                     <h3 className="font-medium text-sm mb-1.5 pr-8 [overflow-wrap:anywhere]">{item.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {item.course && (
@@ -201,9 +241,11 @@ export default function AssignmentsPage() {
                       <span className="flex items-center gap-1"><Calendar className="w-3 h-3 flex-shrink-0" />{item.dueDate}</span>
                     </div>
                     <button
-                      onClick={(e) => handleDelete(e, item.id)}
-                      aria-label="Delete assignment"
-                      className="absolute top-2 right-2 p-2 rounded-lg hover:bg-danger/10 text-text-muted hover:text-danger opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                      type="button"
+                      disabled={busyIds.has(item.id)}
+                      onClick={(e) => void handleDelete(e, item.id)}
+                      aria-label={`Delete ${item.title}`}
+                      className="absolute top-2 right-2 p-2 rounded-lg hover:bg-danger/10 text-text-muted hover:text-danger opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity disabled:opacity-40"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -237,7 +279,7 @@ export default function AssignmentsPage() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
+              className="modal-surface w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-4 sm:mb-5">
                 <h2 className="text-lg sm:text-xl font-bold">New Assignment</h2>

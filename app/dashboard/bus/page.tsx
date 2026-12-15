@@ -15,6 +15,7 @@ import {
 import { getLiveBusLocations, getBusUpdates, reportBusLocation } from "./actions";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { getDhakaNow } from "@/lib/timezone";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import dynamic from "next/dynamic";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
@@ -132,6 +133,19 @@ export default function BusPage() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [activeTab, fetchUpdates]);
+
+  useEffect(() => {
+    if (!showReportModal) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowReportModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [showReportModal]);
 
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -467,7 +481,7 @@ export default function BusPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
+              className="modal-surface w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
             >
               <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
                 <h2 className="text-lg font-bold">Report Bus Sighting</h2>
@@ -549,7 +563,7 @@ export default function BusPage() {
                 <button
                   type="submit"
                   disabled={isReporting}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent-glow text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   {isReporting ? "Submitting..." : "Share Live Update"}

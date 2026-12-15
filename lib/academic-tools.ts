@@ -66,6 +66,7 @@ export interface TuitionInput {
   labFee: number;
   waiverPercent: number;
   busFee: number;
+  minCreditsForWaiver?: number;
 }
 
 export interface TuitionBreakdown {
@@ -109,13 +110,18 @@ export function calculateSeuTuition(input: TuitionInput): TuitionBreakdown {
   const second = netTotal > threshold40 ? round2(Math.min(afterFirst, threshold30)) : 0;
   const third = round2(netTotal - first - second);
 
+  const minCredits =
+    typeof input.minCreditsForWaiver === "number" && Number.isFinite(input.minCreditsForWaiver)
+      ? Math.max(0, input.minCreditsForWaiver)
+      : 12;
+
   return {
     baseTuition,
     waiverDiscount,
     netTuition,
     grossTotal,
     netTotal,
-    waiverEligible: waiver === 0 || credits >= 12,
+    waiverEligible: waiver === 0 || credits >= minCredits,
     installments: { first, second, third },
   };
 }

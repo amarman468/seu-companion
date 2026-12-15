@@ -1,7 +1,17 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Bell, MapPin, Clock, Check, ExternalLink, CheckCircle2, Search } from "lucide-react";
+import {
+  Calendar,
+  Bell,
+  MapPin,
+  Clock,
+  Check,
+  ExternalLink,
+  CheckCircle2,
+  Search,
+  Newspaper,
+} from "lucide-react";
 import { getEvents, type UnifiedCampusEvent } from "./actions";
 
 function getTypeClasses(type: string) {
@@ -15,6 +25,12 @@ function getTypeClasses(type: string) {
     return {
       iconBox: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
       badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    };
+  }
+  if (type === "NEWS") {
+    return {
+      iconBox: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
+      badge: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
     };
   }
   return {
@@ -106,7 +122,7 @@ export default function EventsPage() {
             Live official SEU notices synced from seu.edu.bd + campus announcements
           </p>
         </div>
-        {officialLive && (
+        {officialLive ? (
           <a
             href="https://seu.edu.bd/"
             target="_blank"
@@ -117,7 +133,17 @@ export default function EventsPage() {
             Synced from seu.edu.bd
             <ExternalLink className="w-3 h-3" />
           </a>
-        )}
+        ) : !isLoading && officialCount === 0 ? (
+          <a
+            href="https://seu.edu.bd/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-bg-card border border-border text-text-muted hover:text-accent text-xs font-medium self-start sm:self-auto"
+          >
+            Official feed temporarily offline · Open seu.edu.bd
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        ) : null}
       </div>
 
       {/* Filter & Search Bar */}
@@ -203,6 +229,8 @@ export default function EventsPage() {
                     >
                       {event.type === "EVENT" ? (
                         <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
+                      ) : event.type === "NEWS" ? (
+                        <Newspaper className="w-4 h-4 sm:w-5 sm:h-5" />
                       ) : (
                         <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
                       )}
@@ -246,7 +274,8 @@ export default function EventsPage() {
                         rel="noopener noreferrer"
                         className="flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl border border-border hover:border-accent text-xs font-semibold text-accent transition-colors inline-flex items-center gap-1.5"
                       >
-                        Read Notice <ExternalLink className="w-3.5 h-3.5" />
+                        {event.type === "NEWS" ? "Read Article" : "Read Notice"}{" "}
+                        <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     )}
                     {event.type === "EVENT" && (

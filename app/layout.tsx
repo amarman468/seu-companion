@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     template: "%s | SEU Companion",
   },
   description:
-    "Student companion app for Southeast University (SEU), Dhaka. 11 free instant tools (CGPA, attendance, tuition, cover page PDF, bus map, CSE catalog) plus the SEU Student Pass for Advising OCR, Exam Routine, ATS Resume Studio, AI Study Studio & live bus GPS.",
+    "Student companion app for Southeast University (SEU), Dhaka. 11 free instant tools (CGPA, attendance, tuition, cover page PDF, bus map, all-department course catalog) plus the SEU Student Pass for Advising OCR, Exam Routine, ATS Resume Studio, AI Study Studio & live bus GPS.",
   applicationName: "SEU Companion",
   keywords: [
     "SEU Companion",
@@ -68,7 +68,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "SEU Companion — All-in-One Student Hub for Southeast University",
     description:
-      "11 free zero-login student tools + SEU Student Pass for Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & 318 Faculty Reviews.",
+      "11 free zero-login student tools + SEU Student Pass for Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & Live SEU Faculty Reviews.",
     url: SITE_URL,
     siteName: "SEU Companion",
     locale: "en_US",

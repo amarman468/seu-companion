@@ -199,6 +199,14 @@
     }
   }
 
+  /* Opaque modal container without hover translate jump */
+  .modal-surface {
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  }
+
   /* Gradient text */
   .gradient-text {
     background: linear-gradient(135deg, var(--gradient-text-start), var(--gradient-text-end));

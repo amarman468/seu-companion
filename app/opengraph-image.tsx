@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "SEU Companion — Free All-in-One Student Hub for Southeast University";
+export const alt = "SEU Companion — All-in-One Student Hub for Southeast University";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -59,7 +59,7 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            100% Free Forever · Zero Paywalls
+            11 Free Public Tools + Student Pass
           </div>
         </div>
 
@@ -76,14 +76,14 @@ export default function OpenGraphImage() {
           </div>
           <div style={{ fontSize: "24px", color: "#cbd5e1", lineHeight: 1.4 }}>
             11 instant public tools + Cloud Advising Clash Solver, Exam Routine AI OCR, ATS Resume
-            Studio, AI Study Studio, Live Bus GPS &amp; 318 Faculty Reviews.
+            Studio, AI Study Studio, Live Bus GPS &amp; Live SEU Faculty Reviews.
           </div>
         </div>
 
         <div style={{ display: "flex", gap: "14px", flexWrap: "wrap" }}>
           {[
             "Advising Clash Solver",
-            "Free PDF Cover & Resume",
+            "Free PDF Cover Pages",
             "CGPA & Tuition",
             "8 Bus Routes + Live GPS",
             "AI Study Studio",

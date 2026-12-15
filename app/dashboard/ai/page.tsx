@@ -81,6 +81,25 @@ const ALLOWED_ATTACHMENT_MIMES = new Set([
   "application/pdf",
 ]);
 
+const EXT_TO_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".pdf": "application/pdf",
+};
+
+function resolveAttachmentMime(file: File): string | null {
+  if (file.type && ALLOWED_ATTACHMENT_MIMES.has(file.type)) return file.type;
+  const dotIdx = file.name.lastIndexOf(".");
+  if (dotIdx >= 0) {
+    const ext = file.name.slice(dotIdx).toLowerCase();
+    return EXT_TO_MIME[ext] ?? null;
+  }
+  return null;
+}
+
 function trimHistoryToBudget(history: Message[]): Array<{ role: "user" | "assistant"; content: string }> {
   const result: Array<{ role: "user" | "assistant"; content: string }> = [];
   let totalChars = 0;
@@ -122,6 +141,7 @@ function AIAssistantContent() {
 
   const [initialQuizCode, setInitialQuizCode] = useState("");
   const [initialQuizTopic, setInitialQuizTopic] = useState("");
+  const [dismissedPromptBanner, setDismissedPromptBanner] = useState(false);
   const prefilledPromptRef = useRef<string | null>(null);
 
   const tabParam = searchParams.get("tab");
@@ -137,6 +157,7 @@ function AIAssistantContent() {
       if (topicParam) setInitialQuizTopic(topicParam);
       if (promptParam && prefilledPromptRef.current !== promptParam) {
         prefilledPromptRef.current = promptParam;
+        setDismissedPromptBanner(false);
         setInput(promptParam.slice(0, MAX_CHAT_MESSAGE_CHARS));
         window.setTimeout(() => {
           if (inputRef.current) {
@@ -175,7 +196,8 @@ function AIAssistantContent() {
       return;
     }
 
-    if (!ALLOWED_ATTACHMENT_MIMES.has(file.type)) {
+    const resolvedMime = resolveAttachmentMime(file);
+    if (!resolvedMime) {
       setAttachError("Allowed attachment types: JPEG, PNG, WebP, GIF, or PDF.");
       e.target.value = "";
       return;
@@ -183,9 +205,14 @@ function AIAssistantContent() {
 
     const reader = new FileReader();
     reader.onload = (event) => {
+      const rawUrl = String(event.target?.result || "");
+      // Ensure data URI carries the inferred MIME if the browser left file.type empty
+      const base64 = rawUrl.startsWith("data:application/octet-stream;")
+        ? rawUrl.replace("data:application/octet-stream;", `data:${resolvedMime};`)
+        : rawUrl;
       setAttachment({
-        base64: event.target?.result as string,
-        type: file.type,
+        base64,
+        type: resolvedMime,
         name: file.name,
       });
     };
@@ -201,10 +228,12 @@ function AIAssistantContent() {
     if (isLoadingRef.current) return;
     const rawMessageText = text ?? input.trim();
     const messageText = rawMessageText.slice(0, MAX_CHAT_MESSAGE_CHARS);
-    const activeAttachment = text ? null : attachment;
+    // Preserve an attached note/slide even when clicking a suggestion card like "Summarize Notes"
+    const activeAttachment = attachment;
     if (!messageText && !activeAttachment) return;
 
     setAttachError("");
+    setDismissedPromptBanner(true);
 
     const userMessage: Message = {
       id: `msg-${messageIdRef.current++}`,
@@ -215,9 +244,9 @@ function AIAssistantContent() {
 
     const nextHistory = [...messages.filter((m) => !m.isError), userMessage].slice(-40);
     setMessages((prev) => [...prev, userMessage]);
+    setAttachment(null);
     if (!text) {
       setInput("");
-      setAttachment(null);
       if (inputRef.current) {
         inputRef.current.style.height = "auto";
       }
@@ -556,20 +585,30 @@ function AIAssistantContent() {
 
       {/* Input Area */}
       <div className="mt-3 sm:mt-4 glass-card p-2.5 sm:p-3 flex flex-col gap-2">
-        {promptParam && messages.length === 0 && input.trim().length > 0 && (
+        {promptParam && !dismissedPromptBanner && messages.length === 0 && input.trim().length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-accent bg-accent/10 border border-accent/25 rounded-lg px-3 py-1.5">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
               Course prompt loaded{codeParam ? ` for ${codeParam}` : ""} — edit if needed and press Enter to start.
             </span>
-            <button
-              type="button"
-              onClick={() => handleSend()}
-              disabled={isLoading}
-              className="px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 font-bold hover:opacity-95 transition-opacity"
-            >
-              Start Now
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleSend()}
+                disabled={isLoading}
+                className="px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 font-bold hover:opacity-95 transition-opacity"
+              >
+                Start Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedPromptBanner(true)}
+                aria-label="Dismiss prompt notice"
+                className="p-1 rounded text-text-muted hover:text-text-primary"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
 

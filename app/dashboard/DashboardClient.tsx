@@ -117,6 +117,29 @@ function formatRoom(room: string): string {
   return /^room\s+/i.test(cleaned) ? cleaned : `Room ${cleaned}`;
 }
 
+function humanizeTaskStatus(status: string): string {
+  switch (status) {
+    case "TODO":
+      return "To Do";
+    case "IN_PROGRESS":
+      return "In Progress";
+    case "COMPLETED":
+      return "Done";
+    default:
+      return status.replace(/_/g, " ");
+  }
+}
+
+function formatDhakaNoticeDate(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime()) || dt.getTime() <= 86_400_000) return "Recent";
+  return dt.toLocaleDateString("en-US", {
+    timeZone: "Asia/Dhaka",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export default function DashboardClient({
   stats,
   officialNotices = [],
@@ -334,7 +357,7 @@ export default function DashboardClient({
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-text-primary truncate">{a.title}</p>
                     <p className="text-[11px] text-text-muted truncate">
-                      {a.courseCode || "General"} · {a.status}
+                      {a.courseCode || "General"} · {humanizeTaskStatus(a.status)}
                     </p>
                   </div>
                   <span className="text-[11px] font-mono text-text-secondary flex-shrink-0">
@@ -398,7 +421,7 @@ export default function DashboardClient({
                       {notice.category}
                     </span>
                     <span className="text-[10px] font-mono text-text-muted">
-                      · {notice.publishedAt.slice(0, 10)}
+                      · {formatDhakaNoticeDate(notice.publishedAt)}
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-text-primary group-hover:text-accent transition-colors line-clamp-2">

@@ -46,6 +46,15 @@ export function PublicBusClient({
     [activeRouteId]
   );
 
+  const routePolyline = useMemo(
+    () => ({
+      id: activeRoute.id,
+      color: activeRoute.color,
+      stops: activeRoute.stops,
+    }),
+    [activeRoute]
+  );
+
   const searchMatches = useMemo(() => {
     const q = stopQuery.trim().toLowerCase();
     if (!q) return [];
@@ -110,14 +119,14 @@ export function PublicBusClient({
             value={stopQuery}
             onChange={(e) => setStopQuery(e.target.value)}
             placeholder="Find your stop (e.g. Mirpur-10, Uttara, Farmgate, Bosila, Nilkhet, Rampura)..."
-            className="w-full rounded-xl bg-bg-dark/60 border border-border pl-10 pr-9 py-2.5 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+            className="w-full rounded-xl bg-bg-dark/60 border border-border pl-10 pr-11 py-2.5 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
           {stopQuery && (
             <button
               type="button"
               onClick={() => setStopQuery("")}
               aria-label="Clear stop search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
+              className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-primary"
             >
               <X className="w-4 h-4" />
             </button>
@@ -175,7 +184,9 @@ export function PublicBusClient({
                 style={{ backgroundColor: route.color }}
               />
               <span>R{route.id}</span>
-              <span className="hidden sm:inline opacity-85">· {route.shortName}</span>
+              <span className="opacity-85 truncate max-w-[110px] sm:max-w-none">
+                · {route.shortName}
+              </span>
             </button>
           );
         })}
@@ -186,11 +197,7 @@ export function PublicBusClient({
         <div className="lg:col-span-7 min-w-0 space-y-3">
           <LiveRouteMap
             locations={initialLiveBuses}
-            routePolyline={{
-              id: activeRoute.id,
-              color: activeRoute.color,
-              stops: activeRoute.stops,
-            }}
+            routePolyline={routePolyline}
             showLocateMe
             heightClass="h-[min(340px,62dvh)] sm:h-[min(430px,68dvh)]"
           />
@@ -257,7 +264,7 @@ export function PublicBusClient({
                       )}
                     </div>
                   </div>
-                  <span className="text-xs font-mono font-bold tabular-nums text-accent flex-shrink-0">
+                  <span className="text-xs font-mono font-bold tabular-nums text-accent flex-shrink-0 whitespace-nowrap">
                     {stop.time}
                   </span>
                 </li>

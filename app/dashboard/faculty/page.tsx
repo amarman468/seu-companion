@@ -15,9 +15,12 @@ import {
   ChevronDown,
   UserPlus,
   Loader2,
+  MapPin,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getFacultyList, getFacultyReviews, submitReview, flagFacultyReview } from "./actions";
 import { addCustomVisitingFacultyAction } from "@/app/tools/curriculum/actions";
 
@@ -148,9 +151,13 @@ export default function FacultyPage() {
   const selectedFacultyId = selectedFaculty?.id ?? null;
 
   useEffect(() => {
-    if (!selectedFacultyId) return;
+    if (!selectedFacultyId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setReviews([]);
+      return;
+    }
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReviews([]);
     setIsLoadingReviews(true);
     setReviewError("");
     getFacultyReviews(selectedFacultyId)
@@ -173,17 +180,27 @@ export default function FacultyPage() {
     };
   }, [selectedFacultyId]);
 
+  const anyModalOpen = Boolean(selectedFacultyId || showAddFacultyModal);
+
   useEffect(() => {
-    if (!selectedFacultyId) return;
+    if (!anyModalOpen) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setSelectedFaculty(null);
-        setShowReviewForm(false);
+        if (showAddFacultyModal) {
+          setShowAddFacultyModal(false);
+        } else {
+          setSelectedFaculty(null);
+          setShowReviewForm(false);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedFacultyId]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
+  }, [anyModalOpen, showAddFacultyModal]);
 
   const filteredFaculty = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
@@ -324,6 +341,7 @@ export default function FacultyPage() {
           ? `Found existing faculty: ${res.faculty.name}`
           : `Added ${res.faculty.name} to SEU Faculty Reviews!`
       );
+      const addedCourseCode = newFacForm.courseCode.trim().toUpperCase();
       setShowAddFacultyModal(false);
       setNewFacForm({
         name: "",
@@ -339,6 +357,9 @@ export default function FacultyPage() {
         const found = refreshed.data.find((f) => f.id === res.faculty.id);
         if (found) {
           setSelectedFaculty(found);
+          if (addedCourseCode) {
+            setReviewForm((prev) => ({ ...prev, courseCode: addedCourseCode }));
+          }
           setShowReviewForm(true);
         }
       }
@@ -620,7 +641,7 @@ export default function FacultyPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
+              className="modal-surface w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
             >
               <div className="flex items-start justify-between gap-3 px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
                 <h2 className="text-base sm:text-lg font-bold break-words min-w-0">
@@ -675,10 +696,27 @@ export default function FacultyPage() {
                       </span>
                     )}
                   </p>
-                  {selectedFaculty.department && (
-                    <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1">
-                      {selectedFaculty.department}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    {selectedFaculty.department && (
+                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium">
+                        {selectedFaculty.department}
+                      </span>
+                    )}
+                    {selectedFaculty.room && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-bg-dark/60 border border-border text-text-muted text-[11px] font-mono">
+                        <MapPin className="w-3 h-3 flex-shrink-0 text-accent" />
+                        Room {selectedFaculty.room}
+                      </span>
+                    )}
+                  </div>
+                  {selectedFaculty.email && (
+                    <a
+                      href={`mailto:${selectedFaculty.email}`}
+                      className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline mt-1 break-all"
+                    >
+                      <Mail className="w-3 h-3 flex-shrink-0" />
+                      {selectedFaculty.email}
+                    </a>
                   )}
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <span
@@ -781,19 +819,30 @@ export default function FacultyPage() {
                         className="w-full px-4 py-2 rounded-xl bg-bg-card border border-border text-xs font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
                       />
 
-                      <textarea
-                        value={reviewForm.reviewText}
-                        onChange={(e) =>
-                          setReviewForm({
-                            ...reviewForm,
-                            reviewText: e.target.value,
-                          })
-                        }
-                        maxLength={2000}
-                        placeholder="Write your review (min. 20 characters)..."
-                        rows={3}
-                        className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
-                      />
+                      <div className="space-y-1">
+                        <textarea
+                          value={reviewForm.reviewText}
+                          onChange={(e) =>
+                            setReviewForm({
+                              ...reviewForm,
+                              reviewText: e.target.value,
+                            })
+                          }
+                          maxLength={2000}
+                          placeholder="Write your review (min. 20 characters)..."
+                          rows={3}
+                          className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
+                        />
+                        <p
+                          className={`text-[10px] text-right font-mono ${
+                            reviewForm.reviewText.trim().length >= 20
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-text-muted"
+                          }`}
+                        >
+                          {reviewForm.reviewText.trim().length} / 20 min chars
+                        </p>
+                      </div>
 
                       <div className="flex gap-2 sm:gap-3">
                         <button
@@ -909,7 +958,7 @@ export default function FacultyPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+            className="fixed inset-0 z-[65] bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
             onClick={() => setShowAddFacultyModal(false)}
           >
             <motion.div
@@ -920,9 +969,9 @@ export default function FacultyPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-card w-full max-w-md overflow-hidden"
+              className="modal-surface w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-3 p-5 border-b border-border/60">
+              <div className="flex items-start justify-between gap-3 p-5 border-b border-border/60 flex-shrink-0">
                 <div>
                   <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
                     <UserPlus className="w-4 h-4 text-accent" />
@@ -942,7 +991,7 @@ export default function FacultyPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleAddVisitingFaculty} className="p-5 space-y-3">
+              <form onSubmit={handleAddVisitingFaculty} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-3">
                 {newFacError && (
                   <div className="p-2.5 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs">
                     {newFacError}

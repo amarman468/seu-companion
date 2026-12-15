@@ -1042,8 +1042,11 @@ export async function syncOfficialSeuDirectory() {
   try {
     const { runFullSeuDirectorySync } = await import("@/lib/seu-directory-sync");
     const result = await runFullSeuDirectorySync();
+    revalidatePath("/dashboard");
     revalidatePath("/dashboard/faculty");
     revalidatePath("/tools/cover-page");
+    revalidatePath("/tools/curriculum");
+    revalidatePath("/tools/course-catalog");
     revalidatePath("/tools/seu-hub");
     revalidatePath("/tools/tuition");
     revalidatePath("/dashboard/events");

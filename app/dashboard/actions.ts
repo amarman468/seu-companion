@@ -89,7 +89,7 @@ export async function getDashboardStats() {
           id: a.id,
           title: a.title,
           courseCode: a.courseCode,
-          dueDate: a.dueDate ? a.dueDate.toISOString().slice(0, 10) : null,
+          dueDate: a.dueDate ? getDhakaIsoDate(a.dueDate) : null,
           status: a.status,
         })),
       },
@@ -97,5 +97,22 @@ export async function getDashboardStats() {
   } catch (err) {
     console.error("Failed to fetch dashboard stats", err);
     return { error: "Failed to fetch stats" };
+  }
+}
+
+/**
+ * Lightweight 1-query helper for DashboardLayout's notification bell dot
+ * (avoids re-running all 6 heavy dashboard queries on every dashboard mount).
+ */
+export async function getPendingAssignmentCount() {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { count: 0 };
+    const count = await prisma.assignment.count({
+      where: { userId: authRes.user.id, status: { not: "DONE" } },
+    });
+    return { count };
+  } catch {
+    return { count: 0 };
   }
 }
