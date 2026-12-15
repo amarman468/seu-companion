@@ -5,6 +5,9 @@ import {
   fetchLiveOfficialSeuNotices,
   fetchLiveOfficialSeuTuition,
   persistOfficialSeuSnapshots,
+  type OfficialSeuCalendarPayload,
+  type OfficialSeuNoticesPayload,
+  type OfficialSeuTuitionPayload,
 } from "../lib/seu-live-sync";
 
 function loadDotEnvIfPresent() {
@@ -30,12 +33,25 @@ function loadDotEnvIfPresent() {
   }
 }
 
+interface SnapshotFileShape {
+  generatedAt?: string;
+  notices?: OfficialSeuNoticesPayload | null;
+  calendar?: OfficialSeuCalendarPayload | null;
+  tuition?: OfficialSeuTuitionPayload | null;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
 async function main() {
   loadDotEnvIfPresent();
 
   const args = new Set(process.argv.slice(2));
   const skipDb = args.has("--no-db");
   const shouldPush = args.has("--push");
+  const pushIfSecret = args.has("--push-if-secret");
+  const onlyIfChanged = args.has("--only-if-changed");
   const snapshotPath = path.resolve(process.cwd(), "records/seu-live-snapshot.json");
 
   console.log("[sync:seu] Fetching live official data from https://seu.edu.bd/ ...");
@@ -54,25 +70,57 @@ async function main() {
     process.exit(1);
   }
 
-  let existing: Record<string, unknown> = {};
+  let existing: SnapshotFileShape = {};
   if (fs.existsSync(snapshotPath)) {
     try {
-      existing = JSON.parse(fs.readFileSync(snapshotPath, "utf8")) as Record<string, unknown>;
+      existing = JSON.parse(fs.readFileSync(snapshotPath, "utf8")) as SnapshotFileShape;
     } catch {
       existing = {};
     }
   }
 
-  const nextSnapshot = {
-    generatedAt: new Date().toISOString(),
-    notices: notices ? { ...notices, isLive: false, dataSource: "snapshot" } : existing.notices ?? null,
-    calendar: calendar ? { ...calendar, isLive: false, dataSource: "snapshot" } : existing.calendar ?? null,
-    tuition: tuition ? { ...tuition, isLive: false, dataSource: "snapshot" } : existing.tuition ?? null,
-  };
+  const noticesChanged = Boolean(notices) && !sameJson(notices?.items, existing.notices?.items);
+  const calendarChanged =
+    Boolean(calendar) &&
+    (!sameJson(calendar?.items, existing.calendar?.items) ||
+      calendar?.trimesterSourceUrl !== existing.calendar?.trimesterSourceUrl ||
+      calendar?.biSemesterSourceUrl !== existing.calendar?.biSemesterSourceUrl);
+  const tuitionChanged =
+    Boolean(tuition) &&
+    (!sameJson(tuition?.programs, existing.tuition?.programs) ||
+      !sameJson(tuition?.admissionFees, existing.tuition?.admissionFees) ||
+      !sameJson(tuition?.waiverSlabs, existing.tuition?.waiverSlabs));
 
-  fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
-  fs.writeFileSync(snapshotPath, JSON.stringify(nextSnapshot, null, 2) + "\n", "utf8");
-  console.log(`[sync:seu] Updated ${path.relative(process.cwd(), snapshotPath)}`);
+  const anyDataChanged = noticesChanged || calendarChanged || tuitionChanged;
+
+  if (!onlyIfChanged || anyDataChanged) {
+    const nextSnapshot: SnapshotFileShape = {
+      generatedAt: new Date().toISOString(),
+      notices: notices
+        ? noticesChanged || !existing.notices
+          ? { ...notices, isLive: false, dataSource: "snapshot" }
+          : existing.notices
+        : (existing.notices ?? null),
+      calendar: calendar
+        ? calendarChanged || !existing.calendar
+          ? { ...calendar, isLive: false, dataSource: "snapshot" }
+          : existing.calendar
+        : (existing.calendar ?? null),
+      tuition: tuition
+        ? tuitionChanged || !existing.tuition
+          ? { ...tuition, isLive: false, dataSource: "snapshot" }
+          : existing.tuition
+        : (existing.tuition ?? null),
+    };
+
+    fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
+    fs.writeFileSync(snapshotPath, JSON.stringify(nextSnapshot, null, 2) + "\n", "utf8");
+    console.log(
+      `[sync:seu] Updated ${path.relative(process.cwd(), snapshotPath)} (changed: notices=${noticesChanged}, calendar=${calendarChanged}, tuition=${tuitionChanged})`
+    );
+  } else {
+    console.log("[sync:seu] No content changes detected; keeping existing snapshot file untouched.");
+  }
 
   if (!skipDb) {
     const saved = await persistOfficialSeuSnapshots({ notices, calendar, tuition });
@@ -81,9 +129,12 @@ async function main() {
     );
   }
 
-  if (shouldPush) {
-    const baseUrl = (process.env.SEU_SYNC_URL || "https://seu-companion.vercel.app").replace(/\/+$/, "");
-    const secret = process.env.CRON_SECRET?.trim();
+  const secret = process.env.CRON_SECRET?.trim();
+  if (shouldPush || (pushIfSecret && secret)) {
+    const baseUrl = (process.env.SEU_SYNC_URL || "https://seu-companion.vercel.app").replace(
+      /\/+$/,
+      ""
+    );
     if (!secret) {
       console.error("[sync:seu] --push requires CRON_SECRET to be set in the environment.");
       process.exit(1);
@@ -103,6 +154,8 @@ async function main() {
       process.exit(1);
     }
     console.log(`[sync:seu] Remote push succeeded (${baseUrl}): ${bodyText}`);
+  } else if (pushIfSecret) {
+    console.log("[sync:seu] CRON_SECRET not set; skipping direct API push (will sync via git snapshot if changed).");
   }
 
   try {

@@ -1,0 +1,52 @@
+name: Auto-Sync Official SEU Notices, Calendar & Tuition
+
+on:
+  schedule:
+    # Runs every 6 hours (00:15, 06:15, 12:15, 18:15 UTC = 06:15, 12:15, 18:15, 00:15 BST)
+    - cron: "15 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-seu-live
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-seu-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync official seu.edu.bd notices, calendar, and tuition
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SEU_SYNC_URL: ${{ vars.SEU_SYNC_URL || 'https://seu-companion.vercel.app' }}
+        run: npm run sync:seu -- --no-db --only-if-changed --push-if-secret
+
+      - name: Verify live-sync parser tests
+        run: npx vitest run __tests__/seu-live-sync.test.ts
+
+      - name: Commit and push updated snapshot if changed
+        run: |
+          if git diff --quiet records/seu-live-snapshot.json; then
+            echo "No official SEU notice, calendar, or tuition changes detected."
+            exit 0
+          fi
+          git config user.name "seu-companion-bot"
+          git config user.email "bot@seu-companion.vercel.app"
+          git add records/seu-live-snapshot.json
+          git commit -m "chore(sync): auto-update official seu.edu.bd notices, calendar & tuition"
+          git push
