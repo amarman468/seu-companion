@@ -129,10 +129,10 @@ const ALL_QUICK_ACTIONS = [
   },
   {
     id: "campus-guide",
-    href: "/tools/campus-guide",
+    href: "/tools/seu-hub?tab=campus",
     icon: Building2,
-    label: "SEU Campus Guide",
-    desc: "Rooms, offices & clubs",
+    label: "SEU Hub & Guide",
+    desc: "Rooms, offices, clubs & FAQ",
     color: "#a855f7",
   },
 ] as const;

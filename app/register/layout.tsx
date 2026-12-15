@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/register" },
   openGraph: {
     title: "Get SEU Student Pass | SEU Companion",
-    description: "14 free public SEU tools + paid Student Dashboard Pass with Question Bank, UniChat, AI Study Studio & UMS OCR.",
+    description: "13 free public SEU tools + paid Student Dashboard Pass with Question Bank, UniChat, AI Study Studio & UMS OCR.",
     url: `${SITE_URL}/register`,
     siteName: "SEU Companion",
     type: "website",

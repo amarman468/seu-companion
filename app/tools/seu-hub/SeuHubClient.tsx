@@ -10,7 +10,6 @@ import {
   MapPin,
   Building2,
   Bus,
-  BookOpen,
   ShieldAlert,
   Clock,
   Globe,
@@ -25,23 +24,33 @@ import {
   Copy,
   Check,
   Mail,
-  Cpu,
   GraduationCap,
   Calculator,
   Sparkles,
   Code2,
   Rocket,
+  HelpCircle,
+  Users,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDhakaIsoDate } from "@/lib/timezone";
 import { PrayerTimesCard } from "@/components/PrayerTimesCard";
+import {
+  SEU_CAMPUS_PLACES,
+  SEU_CLUBS,
+  SEU_POLICY_FAQ,
+  type CampusPlace,
+  type SeuClubInfo,
+  type SeuPolicyFaqItem,
+} from "@/lib/campus-guide-data";
 import type {
   OfficialCalendarItem,
   OfficialSeuCalendarPayload,
   OfficialSeuNoticesPayload,
 } from "@/lib/seu-live-sync";
 
-type HubTab = "notices" | "calendar" | "portals" | "contacts" | "campus";
+type HubTab = "notices" | "calendar" | "portals" | "contacts" | "campus" | "clubs" | "faq";
 type CalendarCategoryFilter = "ALL" | "Exam" | "Payment" | "Academic" | "Holiday";
 
 const VALID_TABS: ReadonlySet<HubTab> = new Set([
@@ -50,6 +59,8 @@ const VALID_TABS: ReadonlySet<HubTab> = new Set([
   "portals",
   "contacts",
   "campus",
+  "clubs",
+  "faq",
 ]);
 
 interface OfficialPortalItem {
@@ -164,13 +175,6 @@ const COMPANION_SHORTCUTS = [
     icon: Sparkles,
   },
   {
-    name: "SEU Campus Guide, Clubs & Prayer Times",
-    desc: "Permanent Campus floor & room directory, policy FAQs, student clubs & Dhaka prayer times",
-    url: "/tools/campus-guide",
-    tag: "Campus Guide",
-    icon: Building2,
-  },
-  {
     name: "Instant CodeShare (Lab Sharing)",
     desc: "Share C++, Python, Java, or SQL code across lab PCs with auto-expiring short links",
     url: "/tools/codeshare",
@@ -222,30 +226,53 @@ const CONTACTS: ContactEntry[] = [
   },
   {
     office: "Office of the Controller of Examinations",
-    detail: "Exam Schedules, Admit Cards, Script Rechecking & Provisional Certificates",
+    detail: "Exam Schedules, Admit Cards, Exam Clash Applications, Transcripts & Degree Verification",
     phones: ["+880 2 226603610"],
     email: "exam@seu.edu.bd",
+    website: "https://seu.edu.bd/controller-of-examinations-office",
     hours: "Sun – Thu · 9:00 AM – 5:00 PM",
   },
   {
     office: "Accounts & Finance Office",
-    detail: "Tuition Billing, 40/30/30 Installments, Waivers & Payment Verification",
+    detail: "Tuition Billing, 40/30/30 Installments, Waivers, Registration Holds & Payment Verification",
     phones: ["+880 2 226603610"],
     email: "accounts@seu.edu.bd",
+    website: "https://seu.edu.bd/accounts-and-finance-office",
     hours: "Sun – Thu · 9:00 AM – 4:30 PM",
   },
   {
+    office: "Office of Information Technology (IT)",
+    detail: "UMS Password Recovery, @seu.edu.bd Student Email Setup & Campus Wi-Fi Support",
+    email: "it@seu.edu.bd",
+    website: "https://seu.edu.bd/office-of-the-information-technology-(IT)",
+    hours: "Sun – Thu · 9:00 AM – 5:00 PM",
+  },
+  {
+    office: "Respective Department / Program Offices",
+    detail: "Advising Permissions, Prerequisite Overrides, Internship Letters & Testimonials",
+    phones: ["+880 2 226603610"],
+    email: "info@seu.edu.bd",
+    website: "https://seu.edu.bd/programs",
+    hours: "Sun – Thu · 9:00 AM – 5:00 PM",
+  },
+  {
     office: "SEU Central Library",
-    detail: "Book Borrowing, E-Journals, Research Databases & Library Clearance",
+    detail: "Library Card Activation, Book Borrowing, E-Journals, Research Databases & Clearance",
     email: "librarian@seu.edu.bd",
     website: "https://seu.edu.bd/library",
     hours: "Sat – Thu · 8:30 AM – 8:00 PM",
   },
   {
     office: "Office of the Proctor",
-    detail: "Campus Discipline, Student Safety, Lost & Found & Campus Support",
+    detail: "Campus Discipline, Student Safety, Lost & Found & Campus Welfare Support",
     phones: ["+880 2 226603610"],
     website: "https://seu.edu.bd/office-of-the-proctor",
+    hours: "Sun – Thu · 9:00 AM – 5:00 PM",
+  },
+  {
+    office: "International Affairs & Career Planning (IACP)",
+    detail: "Internships, Career Fairs, Resume Guidance, Exchange Programs & Alumni Networking",
+    website: "https://seu.edu.bd/office-of-the-international-affairs-career-planning",
     hours: "Sun – Thu · 9:00 AM – 5:00 PM",
   },
   {
@@ -258,39 +285,6 @@ const CONTACTS: ContactEntry[] = [
 ];
 
 const PERMANENT_CAMPUS_ADDRESS = "251/A & 252, Tejgaon Industrial Area, Dhaka-1208, Bangladesh";
-
-const CAMPUS_FACILITIES = [
-  {
-    title: "Permanent Campus Address",
-    desc: PERMANENT_CAMPUS_ADDRESS,
-    icon: MapPin,
-  },
-  {
-    title: "GPS Coordinates",
-    desc: "23.7694° N, 90.4048° E (Near Nabisco / Love Road, Tejgaon)",
-    icon: Compass,
-  },
-  {
-    title: "Computing & Engineering Labs",
-    desc: "Dedicated CSE programming, networking, VLSI, circuits, pharmacy, and textile labs",
-    icon: Cpu,
-  },
-  {
-    title: "Central Library & Study Zones",
-    desc: "Quiet reading halls, group study spaces, OPAC catalog, and digital journal access",
-    icon: BookOpen,
-  },
-  {
-    title: "Student Shuttle Network",
-    desc: "8 Dhaka shuttle routes connecting Azimpur, Mirpur, Uttara, Tongi, Signboard, Bosila & Nilkhet to Tejgaon",
-    icon: Bus,
-  },
-  {
-    title: "Prayer Room & Cafeteria",
-    desc: "Dedicated prayer facilities and multi-floor student cafeteria inside the permanent campus",
-    icon: Building2,
-  },
-];
 
 const OFFICIAL_SOCIALS = [
   { label: "Facebook", url: "https://www.facebook.com/seu.official.info" },
@@ -464,6 +458,74 @@ export function SeuHubClient({
   const [todayIso, setTodayIso] = useState(parsedInit.iso);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Unified Campus Guide filters (Contacts, Rooms, Clubs, FAQ)
+  const [contactSearch, setContactSearch] = useState("");
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomCategory, setRoomCategory] = useState<"All" | CampusPlace["category"]>("All");
+  const [clubSearch, setClubSearch] = useState("");
+  const [clubCategory, setClubCategory] = useState<"All" | SeuClubInfo["category"]>("All");
+  const [faqSearch, setFaqSearch] = useState("");
+  const [faqCategory, setFaqCategory] = useState<"All" | SeuPolicyFaqItem["category"]>("All");
+  const [openFaqIds, setOpenFaqIds] = useState<Set<string>>(() => new Set(["drop-semester-waiver"]));
+
+  const toggleFaq = (id: string) => {
+    setOpenFaqIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const filteredContacts = useMemo(() => {
+    const q = contactSearch.trim().toLowerCase();
+    if (!q) return CONTACTS;
+    return CONTACTS.filter(
+      (c) =>
+        c.office.toLowerCase().includes(q) ||
+        c.detail.toLowerCase().includes(q) ||
+        (c.email || "").toLowerCase().includes(q) ||
+        (c.phones || []).some((p) => p.toLowerCase().includes(q))
+    );
+  }, [contactSearch]);
+
+  const filteredPlaces = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase();
+    return SEU_CAMPUS_PLACES.filter((p) => {
+      if (roomCategory !== "All" && p.category !== roomCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.floor.toLowerCase().includes(q) ||
+        p.room.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+      );
+    });
+  }, [roomCategory, roomSearch]);
+
+  const filteredClubs = useMemo(() => {
+    const q = clubSearch.trim().toLowerCase();
+    return SEU_CLUBS.filter((c) => {
+      if (clubCategory !== "All" && c.category !== clubCategory) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.shortName.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.activities.some((a) => a.toLowerCase().includes(q))
+      );
+    });
+  }, [clubCategory, clubSearch]);
+
+  const filteredFaq = useMemo(() => {
+    const q = faqSearch.trim().toLowerCase();
+    return SEU_POLICY_FAQ.filter((f) => {
+      if (faqCategory !== "All" && f.category !== faqCategory) return false;
+      if (!q) return true;
+      return f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q);
+    });
+  }, [faqCategory, faqSearch]);
 
   const calendarTopRef = useRef<HTMLDivElement | null>(null);
 
@@ -719,10 +781,10 @@ export function SeuHubClient({
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
             <Compass className="w-3.5 h-3.5" /> Live Southeast University Reference Hub
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold">SEU Quick Hub</h1>
+          <h1 className="text-2xl sm:text-4xl font-bold">SEU Quick Hub &amp; Campus Guide</h1>
           <p className="text-sm text-text-secondary mt-1">
-            Auto-synced official notices, Trimester &amp; Bi-Semester academic calendars (.ics
-            export), verified portals, campus hotlines, and Tejgaon guide.
+            Auto-synced official notices, academic calendars (.ics export), portals, contacts,
+            Tejgaon campus rooms, prayer times, student clubs, and SEU policy FAQ in one hub.
           </p>
         </div>
 
@@ -747,15 +809,17 @@ export function SeuHubClient({
       <div
         role="tablist"
         aria-label="SEU Quick Hub sections"
-        className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-border bg-bg-card p-1 gap-1"
+        className="flex flex-wrap rounded-xl border border-border bg-bg-card p-1 gap-1"
       >
         {(
           [
-            { key: "notices", label: `Live Notices (${noticesData.items.length})`, icon: Bell },
-            { key: "calendar", label: "Academic Calendar", icon: Calendar },
-            { key: "portals", label: "Portals & Links", icon: Globe },
-            { key: "contacts", label: "Contacts", icon: Phone },
-            { key: "campus", label: "Campus Info", icon: Building2 },
+            { key: "notices", label: `Notices (${noticesData.items.length})`, icon: Bell },
+            { key: "calendar", label: "Calendar", icon: Calendar },
+            { key: "portals", label: "Portals", icon: Globe },
+            { key: "contacts", label: `Contacts (${CONTACTS.length})`, icon: Phone },
+            { key: "campus", label: "Campus & Rooms", icon: Building2 },
+            { key: "clubs", label: `Clubs (${SEU_CLUBS.length})`, icon: Users },
+            { key: "faq", label: `Policy FAQ (${SEU_POLICY_FAQ.length})`, icon: HelpCircle },
           ] as const
         ).map((item) => (
           <button
@@ -764,7 +828,7 @@ export function SeuHubClient({
             role="tab"
             aria-selected={tab === item.key}
             onClick={() => switchTab(item.key)}
-            className={`last:col-span-2 sm:last:col-span-1 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors flex-1 sm:flex-initial min-w-[110px] sm:min-w-0 ${
               tab === item.key
                 ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
                 : "text-text-secondary hover:text-text-primary"
@@ -1467,8 +1531,19 @@ export function SeuHubClient({
       {/* Tab 4: Official SEU Contacts */}
       {tab === "contacts" && (
         <div className="space-y-4">
+          <div className="relative">
+            <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={contactSearch}
+              onChange={(e) => setContactSearch(e.target.value)}
+              placeholder="Search office, department, email, or phone (e.g. Registrar, IT, Accounts, IACP)..."
+              className="w-full rounded-xl bg-bg-card border border-border pl-10 pr-4 py-2.5 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {CONTACTS.map((c) => (
+            {filteredContacts.map((c) => (
               <div
                 key={c.office}
                 className={`glass-card p-5 space-y-3 ${c.urgent ? "border-danger/40" : ""}`}
@@ -1625,16 +1700,70 @@ export function SeuHubClient({
 
           <PrayerTimesCard compact />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {CAMPUS_FACILITIES.map((f) => (
-              <div key={f.title} className="glass-card p-4 space-y-1.5">
-                <h3 className="text-sm font-semibold text-text-primary flex items-center gap-1.5">
-                  <f.icon className="w-4 h-4 text-accent flex-shrink-0" />
-                  {f.title}
+          {/* Searchable Permanent Campus Floor & Room Directory */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-text-primary">
+                  Tejgaon Campus Floor &amp; Room Directory ({filteredPlaces.length})
                 </h3>
-                <p className="text-xs text-text-secondary leading-relaxed">{f.desc}</p>
+                <p className="text-xs text-text-muted">
+                  GPS: 23.7694° N, 90.4048° E (Near Nabisco / Love Road, Tejgaon)
+                </p>
               </div>
-            ))}
+              <div className="relative sm:w-64">
+                <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={roomSearch}
+                  onChange={(e) => setRoomSearch(e.target.value)}
+                  placeholder="Find room, floor, lab, office..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                ["All", "Administration", "Student Facilities", "Academic & Labs", "Support"] as const
+              ).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setRoomCategory(cat)}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    roomCategory === cat
+                      ? "bg-accent/15 text-accent border-accent/40"
+                      : "border-border text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {filteredPlaces.map((place) => (
+                <div key={place.id} className="glass-card p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-sm font-bold text-text-primary">{place.name}</h4>
+                    <span className="px-2 py-0.5 rounded-md bg-primary/12 text-primary-light text-[10px] font-semibold whitespace-nowrap">
+                      {place.category}
+                    </span>
+                  </div>
+                  <p className="text-xs text-accent font-semibold flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                    {place.floor} · {place.room}
+                  </p>
+                  <p className="text-xs text-text-secondary leading-relaxed">{place.description}</p>
+                  {place.hours && (
+                    <p className="text-[11px] text-text-muted flex items-center gap-1 pt-0.5">
+                      <Clock className="w-3 h-3" /> {place.hours}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="glass-card p-4 sm:p-5 space-y-3">
@@ -1655,6 +1784,184 @@ export function SeuHubClient({
                 </a>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 6: SEU Student Clubs */}
+      {tab === "clubs" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  "All",
+                  "Tech & Engineering",
+                  "Culture & Debate",
+                  "Sports & Welfare",
+                  "Business & Law",
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setClubCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    clubCategory === cat
+                      ? "bg-accent/15 text-accent border-accent/40"
+                      : "border-border text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="relative sm:w-64">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={clubSearch}
+                onChange={(e) => setClubSearch(e.target.value)}
+                placeholder="Search clubs or activities..."
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredClubs.map((club) => (
+              <div
+                key={club.id}
+                className="glass-card p-4 sm:p-5 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
+                      {club.shortName.slice(0, 4)}
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-bg-dark/60 border border-border text-[10px] font-semibold text-text-secondary">
+                      {club.category}
+                    </span>
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-text-primary leading-snug">
+                    {club.name}
+                  </h3>
+                  <p className="text-xs text-text-secondary leading-relaxed">{club.description}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {club.activities.map((act) => (
+                      <span
+                        key={act}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/10 text-accent text-[10px] font-medium"
+                      >
+                        <Sparkles className="w-2.5 h-2.5" /> {act}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {(club.facebookUrl || club.websiteUrl) && (
+                  <div className="pt-2.5 border-t border-border/60 flex items-center gap-2">
+                    {club.facebookUrl && (
+                      <a
+                        href={club.facebookUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                      >
+                        Official Facebook Page <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {club.websiteUrl && (
+                      <a
+                        href={club.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                      >
+                        Website <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 7: SEU Policy FAQ */}
+      {tab === "faq" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  "All",
+                  "Waivers & Tuition",
+                  "Registration & Drop",
+                  "Exams & Grading",
+                  "Campus & Records",
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFaqCategory(cat)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    faqCategory === cat
+                      ? "bg-accent/15 text-accent border-accent/40"
+                      : "border-border text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="relative sm:w-64">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={faqSearch}
+                onChange={(e) => setFaqSearch(e.target.value)}
+                placeholder="Search waiver, drop, retake, exam..."
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {filteredFaq.map((item) => {
+              const isOpen = openFaqIds.has(item.id);
+              return (
+                <div key={item.id} className="glass-card overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleFaq(item.id)}
+                    aria-expanded={isOpen}
+                    className="w-full text-left p-4 flex items-center justify-between gap-3 hover:bg-bg-card-hover/50 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                        {item.category}
+                      </span>
+                      <h3 className="text-sm font-bold text-text-primary mt-0.5">
+                        {item.question}
+                      </h3>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-text-muted flex-shrink-0 transition-transform ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-4 pb-4 pt-1 text-xs sm:text-sm text-text-secondary leading-relaxed border-t border-border/50">
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

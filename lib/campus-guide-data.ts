@@ -8,16 +8,6 @@ export interface CampusPlace {
   hours?: string;
 }
 
-export interface ImportantContact {
-  id: string;
-  office: string;
-  category: "Admissions" | "Accounts" | "Exams & Records" | "Academic" | "Student Welfare";
-  handles: string;
-  phone?: string;
-  email?: string;
-  url?: string;
-}
-
 export interface SeuPolicyFaqItem {
   id: string;
   category: "Waivers & Tuition" | "Registration & Drop" | "Exams & Grading" | "Campus & Records";
@@ -164,93 +154,6 @@ export const SEU_CAMPUS_PLACES: CampusPlace[] = [
     room: "Departmental Lab Wings",
     category: "Academic & Labs",
     description: "Circuits, power systems, textile wet-processing, and pharmaceutical chemistry labs.",
-  },
-];
-
-export const SEU_IMPORTANT_CONTACTS: ImportantContact[] = [
-  {
-    id: "admission",
-    office: "Department of Admission & Promotion",
-    category: "Admissions",
-    handles: "Online admission, program transfer, profile updates, and pending document queries",
-    phone: "+8801766348518",
-    email: "admission@seu.edu.bd",
-    url: "https://admission.seu.edu.bd/",
-  },
-  {
-    id: "admission-hotline-2",
-    office: "Admission Hotline (Secondary)",
-    category: "Admissions",
-    handles: "Spring / Summer / Fall admission test schedules, seat availability, and brochure guidance",
-    phone: "+8801632261081",
-    email: "info@seu.edu.bd",
-    url: "https://seu.edu.bd/admissions",
-  },
-  {
-    id: "accounts",
-    office: "Accounts & Finance Office",
-    category: "Accounts",
-    handles: "Student ledger, bank deposit confirmation, online payment, late fines, tuition waivers, and registration holds",
-    phone: "+8802226603610",
-    email: "accounts@seu.edu.bd",
-    url: "https://seu.edu.bd/accounts-and-finance-office",
-  },
-  {
-    id: "controller",
-    office: "Controller of Examinations Office",
-    category: "Exams & Records",
-    handles: "Official transcripts, provisional certificates, exam clash applications, grade reviews, and degree verification",
-    phone: "+8802226603610",
-    email: "exam@seu.edu.bd",
-    url: "https://seu.edu.bd/controller-of-examinations-office",
-  },
-  {
-    id: "registrar",
-    office: "Office of the Registrar",
-    category: "Exams & Records",
-    handles: "Semester drop/withdrawal, course add-drop policy, credit transfer, and official academic notices",
-    phone: "+8802226603610",
-    email: "registrar@seu.edu.bd",
-    url: "https://seu.edu.bd/office-of-the-registrar",
-  },
-  {
-    id: "program-offices",
-    office: "Respective Department / Program Offices",
-    category: "Academic",
-    handles: "Advising permissions, prerequisite overrides, internship letters, testimonials, and department exam notices",
-    phone: "+8802226603610",
-    email: "info@seu.edu.bd",
-    url: "https://seu.edu.bd/programs",
-  },
-  {
-    id: "it-office",
-    office: "Office of Information Technology (IT)",
-    category: "Student Welfare",
-    handles: "UMS password recovery, @seu.edu.bd student email setup, and campus Wi-Fi support",
-    email: "it@seu.edu.bd",
-    url: "https://seu.edu.bd/office-of-the-information-technology-(IT)",
-  },
-  {
-    id: "library",
-    office: "SEU Central Library Office",
-    category: "Academic",
-    handles: "Library card activation, textbook borrowing, research database access, and clearance",
-    email: "library@seu.edu.bd",
-    url: "https://seu.edu.bd/library-office",
-  },
-  {
-    id: "proctor",
-    office: "Office of the Proctor",
-    category: "Student Welfare",
-    handles: "Campus safety, lost & found items, emergency support, and student disciplinary queries",
-    url: "https://seu.edu.bd/office-of-the-proctor",
-  },
-  {
-    id: "iacp",
-    office: "International Affairs & Career Planning (IACP)",
-    category: "Student Welfare",
-    handles: "Internships, career fairs, resume guidance, exchange opportunities, and alumni networking",
-    url: "https://seu.edu.bd/office-of-the-international-affairs-career-planning",
   },
 ];
 

@@ -42,7 +42,6 @@ import {
   Wrench,
   Code2,
   Rocket,
-  Building2,
   FolderArchive,
   MessageSquareHeart,
   ShoppingBag,
@@ -62,7 +61,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   // Public Academic Tools
   {
     id: "tool-hub-all",
-    label: "All 14 Free SEU Student Tools",
+    label: "All 13 Free SEU Student Tools",
     description: "Browse every zero-login calculator, PDF maker, CodeShare & campus utility",
     href: "/tools",
     category: "Academic Tools",
@@ -180,11 +179,27 @@ const COMMAND_ITEMS: CommandItem[] = [
   // Campus & Community
   {
     id: "tool-hub",
-    label: "SEU Quick Hub & Academic Calendar",
-    description: "Academic calendar, UMS/Library portals, contacts & campus info",
+    label: "SEU Quick Hub & Campus Guide",
+    description: "Notices, academic calendar, portals, contacts, campus rooms, clubs, FAQ & prayer times",
     href: "/tools/seu-hub",
     category: "Campus & Community",
-    keywords: ["calendar", "contacts", "portals", "ums", "library", "campus", "tejgaon", "phone"],
+    keywords: [
+      "calendar",
+      "contacts",
+      "portals",
+      "ums",
+      "library",
+      "campus",
+      "tejgaon",
+      "phone",
+      "guide",
+      "floor",
+      "room",
+      "clubs",
+      "faq",
+      "prayer",
+      "namaz",
+    ],
     icon: Compass,
   },
   {
@@ -223,15 +238,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["hackathon", "contest", "icpc", "ncpc", "datathon", "bangladesh", "tech fest"],
     icon: Rocket,
   },
-  {
-    id: "tool-campus-guide",
-    label: "SEU Campus Guide, Clubs & Prayer Times",
-    description: "Tejgaon floor finder, SEU contacts, policy FAQ, student clubs & Dhaka prayer times",
-    href: "/tools/campus-guide",
-    category: "Campus & Community",
-    keywords: ["campus", "guide", "floor", "room", "clubs", "faq", "prayer", "namaz", "tejgaon"],
-    icon: Building2,
-  },
   // Study & AI + Dashboard
   {
     id: "dash-home",
@@ -254,7 +260,7 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "page-about",
     label: "About SEU Companion",
-    description: "Mission, 14 free public tools, Student Pass & campus credits",
+    description: "Mission, 13 free public tools, Student Pass & campus credits",
     href: "/about",
     category: "Campus & Community",
     keywords: ["about", "mission", "privacy", "terms", "pass"],

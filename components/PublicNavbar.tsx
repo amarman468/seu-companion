@@ -25,7 +25,7 @@ const MOBILE_DAILY_TOOLS = [
   { href: "/tools/tuition", label: "Tuition & Waiver" },
   { href: "/tools/cover-page", label: "Cover Page PDF" },
   { href: "/tools/codeshare", label: "CodeShare" },
-  { href: "/tools/campus-guide", label: "Campus Guide" },
+  { href: "/tools/hackathons", label: "Hackathons BD" },
 ];
 
 export function PublicNavbar() {

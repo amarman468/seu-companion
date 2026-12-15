@@ -109,12 +109,23 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
   {
     slug: "seu-hub",
     path: "/tools/seu-hub",
-    title: "SEU Quick Hub — Interactive Academic Calendar, Portals & Contacts",
+    title: "SEU Quick Hub & Campus Guide — Notices, Calendar, Rooms, Clubs, FAQ & Prayer Times",
     shortTitle: "SEU Quick Hub",
     description:
-      "Interactive monthly Southeast University academic calendar with .ics export, official UMS/Library/Portal links, Tejgaon permanent campus info, and department contacts.",
-    keywords: ["SEU academic calendar", "SEU UMS portal", "Southeast University contacts", "SEU Tejgaon campus"],
+      "All-in-one Southeast University hub: live official notices, academic calendars (.ics), verified portals, office contacts, Tejgaon floor & room finder, student clubs, policy FAQ, and live Dhaka prayer times.",
+    keywords: [
+      "SEU academic calendar",
+      "SEU UMS portal",
+      "Southeast University contacts",
+      "SEU Tejgaon campus",
+      "SEU campus guide",
+      "SEU floor map",
+      "SEU clubs",
+      "SEU Tejgaon prayer times",
+      "Southeast University FAQ",
+    ],
     category: "Campus & Community",
+    badge: "All-in-One",
   },
   {
     slug: "blood-donors",
@@ -157,17 +168,6 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
     keywords: ["Bangladesh hackathons", "SEU programming contests", "BD ICPC NCPC", "university tech fest Dhaka"],
     category: "Academics",
     badge: "BD Contests",
-  },
-  {
-    slug: "campus-guide",
-    path: "/tools/campus-guide",
-    title: "SEU Campus Guide — Floor Finder, Clubs, Contacts, FAQ & Prayer Times",
-    shortTitle: "SEU Campus Guide",
-    description:
-      "Find SEU Permanent Campus floors & labs, important university contacts, policy FAQs, student clubs, and live Dhaka/Tejgaon prayer times.",
-    keywords: ["SEU campus guide", "SEU floor map", "SEU clubs", "SEU Tejgaon prayer times", "Southeast University FAQ"],
-    category: "Campus & Community",
-    badge: "All-in-One",
   },
 ];
 

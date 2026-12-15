@@ -18,7 +18,7 @@ export function SiteFooter() {
             </Link>
             <p className="text-xs text-text-secondary leading-relaxed max-w-xs">
               Student-built academic and campus hub for Southeast University (SEU), Permanent
-              Campus, Tejgaon, Dhaka. 14 public tools free without login, plus the Cloud Student
+              Campus, Tejgaon, Dhaka. 13 public tools free without login, plus the Cloud Student
               Pass.
             </p>
             <p className="text-xs text-text-muted">
@@ -39,7 +39,7 @@ export function SiteFooter() {
                 { href: "/tools/marks", label: "Marks & Final Target" },
                 { href: "/tools/cover-page", label: "Cover Page PDF Generator" },
                 { href: "/tools/codeshare", label: "CodeShare (Lab Links)" },
-                { href: "/tools/campus-guide", label: "Campus Guide & Prayer Times" },
+                { href: "/tools/seu-hub?tab=campus", label: "Campus Rooms, Clubs & Prayer Times" },
                 { href: "/tools/curriculum", label: "All-Dept Curricula (20)" },
               ].map((link) => (
                 <li key={link.href}>

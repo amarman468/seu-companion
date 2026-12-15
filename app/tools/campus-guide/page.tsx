@@ -1,14 +1,5 @@
-import { buildToolMetadata } from "@/lib/seo";
-import { ToolStructuredData } from "@/components/ToolStructuredData";
-import { CampusGuideClient } from "./CampusGuideClient";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata = buildToolMetadata("campus-guide");
-
-export default function CampusGuidePage() {
-  return (
-    <>
-      <ToolStructuredData slug="campus-guide" />
-      <CampusGuideClient />
-    </>
-  );
+export default function CampusGuideRedirectPage() {
+  permanentRedirect("/tools/seu-hub?tab=campus");
 }

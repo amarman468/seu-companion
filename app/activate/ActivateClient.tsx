@@ -202,7 +202,7 @@ export function ActivateClient({
           )}
         </h1>
         <p className="text-sm text-text-secondary leading-relaxed">
-          All 14 public tools under{" "}
+          All 13 public tools under{" "}
           <Link href="/tools" className="text-accent font-semibold hover:underline">
             /tools
           </Link>{" "}
@@ -558,7 +558,7 @@ export function ActivateClient({
 
           <div className="pt-4 border-t border-border space-y-2.5">
             <p className="text-xs text-text-muted">
-              Just need quick calculators or cover pages? All 14 public tools stay 100% free:
+              Just need quick calculators or cover pages? All 13 public tools stay 100% free:
             </p>
             <div className="flex flex-wrap gap-2">
               <Link
@@ -566,7 +566,7 @@ export function ActivateClient({
                 className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
               >
                 <Wrench className="w-3.5 h-3.5 text-accent" />
-                Use 14 Free Tools
+                Use 13 Free Tools
               </Link>
               {snapshot.hasActiveMembership ? (
                 <Link

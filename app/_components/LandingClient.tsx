@@ -28,7 +28,6 @@ import {
   ChevronUp,
   Code2,
   Rocket,
-  Building2,
 } from "lucide-react";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 import { calculateAttendance, calculateSeuTuition } from "@/lib/academic-tools";
@@ -45,7 +44,6 @@ const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   hackathons: Rocket,
   bus: Bus,
   "seu-hub": Compass,
-  "campus-guide": Building2,
   "blood-donors": Droplets,
   "cp-leaderboard": Trophy,
 };
@@ -409,8 +407,8 @@ export function LandingClient() {
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
                 {PUBLIC_TOOLS.length} instant tools including calculators, PDF cover pages,
-                CodeShare, BD Hackathon Tracker, SEU Campus Guide &amp; Prayer Times, an 8-route bus
-                map, and 20 official SEU curricula.
+                CodeShare, BD Hackathon Tracker, SEU Quick Hub &amp; Campus Guide (rooms, clubs,
+                FAQ &amp; prayer times), an 8-route bus map, and 20 official SEU curricula.
               </p>
             </div>
             <button
