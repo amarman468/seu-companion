@@ -20,6 +20,7 @@ import {
   Award,
   Zap,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -31,8 +32,12 @@ import {
   type ProgramCourse,
   type SeuProgramCurriculum,
 } from "@/lib/curriculum-data";
-import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
-import { isPlaceholderCourse } from "@/lib/course-faculty-utils";
+import type {
+  PublicCourseFacultyEntry,
+  PublicFacultyOption,
+  ViewerAccessLevel,
+} from "@/lib/course-faculty";
+import { isPlaceholderCourse, stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import type { CompletedFacultyRecord } from "./_components/MarkCourseFacultyModal";
 
@@ -112,9 +117,11 @@ function loadCompletedFacultyForProgram(
 export function CurriculumClient({
   programs,
   facultyOptions = [],
+  courseFacultyMap = {},
 }: {
   programs: SeuProgramCurriculum[];
   facultyOptions?: PublicFacultyOption[];
+  courseFacultyMap?: Record<string, PublicCourseFacultyEntry[]>;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   const viewerAccess: ViewerAccessLevel = useMemo(() => {
@@ -134,6 +141,20 @@ export function CurriculumClient({
   >({});
   const [localFacultyOptions, setLocalFacultyOptions] =
     useState<PublicFacultyOption[]>(facultyOptions);
+  const [addedCourseFacultyMap, setAddedCourseFacultyMap] = useState<
+    Record<string, PublicCourseFacultyEntry[]>
+  >({});
+
+  const localCourseFacultyMap = useMemo(() => {
+    if (Object.keys(addedCourseFacultyMap).length === 0) return courseFacultyMap;
+    const merged: Record<string, PublicCourseFacultyEntry[]> = { ...courseFacultyMap };
+    for (const [code, entries] of Object.entries(addedCourseFacultyMap)) {
+      const existing = merged[code] ?? [];
+      const seen = new Set(existing.map((e) => e.facultyId));
+      merged[code] = [...existing, ...entries.filter((e) => !seen.has(e.facultyId))];
+    }
+    return merged;
+  }, [courseFacultyMap, addedCourseFacultyMap]);
   const [pendingMarkCourse, setPendingMarkCourse] = useState<{
     key: string;
     course: ProgramCourse;
@@ -267,12 +288,40 @@ export function CurriculumClient({
     }
   };
 
+  const upsertLocalCourseFaculty = (courseCode: string, record: CompletedFacultyRecord) => {
+    if (!record.facultyId) return;
+    const norm = normalizeCourseCode(courseCode);
+    if (!norm) return;
+    setAddedCourseFacultyMap((prev) => {
+      const existing = prev[norm] ?? [];
+      if (existing.some((e) => e.facultyId === record.facultyId)) return prev;
+      return {
+        ...prev,
+        [norm]: [
+          ...existing,
+          {
+            facultyId: record.facultyId!,
+            name: record.facultyName,
+            initials: record.facultyInitials ?? null,
+            designation: "Faculty Member",
+            department: data.code,
+            reportCount: 1,
+            totalReviews: 0,
+          },
+        ],
+      };
+    });
+  };
+
   const handleCourseCompletedWithFaculty = (key: string, record: CompletedFacultyRecord) => {
     const targetProgramId = pendingMarkCourse?.programId;
     if (targetProgramId && targetProgramId !== activeProgramIdRef.current) return;
     const extraKeys = pendingMarkCourse?.placeholderKeys ?? [];
     setCompleted((prev) => Array.from(new Set([...prev, ...extraKeys, key])));
     setCompletedFacultyMap((prev) => ({ ...prev, [key]: record }));
+    if (pendingMarkCourse?.course.code) {
+      upsertLocalCourseFaculty(pendingMarkCourse.course.code, record);
+    }
   };
 
   const handleBulkCompletedWithFaculty = (
@@ -289,6 +338,13 @@ export function CurriculumClient({
       for (const e of entries) next[e.key] = e.record;
       return next;
     });
+    if (pendingMarkSemester?.courses) {
+      const codeByKey = new Map(pendingMarkSemester.courses.map((c) => [c.key, c.course.code]));
+      for (const e of entries) {
+        const code = codeByKey.get(e.key);
+        if (code) upsertLocalCourseFaculty(code, e.record);
+      }
+    }
   };
 
   const handleFacultyCreated = (fac: PublicFacultyOption) => {
@@ -397,6 +453,7 @@ export function CurriculumClient({
 
   const filteredSemesters = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
+    const codeQ = stripCourseSectionSuffix(q).toLowerCase().replace(/[^a-z0-9]/g, "");
     return data.semesters
       .filter((sem) => yearFilter === 0 || getYearNumber(sem.semester, semsPerYear) === yearFilter)
       .map((sem) => ({
@@ -407,13 +464,19 @@ export function CurriculumClient({
             (c) =>
               !q ||
               c.code.toLowerCase().includes(q) ||
+              (codeQ.length >= 2 && normalizeCourseCode(c.code).toLowerCase().includes(codeQ)) ||
               c.title.toLowerCase().includes(q) ||
               c.category.toLowerCase().includes(q) ||
-              c.prerequisite.toLowerCase().includes(q)
+              c.prerequisite.toLowerCase().includes(q) ||
+              (localCourseFacultyMap[normalizeCourseCode(c.code)] || []).some(
+                (f) =>
+                  f.name.toLowerCase().includes(q) ||
+                  (f.initials && f.initials.toLowerCase().includes(q))
+              )
           ),
       }))
       .filter((sem) => sem.courses.length > 0);
-  }, [data, deferredQuery, yearFilter, semsPerYear]);
+  }, [data, deferredQuery, yearFilter, semsPerYear, localCourseFacultyMap]);
 
   const activeTrack = data.electiveTracks[activeTrackIdx] ?? data.electiveTracks[0] ?? null;
 
@@ -590,7 +653,7 @@ export function CurriculumClient({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${data.code} courses by code, title, category, or prerequisite... (press /)`}
+            placeholder={`Search ${data.code} courses by code, title, faculty, category, or prerequisite... (press /)`}
             className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-bg-dark/60 border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
           />
           {query && (
@@ -720,6 +783,7 @@ export function CurriculumClient({
                     const isFocused = focusedCode === norm;
                     const isPrereq = focusPrereqs.has(norm);
                     const isUnlocked = focusUnlocks.has(norm);
+                    const taughtBy = localCourseFacultyMap[norm] || [];
 
                     return (
                       <li
@@ -801,6 +865,32 @@ export function CurriculumClient({
                                 : ""}
                             </p>
                           )}
+                          {taughtBy.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                              <span className="inline-flex items-center gap-1 text-[10px] text-text-muted">
+                                <Users className="w-2.5 h-2.5 text-accent flex-shrink-0" />
+                                Faculty:
+                              </span>
+                              {taughtBy.slice(0, 3).map((fac) => (
+                                <span
+                                  key={fac.facultyId}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-bg-card border border-border/80 text-[10px] text-text-primary max-w-full"
+                                >
+                                  <span className="truncate max-w-[150px] font-medium">
+                                    {fac.name}
+                                  </span>
+                                  {fac.initials && (
+                                    <span className="font-mono text-accent">({fac.initials})</span>
+                                  )}
+                                </span>
+                              ))}
+                              {taughtBy.length > 3 && (
+                                <span className="text-[10px] font-mono text-text-muted">
+                                  +{taughtBy.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </button>
                       </li>
                     );
@@ -844,37 +934,64 @@ export function CurriculumClient({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {activeTrack.courses.map((c, idx) => (
-              <button
-                key={`${activeTrack.name}-${c.code}-${idx}`}
-                type="button"
-                onClick={() => setModalCourse({ ...c, trackName: activeTrack.name })}
-                className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 hover:border-accent/60 flex items-start justify-between gap-3 text-left transition-colors group"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-mono font-bold text-accent">{c.code}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border text-text-muted">
-                      {c.prototype}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm font-medium text-text-primary group-hover:text-accent transition-colors mt-0.5">
-                    {c.title}
-                  </p>
-                  {c.prerequisite !== "Nil" && (
-                    <p className="text-[11px] text-text-muted mt-0.5">
-                      Prereq:{" "}
-                      <span className="font-mono text-amber-700 dark:text-amber-400">
-                        {c.prerequisite}
+            {activeTrack.courses.map((c, idx) => {
+              const trackTaughtBy = localCourseFacultyMap[normalizeCourseCode(c.code)] || [];
+              return (
+                <button
+                  key={`${activeTrack.name}-${c.code}-${idx}`}
+                  type="button"
+                  onClick={() => setModalCourse({ ...c, trackName: activeTrack.name })}
+                  className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 hover:border-accent/60 flex items-start justify-between gap-3 text-left transition-colors group"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-mono font-bold text-accent">{c.code}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border text-text-muted">
+                        {c.prototype}
                       </span>
+                    </div>
+                    <p className="text-xs sm:text-sm font-medium text-text-primary group-hover:text-accent transition-colors mt-0.5">
+                      {c.title}
                     </p>
-                  )}
-                </div>
-                <span className="text-xs font-mono text-text-secondary whitespace-nowrap flex-shrink-0">
-                  {c.credits} Cr
-                </span>
-              </button>
-            ))}
+                    {c.prerequisite !== "Nil" && (
+                      <p className="text-[11px] text-text-muted mt-0.5">
+                        Prereq:{" "}
+                        <span className="font-mono text-amber-700 dark:text-amber-400">
+                          {c.prerequisite}
+                        </span>
+                      </p>
+                    )}
+                    {trackTaughtBy.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-text-muted">
+                          <Users className="w-2.5 h-2.5 text-accent flex-shrink-0" />
+                          Faculty:
+                        </span>
+                        {trackTaughtBy.slice(0, 2).map((fac) => (
+                          <span
+                            key={fac.facultyId}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-bg-card border border-border/80 text-[10px] text-text-primary"
+                          >
+                            <span className="truncate max-w-[140px] font-medium">{fac.name}</span>
+                            {fac.initials && (
+                              <span className="font-mono text-accent">({fac.initials})</span>
+                            )}
+                          </span>
+                        ))}
+                        {trackTaughtBy.length > 2 && (
+                          <span className="text-[10px] font-mono text-text-muted">
+                            +{trackTaughtBy.length - 2}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-xs font-mono text-text-secondary whitespace-nowrap flex-shrink-0">
+                    {c.credits} Cr
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -936,6 +1053,49 @@ export function CurriculumClient({
                   </p>
                 </div>
               </div>
+
+              {(() => {
+                const modalFaculty =
+                  localCourseFacultyMap[normalizeCourseCode(modalCourse.code)] || [];
+                if (modalFaculty.length === 0) return null;
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-accent" />
+                        Faculty Teaching {modalCourse.code} ({modalFaculty.length})
+                      </p>
+                      <Link
+                        href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
+                        className="text-[11px] font-semibold text-accent hover:underline"
+                      >
+                        View Reviews →
+                      </Link>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {modalFaculty.map((fac) => (
+                        <Link
+                          key={fac.facultyId}
+                          href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-dark/60 border border-border hover:border-accent text-xs text-text-primary transition-colors"
+                        >
+                          <span className="font-medium">{fac.name}</span>
+                          {fac.initials && (
+                            <span className="font-mono text-[11px] text-accent">
+                              ({fac.initials})
+                            </span>
+                          )}
+                          {fac.reportCount > 1 && (
+                            <span className="text-[10px] font-mono text-text-muted">
+                              · {fac.reportCount}x
+                            </span>
+                          )}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {(() => {
                 const unlocked = unlocksMap.get(normalizeCourseCode(modalCourse.code)) || [];

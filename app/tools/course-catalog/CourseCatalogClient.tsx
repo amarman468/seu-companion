@@ -35,6 +35,7 @@ import type {
   PublicFacultyOption,
   ViewerAccessLevel,
 } from "@/lib/course-faculty";
+import { stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import { getPaidCourseFacultyRatingsMap } from "@/app/tools/curriculum/actions";
 
 const CourseFacultyReviewsModal = dynamic(
@@ -65,8 +66,20 @@ export function CourseCatalogClient({
   const [filterKind, setFilterKind] = useState<FilterKind>("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
-  const [localFacultyMap, setLocalFacultyMap] =
-    useState<Record<string, PublicCourseFacultyEntry[]>>(courseFacultyMap);
+  const [addedFacultyMap, setAddedFacultyMap] = useState<
+    Record<string, PublicCourseFacultyEntry[]>
+  >({});
+
+  const localFacultyMap = useMemo(() => {
+    if (Object.keys(addedFacultyMap).length === 0) return courseFacultyMap;
+    const merged: Record<string, PublicCourseFacultyEntry[]> = { ...courseFacultyMap };
+    for (const [code, entries] of Object.entries(addedFacultyMap)) {
+      const existing = merged[code] ?? [];
+      const seen = new Set(existing.map((e) => e.facultyId));
+      merged[code] = [...existing, ...entries.filter((e) => !seen.has(e.facultyId))];
+    }
+    return merged;
+  }, [courseFacultyMap, addedFacultyMap]);
   const [paidRatings, setPaidRatings] = useState<
     Record<string, { overallRating: number; totalReviews: number }>
   >({});
@@ -103,7 +116,7 @@ export function CourseCatalogClient({
 
   const handleFacultyAddedForCourse = (courseCode: string, fac: PublicFacultyOption) => {
     const norm = normalizeCourseCode(courseCode);
-    setLocalFacultyMap((prev) => {
+    setAddedFacultyMap((prev) => {
       const existing = prev[norm] ?? [];
       if (existing.some((e) => e.facultyId === fac.id)) return prev;
       return {
@@ -198,11 +211,13 @@ export function CourseCatalogClient({
 
   const categorized = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
+    const codeQ = stripCourseSectionSuffix(q).toLowerCase().replace(/[^a-z0-9]/g, "");
     const matched = !q
       ? baseCourses
       : baseCourses.filter(
           (c) =>
             c.code.toLowerCase().includes(q) ||
+            (codeQ.length >= 2 && normalizeCourseCode(c.code).toLowerCase().includes(codeQ)) ||
             c.title.toLowerCase().includes(q) ||
             c.programCode.toLowerCase().includes(q) ||
             c.category.toLowerCase().includes(q) ||
@@ -563,9 +578,14 @@ export function CourseCatalogClient({
                                     : `Unlock faculty reviews for ${fac.name} with Student Pass`
                                 }
                               >
-                                <span className="truncate max-w-[140px] font-medium">
-                                  {fac.initials || fac.name}
+                                <span className="truncate max-w-[180px] font-medium">
+                                  {fac.name}
                                 </span>
+                                {fac.initials && (
+                                  <span className="text-[10px] font-mono text-accent">
+                                    ({fac.initials})
+                                  </span>
+                                )}
                                 {viewerAccess === "active" && rating && rating.totalReviews > 0 ? (
                                   <span className="inline-flex items-center gap-0.5 text-amber-500 font-mono font-bold">
                                     <Star className="w-2.5 h-2.5 fill-amber-400" />
