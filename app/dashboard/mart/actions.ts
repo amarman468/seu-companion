@@ -1,0 +1,223 @@
+"use server";
+
+import prisma from "@/lib/prisma";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { formatDhakaDate } from "@/lib/timezone";
+import { CACHE_TAGS } from "@/lib/cache-tags";
+import { revalidatePath, updateTag } from "next/cache";
+import { z } from "zod";
+
+const CATEGORIES = [
+  "Books & Notes",
+  "Electronics & Lab Gear",
+  "Digital Services",
+  "Room & Hostel",
+  "Other",
+] as const;
+
+const CONDITIONS = ["New", "Like New", "Used", "Service"] as const;
+
+const cuidSchema = z.string().cuid();
+
+const createItemSchema = z.object({
+  title: z.string().trim().min(3, "Title must be at least 3 characters.").max(100),
+  description: z.string().trim().min(10, "Add a short description (at least 10 chars).").max(1200),
+  priceBdt: z.coerce
+    .number()
+    .int("Price must be a whole number in BDT.")
+    .min(0, "Price cannot be negative.")
+    .max(500_000, "Price cannot exceed ৳500,000."),
+  category: z.enum(CATEGORIES),
+  condition: z.enum(CONDITIONS),
+  shopName: z.string().trim().max(60).optional().default(""),
+  contactInfo: z
+    .string()
+    .trim()
+    .min(5, "Add phone, WhatsApp, or Messenger contact info.")
+    .max(120),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(600)
+    .optional()
+    .default("")
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "Image URL must start with https://" }
+    ),
+});
+
+export interface MarketplaceItemDto {
+  id: string;
+  title: string;
+  description: string;
+  priceBdt: number;
+  category: string;
+  condition: string;
+  shopName: string | null;
+  contactInfo: string;
+  imageUrl: string | null;
+  isSold: boolean;
+  isMine: boolean;
+  sellerName: string;
+  sellerDept: string | null;
+  sellerBatch: string | null;
+  createdAt: string;
+}
+
+export async function getMarketplaceItems() {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const userId = authRes.user.id;
+    const isAdmin = authRes.user.role === "ADMIN";
+
+    const items = await prisma.marketplaceItem.findMany({
+      where: { isApproved: true },
+      orderBy: [{ isSold: "asc" }, { createdAt: "desc" }],
+      take: 200,
+      include: {
+        seller: {
+          select: {
+            name: true,
+            batch: true,
+            department: { select: { code: true } },
+          },
+        },
+      },
+    });
+
+    const data: MarketplaceItemDto[] = items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      priceBdt: item.priceBdt,
+      category: item.category,
+      condition: item.condition,
+      shopName: item.shopName,
+      contactInfo: item.contactInfo,
+      imageUrl: item.imageUrl,
+      isSold: item.isSold,
+      isMine: isAdmin || item.sellerId === userId,
+      sellerName: item.seller?.name || "SEU Student",
+      sellerDept: item.seller?.department?.code || null,
+      sellerBatch: item.seller?.batch || null,
+      createdAt: formatDhakaDate(item.createdAt),
+    }));
+
+    return { data };
+  } catch (err) {
+    console.error("Failed to fetch marketplace items:", err);
+    return { error: "Failed to load SEU Campus Mart listings." };
+  }
+}
+
+export async function createMarketplaceItem(raw: unknown) {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsed = createItemSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message || "Invalid listing details." };
+    }
+
+    const rl = await checkPersistentRateLimit(`mart-post:${authRes.user.id}`, {
+      maxRequests: 10,
+      windowSeconds: 86_400,
+    });
+    if (!rl.success) {
+      return { error: "Daily listing limit reached (10/day). Try again tomorrow." };
+    }
+
+    await prisma.marketplaceItem.create({
+      data: {
+        sellerId: authRes.user.id,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        priceBdt: parsed.data.priceBdt,
+        category: parsed.data.category,
+        condition: parsed.data.condition,
+        shopName: parsed.data.shopName || null,
+        contactInfo: parsed.data.contactInfo,
+        imageUrl: parsed.data.imageUrl || null,
+      },
+    });
+
+    updateTag(CACHE_TAGS.campusMart);
+    revalidatePath("/dashboard/mart");
+    return { success: true };
+  } catch (err) {
+    console.error("Failed to create marketplace listing:", err);
+    return { error: "Failed to publish listing." };
+  }
+}
+
+export async function toggleMarketplaceSold(id: string) {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedId = cuidSchema.safeParse(id);
+    if (!parsedId.success) return { error: "Invalid listing ID." };
+
+    const existing = await prisma.marketplaceItem.findUnique({
+      where: { id: parsedId.data },
+      select: { id: true, sellerId: true, isSold: true },
+    });
+    if (!existing) return { error: "Listing not found." };
+    if (existing.sellerId !== authRes.user.id && authRes.user.role !== "ADMIN") {
+      return { error: "You can only update your own listings." };
+    }
+
+    const updated = await prisma.marketplaceItem.update({
+      where: { id: existing.id },
+      data: { isSold: !existing.isSold },
+      select: { isSold: true },
+    });
+
+    updateTag(CACHE_TAGS.campusMart);
+    revalidatePath("/dashboard/mart");
+    return { success: true, isSold: updated.isSold };
+  } catch (err) {
+    console.error("Failed to toggle sold status:", err);
+    return { error: "Failed to update listing status." };
+  }
+}
+
+export async function deleteMarketplaceItem(id: string) {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedId = cuidSchema.safeParse(id);
+    if (!parsedId.success) return { error: "Invalid listing ID." };
+
+    const existing = await prisma.marketplaceItem.findUnique({
+      where: { id: parsedId.data },
+      select: { id: true, sellerId: true },
+    });
+    if (!existing) return { error: "Listing not found." };
+    if (existing.sellerId !== authRes.user.id && authRes.user.role !== "ADMIN") {
+      return { error: "You can only delete your own listings." };
+    }
+
+    await prisma.marketplaceItem.delete({ where: { id: existing.id } });
+    updateTag(CACHE_TAGS.campusMart);
+    revalidatePath("/dashboard/mart");
+    return { success: true };
+  } catch (err) {
+    console.error("Failed to delete listing:", err);
+    return { error: "Failed to delete listing." };
+  }
+}

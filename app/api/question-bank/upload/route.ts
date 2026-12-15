@@ -1,0 +1,222 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
+import prisma from "@/lib/prisma";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { CACHE_TAGS } from "@/lib/cache-tags";
+import {
+  inferDepartmentCodeFromCourseCode,
+  ingestCourseFacultyFromSchedules,
+  normalizeDisplayCourseCode,
+} from "@/lib/course-faculty";
+
+const MAX_FILES = 6;
+const MAX_SINGLE_FILE_BYTES = 2_500_000; // 2.5 MB per file
+const MAX_TOTAL_BYTES = 4_000_000; // 4 MB total per upload
+const EXAM_TYPES = new Set(["Midterm", "Final", "Quiz", "Lab Exam"]);
+
+function detectSafeFileMime(buf: Buffer): string | null {
+  if (buf.length < 4) return null;
+  // PDF: %PDF
+  if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+    return "application/pdf";
+  }
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+function isSafeExternalUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const guard = await requireStudentOrAdmin();
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const rl = await checkPersistentRateLimit(`qbank-upload:${guard.user.id}`, {
+      maxRequests: 12,
+      windowSeconds: 3600,
+    });
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: `Upload limit reached. Try again in ${Math.ceil(rl.resetInSeconds / 60)} min.` },
+        { status: 429 }
+      );
+    }
+
+    const formData = await req.formData();
+    const rawCourseCode = String(formData.get("courseCode") || "").trim();
+    const courseCode = normalizeDisplayCourseCode(rawCourseCode).toUpperCase().slice(0, 24);
+    const courseTitle = String(formData.get("courseTitle") || "").trim().slice(0, 120);
+    const departmentInput = String(formData.get("departmentCode") || "").trim().toUpperCase().slice(0, 16);
+    const facultyName = String(formData.get("facultyName") || "").trim().slice(0, 80);
+    const facultyInitials = String(formData.get("facultyInitials") || "")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10);
+    const examTypeRaw = String(formData.get("examType") || "Midterm").trim();
+    const examType = EXAM_TYPES.has(examTypeRaw) ? examTypeRaw : "Midterm";
+    const semester = String(formData.get("semester") || "Fall 2026").trim().slice(0, 32) || "Fall 2026";
+    const titleInput = String(formData.get("title") || "").trim().slice(0, 140);
+    const notes = String(formData.get("notes") || "").trim().slice(0, 1000);
+    const externalUrl = String(formData.get("externalUrl") || "").trim().slice(0, 1000);
+
+    if (!courseCode || courseCode.length < 3) {
+      return NextResponse.json(
+        { error: "Enter a valid course code (e.g. CSE261 or MAT1303)." },
+        { status: 400 }
+      );
+    }
+
+    if (externalUrl && !isSafeExternalUrl(externalUrl)) {
+      return NextResponse.json(
+        { error: "External link must be a valid https:// URL (e.g. Google Drive or PDF link)." },
+        { status: 400 }
+      );
+    }
+
+    const rawFiles = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    if (rawFiles.length === 0 && !externalUrl) {
+      return NextResponse.json(
+        { error: "Upload at least one image/PDF file or provide a Google Drive / PDF link." },
+        { status: 400 }
+      );
+    }
+    if (rawFiles.length > MAX_FILES) {
+      return NextResponse.json(
+        { error: `You can upload up to ${MAX_FILES} files per question paper.` },
+        { status: 400 }
+      );
+    }
+
+    const preparedFiles: Array<{
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      data: Buffer;
+      sortOrder: number;
+    }> = [];
+    let totalBytes = 0;
+
+    for (let i = 0; i < rawFiles.length; i++) {
+      const f = rawFiles[i];
+      if (f.size > MAX_SINGLE_FILE_BYTES) {
+        return NextResponse.json(
+          { error: `"${f.name}" exceeds 2.5 MB per-file limit.` },
+          { status: 400 }
+        );
+      }
+      totalBytes += f.size;
+      if (totalBytes > MAX_TOTAL_BYTES) {
+        return NextResponse.json(
+          { error: "Total upload size must be under 4 MB (or share a Google Drive link instead)." },
+          { status: 400 }
+        );
+      }
+      const buf = Buffer.from(await f.arrayBuffer());
+      const detectedMime = detectSafeFileMime(buf);
+      if (!detectedMime) {
+        return NextResponse.json(
+          { error: `"${f.name}" is not a valid PDF, JPEG, PNG, or WebP file.` },
+          { status: 400 }
+        );
+      }
+      const cleanName = (f.name || `page-${i + 1}`)
+        .replace(/[^a-zA-Z0-9._ -]/g, "_")
+        .slice(0, 80);
+      preparedFiles.push({
+        fileName: cleanName,
+        mimeType: detectedMime,
+        sizeBytes: buf.length,
+        data: buf,
+        sortOrder: i,
+      });
+    }
+
+    const inferredDept = inferDepartmentCodeFromCourseCode(courseCode);
+    const departmentCode = departmentInput || inferredDept || null;
+    const title = titleInput || `${courseCode} ${examType} Question (${semester})`;
+
+    const created = await prisma.questionPaper.create({
+      data: {
+        uploaderId: guard.user.id,
+        courseCode,
+        courseTitle: courseTitle || null,
+        departmentCode,
+        facultyName: facultyName || null,
+        facultyInitials: facultyInitials || null,
+        examType,
+        semester,
+        title,
+        notes: notes || null,
+        externalUrl: externalUrl || null,
+        files: preparedFiles.length > 0 ? { create: preparedFiles } : undefined,
+      },
+      select: { id: true, courseCode: true, title: true },
+    });
+
+    // Best-effort sync of course -> faculty if faculty name/initials were provided
+    const facLabel =
+      facultyInitials && facultyName
+        ? `[${facultyInitials}] ${facultyName}`
+        : facultyName || (facultyInitials ? `[${facultyInitials}]` : null);
+    if (facLabel) {
+      try {
+        const synced = await ingestCourseFacultyFromSchedules(guard.user.id, [
+          { courseCode, faculty: facLabel },
+        ]);
+        if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0) {
+          revalidateTag(CACHE_TAGS.faculty, { expire: 0 });
+          revalidatePath("/dashboard/faculty");
+        }
+        if (synced.createdFaculty > 0 || synced.enrichedFaculty > 0 || synced.mappingsAdded > 0) {
+          revalidateTag(CACHE_TAGS.courseFaculty, { expire: 0 });
+          revalidatePath("/tools/course-catalog");
+          revalidatePath("/tools/curriculum");
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    revalidatePath("/dashboard/question-bank");
+    return NextResponse.json({ ok: true, id: created.id, title: created.title });
+  } catch (err) {
+    console.error("Question bank upload error:", err);
+    return NextResponse.json({ error: "Failed to upload question paper." }, { status: 500 });
+  }
+}

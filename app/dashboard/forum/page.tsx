@@ -30,6 +30,7 @@ interface ForumPost {
   downvotes: number;
   userVoted?: "up" | "down" | null;
   commentCount: number;
+  views?: number;
   isAnonymous: boolean;
   createdAt: string;
 }
@@ -119,6 +120,25 @@ export default function ForumPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showNewPost]);
+
+  const tagCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const post of posts) {
+      if (selectedDept !== "all" && post.department !== selectedDept) continue;
+      for (const tag of post.tags) {
+        counts[tag] = (counts[tag] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [posts, selectedDept]);
+
+  const deptMatchedCount = useMemo(
+    () =>
+      selectedDept === "all"
+        ? posts.length
+        : posts.filter((p) => p.department === selectedDept).length,
+    [posts, selectedDept]
+  );
 
   const filteredPosts = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
@@ -280,6 +300,52 @@ export default function ForumPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSelectedTag("all")}
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+            selectedTag === "all"
+              ? "bg-primary text-white border-primary"
+              : "bg-bg-card border-border text-text-secondary hover:text-text-primary"
+          }`}
+        >
+          <span>All</span>
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+              selectedTag === "all" ? "bg-white/20 text-white" : "bg-bg-dark/60 text-text-muted"
+            }`}
+          >
+            {deptMatchedCount}
+          </span>
+        </button>
+        {FORUM_TAGS.map((tag) => {
+          const count = tagCounts[tag] || 0;
+          const active = selectedTag === tag;
+          return (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setSelectedTag(active ? "all" : tag)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+                active
+                  ? "bg-accent/20 text-accent border-accent/40"
+                  : "bg-bg-card border-border text-text-muted hover:text-text-primary"
+              }`}
+            >
+              <span>#{tag}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                  active ? "bg-accent/25 text-accent" : "bg-bg-dark/60 text-text-muted"
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {isLoading ? (
         <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading posts">
           {Array.from({ length: 4 }).map((_, idx) => (
@@ -375,6 +441,14 @@ export default function ForumPage() {
                     <MessageCircle className="w-4 h-4" />
                     <span className="text-sm">{post.commentCount}</span>
                   </Link>
+
+                  <span
+                    className="flex items-center gap-1.5 text-text-muted py-1"
+                    title="Views"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span className="text-sm tabular-nums">{post.views ?? 0}</span>
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 text-xs text-text-muted min-w-0">

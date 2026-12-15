@@ -15,8 +15,15 @@ export async function getDashboardStats() {
     const { dayOfWeek: today, timeStr: nowTimeStr } = getDhakaNow();
     const todayIso = getDhakaIsoDate();
 
-    const [nextClass, semesters, pendingTasks, forumPosts, upcomingExams, upcomingAssignments] =
-      await Promise.all([
+    const [
+      nextClass,
+      todayClasses,
+      semesters,
+      pendingTasks,
+      forumPosts,
+      upcomingExams,
+      upcomingAssignments,
+    ] = await Promise.all([
         prisma.classSchedule.findFirst({
           where: {
             userId,
@@ -24,6 +31,22 @@ export async function getDashboardStats() {
             startTime: { gt: nowTimeStr },
           },
           orderBy: { startTime: "asc" },
+        }),
+        prisma.classSchedule.findMany({
+          where: {
+            userId,
+            dayOfWeek: today,
+          },
+          orderBy: { startTime: "asc" },
+          select: {
+            id: true,
+            courseCode: true,
+            courseName: true,
+            room: true,
+            teacher: true,
+            startTime: true,
+            endTime: true,
+          },
         }),
         prisma.semesterRecord.findMany({
           where: { userId },
@@ -81,6 +104,15 @@ export async function getDashboardStats() {
     return {
       data: {
         nextClass: nextClassData,
+        todayClasses: todayClasses.map((c) => ({
+          id: c.id,
+          courseCode: c.courseCode,
+          courseName: c.courseName,
+          room: c.room || "TBA",
+          teacher: c.teacher || "TBA",
+          startTime: c.startTime,
+          endTime: c.endTime,
+        })),
         cgpa: cgpaData,
         pendingTasks,
         forumPosts,

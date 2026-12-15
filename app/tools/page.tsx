@@ -12,15 +12,18 @@ import {
   Droplets,
   Trophy,
   Bus,
+  Code2,
+  Rocket,
+  Building2,
   ArrowRight,
   Layers,
 } from "lucide-react";
 import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "SEU Student Toolkit — 11 Free Instant Tools (No Sign-In Needed)",
+  title: "SEU Student Toolkit — 14 Free Instant Tools (No Sign-In Needed)",
   description:
-    "11 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, 8-route interactive bus map, all-department course catalog & 20 curricula, SEU Quick Hub, blood donors, and CP leaderboard.",
+    "14 free instant tools for Southeast University (SEU) students: CGPA calculator, 75% attendance tracker, tuition & waiver calculator, marks target tracker, free PDF cover page generator, instant CodeShare, Hackathon Tracker BD, SEU Campus Guide & Prayer Times, 8-route interactive bus map, all-department course catalog & 20 curricula, SEU Quick Hub, blood donors, and CP leaderboard.",
   path: "/tools",
 });
 
@@ -30,10 +33,13 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string }>> 
   tuition: Wallet,
   marks: Target,
   "cover-page": FileSpreadsheet,
+  codeshare: Code2,
   "course-catalog": Library,
   curriculum: GraduationCap,
+  hackathons: Rocket,
   bus: Bus,
   "seu-hub": Compass,
+  "campus-guide": Building2,
   "blood-donors": Droplets,
   "cp-leaderboard": Trophy,
 };
@@ -51,9 +57,10 @@ export default function AllToolsPage() {
           SEU Student Toolkit
         </h1>
         <p className="mt-3 text-sm sm:text-base text-text-secondary leading-relaxed">
-          All 11 calculators, academic references, PDF cover pages, and campus utilities built for
-          Southeast University, free on web with no login. Activate the Student Dashboard Pass
-          anytime for cloud sync, UMS OCR, AI Smart Quizzes, and Live Bus GPS.
+          All {PUBLIC_TOOLS.length} calculators, academic references, PDF cover pages, CodeShare,
+          Hackathon Tracker, and campus utilities built for Southeast University, free on web with
+          no login. Activate the Student Dashboard Pass anytime for Question Bank, UniChat, Campus
+          Mart, cloud sync, UMS OCR, AI Smart Quizzes, and Live Bus GPS.
         </p>
       </div>
 

@@ -18,7 +18,7 @@ export function SiteFooter() {
             </Link>
             <p className="text-xs text-text-secondary leading-relaxed max-w-xs">
               Student-built academic and campus hub for Southeast University (SEU), Permanent
-              Campus, Tejgaon, Dhaka. 11 public tools free without login, plus the Cloud Student
+              Campus, Tejgaon, Dhaka. 14 public tools free without login, plus the Cloud Student
               Pass.
             </p>
             <p className="text-xs text-text-muted">
@@ -38,6 +38,8 @@ export function SiteFooter() {
                 { href: "/tools/tuition", label: "Tuition & Waiver Calculator" },
                 { href: "/tools/marks", label: "Marks & Final Target" },
                 { href: "/tools/cover-page", label: "Cover Page PDF Generator" },
+                { href: "/tools/codeshare", label: "CodeShare (Lab Links)" },
+                { href: "/tools/campus-guide", label: "Campus Guide & Prayer Times" },
                 { href: "/tools/curriculum", label: "All-Dept Curricula (20)" },
               ].map((link) => (
                 <li key={link.href}>
@@ -60,8 +62,10 @@ export function SiteFooter() {
             <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               {[
                 { href: "/tools/bus", label: "Bus Routes & Map" },
+                { href: "/dashboard/question-bank", label: "SEU Past Question Bank" },
                 { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },
                 { href: "/dashboard/resume", label: "ATS Resume Studio (Cloud)" },
+                { href: "/tools/hackathons", label: "Bangladesh Hackathons" },
                 { href: "/tools/blood-donors", label: "Blood Donor Network" },
                 { href: "/tools/cp-leaderboard", label: "CP Leaderboard" },
                 { href: "/dashboard/advising", label: "Advising Clash Solver" },

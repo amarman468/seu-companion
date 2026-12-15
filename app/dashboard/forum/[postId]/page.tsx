@@ -39,6 +39,7 @@ interface PostDetail {
   createdAt: string;
   upvotes: number;
   downvotes: number;
+  views?: number;
   isAnonymous: boolean;
   userVoted?: "up" | "down";
   totalComments?: number;
@@ -370,6 +371,11 @@ export default function PostDetailPage({
           <div className="text-xs text-text-muted flex items-center gap-1.5">
             <MessageSquare className="w-4 h-4 text-accent flex-shrink-0" />
             <span>{Math.max(totalComments, comments.length)} student replies</span>
+          </div>
+
+          <div className="text-xs text-text-muted flex items-center gap-1.5">
+            <Eye className="w-4 h-4 text-text-muted flex-shrink-0" />
+            <span className="tabular-nums">{post.views ?? 1} views</span>
           </div>
         </div>
       </motion.div>

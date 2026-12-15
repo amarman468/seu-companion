@@ -136,6 +136,39 @@ export const PUBLIC_TOOLS: PublicToolMeta[] = [
     keywords: ["SEU Codeforces leaderboard", "SEU competitive programming", "SEU ACM ICPC"],
     category: "Campus & Community",
   },
+  {
+    slug: "codeshare",
+    path: "/tools/codeshare",
+    title: "SEU CodeShare — Instant No-Signup Lab Code Sharing",
+    shortTitle: "CodeShare",
+    description:
+      "Share C, C++, Java, Python, SQL, or HTML/CSS lab code instantly with an auto-expiring short link—no sign-in required.",
+    keywords: ["SEU codeshare", "lab code share", "Southeast University CSE lab code", "code snippet link"],
+    category: "Documents",
+    badge: "No Login",
+  },
+  {
+    slug: "hackathons",
+    path: "/tools/hackathons",
+    title: "Bangladesh Hackathon & Programming Contest Tracker",
+    shortTitle: "Hackathon Tracker BD",
+    description:
+      "Track upcoming and past Bangladesh university hackathons, ICPC, NCPC, AI/ML datathons, and tech fests relevant to SEU students.",
+    keywords: ["Bangladesh hackathons", "SEU programming contests", "BD ICPC NCPC", "university tech fest Dhaka"],
+    category: "Academics",
+    badge: "BD Contests",
+  },
+  {
+    slug: "campus-guide",
+    path: "/tools/campus-guide",
+    title: "SEU Campus Guide — Floor Finder, Clubs, Contacts, FAQ & Prayer Times",
+    shortTitle: "SEU Campus Guide",
+    description:
+      "Find SEU Permanent Campus floors & labs, important university contacts, policy FAQs, student clubs, and live Dhaka/Tejgaon prayer times.",
+    keywords: ["SEU campus guide", "SEU floor map", "SEU clubs", "SEU Tejgaon prayer times", "Southeast University FAQ"],
+    category: "Campus & Community",
+    badge: "All-in-One",
+  },
 ];
 
 const DEFAULT_OG_IMAGES = [

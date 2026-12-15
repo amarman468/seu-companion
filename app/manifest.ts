@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "SEU Companion — Southeast University Student Hub",
     short_name: "SEU Companion",
     description:
-      "Student academic and campus hub for Southeast University (SEU), Dhaka — 11 free public tools (CGPA, attendance, tuition, cover pages, bus routes, all-department curricula) plus Student Pass Cloud Dashboard.",
+      "Student academic and campus hub for Southeast University (SEU), Dhaka — 14 free public tools (CGPA, attendance, tuition, cover pages, CodeShare, Campus Guide, bus routes, all-department curricula) plus Student Pass Cloud Dashboard.",
     start_url: "/",
     display: "standalone",
     background_color: "#0f1724",

@@ -98,7 +98,7 @@ function RegisterForm() {
           </Link>
           <h1 className="text-lg font-bold text-text-primary mt-3">Create your SEU account</h1>
           <p className="text-text-secondary text-sm mt-1">
-            All 11 public tools are free without login. Create an account to activate your Student
+            All 14 public tools are free without login. Create an account to activate your Student
             Dashboard Pass (bKash / Nagad / Access Code).
           </p>
         </div>

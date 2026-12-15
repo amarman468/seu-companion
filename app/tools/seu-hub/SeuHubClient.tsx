@@ -29,9 +29,12 @@ import {
   GraduationCap,
   Calculator,
   Sparkles,
+  Code2,
+  Rocket,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDhakaIsoDate } from "@/lib/timezone";
+import { PrayerTimesCard } from "@/components/PrayerTimesCard";
 import type {
   OfficialCalendarItem,
   OfficialSeuCalendarPayload,
@@ -159,6 +162,27 @@ const COMPANION_SHORTCUTS = [
     url: "/tools/cgpa",
     tag: "Free Tools",
     icon: Sparkles,
+  },
+  {
+    name: "SEU Campus Guide, Clubs & Prayer Times",
+    desc: "Permanent Campus floor & room directory, policy FAQs, student clubs & Dhaka prayer times",
+    url: "/tools/campus-guide",
+    tag: "Campus Guide",
+    icon: Building2,
+  },
+  {
+    name: "Instant CodeShare (Lab Sharing)",
+    desc: "Share C++, Python, Java, or SQL code across lab PCs with auto-expiring short links",
+    url: "/tools/codeshare",
+    tag: "No Login",
+    icon: Code2,
+  },
+  {
+    name: "Bangladesh Hackathon & Contest Tracker",
+    desc: "Upcoming and past Bangladesh university hackathons, ICPC, NCPC & AI datathons",
+    url: "/tools/hackathons",
+    tag: "BD Contests",
+    icon: Rocket,
   },
 ];
 
@@ -1598,6 +1622,8 @@ export function SeuHubClient({
               </a>
             </div>
           </div>
+
+          <PrayerTimesCard compact />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {CAMPUS_FACILITIES.map((f) => (

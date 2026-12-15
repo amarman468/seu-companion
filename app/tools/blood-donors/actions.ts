@@ -185,13 +185,21 @@ export async function revealDonorPhone(raw: unknown) {
   try {
     const donor = await prisma.bloodDonor.findUnique({
       where: { id: parsed.data.donorId },
-      select: { phone: true, isAvailable: true },
+      select: { phone: true, isAvailable: true, lastDonateDate: true },
     });
     if (!donor) {
       return { error: "Donor profile no longer exists." };
     }
     if (!donor.isAvailable) {
       return { error: "This donor is currently unavailable." };
+    }
+    const lastDonateIso = donor.lastDonateDate
+      ? donor.lastDonateDate.toISOString().slice(0, 10)
+      : null;
+    if (!isEligibleByLastDonationIso(lastDonateIso)) {
+      return {
+        error: "This donor is within their 90-day post-donation recovery period.",
+      };
     }
     return { phone: donor.phone };
   } catch (err) {

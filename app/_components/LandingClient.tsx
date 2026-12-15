@@ -26,6 +26,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Code2,
+  Rocket,
+  Building2,
 } from "lucide-react";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 import { calculateAttendance, calculateSeuTuition } from "@/lib/academic-tools";
@@ -36,10 +39,13 @@ const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   tuition: Wallet,
   marks: Target,
   "cover-page": FileSpreadsheet,
+  codeshare: Code2,
   "course-catalog": Library,
   curriculum: GraduationCap,
+  hackathons: Rocket,
   bus: Bus,
   "seu-hub": Compass,
+  "campus-guide": Building2,
   "blood-donors": Droplets,
   "cp-leaderboard": Trophy,
 };
@@ -76,7 +82,7 @@ export function LandingClient() {
             className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left"
           >
             <p className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
-              <span>11 free public tools</span>
+              <span>{PUBLIC_TOOLS.length} free public tools</span>
               <span className="text-text-muted">·</span>
               <span className="text-text-secondary font-medium">
                 Cloud Student Pass for AI &amp; OCR
@@ -98,7 +104,7 @@ export function LandingClient() {
                 href="#features"
                 className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/20 transition-all hover:-translate-y-0.5"
               >
-                Explore 11 Free Tools
+                Explore {PUBLIC_TOOLS.length} Free Tools
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </a>
               <Link
@@ -112,7 +118,7 @@ export function LandingClient() {
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs text-text-muted pt-2">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 11 public tools without login
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> {PUBLIC_TOOLS.length} public tools without login
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Official SEU UGC 4.00 scale
@@ -402,8 +408,9 @@ export function LandingClient() {
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">The SEU Student Toolkit</h2>
               <p className="text-sm text-text-secondary mt-2 max-w-xl">
-                11 instant calculators, a vector PDF cover page maker, an 8-route bus map, the
-                all-department course catalog, and 20 official SEU curricula.
+                {PUBLIC_TOOLS.length} instant tools including calculators, PDF cover pages,
+                CodeShare, BD Hackathon Tracker, SEU Campus Guide &amp; Prayer Times, an 8-route bus
+                map, and 20 official SEU curricula.
               </p>
             </div>
             <button
@@ -649,16 +656,16 @@ export function LandingClient() {
             Ready to simplify your SEU semester?
           </h2>
           <p className="text-sm text-text-secondary max-w-xl mx-auto">
-            Use all 11 public tools free with no sign-in required, or activate the SEU Student Pass
-            for Exam Routine OCR, ATS Resume Studio, Advising Solver, AI Study Studio, and Live Bus
-            GPS.
+            Use all {PUBLIC_TOOLS.length} public tools free with no sign-in required, or activate
+            the SEU Student Pass for Question Bank, UniChat, Campus Mart, Exam Routine OCR, ATS
+            Resume Studio, Advising Solver, AI Study Studio, and Live Bus GPS.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">
             <Link
               href="/tools"
               className="px-6 py-3 rounded-2xl border border-border bg-bg-dark/60 text-sm font-semibold text-text-primary hover:border-accent transition-colors"
             >
-              Browse All 11 Free Tools
+              Browse All {PUBLIC_TOOLS.length} Free Tools
             </Link>
             <Link
               href="/register"

@@ -52,6 +52,10 @@ model User {
   examSchedules      ExamSchedule[]
   studentResume      StudentResume?
   membershipPayments MembershipPayment[]
+  questionPapers     QuestionPaper[]
+  chatMessages       CampusChatMessage[]
+  chatLikes          CampusChatLike[]
+  marketplaceItems   MarketplaceItem[]
 
   @@index([departmentId])
   @@index([createdAt])
@@ -185,6 +189,7 @@ model Post {
   tags         String[] @default([])
   upvotes      Int      @default(0)
   downvotes    Int      @default(0)
+  views        Int      @default(0)
   isAnonymous  Boolean  @default(false)
   isApproved   Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -580,4 +585,121 @@ model SeuSyncSnapshot {
   sourceUrl String?
   syncedAt  DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ─── Past Question Bank (Multi-Image & PDF Support) ─────────
+
+model QuestionPaper {
+  id              String   @id @default(cuid())
+  uploaderId      String
+  courseCode      String
+  courseTitle     String?
+  departmentCode  String?
+  facultyName     String?
+  facultyInitials String?
+  examType        String   @default("Midterm") // Midterm | Final | Quiz | Lab Exam
+  semester        String   @default("Fall 2026")
+  title           String
+  notes           String?  @db.Text
+  externalUrl     String?
+  downloads       Int      @default(0)
+  isApproved      Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  uploader User                @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  files    QuestionPaperFile[]
+
+  @@index([courseCode, isApproved])
+  @@index([departmentCode, isApproved])
+  @@index([isApproved, createdAt])
+  @@index([uploaderId])
+}
+
+model QuestionPaperFile {
+  id        String   @id @default(cuid())
+  paperId   String
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  data      Bytes
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  paper QuestionPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@index([paperId, sortOrder])
+}
+
+// ─── CodeShare (Instant No-Signup Lab Code Sharing) ─────────
+
+model CodeSnippet {
+  id         String   @id @default(cuid())
+  slug       String   @unique
+  title      String
+  language   String   @default("cpp")
+  code       String   @db.Text
+  authorName String?
+  views      Int      @default(0)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([createdAt])
+}
+
+// ─── UniChat (Campus Live Lounge) ───────────────────────────
+
+model CampusChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  room      String   @default("general")
+  content   String   @db.Text
+  likes     Int      @default(0)
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  likedBy CampusChatLike[]
+
+  @@index([room, isDeleted, createdAt])
+  @@index([userId, createdAt])
+}
+
+model CampusChatLike {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  message CampusChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId])
+}
+
+// ─── SEU Campus Mart (Products & Student Shops) ─────────────
+
+model MarketplaceItem {
+  id          String   @id @default(cuid())
+  sellerId    String
+  title       String
+  description String   @db.Text
+  priceBdt    Int
+  category    String   @default("Books & Notes")
+  condition   String   @default("Used")
+  shopName    String?
+  contactInfo String
+  imageUrl    String?
+  isSold      Boolean  @default(false)
+  isApproved  Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  seller User @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([isApproved, isSold, createdAt])
+  @@index([category, isApproved])
+  @@index([sellerId])
 }

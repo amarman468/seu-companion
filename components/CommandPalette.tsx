@@ -40,6 +40,12 @@ import {
   User,
   Info,
   Wrench,
+  Code2,
+  Rocket,
+  Building2,
+  FolderArchive,
+  MessageSquareHeart,
+  ShoppingBag,
 } from "lucide-react";
 
 interface CommandItem {
@@ -56,8 +62,8 @@ const COMMAND_ITEMS: CommandItem[] = [
   // Public Academic Tools
   {
     id: "tool-hub-all",
-    label: "All 11 Free SEU Student Tools",
-    description: "Browse every zero-login calculator, PDF maker & campus utility",
+    label: "All 14 Free SEU Student Tools",
+    description: "Browse every zero-login calculator, PDF maker, CodeShare & campus utility",
     href: "/tools",
     category: "Academic Tools",
     keywords: ["tools", "all", "hub", "toolkit", "calculators"],
@@ -199,6 +205,33 @@ const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["cp", "codeforces", "competitive", "programming", "leaderboard", "rank"],
     icon: Trophy,
   },
+  {
+    id: "tool-codeshare",
+    label: "CodeShare — Instant Lab Code Sharing",
+    description: "Share C, C++, Python, Java & SQL snippets with auto-expiring short links",
+    href: "/tools/codeshare",
+    category: "Academic Tools",
+    keywords: ["code", "codeshare", "snippet", "paste", "lab", "cpp", "python", "java"],
+    icon: Code2,
+  },
+  {
+    id: "tool-hackathons",
+    label: "Bangladesh Hackathon & Contest Tracker",
+    description: "Upcoming & past BD university hackathons, ICPC, NCPC & AI datathons",
+    href: "/tools/hackathons",
+    category: "Academic Tools",
+    keywords: ["hackathon", "contest", "icpc", "ncpc", "datathon", "bangladesh", "tech fest"],
+    icon: Rocket,
+  },
+  {
+    id: "tool-campus-guide",
+    label: "SEU Campus Guide, Clubs & Prayer Times",
+    description: "Tejgaon floor finder, SEU contacts, policy FAQ, student clubs & Dhaka prayer times",
+    href: "/tools/campus-guide",
+    category: "Campus & Community",
+    keywords: ["campus", "guide", "floor", "room", "clubs", "faq", "prayer", "namaz", "tejgaon"],
+    icon: Building2,
+  },
   // Study & AI + Dashboard
   {
     id: "dash-home",
@@ -221,11 +254,38 @@ const COMMAND_ITEMS: CommandItem[] = [
   {
     id: "page-about",
     label: "About SEU Companion",
-    description: "Mission, 11 free public tools, Student Pass & campus credits",
+    description: "Mission, 14 free public tools, Student Pass & campus credits",
     href: "/about",
     category: "Campus & Community",
     keywords: ["about", "mission", "privacy", "terms", "pass"],
     icon: Info,
+  },
+  {
+    id: "dash-qbank",
+    label: "SEU Past Question Bank",
+    description: "Course folders with multi-image & PDF mid/final question papers",
+    href: "/dashboard/question-bank",
+    category: "Study & AI",
+    keywords: ["question", "bank", "past", "paper", "midterm", "final", "quiz", "pdf", "exam"],
+    icon: FolderArchive,
+  },
+  {
+    id: "dash-chat",
+    label: "UniChat — Live SEU Campus Lounge",
+    description: "Live topic rooms (#general, #academics, #exams, #tech, #business)",
+    href: "/dashboard/chat",
+    category: "Campus & Community",
+    keywords: ["chat", "unichat", "lounge", "live", "talk", "students", "room"],
+    icon: MessageSquareHeart,
+  },
+  {
+    id: "dash-mart",
+    label: "SEU Campus Mart & Student Shops",
+    description: "Buy & sell textbooks, lab gear, hostel essentials & student shops",
+    href: "/dashboard/mart",
+    category: "Campus & Community",
+    keywords: ["mart", "marketplace", "buy", "sell", "shop", "books", "calculator", "store"],
+    icon: ShoppingBag,
   },
   {
     id: "dash-ai",

@@ -8,4 +8,6 @@ export const CACHE_TAGS = {
   seuCalendar: "seu-calendar",
   seuTuition: "seu-tuition",
   courseFaculty: "course-faculty",
+  questionBank: "question-bank",
+  campusMart: "campus-mart",
 } as const;

@@ -8,7 +8,7 @@ import { buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "About SEU Companion",
   description:
-    "Learn about SEU Companion — the student-built academic & campus platform for Southeast University (SEU), Dhaka, with 11 free public tools and a Cloud Student Pass.",
+    "Learn about SEU Companion — the student-built academic & campus platform for Southeast University (SEU), Dhaka, with 14 free public tools and a Cloud Student Pass.",
   path: "/about",
 });
 
@@ -30,9 +30,9 @@ export default function AboutPage() {
           </h1>
           <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
             SEU Companion is an independent, student-built web platform created to simplify daily
-            academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All 11 core
-            calculators, cover page PDFs, bus maps, and academic references stay free without
-            sign-in, supported by the SEU Student Dashboard Pass.
+            academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All 14 core
+            calculators, cover page PDFs, CodeShare, campus guides, bus maps, and academic
+            references stay free without sign-in, supported by the SEU Student Dashboard Pass.
           </p>
         </div>
 
@@ -40,8 +40,8 @@ export default function AboutPage() {
           {[
             {
               icon: Layers,
-              title: "11 Free Public Tools",
-              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, bus map, and all-department curricula, always free with no login.",
+              title: "14 Free Public Tools",
+              desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, CodeShare, BD Hackathon Tracker, SEU Campus Guide, bus map, and 20 curricula—always free with no login.",
             },
             {
               icon: ShieldCheck,
@@ -92,7 +92,7 @@ export default function AboutPage() {
               href="/tools"
               className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold"
             >
-              Explore All 11 Tools <ArrowRight className="w-3.5 h-3.5" />
+              Explore All 14 Tools <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               href="/privacy"

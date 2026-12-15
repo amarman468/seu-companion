@@ -32,6 +32,9 @@ import {
   FileUser,
   Wrench,
   Search,
+  FolderArchive,
+  MessageSquareHeart,
+  ShoppingBag,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
@@ -49,10 +52,13 @@ const navItems = [
   { href: "/dashboard/routine", label: "Class Routine", icon: Clock },
   { href: "/dashboard/advising", label: "Advising Planner", icon: CalendarClock },
   { href: "/dashboard/exams", label: "Exam Routine", icon: CalendarCheck },
+  { href: "/dashboard/question-bank", label: "Question Bank", icon: FolderArchive },
   { href: "/dashboard/cgpa", label: "CGPA Calculator", icon: Calculator },
   { href: "/dashboard/ai", label: "AI Study Studio", icon: Bot },
   { href: "/dashboard/resume", label: "Resume Builder", icon: FileUser },
   { href: "/tools", label: "Student Toolkit", icon: Wrench },
+  { href: "/dashboard/chat", label: "UniChat", icon: MessageSquareHeart },
+  { href: "/dashboard/mart", label: "Campus Mart", icon: ShoppingBag },
   { href: "/dashboard/forum", label: "Forum", icon: MessageSquare },
   { href: "/dashboard/resources", label: "Resources", icon: BookOpen },
   { href: "/dashboard/events", label: "Events", icon: Calendar },
@@ -66,7 +72,8 @@ const navItems = [
 const mobileQuickTabs = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/dashboard/routine", label: "Routine", icon: Clock },
-  { href: "/dashboard/cgpa", label: "CGPA", icon: Calculator },
+  { href: "/dashboard/question-bank", label: "Q-Bank", icon: FolderArchive },
+  { href: "/dashboard/chat", label: "Chat", icon: MessageSquareHeart },
   { href: "/dashboard/ai", label: "AI", icon: Bot },
 ];
 
@@ -458,7 +465,7 @@ export default function DashboardLayout({
             aria-label="Mobile primary navigation"
             className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe px-safe"
           >
-            <div className="max-w-lg mx-auto grid grid-cols-5 h-16 [@media(max-height:480px)]:h-12 px-1">
+            <div className="max-w-lg mx-auto grid grid-cols-6 h-16 [@media(max-height:480px)]:h-12 px-1">
               {mobileQuickTabs.map((tab) => {
                 const isActive =
                   tab.href === "/dashboard"

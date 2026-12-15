@@ -43,6 +43,7 @@ export async function getPosts() {
             ? ((post.votes[0].type === "UP" ? "up" : "down") as "up" | "down")
             : null,
         commentCount: post._count.comments,
+        views: post.views,
         isAnonymous: post.isAnonymous,
         createdAt: formatDhakaDate(post.createdAt),
       })),
@@ -135,6 +136,18 @@ export async function getPost(postId: string) {
       return { error: "Post not found" };
     }
 
+    let nextViews = post.views + 1;
+    try {
+      const bumped = await prisma.post.update({
+        where: { id: post.id },
+        data: { views: { increment: 1 } },
+        select: { views: true },
+      });
+      nextViews = bumped.views;
+    } catch {
+      // Non-fatal if view bump fails
+    }
+
     const userVote =
       post.votes && post.votes.length > 0
         ? post.votes[0].type === "UP"
@@ -160,6 +173,7 @@ export async function getPost(postId: string) {
         createdAt: formatDhakaDate(post.createdAt),
         upvotes: post.upvotes,
         downvotes: post.downvotes,
+        views: nextViews,
         isAnonymous: post.isAnonymous,
         userVoted: userVote as "up" | "down" | undefined,
         totalComments: post._count.comments,

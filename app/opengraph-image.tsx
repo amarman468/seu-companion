@@ -59,7 +59,7 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            11 Free Public Tools + Student Pass
+            14 Free Public Tools + Student Pass
           </div>
         </div>
 
@@ -75,8 +75,8 @@ export default function OpenGraphImage() {
             Everything Every SEU Student Needs — In One Place.
           </div>
           <div style={{ fontSize: "24px", color: "#cbd5e1", lineHeight: 1.4 }}>
-            11 instant public tools + Cloud Advising Clash Solver, Exam Routine AI OCR, ATS Resume
-            Studio, AI Study Studio, Live Bus GPS &amp; Live SEU Faculty Reviews.
+            14 instant public tools + Past Question Bank, UniChat, Campus Mart, Advising Clash Solver,
+            Exam Routine AI OCR, ATS Resume Studio, AI Study Studio &amp; Live Bus GPS.
           </div>
         </div>
 

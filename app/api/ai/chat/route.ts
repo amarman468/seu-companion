@@ -252,8 +252,8 @@ void inorder(Node* root) {
 
 Regarding **"${safeSnippet || "your question"}"**:
 
-1. **SEU Tools:** Check our 11 free instant student tools at \`/tools\` (CGPA, Attendance, Tuition, Marks, Cover Page PDF, Course Catalog, Curriculum, Bus Routes, SEU Hub, Blood Donors, and CP Leaderboard).
-2. **Cloud Studios:** Unlock the SEU Student Pass at \`/register\` for the **AI Study Studio** (\`/dashboard/ai\`), **Exam Routine + AI Screenshot Parser** (\`/dashboard/exams\`), **ATS Resume Studio** (\`/dashboard/resume\`), and **Advising Clash Solver** (\`/dashboard/advising\`).
+1. **SEU Tools:** Check our 14 free instant student tools at \`/tools\` (CGPA, Attendance, Tuition, Marks, Cover Page PDF, CodeShare, Hackathon Tracker BD, SEU Campus Guide & Prayer Times, Course Catalog, Curriculum, Bus Routes, SEU Hub, Blood Donors, and CP Leaderboard).
+2. **Cloud Studios:** Unlock the SEU Student Pass at \`/register\` for the **SEU Past Question Bank** (\`/dashboard/question-bank\`), **UniChat** (\`/dashboard/chat\`), **Campus Mart** (\`/dashboard/mart\`), **AI Study Studio** (\`/dashboard/ai\`), **Exam Routine + AI Screenshot Parser** (\`/dashboard/exams\`), **ATS Resume Studio** (\`/dashboard/resume\`), and **Advising Clash Solver** (\`/dashboard/advising\`).
 
 *(Live Gemini AI is temporarily busy—showing offline SEU guidance.)*`;
 }

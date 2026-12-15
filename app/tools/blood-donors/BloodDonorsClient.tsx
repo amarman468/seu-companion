@@ -479,9 +479,12 @@ export function BloodDonorsClient({
                     </span>
                   </div>
 
-                  {!d.isAvailable ? (
+                  {!d.isAvailable || !d.isEligibleByDate ? (
                     <div className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/40 text-xs font-medium text-text-muted cursor-not-allowed">
-                      <ShieldCheck className="w-3.5 h-3.5 opacity-60 flex-shrink-0" /> Contact hidden (Unavailable)
+                      <ShieldCheck className="w-3.5 h-3.5 opacity-60 flex-shrink-0" />
+                      {!d.isAvailable
+                        ? "Contact hidden (Unavailable)"
+                        : "Resting (90-day cooldown)"}
                     </div>
                   ) : revealedPhone ? (
                     <div className="flex items-center gap-1.5 min-w-0">

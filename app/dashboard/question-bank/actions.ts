@@ -1,0 +1,108 @@
+"use server";
+
+import prisma from "@/lib/prisma";
+import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { revalidatePath } from "next/cache";
+import { formatDhakaDate } from "@/lib/timezone";
+import { z } from "zod";
+
+const cuidSchema = z.string().cuid();
+
+export interface QuestionPaperFileMeta {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface QuestionPaperItem {
+  id: string;
+  courseCode: string;
+  courseTitle: string | null;
+  departmentCode: string | null;
+  facultyName: string | null;
+  facultyInitials: string | null;
+  examType: string;
+  semester: string;
+  title: string;
+  notes: string | null;
+  externalUrl: string | null;
+  downloads: number;
+  uploaderName: string;
+  canDelete: boolean;
+  createdAt: string;
+  files: QuestionPaperFileMeta[];
+}
+
+export async function getQuestionPapers(): Promise<{
+  data: QuestionPaperItem[];
+  error?: string;
+}> {
+  const guard = await requireStudentOrAdmin();
+  if (!guard.ok) return { data: [], error: guard.error };
+
+  try {
+    const papers = await prisma.questionPaper.findMany({
+      where: { isApproved: true },
+      include: {
+        uploader: { select: { name: true } },
+        files: {
+          select: { id: true, fileName: true, mimeType: true, sizeBytes: true },
+          orderBy: { sortOrder: "asc" },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+
+    const isAdmin = guard.user.role === "ADMIN";
+    return {
+      data: papers.map((p) => ({
+        id: p.id,
+        courseCode: p.courseCode,
+        courseTitle: p.courseTitle,
+        departmentCode: p.departmentCode,
+        facultyName: p.facultyName,
+        facultyInitials: p.facultyInitials,
+        examType: p.examType,
+        semester: p.semester,
+        title: p.title,
+        notes: p.notes,
+        externalUrl: p.externalUrl,
+        downloads: p.downloads,
+        uploaderName: p.uploader.name || "SEU Student",
+        canDelete: isAdmin || p.uploaderId === guard.user.id,
+        createdAt: formatDhakaDate(p.createdAt),
+        files: p.files,
+      })),
+    };
+  } catch (err) {
+    console.error("getQuestionPapers error:", err);
+    return { data: [], error: "Failed to load Question Bank." };
+  }
+}
+
+export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; error?: string }> {
+  const guard = await requireStudentOrAdmin();
+  if (!guard.ok) return { ok: false, error: guard.error };
+  if (!cuidSchema.safeParse(id).success) return { ok: false, error: "Invalid question ID" };
+
+  try {
+    const where =
+      guard.user.role === "ADMIN" ? { id } : { id, uploaderId: guard.user.id };
+    const deleted = await prisma.questionPaper.deleteMany({ where });
+    if (deleted.count === 0) return { ok: false, error: "Question paper not found or unauthorized" };
+    revalidatePath("/dashboard/question-bank");
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Failed to delete question paper." };
+  }
+}
+
+export async function trackExternalQuestionClick(id: string): Promise<void> {
+  const guard = await requireStudentOrAdmin();
+  if (!guard.ok || !cuidSchema.safeParse(id).success) return;
+  await prisma.questionPaper
+    .update({ where: { id }, data: { downloads: { increment: 1 } } })
+    .catch(() => {});
+}
