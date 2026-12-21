@@ -10,13 +10,22 @@ import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 const cuidSchema = z.string().cuid();
 const deptFilterSchema = z.string().trim().max(20).optional();
 
-function isSafeHttpOrUploadUrl(rawUrl: string): boolean {
+function isSafeReadResourceUrl(rawUrl: string): boolean {
   if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) {
     return true;
   }
   try {
     const parsed = new URL(rawUrl);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function isSafeSubmittedHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:";
   } catch {
     return false;
   }
@@ -49,7 +58,7 @@ export async function getResources(departmentCode?: string) {
 
     return {
       data: resources
-        .filter((r) => isSafeHttpOrUploadUrl(r.fileUrl))
+        .filter((r) => isSafeReadResourceUrl(r.fileUrl))
         .map((r) => ({
           id: r.id,
           title: r.title,
@@ -78,7 +87,7 @@ const createResourceSchema = z.object({
     .string()
     .trim()
     .max(2000)
-    .refine(isSafeHttpOrUploadUrl, { message: "Please enter a valid http(s) resource URL" }),
+    .refine(isSafeSubmittedHttpsUrl, { message: "Please enter a valid https:// resource URL" }),
 });
 
 export async function createResource(rawData: z.infer<typeof createResourceSchema>) {
@@ -147,7 +156,7 @@ export async function downloadResource(id: string) {
       select: { isApproved: true, fileUrl: true },
     });
 
-    if (!existing || !existing.isApproved || !isSafeHttpOrUploadUrl(existing.fileUrl)) {
+    if (!existing || !existing.isApproved || !isSafeReadResourceUrl(existing.fileUrl)) {
       return { error: "Resource not found" };
     }
 

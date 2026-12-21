@@ -14,7 +14,7 @@ export const metadata: Metadata = buildPageMetadata({
 
 export default function LandingPage() {
   return (
-    <div className="relative min-h-dvh flex flex-col overflow-x-clip bg-bg-dark text-text-primary">
+    <div className="relative min-h-svh flex flex-col overflow-x-clip bg-bg-dark text-text-primary">
       <PublicNavbar />
       <LandingClient />
       <SiteFooter />

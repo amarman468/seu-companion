@@ -25,11 +25,21 @@ describe("maskPhoneNumber", () => {
 });
 
 describe("server-signed phone challenge", () => {
-  it("accepts a valid solution for the matching donor within TTL", () => {
+  it("accepts a valid solution for the matching donor within TTL and omits answer from payload", () => {
     const now = 1_700_000_000_000;
     const ch = generatePhoneChallenge("donor-abc", now);
+    const decodedPayload = JSON.parse(
+      Buffer.from(ch.token.split(".")[0], "base64url").toString("utf8")
+    );
+    expect(decodedPayload).not.toHaveProperty("a");
+    expect(typeof decodedPayload.n).toBe("string");
+
     const answer = evalSimpleMath(ch.question);
-    expect(verifyPhoneChallenge("donor-abc", ch.token, answer, now + 10_000)).toEqual({ ok: true });
+    const res = verifyPhoneChallenge("donor-abc", ch.token, answer, now + 10_000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.nonce).toBe(decodedPayload.n);
+    }
   });
 
   it("rejects an incorrect answer", () => {

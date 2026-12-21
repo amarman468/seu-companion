@@ -11,7 +11,7 @@ import {
 import { putPrivateImage, deleteStoredFile } from "@/lib/storage";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
-import { getDhakaNow } from "@/lib/timezone";
+import { getDhakaIsoDate, getDhakaNow } from "@/lib/timezone";
 import { z } from "zod";
 
 const VALID_ROUTE_IDS = new Set(SEU_BUS_SCHEDULES.map((r) => r.id));
@@ -23,6 +23,30 @@ const cuidSchema = z.string().cuid();
 function isWithinCampusHours(): boolean {
   const { hour } = getDhakaNow();
   return hour >= 6 && hour < 23;
+}
+
+function isSessionExpiredOrStale(session: {
+  isActive: boolean;
+  createdAt: Date;
+  locations: Array<{ timestamp: Date }>;
+}): boolean {
+  const now = Date.now();
+  // Overnight sessions from a previous Dhaka calendar day must never resume without fresh photo verification
+  if (getDhakaIsoDate(session.createdAt) !== getDhakaIsoDate()) {
+    return true;
+  }
+  if (!session.isActive) {
+    return session.createdAt.getTime() < now - UNVERIFIED_SESSION_TTL_MS;
+  }
+  const latestActivityMs = (session.locations[0]?.timestamp ?? session.createdAt).getTime();
+  return latestActivityMs < now - STALE_BROADCAST_TTL_MS;
+}
+
+async function expireBusSession(session: { id: string; validationPhotoUrl: string | null }) {
+  await prisma.busSession.delete({ where: { id: session.id } }).catch(() => {});
+  if (session.validationPhotoUrl) {
+    await deleteStoredFile(session.validationPhotoUrl).catch(() => {});
+  }
 }
 
 function canControlSession(
@@ -289,10 +313,22 @@ export async function broadcastLocation(
 
     const session = await prisma.busSession.findUnique({
       where: { id: sessionId },
+      include: {
+        locations: {
+          orderBy: { timestamp: "desc" },
+          take: 1,
+          select: { timestamp: true },
+        },
+      },
     });
 
     if (!session || !session.isActive || !session.validationPhotoUrl) {
       return { success: false, error: "Session is inactive or unverified" };
+    }
+
+    if (isSessionExpiredOrStale(session)) {
+      await expireBusSession(session);
+      return { success: false, error: "Session expired due to inactivity. Please start a new trip." };
     }
 
     if (!canControlSession(session, authRes.user)) {
@@ -411,8 +447,20 @@ export async function verifyBusSession(sessionId: string, driverToken: string) {
 
     const session = await prisma.busSession.findUnique({
       where: { id: sessionId },
+      include: {
+        locations: {
+          orderBy: { timestamp: "desc" },
+          take: 1,
+          select: { timestamp: true },
+        },
+      },
     });
     if (!session) {
+      return { success: false };
+    }
+
+    if (isSessionExpiredOrStale(session)) {
+      await expireBusSession(session);
       return { success: false };
     }
 

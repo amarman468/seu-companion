@@ -3,7 +3,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { getGradePoint, normalizeTranscriptGrade } from "@/lib/constants";
-import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
+import { extractGeminiCandidateText, getGeminiModel, getOpenAiModel } from "@/lib/gemini-helpers";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 
@@ -166,7 +166,7 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
             Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
           },
           body: JSON.stringify({
-            model: "gpt-4o-mini",
+            model: getOpenAiModel(),
             messages: [
               {
                 role: "user",
@@ -214,7 +214,7 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
       const start = cleaned.indexOf("[");
       const end = cleaned.lastIndexOf("]");
       if (start === -1 || end <= start) {
-        console.error("Failed to parse AI output as JSON:", extractedText);
+        console.error("Failed to parse CGPA OCR output as JSON (length:", extractedText.length, ")");
         return NextResponse.json(
           { error: "AI failed to return valid JSON data" },
           { status: 422 }
@@ -223,7 +223,7 @@ Use Southeast University's official UGC grading scale (A+=4.00, A=3.75, A-=3.50,
       try {
         rawJson = JSON.parse(cleaned.slice(start, end + 1));
       } catch {
-        console.error("Failed to parse AI output slice as JSON:", extractedText);
+        console.error("Failed to parse CGPA OCR JSON slice (length:", extractedText.length, ")");
         return NextResponse.json(
           { error: "AI failed to return valid JSON data" },
           { status: 422 }

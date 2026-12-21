@@ -541,6 +541,13 @@ export function parseOfficialCalendarDateRange(
         return { startYear: firstExplicitYear!, endYear: lastExplicitYear! };
       }
       if (explicitYears.length === 1) {
+        // Check whether the single explicit year appears before the range separator ("Dec 28, 2025 - Jan 02")
+        // or after it ("Dec 28 - Jan 02, 2026").
+        const sepMatch = text.match(/[-–—]|to/i);
+        const yearIdx = text.indexOf(String(explicitYears[0]));
+        if (sepMatch?.index !== undefined && yearIdx >= 0 && yearIdx < sepMatch.index) {
+          return { startYear: explicitYears[0], endYear: explicitYears[0] + 1 };
+        }
         return { startYear: explicitYears[0] - 1, endYear: explicitYears[0] };
       }
       const startYear = resolveYear(startMonth, null);
@@ -1001,7 +1008,7 @@ function inferProgramShortLabel(programName: string): {
   if (lower.includes("friday") && lower.includes("mba")) {
     return { shortLabel: "MBA (Friday)", id: "mba-friday", level };
   }
-  if (lower.includes("1 year") || lower.includes("1year")) {
+  if (lower.includes("mba") && (lower.includes("1 year") || lower.includes("1year"))) {
     return { shortLabel: "MBA (1 Yr)", id: "mba-1yr", level };
   }
   if (lower.includes("mba")) return { shortLabel: "MBA (Reg)", id: "mba-regular", level };
@@ -1132,9 +1139,11 @@ export function extractTuitionFromProps(
       } else if (header.includes("particulars") && header.includes("amount")) {
         for (const row of table.rows.slice(1)) {
           if (row.length < 2) continue;
+          const label = row[0].trim();
+          if (!label || /^total\b/i.test(label)) continue;
           const amount = parseBdtNumber(row[1]);
-          if (row[0] && amount > 0) {
-            admissionFees.push({ label: row[0], amount });
+          if (amount > 0) {
+            admissionFees.push({ label, amount });
           }
         }
       }
@@ -1342,11 +1351,14 @@ export async function getOfficialSeuTuition(): Promise<OfficialSeuTuitionPayload
 // ─── 4. Live Official SEU Context for AI Study Studio ────────────────────────
 
 export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const fetchPair = Promise.all([getOfficialSeuNotices(), getOfficialSeuTuition()]);
     const raced = await Promise.race([
       fetchPair,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
     ]);
 
     if (!raced) return SEU_ACADEMIC_RULES_CONTEXT;
@@ -1356,7 +1368,13 @@ export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
     const topNotices = notices.items
       .filter((n) => n.category === "Notice")
       .slice(0, 5)
-      .map((n) => `  - [${getDhakaIsoDate(new Date(n.publishedAt))}] ${n.title.slice(0, 140)} (${n.url})`)
+      .map((n) => {
+        const parsedDate = new Date(n.publishedAt);
+        const dateTag = Number.isNaN(parsedDate.getTime())
+          ? "Undated"
+          : getDhakaIsoDate(parsedDate);
+        return `  - [${dateTag}] ${n.title.slice(0, 140)} (${n.url})`;
+      })
       .join("\n");
 
     const tuitionSnippet = tuition.programs
@@ -1377,5 +1395,7 @@ export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
       .join("\n");
   } catch {
     return SEU_ACADEMIC_RULES_CONTEXT;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

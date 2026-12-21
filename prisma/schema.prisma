@@ -57,6 +57,8 @@ model User {
   chatLikes          CampusChatLike[]
   marketplaceItems   MarketplaceItem[]
 
+  // NOTE: Raw-SQL functional unique index `User_email_lower_key` on LOWER("email")
+  // exists in migration 20261207140000_cp_cache_and_perf_indexes. Never drop it.
   @@index([departmentId])
   @@index([createdAt])
   @@index([membershipStatus])
@@ -105,8 +107,8 @@ model VerificationToken {
 
 enum Role {
   STUDENT
-  DRIVER
   ADMIN
+  DRIVER
 }
 
 model Department {
@@ -221,8 +223,7 @@ model PostVote {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId])
-  @@index([userId])
-  @@index([postId, createdAt])
+  @@index([postId, type])
 }
 
 model Comment {
@@ -432,7 +433,6 @@ model ReviewFlag {
   user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([reviewId, userId])
-  @@index([reviewId])
   @@index([userId])
 }
 
@@ -663,6 +663,7 @@ model CampusChatMessage {
   likedBy CampusChatLike[]
 
   @@index([room, isDeleted, createdAt])
+  @@index([isDeleted, createdAt])
   @@index([userId, createdAt])
 }
 

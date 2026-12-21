@@ -184,6 +184,11 @@ export const { handlers, auth } = NextAuth({
           });
         } catch (error) {
           console.error("Session user refresh failed:", error);
+          // Fail closed on initial sign-in or unverified token so raw user.image never enters JWT
+          // and ADMIN/DRIVER accounts are never silently downgraded to UNPAID STUDENT.
+          if (Boolean(user) || typeof token.checkedAt !== "number") {
+            return null;
+          }
           return token;
         }
 

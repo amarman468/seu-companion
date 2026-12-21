@@ -88,6 +88,14 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
   if (!guard.ok) return { ok: false, error: guard.error };
   if (!cuidSchema.safeParse(id).success) return { ok: false, error: "Invalid question ID" };
 
+  const rl = await checkPersistentRateLimit(`qbank-delete:${guard.user.id}`, {
+    maxRequests: 30,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) {
+    return { ok: false, error: "Too many delete requests. Please try again shortly." };
+  }
+
   try {
     const where =
       guard.user.role === "ADMIN" ? { id } : { id, uploaderId: guard.user.id };
@@ -103,8 +111,8 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
 export async function trackExternalQuestionClick(id: string): Promise<void> {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok || !cuidSchema.safeParse(id).success) return;
-  const rl = await checkPersistentRateLimit(`qbank-click:${guard.user.id}`, {
-    maxRequests: 60,
+  const rl = await checkPersistentRateLimit(`qbank-click:${guard.user.id}:${id}`, {
+    maxRequests: 1,
     windowSeconds: 3600,
   });
   if (!rl.success) return;

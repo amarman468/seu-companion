@@ -65,6 +65,7 @@ export async function POST(req: NextRequest) {
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({
+          generationConfig: { temperature: 0.1 },
           contents: [
             {
               parts: [
@@ -92,6 +93,12 @@ export async function POST(req: NextRequest) {
 
     const data = await response.json();
     const extractedText = extractGeminiCandidateText(data);
+    if (!extractedText) {
+      return NextResponse.json(
+        { error: "No advising text could be extracted from this image. Try cropping closer." },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({ text: extractedText });
   } catch (err) {

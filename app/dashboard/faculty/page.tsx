@@ -490,7 +490,7 @@ export default function FacultyPage() {
               <strong className="text-text-primary">{filteredFaculty.length}</strong> faculty members
             </span>
             {selectedDept !== "ALL" && (
-              <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium">
+              <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 font-medium">
                 {selectedDept}
               </span>
             )}
@@ -546,14 +546,14 @@ export default function FacultyPage() {
                     <p className="text-xs text-text-muted truncate">
                       {member.designation}
                       {member.initials && (
-                        <span className="text-primary-light font-medium ml-1">
+                        <span className="text-primary-light dark:text-sky-300 font-medium ml-1">
                           ({member.initials})
                         </span>
                       )}
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                       {member.department && (
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light text-[10px] font-medium">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 text-[10px] font-medium">
                           {member.department}
                         </span>
                       )}
@@ -724,14 +724,14 @@ export default function FacultyPage() {
                   <p className="text-xs sm:text-sm text-text-muted break-words">
                     {selectedFaculty.designation}
                     {selectedFaculty.initials && (
-                      <span className="text-primary-light font-medium ml-1">
+                      <span className="text-primary-light dark:text-sky-300 font-medium ml-1">
                         ({selectedFaculty.initials})
                       </span>
                     )}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
                     {selectedFaculty.department && (
-                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium">
+                      <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light dark:text-sky-300 text-xs font-medium">
                         {selectedFaculty.department}
                       </span>
                     )}

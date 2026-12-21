@@ -32,11 +32,11 @@ import { toast } from "sonner";
 import {
   buildExamIcs,
   detectExamConflicts,
+  ensureValidExamTimeRange,
   isValidIsoDate,
   normalizeClockTo24h,
   normalizeCourseRoot,
   parseBulkExamText,
-  timeToMinutes,
   type ExamItem,
   type ExamType,
 } from "@/lib/exam-utils";
@@ -679,11 +679,9 @@ export function ExamRoutineStudioClient({
       const rows = parsed
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
         .map((x) => {
-          const st = normalizeClockTo24h(typeof x.startTime === "string" ? x.startTime : "09:00", "09:00");
-          let et = normalizeClockTo24h(typeof x.endTime === "string" ? x.endTime : "11:00", "11:00");
-          if (timeToMinutes(et) <= timeToMinutes(st)) {
-            et = st >= "23:00" ? "23:55" : "11:00";
-          }
+          const rawSt = normalizeClockTo24h(typeof x.startTime === "string" ? x.startTime : "09:00", "09:00");
+          const rawEt = normalizeClockTo24h(typeof x.endTime === "string" ? x.endTime : "11:00", "11:00");
+          const { startTime: st, endTime: et } = ensureValidExamTimeRange(rawSt, rawEt);
           return {
             courseCode: normalizeCourseRoot(typeof x.courseCode === "string" ? x.courseCode : "").slice(0, 40),
             courseTitle: (typeof x.courseTitle === "string" ? x.courseTitle.trim() : "").slice(0, 140),

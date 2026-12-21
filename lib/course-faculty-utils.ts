@@ -105,6 +105,7 @@ export function isPlaceholderCourse(code: string, title?: string): boolean {
   const cleanTitle = String(title || "").trim();
   if (!norm) return true;
   if (/X{2,}|\*{2,}/i.test(cleanCode)) return true;
+  if (/\d[xX*]|\*+$/.test(cleanCode)) return true;
   if (/^(ELECTIVE|MAJORCOURSE|OPTIONAL|OPENELECTIVE|GENED)/i.test(norm)) return true;
   if (/^GED\d{1,2}$/i.test(norm)) return true;
   if (

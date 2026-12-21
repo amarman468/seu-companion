@@ -17,6 +17,7 @@ import {
   Package,
 } from "lucide-react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   getMarketplaceItems,
   createMarketplaceItem,
@@ -38,6 +39,8 @@ const POST_CATEGORIES = CATEGORIES.slice(1) as readonly (typeof CATEGORIES)[numb
 const CONDITIONS = ["New", "Like New", "Used", "Service"] as const;
 
 interface StudentShopSummary {
+  shopKey: string;
+  sellerId: string;
   shopName: string;
   sellerName: string;
   sellerDept: string | null;
@@ -54,9 +57,11 @@ export default function CampusMartPage() {
   const [activeTab, setActiveTab] = useState<"products" | "shops">("products");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [selectedShop, setSelectedShop] = useState<string | null>(null);
+  const [selectedShop, setSelectedShop] = useState<{ key: string; name: string } | null>(null);
   const [hideSold, setHideSold] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
+  const [busyItemIds, setBusyItemIds] = useState<Set<string>>(() => new Set());
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,22 +108,31 @@ export default function CampusMartPage() {
 
   useEffect(() => {
     if (!showCreateModal) return;
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowCreateModal(false);
+      if (e.key === "Escape" && !isSubmitting) setShowCreateModal(false);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showCreateModal]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [showCreateModal, isSubmitting]);
 
   const shops = useMemo<StudentShopSummary[]>(() => {
-    const map = new Map<string, StudentShopSummary>();
+    const map = new Map<
+      string,
+      StudentShopSummary & { minActivePrice: number | null; minAnyPrice: number }
+    >();
     for (const item of items) {
       const name = item.shopName?.trim();
       if (!name) continue;
-      const key = name.toLowerCase();
+      const key = `${item.sellerId}:${name.toLowerCase()}`;
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
+          shopKey: key,
+          sellerId: item.sellerId,
           shopName: name,
           sellerName: item.sellerName,
           sellerDept: item.sellerDept,
@@ -126,17 +140,31 @@ export default function CampusMartPage() {
           totalCount: 1,
           categories: [item.category],
           minPrice: item.priceBdt,
+          minActivePrice: item.isSold ? null : item.priceBdt,
+          minAnyPrice: item.priceBdt,
         });
       } else {
         existing.totalCount += 1;
-        if (!item.isSold) existing.activeCount += 1;
+        if (!item.isSold) {
+          existing.activeCount += 1;
+          existing.minActivePrice =
+            existing.minActivePrice === null
+              ? item.priceBdt
+              : Math.min(existing.minActivePrice, item.priceBdt);
+        }
         if (!existing.categories.includes(item.category)) {
           existing.categories.push(item.category);
         }
-        if (item.priceBdt < existing.minPrice) existing.minPrice = item.priceBdt;
+        existing.minAnyPrice = Math.min(existing.minAnyPrice, item.priceBdt);
+        existing.minPrice = existing.minActivePrice ?? existing.minAnyPrice;
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.activeCount - a.activeCount);
+    return Array.from(map.values())
+      .map(({ minActivePrice, minAnyPrice, ...rest }) => ({
+        ...rest,
+        minPrice: minActivePrice ?? minAnyPrice,
+      }))
+      .sort((a, b) => b.activeCount - a.activeCount);
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -144,8 +172,11 @@ export default function CampusMartPage() {
     return items.filter((item) => {
       if (hideSold && item.isSold) return false;
       if (selectedCategory !== "All" && item.category !== selectedCategory) return false;
-      if (selectedShop && (item.shopName || "").toLowerCase() !== selectedShop.toLowerCase()) {
-        return false;
+      if (selectedShop) {
+        const itemKey = item.shopName?.trim()
+          ? `${item.sellerId}:${item.shopName.trim().toLowerCase()}`
+          : "";
+        if (itemKey !== selectedShop.key) return false;
       }
       if (!q) return true;
       return (
@@ -203,24 +234,54 @@ export default function CampusMartPage() {
   };
 
   const handleToggleSold = async (id: string) => {
-    const res = await toggleMarketplaceSold(id);
-    if (res.success) {
-      setItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, isSold: !!res.isSold } : item))
-      );
-      toast.success(res.isSold ? "Marked as sold" : "Marked as available again");
-    } else {
-      toast.error(res.error || "Could not update status.");
+    if (busyItemIds.has(id)) return;
+    const current = items.find((item) => item.id === id);
+    if (!current) return;
+    const targetSold = !current.isSold;
+    setBusyItemIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await toggleMarketplaceSold(id, targetSold);
+      if (res.success) {
+        setItems((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, isSold: !!res.isSold } : item))
+        );
+        toast.success(res.isSold ? "Marked as sold" : "Marked as available again");
+      } else {
+        toast.error(res.error || "Could not update status.");
+      }
+    } finally {
+      setBusyItemIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const handleDelete = async (id: string) => {
-    const res = await deleteMarketplaceItem(id);
-    if (res.success) {
-      setItems((prev) => prev.filter((item) => item.id !== id));
-      toast.success("Listing deleted");
-    } else {
-      toast.error(res.error || "Could not delete listing.");
+    if (busyItemIds.has(id)) return;
+    const target = items.find((item) => item.id === id);
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Permanently delete "${target?.title || "this listing"}"?`)
+    ) {
+      return;
+    }
+    setBusyItemIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await deleteMarketplaceItem(id);
+      if (res.success) {
+        setItems((prev) => prev.filter((item) => item.id !== id));
+        toast.success("Listing deleted");
+      } else {
+        toast.error(res.error || "Could not delete listing.");
+      }
+    } finally {
+      setBusyItemIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -287,7 +348,7 @@ export default function CampusMartPage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/35 text-accent text-xs font-semibold"
           >
             <Store className="w-3.5 h-3.5" />
-            Shop: {selectedShop}
+            Shop: {selectedShop.name}
             <X className="w-3.5 h-3.5" />
           </button>
         )}
@@ -368,16 +429,17 @@ export default function CampusMartPage() {
                   }`}
                 >
                   <div className="space-y-3">
-                    {item.imageUrl && (
+                    {item.imageUrl && !failedImageIds.has(item.id) && (
                       <div className="w-full h-40 rounded-xl overflow-hidden bg-bg-dark/60 border border-border">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={item.imageUrl}
                           alt={item.title}
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
+                          onError={() => {
+                            setFailedImageIds((prev) => new Set(prev).add(item.id));
                           }}
                         />
                       </div>
@@ -413,7 +475,12 @@ export default function CampusMartPage() {
                     {item.shopName && (
                       <button
                         type="button"
-                        onClick={() => setSelectedShop(item.shopName)}
+                        onClick={() =>
+                          setSelectedShop({
+                            key: `${item.sellerId}:${item.shopName!.trim().toLowerCase()}`,
+                            name: item.shopName!,
+                          })
+                        }
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold hover:bg-amber-500/25"
                       >
                         <Store className="w-3 h-3" />
@@ -505,10 +572,10 @@ export default function CampusMartPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {shops.map((shop) => (
                 <button
-                  key={shop.shopName}
+                  key={shop.shopKey}
                   type="button"
                   onClick={() => {
-                    setSelectedShop(shop.shopName);
+                    setSelectedShop({ key: shop.shopKey, name: shop.shopName });
                     setActiveTab("products");
                   }}
                   className="glass-card p-5 text-left hover:border-accent/40 transition-all space-y-3 group"
@@ -614,6 +681,7 @@ export default function CampusMartPage() {
                     required
                     min={0}
                     max={500000}
+                    step={1}
                     value={form.priceBdt}
                     onChange={(e) => setForm({ ...form, priceBdt: e.target.value })}
                     placeholder="0 for Free"

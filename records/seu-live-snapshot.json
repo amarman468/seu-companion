@@ -3560,9 +3560,9 @@
         "suggestedSemesterLab": 4100
       },
       {
-        "id": "mba-1yr-13",
+        "id": "llm",
         "programName": "Master of Laws (LLM Final) (1 Year)",
-        "shortLabel": "MBA (1 Yr)",
+        "shortLabel": "LL.M.",
         "school": "Southeast University",
         "level": "Graduate",
         "totalCredits": 40,
@@ -3620,9 +3620,9 @@
         "suggestedSemesterLab": 2100
       },
       {
-        "id": "mba-1yr-17",
+        "id": "ma-eng",
         "programName": "Master of Arts in English (MA in English) (1 Year)",
-        "shortLabel": "MBA (1 Yr)",
+        "shortLabel": "MA English",
         "school": "Southeast University",
         "level": "Graduate",
         "totalCredits": 40,
@@ -3635,9 +3635,9 @@
         "suggestedSemesterLab": 1300
       },
       {
-        "id": "mba-1yr-18",
+        "id": "ma-ban",
         "programName": "Master of Arts in Bangla (MA in Bangla) (1 Year)",
-        "shortLabel": "MBA (1 Yr)",
+        "shortLabel": "MA Bangla",
         "school": "Southeast University",
         "level": "Graduate",
         "totalCredits": 40,
@@ -3670,10 +3670,6 @@
       {
         "label": "Refundable Security Deposit (For undergraduate program only)",
         "amount": 5000
-      },
-      {
-        "label": "Total",
-        "amount": 23100
       }
     ],
     "waiverSlabs": [

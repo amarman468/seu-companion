@@ -42,12 +42,22 @@ export function AttendanceClient() {
         if (Array.isArray(parsed)) {
           const clean = parsed
             .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
-            .map((x, idx) => ({
-              id: typeof x.id === "string" && x.id ? x.id : `att-${idx}`,
-              name: typeof x.name === "string" && x.name ? x.name : `Course ${idx + 1}`,
-              attended: typeof x.attended === "number" && Number.isFinite(x.attended) ? Math.max(0, Math.floor(x.attended)) : 0,
-              total: typeof x.total === "number" && Number.isFinite(x.total) ? Math.max(0, Math.floor(x.total)) : 0,
-            }));
+            .map((x, idx) => {
+              const totalVal =
+                typeof x.total === "number" && Number.isFinite(x.total)
+                  ? Math.max(0, Math.floor(x.total))
+                  : 0;
+              const rawAttendedVal =
+                typeof x.attended === "number" && Number.isFinite(x.attended)
+                  ? Math.max(0, Math.floor(x.attended))
+                  : 0;
+              return {
+                id: typeof x.id === "string" && x.id ? x.id : `att-${idx}`,
+                name: typeof x.name === "string" && x.name ? x.name : `Course ${idx + 1}`,
+                attended: Math.min(totalVal, rawAttendedVal),
+                total: totalVal,
+              };
+            });
           // eslint-disable-next-line react-hooks/set-state-in-effect
           setCourses(clean);
         }

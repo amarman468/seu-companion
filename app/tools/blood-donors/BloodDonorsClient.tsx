@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getDhakaIsoDate } from "@/lib/timezone";
 import {
   getBloodDonors,
@@ -101,10 +102,10 @@ export function BloodDonorsClient({
 
   useEffect(() => {
     if (!captchaDonor && !formOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (saving || verifying) return;
         challengeReqRef.current++;
         setCaptchaDonor(null);
         setVerifying(false);
@@ -115,10 +116,10 @@ export function BloodDonorsClient({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [captchaDonor, formOpen]);
+  }, [captchaDonor, formOpen, saving, verifying]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -163,10 +164,12 @@ export function BloodDonorsClient({
     const map: Record<string, number> = {};
     for (const g of BLOOD_GROUPS) map[g] = 0;
     for (const d of donors) {
-      if (d.isAvailable && d.isEligibleByDate) map[d.bloodGroup] = (map[d.bloodGroup] || 0) + 1;
+      if (!onlyAvailable || (d.isAvailable && d.isEligibleByDate)) {
+        map[d.bloodGroup] = (map[d.bloodGroup] || 0) + 1;
+      }
     }
     return map;
-  }, [donors]);
+  }, [donors, onlyAvailable]);
 
   const loadFreshChallenge = async (donorId: string, preserveError = false) => {
     const reqId = ++challengeReqRef.current;
@@ -224,9 +227,12 @@ export function BloodDonorsClient({
         closeCaptcha();
         toast.success(`Contact unlocked for ${targetDonor.name}`);
       } else {
+        setVerifying(false);
         setCaptchaErr(res.error || "Incorrect answer. Try again.");
         setCaptchaInput("");
-        await loadFreshChallenge(targetDonor.id, true);
+        if (res.retryable !== false) {
+          await loadFreshChallenge(targetDonor.id, true);
+        }
       }
     } catch {
       if (reqId !== challengeReqRef.current) return;
@@ -327,7 +333,7 @@ export function BloodDonorsClient({
           </button>
         ) : (
           <Link
-            href="/login"
+            href="/login?callbackUrl=%2Ftools%2Fblood-donors"
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
           >
             <HeartHandshake className="w-4 h-4 flex-shrink-0" /> Sign in to Volunteer as Donor
@@ -549,7 +555,9 @@ export function BloodDonorsClient({
           aria-modal="true"
           aria-label="Quick Human Verification"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
-          onClick={closeCaptcha}
+          onClick={() => {
+            if (!verifying) closeCaptcha();
+          }}
         >
           <form
             onSubmit={submitCaptcha}
@@ -561,7 +569,9 @@ export function BloodDonorsClient({
               <button
                 type="button"
                 aria-label="Close verification modal"
-                onClick={closeCaptcha}
+                onClick={() => {
+            if (!verifying) closeCaptcha();
+          }}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
                 <X className="w-4 h-4" />
@@ -606,7 +616,9 @@ export function BloodDonorsClient({
           aria-modal="true"
           aria-label={hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
-          onClick={closeFormModal}
+          onClick={() => {
+            if (!saving) closeFormModal();
+          }}
         >
           <form
             onSubmit={handleSaveDonor}
@@ -620,7 +632,9 @@ export function BloodDonorsClient({
               <button
                 type="button"
                 aria-label="Close donor form"
-                onClick={closeFormModal}
+                onClick={() => {
+            if (!saving) closeFormModal();
+          }}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
                 <X className="w-4 h-4" />

@@ -39,13 +39,26 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
         .substring(0, 2)
     : "U";
 
+  const MAX_RAW_AVATAR_BYTES = 10 * 1024 * 1024;
+
+  const clearFileInput = () => {
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isUploading) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
       setError("Please select a valid image file (JPEG, PNG, or WebP).");
-      e.target.value = "";
+      clearFileInput();
+      return;
+    }
+
+    if (file.size > MAX_RAW_AVATAR_BYTES) {
+      setError("Image file must be under 10 MB before compression.");
+      clearFileInput();
       return;
     }
 
@@ -100,24 +113,24 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
           setError("Failed to upload profile photo.");
         } finally {
           setIsUploading(false);
-          e.target.value = "";
+          clearFileInput();
         }
       };
       img.onerror = () => {
         setError("Could not decode the selected image.");
         setIsUploading(false);
-        e.target.value = "";
+        clearFileInput();
       };
       img.src = event.target?.result as string;
     };
     reader.onerror = () => {
       setError("Could not read the selected image file.");
       setIsUploading(false);
-      e.target.value = "";
+      clearFileInput();
     };
     reader.onabort = () => {
       setIsUploading(false);
-      e.target.value = "";
+      clearFileInput();
     };
     reader.readAsDataURL(file);
   };
@@ -128,7 +141,10 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
 
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass-card p-4 sm:p-6">
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm">
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+          >
             {error}
           </div>
         )}
@@ -137,8 +153,9 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
           <div className="relative flex-shrink-0">
             <button
               type="button"
+              disabled={isUploading}
               aria-label="Change profile photo"
-              className="relative w-20 h-20 rounded-2xl flex items-center justify-center text-white text-2xl font-bold overflow-hidden cursor-pointer group"
+              className="relative w-20 h-20 rounded-2xl flex items-center justify-center text-white text-2xl font-bold overflow-hidden cursor-pointer group disabled:cursor-wait"
               onClick={() => fileInputRef.current?.click()}
             >
               {previewImage ? (
@@ -179,9 +196,10 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             />
             <button
               type="button"
+              disabled={isUploading}
               aria-label="Upload new photo"
               onClick={() => fileInputRef.current?.click()}
-              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark"
+              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-dark disabled:opacity-60"
             >
               {isUploading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -194,7 +212,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             <h2 className="text-lg font-bold break-words">{user?.name || "Student"}</h2>
             <p className="text-sm text-text-secondary break-all">{user?.email}</p>
             {(user?.department || user?.batch) && (
-              <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium mt-1.5">
+              <span className="inline-block px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light dark:text-sky-300 text-xs font-medium mt-1.5">
                 {user?.department?.code || "Unknown Dept"} — Batch {user?.batch || "N/A"}
               </span>
             )}

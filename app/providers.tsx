@@ -82,7 +82,23 @@ function DeferredGlobalWidgets() {
 
 function ThemeAwareToaster() {
   const { theme } = useTheme();
-  return <Toaster theme={theme} richColors position="top-right" closeButton />;
+  return (
+    <Toaster
+      theme={theme}
+      richColors
+      position="top-right"
+      closeButton
+      offset={{
+        top: "calc(4.5rem + env(safe-area-inset-top, 0px))",
+        right: "calc(1rem + env(safe-area-inset-right, 0px))",
+      }}
+      mobileOffset={{
+        top: "calc(4rem + env(safe-area-inset-top, 0px))",
+        left: "calc(0.75rem + env(safe-area-inset-left, 0px))",
+        right: "calc(0.75rem + env(safe-area-inset-right, 0px))",
+      }}
+    />
+  );
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {

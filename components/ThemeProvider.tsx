@@ -32,10 +32,9 @@ function applyThemeToDom(theme: Theme) {
     root.classList.add("dark");
     root.style.colorScheme = "dark";
   }
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
+  document.querySelectorAll('meta[name="theme-color"]').forEach((metaTheme) => {
     metaTheme.setAttribute("content", theme === "light" ? "#f8fafc" : "#0f1724");
-  }
+  });
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -110,8 +109,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
               ],
             },
             {
-              duration: 420,
-              easing: "ease-in-out",
+              duration: 320,
+              easing: "cubic-bezier(0.77, 0, 0.175, 1)",
               pseudoElement: "::view-transition-new(root)",
             }
           );

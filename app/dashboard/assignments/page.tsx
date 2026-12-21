@@ -87,7 +87,9 @@ export default function AssignmentsPage() {
     setAssignments((prev) => prev.map((a) => (a.id === id ? { ...a, status: next } : a)));
     try {
       const res = await updateAssignmentStatus(id, next);
-      if (!res.success) {
+      if (res.success) {
+        window.dispatchEvent(new Event("seu:assignments-updated"));
+      } else {
         setErrorMsg(res.error || "Failed to update task status");
         void fetchAssignments();
       }
@@ -117,6 +119,7 @@ export default function AssignmentsPage() {
         setShowAddModal(false);
         setModalError("");
         setNewTask({ title: "", course: "", dueDateStr: "" });
+        window.dispatchEvent(new Event("seu:assignments-updated"));
         void fetchAssignments();
       } else {
         setModalError(res.error || "Failed to create assignment");
@@ -134,8 +137,10 @@ export default function AssignmentsPage() {
     setBusyIds((prev) => new Set(prev).add(id));
     try {
       const res = await deleteAssignment(id);
-      if (res.success) void fetchAssignments();
-      else setErrorMsg(res.error || "Failed to delete assignment");
+      if (res.success) {
+        window.dispatchEvent(new Event("seu:assignments-updated"));
+        void fetchAssignments();
+      } else setErrorMsg(res.error || "Failed to delete assignment");
     } catch {
       setErrorMsg("Network error while deleting assignment");
     } finally {
@@ -227,6 +232,7 @@ export default function AssignmentsPage() {
                     }`}
                     onClick={() => void cycleStatus(item.id, item.status)}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         void cycleStatus(item.id, item.status);
@@ -236,7 +242,7 @@ export default function AssignmentsPage() {
                     <h3 className="font-medium text-sm mb-1.5 pr-8 [overflow-wrap:anywhere]">{item.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {item.course && (
-                        <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium max-w-full truncate">{item.course}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 font-medium max-w-full truncate">{item.course}</span>
                       )}
                       <span className="flex items-center gap-1"><Calendar className="w-3 h-3 flex-shrink-0" />{item.dueDate}</span>
                     </div>

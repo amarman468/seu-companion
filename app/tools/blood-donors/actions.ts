@@ -11,6 +11,7 @@ import {
 import { headers } from "next/headers";
 import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { getDhakaIsoDate } from "@/lib/timezone";
 import { z } from "zod";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
@@ -100,8 +101,7 @@ function parseStrictDonationDate(raw?: string): { ok: true; date: Date | null } 
   ) {
     return { ok: false, error: "Invalid calendar date" };
   }
-  const now = Date.now();
-  if (candidate.getTime() > now + 24 * 60 * 60 * 1000) {
+  if (trimmed > getDhakaIsoDate()) {
     return { ok: false, error: "Last donation date cannot be in the future" };
   }
   if (y < 1990) {
@@ -153,10 +153,14 @@ export async function createPhoneChallenge(donorId: string) {
   }
 }
 
-export async function revealDonorPhone(raw: unknown) {
+export async function revealDonorPhone(raw: unknown): Promise<{
+  phone?: string;
+  error?: string;
+  retryable?: boolean;
+}> {
   const parsed = revealSchema.safeParse(raw);
   if (!parsed.success) {
-    return { error: "Invalid verification submission." };
+    return { error: "Invalid verification submission.", retryable: true };
   }
 
   const reqHeaders = await headers();
@@ -168,18 +172,31 @@ export async function revealDonorPhone(raw: unknown) {
   if (!rl.success) {
     return {
       error: `Reveal limit reached for privacy protection. Try again in ${Math.ceil(rl.resetInSeconds / 60)} min.`,
+      retryable: false,
     };
   }
 
-  let check: { ok: boolean; error?: string };
+  let check: { ok: true; nonce: string } | { ok: false; error: string };
   try {
     check = verifyPhoneChallenge(parsed.data.donorId, parsed.data.token, parsed.data.answer);
   } catch (err) {
     console.error("Phone verification service error:", err);
-    return { error: "Verification service is temporarily unavailable." };
+    return { error: "Verification service is temporarily unavailable.", retryable: false };
   }
   if (!check.ok) {
-    return { error: check.error };
+    return { error: check.error, retryable: true };
+  }
+
+  // Enforce single-use nonce to block token replay within the 3-minute TTL
+  const nonceBurn = await checkPersistentRateLimit(`blood-nonce:${check.nonce}`, {
+    maxRequests: 1,
+    windowSeconds: 185,
+  });
+  if (!nonceBurn.success) {
+    return {
+      error: "Verification token already used. Please solve a fresh question.",
+      retryable: true,
+    };
   }
 
   try {
@@ -188,10 +205,10 @@ export async function revealDonorPhone(raw: unknown) {
       select: { phone: true, isAvailable: true, lastDonateDate: true },
     });
     if (!donor) {
-      return { error: "Donor profile no longer exists." };
+      return { error: "Donor profile no longer exists.", retryable: false };
     }
     if (!donor.isAvailable) {
-      return { error: "This donor is currently unavailable." };
+      return { error: "This donor is currently unavailable.", retryable: false };
     }
     const lastDonateIso = donor.lastDonateDate
       ? donor.lastDonateDate.toISOString().slice(0, 10)
@@ -199,12 +216,13 @@ export async function revealDonorPhone(raw: unknown) {
     if (!isEligibleByLastDonationIso(lastDonateIso)) {
       return {
         error: "This donor is within their 90-day post-donation recovery period.",
+        retryable: false,
       };
     }
     return { phone: donor.phone };
   } catch (err) {
     console.error("Reveal phone error:", err);
-    return { error: "Unable to retrieve contact right now." };
+    return { error: "Unable to retrieve contact right now.", retryable: false };
   }
 }
 

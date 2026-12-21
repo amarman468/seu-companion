@@ -3,7 +3,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 
 export default function ToolsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
+    <div className="min-h-svh flex flex-col bg-bg-dark text-text-primary">
       <PublicNavbar />
       <main
         id="main-content"

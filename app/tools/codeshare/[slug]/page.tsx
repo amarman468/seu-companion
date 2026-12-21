@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Code2 } from "lucide-react";
-import { getCodeSnippetBySlug } from "../actions";
+import { getCodeSnippetBySlug } from "@/lib/codeshare";
 import { CodeSnippetViewerClient } from "./CodeSnippetViewerClient";
 
 export const dynamic = "force-dynamic";

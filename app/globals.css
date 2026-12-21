@@ -22,6 +22,9 @@
   --status-danger: #f87171;
   --status-warning: #fbbf24;
   --status-info: #60a5fa;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root.light {
@@ -85,7 +88,10 @@
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
+    overscroll-behavior: none;
+    scrollbar-gutter: stable;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -93,7 +99,28 @@
     color: var(--color-text-primary);
     font-family: var(--font-sans);
     overflow-x: clip;
-    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"],
+  [role="tab"],
+  nav a {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:active {
+    transform: scale(0.97);
   }
 
   ::selection {
@@ -126,12 +153,17 @@
     scroll-behavior: auto;
   }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .glass-card,
+  .glass-card-interactive,
+  button:not(:disabled):active,
+  [role="button"]:active {
+    transform: none !important;
+  }
+
+  .animate-bounce,
+  .animate-ping,
+  .animate-pulse {
+    animation: none !important;
   }
 }
 
@@ -221,11 +253,9 @@
 
   .glass-card {
     background: var(--glass-card-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--color-border);
     border-radius: 16px;
-    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -235,7 +265,6 @@
       border-color: var(--color-border-hover);
       background: var(--glass-card-bg-hover);
       transform: translateY(-2px);
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
     }
   }
 

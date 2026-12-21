@@ -23,6 +23,14 @@ function unescapeHtml(raw) {
     .replace(/&mdash;/gi, "—")
     .replace(/&rsquo;|&lsquo;|&apos;|&#039;|&#x27;|&#39;/gi, "'")
     .replace(/&ldquo;|&rdquo;|&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&amp;/gi, "&");
@@ -111,10 +119,10 @@ function parseSemesterRowsFromHtml(html) {
 
       const catIdx = headerCols.findIndex((h) => h.includes("category") || h.includes("area"));
       const protoIdx = headerCols.findIndex((h) => h.includes("prototype") || h.includes("type"));
-      const prereqIdx = headerCols.findIndex((h) => h.includes("pre-?req") || h.includes("prereq"));
+      const prereqIdx = headerCols.findIndex((h) => /pre[-\s]?req/i.test(h));
 
       // Inspect the nearest preceding heading — skip Elective / Major / Specialization / Concentration tables
-      const before = stripTags(unescaped.slice(Math.max(0, (tb.index ?? 0) - 500), tb.index ?? 0));
+      const before = stripTags(unescaped.slice(Math.max(0, (tb.index ?? 0) - 1500), tb.index ?? 0));
       if (/(elective|specialization|concentration|major\s+area|optional\s+group|list\s+of\s+majors)/i.test(before.slice(-180))) {
         continue;
       }
@@ -186,6 +194,7 @@ async function main() {
   }
 
   let checked = 0;
+  let reachable = 0;
   let updatedPrograms = 0;
 
   for (const prog of dataset.programs) {
@@ -197,6 +206,7 @@ async function main() {
       console.log(`[skip] ${prog.id}: unreachable (${prog.sourceUrl})`);
       continue;
     }
+    reachable++;
 
     const parsedSemesters = parseSemesterRowsFromHtml(html);
     if (!parsedSemesters) {
@@ -271,11 +281,22 @@ async function main() {
     }
   }
 
+  if (checked > 0 && reachable === 0) {
+    console.error(
+      `[sync-curricula] All ${checked} official seu.edu.bd curriculum URLs were unreachable (likely Cloudflare block).`
+    );
+    process.exit(1);
+  }
+
   if (updatedPrograms > 0) {
     fs.writeFileSync(DATASET_PATH, JSON.stringify(dataset, null, 2) + "\n", "utf8");
-    console.log(`Sync complete: checked ${checked}, updated ${updatedPrograms} program(s).`);
+    console.log(
+      `Sync complete: checked ${checked} (${reachable} reachable), updated ${updatedPrograms} program(s).`
+    );
   } else {
-    console.log(`Sync complete: checked ${checked}, all curricula already up to date.`);
+    console.log(
+      `Sync complete: checked ${checked} (${reachable} reachable), all curricula already up to date.`
+    );
   }
 }
 

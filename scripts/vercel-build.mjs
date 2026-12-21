@@ -29,6 +29,10 @@ function runCli(packageEntry, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+if (process.env.VERCEL_ENV === "production") {
+  assertUnquotedDatabaseUrls();
+}
+
 // Always regenerate Prisma Client so cached node_modules cannot serve a stale client.
 runCli("prisma/build/index.js", ["generate"]);
 
@@ -36,6 +40,5 @@ runCli("prisma/build/index.js", ["generate"]);
 runCli("next/dist/bin/next", ["build"]);
 
 if (process.env.VERCEL_ENV === "production") {
-  assertUnquotedDatabaseUrls();
   runCli("prisma/build/index.js", ["migrate", "deploy"]);
 }

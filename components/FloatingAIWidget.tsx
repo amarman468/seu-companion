@@ -7,6 +7,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion, AnimatePresence } from "framer-motion";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Bot,
   MessageCircle,
@@ -86,6 +87,30 @@ const markdownComponents = {
   td: ({ children }: { children?: React.ReactNode }) => (
     <td className="border border-border px-2 py-1">{children}</td>
   ),
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
+    const safeExternal = href && /^https?:\/\//i.test(href);
+    const safeInternal = href && href.startsWith("/") && !href.startsWith("//");
+    if (safeExternal) {
+      return (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-accent underline hover:text-accent-glow break-all"
+        >
+          {children}
+        </a>
+      );
+    }
+    if (safeInternal) {
+      return (
+        <Link href={href} className="text-accent underline hover:text-accent-glow">
+          {children}
+        </Link>
+      );
+    }
+    return <span>{children}</span>;
+  },
   img: () => null,
 };
 
@@ -124,11 +149,16 @@ export function FloatingAIWidget() {
 
   useEffect(() => {
     if (!open) return;
+    const isMobile = window.matchMedia("(max-width: 639px)").matches;
+    const releaseLock = isMobile ? acquireBodyScrollLock() : null;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock?.();
+    };
   }, [open]);
 
   useEffect(() => {
@@ -188,6 +218,10 @@ export function FloatingAIWidget() {
       const removed = rawHistory.shift();
       totalChars -= removed?.content.length ?? 0;
     }
+    // Gemini requires conversation history to start with a user turn (never role: "model")
+    while (rawHistory.length > 1 && rawHistory[0].role !== "user") {
+      rawHistory.shift();
+    }
 
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: "assistant", content: "" }]);
     if (!text) setInput("");
@@ -230,14 +264,8 @@ export function FloatingAIWidget() {
         let buffer = "";
         let accumulated = "";
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n\n");
-          buffer = lines.pop() ?? "";
-
-          for (const frame of lines) {
+        const processFrames = (frames: string[]) => {
+          for (const frame of frames) {
             const dataLine = frame
               .split("\n")
               .find((l) => l.startsWith("data: "));
@@ -255,6 +283,21 @@ export function FloatingAIWidget() {
               // Ignore partial SSE JSON
             }
           }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            buffer += decoder.decode().replace(/\r\n/g, "\n");
+            if (buffer.trim()) {
+              processFrames(buffer.split("\n\n"));
+            }
+            break;
+          }
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          const lines = buffer.split("\n\n");
+          buffer = lines.pop() ?? "";
+          processFrames(lines);
         }
         if (!accumulated.trim()) {
           setMessages((prev) =>
@@ -307,11 +350,20 @@ export function FloatingAIWidget() {
           <motion.div
             role="dialog"
             aria-label="SEU AI Assistant chat"
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:static sm:mb-3 sm:w-[390px] sm:h-[min(510px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] [@media(max-height:540px)]:fixed [@media(max-height:540px)]:inset-x-auto [@media(max-height:540px)]:right-[calc(0.75rem+env(safe-area-inset-right,0px))] [@media(max-height:540px)]:left-[calc(0.75rem+env(safe-area-inset-left,0px))] [@media(max-height:540px)]:sm:left-auto [@media(max-height:540px)]:sm:w-[400px] [@media(max-height:540px)]:top-[calc(0.5rem+env(safe-area-inset-top,0px))] [@media(max-height:540px)]:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:540px)]:h-auto [@media(max-height:540px)]:mb-0 rounded-2xl bg-bg-card border border-border shadow-2xl flex flex-col overflow-hidden"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: { duration: 0.2, ease: [0.23, 1, 0.32, 1] },
+            }}
+            exit={{
+              opacity: 0,
+              y: 8,
+              scale: 0.97,
+              transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
+            }}
+            className="sm:origin-bottom-right fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:static sm:mb-3 sm:w-[390px] sm:h-[min(510px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] [@media(max-height:540px)]:fixed [@media(max-height:540px)]:inset-x-auto [@media(max-height:540px)]:right-[calc(0.75rem+env(safe-area-inset-right,0px))] [@media(max-height:540px)]:left-[calc(0.75rem+env(safe-area-inset-left,0px))] [@media(max-height:540px)]:sm:left-auto [@media(max-height:540px)]:sm:w-[400px] [@media(max-height:540px)]:top-[calc(0.5rem+env(safe-area-inset-top,0px))] [@media(max-height:540px)]:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:540px)]:h-auto [@media(max-height:540px)]:mb-0 rounded-2xl bg-bg-card border border-border shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
             <div className="flex-shrink-0 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-border bg-bg-sidebar/95 flex items-center justify-between gap-2">
@@ -494,6 +546,7 @@ export function FloatingAIWidget() {
               <textarea
                 ref={textareaRef}
                 rows={1}
+                enterKeyHint="send"
                 aria-label="Ask SEU AI a question"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

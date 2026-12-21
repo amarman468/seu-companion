@@ -19,7 +19,8 @@ const createSnippetSchema = z.object({
   code: z
     .string()
     .min(1, "Code cannot be empty")
-    .max(50_000, "Code must be under 50,000 characters"),
+    .max(50_000, "Code must be under 50,000 characters")
+    .refine((v) => v.trim().length > 0, "Code cannot be only whitespace"),
   authorName: z.string().trim().max(50).optional().default(""),
   expiryHours: z.enum(["24", "168", "720"]).default("168"),
 });
@@ -33,17 +34,6 @@ function generateSlug(length = 7): string {
     out += SLUG_ALPHABET[bytes[i] % SLUG_ALPHABET.length];
   }
   return out;
-}
-
-export interface PublicCodeSnippet {
-  slug: string;
-  title: string;
-  language: string;
-  code: string;
-  authorName: string | null;
-  views: number;
-  expiresAt: string;
-  createdAt: string;
 }
 
 export async function createCodeSnippetAction(
@@ -71,10 +61,23 @@ export async function createCodeSnippetAction(
     const hours = Number(parsed.data.expiryHours);
     const expiresAt = new Date(Date.now() + hours * 3600_000);
 
-    // Opportunistic expired snippet cleanup (best effort, bounded)
-    void prisma.codeSnippet
-      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
-      .catch(() => {});
+    // Opportunistic bounded expired snippet cleanup (~5% of creates, capped at 200 rows)
+    if (Math.random() < 0.05) {
+      void prisma.codeSnippet
+        .findMany({
+          where: { expiresAt: { lt: new Date() } },
+          select: { id: true },
+          take: 200,
+        })
+        .then((stale) => {
+          if (stale.length > 0) {
+            return prisma.codeSnippet.deleteMany({
+              where: { id: { in: stale.map((s) => s.id) } },
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const slug = generateSlug(7);
@@ -107,42 +110,5 @@ export async function createCodeSnippetAction(
   } catch (err) {
     console.error("createCodeSnippetAction error:", err);
     return { ok: false, error: "Failed to save code snippet." };
-  }
-}
-
-export async function getCodeSnippetBySlug(slug: string): Promise<PublicCodeSnippet | null> {
-  const clean = String(slug || "")
-    .trim()
-    .toLowerCase();
-  if (!/^[a-z0-9]{4,16}$/.test(clean)) return null;
-
-  try {
-    const snippet = await prisma.codeSnippet.findUnique({ where: { slug: clean } });
-    if (!snippet) return null;
-    if (snippet.expiresAt.getTime() < Date.now()) {
-      void prisma.codeSnippet.delete({ where: { id: snippet.id } }).catch(() => {});
-      return null;
-    }
-
-    const updated = await prisma.codeSnippet
-      .update({
-        where: { id: snippet.id },
-        data: { views: { increment: 1 } },
-        select: { views: true },
-      })
-      .catch(() => ({ views: snippet.views }));
-
-    return {
-      slug: snippet.slug,
-      title: snippet.title,
-      language: snippet.language,
-      code: snippet.code,
-      authorName: snippet.authorName,
-      views: updated.views,
-      expiresAt: snippet.expiresAt.toISOString(),
-      createdAt: snippet.createdAt.toISOString(),
-    };
-  } catch {
-    return null;
   }
 }

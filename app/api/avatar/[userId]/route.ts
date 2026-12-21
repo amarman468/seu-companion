@@ -15,8 +15,7 @@ function isAllowedRemoteAvatar(rawUrl: string): boolean {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "https:") return false;
     return (
-      parsed.hostname === "lh3.googleusercontent.com" ||
-      /^lh[3-6]\.googleusercontent\.com$/i.test(parsed.hostname)
+      /^lh\d+\.googleusercontent\.com$/i.test(parsed.hostname)
     );
   } catch {
     return false;
@@ -92,12 +91,16 @@ export async function GET(
 
     // Allow only trusted HTTPS avatar hosts (OAuth / Vercel Blob)
     if (user.image.startsWith("https://") && isAllowedRemoteAvatar(user.image)) {
-      return NextResponse.redirect(user.image);
+      const res = NextResponse.redirect(user.image);
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
     }
 
     // Strict same-origin relative path under /uploads/ (prevents //evil.com open redirect)
     if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(user.image) && !user.image.includes("..")) {
-      return NextResponse.redirect(new URL(user.image, req.nextUrl.origin));
+      const res = NextResponse.redirect(new URL(user.image, req.nextUrl.origin));
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
     }
 
     return new NextResponse("Invalid image format", { status: 400 });

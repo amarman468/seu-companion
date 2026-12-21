@@ -91,6 +91,7 @@ export function CodeShareClient() {
     e.preventDefault();
     const cleaned = lookupCode
       .trim()
+      .split(/[?#]/)[0]
       .replace(/^.*\/codeshare\//i, "")
       .replace(/[^a-z0-9]/gi, "")
       .toLowerCase();

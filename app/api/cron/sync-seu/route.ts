@@ -13,6 +13,12 @@ import {
 export const maxDuration = 60;
 
 const SEU_HTTPS_URL_RE = /^https:\/\/([a-z0-9-]+\.)?seu\.edu\.bd(\/|$)/i;
+const HTTPS_URL_RE = /^https:\/\//i;
+const parseableDateSchema = z
+  .string()
+  .min(4)
+  .max(64)
+  .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid timestamp");
 
 const noticeItemSchema = z.object({
   id: z.string().min(1).max(200),
@@ -20,9 +26,9 @@ const noticeItemSchema = z.object({
   slug: z.string().min(1).max(300),
   url: z.string().regex(SEU_HTTPS_URL_RE),
   category: z.enum(["Notice", "News & Events"]),
-  publishedAt: z.string().min(4).max(64),
+  publishedAt: parseableDateSchema,
   excerpt: z.string().max(400),
-  imageUrl: z.string().url().nullable(),
+  imageUrl: z.string().url().regex(HTTPS_URL_RE).nullable(),
 });
 
 const calendarItemSchema = z.object({
@@ -59,7 +65,7 @@ const pushSnapshotBodySchema = z.object({
   notices: z
     .object({
       items: z.array(noticeItemSchema).min(1).max(200),
-      syncedAt: z.string().min(4).max(64),
+      syncedAt: parseableDateSchema,
       isLive: z.boolean(),
       sourceUrl: z.string().regex(SEU_HTTPS_URL_RE),
     })
@@ -70,7 +76,7 @@ const pushSnapshotBodySchema = z.object({
       items: z.array(calendarItemSchema).min(1).max(350),
       trimesterSourceUrl: z.string().regex(SEU_HTTPS_URL_RE),
       biSemesterSourceUrl: z.string().regex(SEU_HTTPS_URL_RE),
-      syncedAt: z.string().min(4).max(64),
+      syncedAt: parseableDateSchema,
       isLive: z.boolean(),
     })
     .nullable()
@@ -95,7 +101,7 @@ const pushSnapshotBodySchema = z.object({
           })
         )
         .max(40),
-      syncedAt: z.string().min(4).max(64),
+      syncedAt: parseableDateSchema,
       isLive: z.boolean(),
       sourceUrl: z.string().regex(SEU_HTTPS_URL_RE),
       waiverSourceUrl: z.string().regex(SEU_HTTPS_URL_RE),
@@ -114,17 +120,29 @@ function isAuthorizedCron(req: Request): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function revalidateLiveSeuViews() {
-  for (const tag of [CACHE_TAGS.seuNotices, CACHE_TAGS.seuCalendar, CACHE_TAGS.seuTuition]) {
+function revalidateLiveSeuViews(saved: {
+  noticesSaved: boolean;
+  calendarSaved: boolean;
+  tuitionSaved: boolean;
+}) {
+  const tags: string[] = [];
+  if (saved.noticesSaved) tags.push(CACHE_TAGS.seuNotices);
+  if (saved.calendarSaved) tags.push(CACHE_TAGS.seuCalendar);
+  if (saved.tuitionSaved) tags.push(CACHE_TAGS.seuTuition);
+  for (const tag of tags) {
     try {
       revalidateTag(tag, { expire: 0 });
     } catch {
       // Ignore outside request context
     }
   }
-  revalidatePath("/tools/seu-hub");
-  revalidatePath("/tools/tuition");
-  revalidatePath("/dashboard");
+  if (saved.noticesSaved || saved.calendarSaved) {
+    revalidatePath("/tools/seu-hub");
+    revalidatePath("/dashboard");
+  }
+  if (saved.tuitionSaved) {
+    revalidatePath("/tools/tuition");
+  }
 }
 
 /**
@@ -142,7 +160,21 @@ export async function GET(req: Request) {
       runFullSeuDirectorySync(),
       syncOfficialSeuLiveSnapshotsToDb(),
     ]);
-    revalidateLiveSeuViews();
+    revalidateLiveSeuViews({
+      noticesSaved: liveSnapshots.noticesCount > 0,
+      calendarSaved: liveSnapshots.calendarCount > 0,
+      tuitionSaved: liveSnapshots.tuitionCount > 0,
+    });
+    if (
+      directoryResult.facultyAdded > 0 ||
+      directoryResult.facultyUpdated > 0 ||
+      directoryResult.coursesUpserted > 0
+    ) {
+      revalidatePath("/dashboard/faculty");
+      revalidatePath("/tools/course-catalog");
+      revalidatePath("/tools/curriculum");
+      revalidatePath("/tools/cover-page");
+    }
     return NextResponse.json({ ok: true, ...directoryResult, liveSnapshots });
   } catch (err) {
     console.error("SEU official sync cron failed:", err);
@@ -183,7 +215,7 @@ export async function POST(req: Request) {
       calendar: parsed.data.calendar ?? null,
       tuition: parsed.data.tuition ?? null,
     });
-    revalidateLiveSeuViews();
+    revalidateLiveSeuViews(saved);
 
     return NextResponse.json({
       ok: true,

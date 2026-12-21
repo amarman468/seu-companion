@@ -11,23 +11,19 @@ import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
 import {
-  isPlaceholderCourse,
+  isEligibleForAutoCreateFaculty,
   normalizeCourseCodeKey,
   normalizeFacultyNameKey,
   type CourseFacultyReviewDetail,
   type PublicFacultyOption,
 } from "@/lib/course-faculty-utils";
-import { getPublicFacultyPickerList } from "@/lib/course-faculty";
+import {
+  getPublicFacultyPickerList,
+  isValidRealCourseCode,
+  recordMappingWithDedupe,
+} from "@/lib/course-faculty";
 
 const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
-
-function isValidRealCourseCode(raw: string): boolean {
-  const norm = normalizeCourseCodeKey(raw);
-  if (norm.length < 4 || norm.length > 16) return false;
-  if (isPlaceholderCourse(raw)) return false;
-  // Real SEU course codes always contain letters + digits (e.g. CSE2101, BPH1102L, MAT101)
-  return /^[A-Z]{2,6}\d{2,4}[A-Z]?$/.test(norm);
-}
 
 const reportSchema = z.object({
   courseCode: z
@@ -52,8 +48,8 @@ const customFacultySchema = z.object({
     .min(3, "Faculty name must be at least 3 characters")
     .max(80, "Faculty name is too long")
     .refine(
-      (v) => normalizeFacultyNameKey(v).length >= 3,
-      "Please enter the faculty's full name (not just a title)"
+      (v) => normalizeFacultyNameKey(v).length >= 3 && isEligibleForAutoCreateFaculty(v),
+      "Please enter a valid faculty full name (letters only, no URLs or placeholders)"
     ),
   initials: z
     .string()
@@ -106,47 +102,6 @@ async function resolveActorKey(): Promise<string> {
   const hdrs = await headers();
   const ip = resolveClientIp(hdrs) || "unknown";
   return `ip:${ip}`;
-}
-
-export async function recordMappingWithDedupe(
-  actorKey: string,
-  courseCode: string,
-  facultyId: string,
-  programId?: string
-): Promise<{ counted: boolean }> {
-  const normalizedCode = normalizeCourseCodeKey(courseCode);
-  if (!normalizedCode || !isValidRealCourseCode(normalizedCode)) return { counted: false };
-
-  // Dedupe: allow at most 1 increment per actor + courseCode + facultyId per 30 days
-  const dedupe = await checkPersistentRateLimit(
-    `cf-dedupe:${actorKey}:${normalizedCode}:${facultyId}`,
-    { maxRequests: 1, windowSeconds: 30 * 24 * 60 * 60 }
-  );
-  if (!dedupe.success) {
-    return { counted: false };
-  }
-
-  await prisma.courseFacultyMapping.upsert({
-    where: {
-      courseCode_facultyId: {
-        courseCode: normalizedCode,
-        facultyId,
-      },
-    },
-    update: {
-      reportCount: { increment: 1 },
-      lastReportedAt: new Date(),
-      ...(programId ? { programId } : {}),
-    },
-    create: {
-      courseCode: normalizedCode,
-      facultyId,
-      programId: programId || null,
-      reportCount: 1,
-    },
-  });
-
-  return { counted: true };
 }
 
 /**

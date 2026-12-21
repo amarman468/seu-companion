@@ -262,6 +262,12 @@ export async function deleteChatMessage(messageId: string) {
     const parsedId = cuidSchema.safeParse(messageId);
     if (!parsedId.success) return { error: "Invalid message ID." };
 
+    const rl = await checkPersistentRateLimit(`chat-delete:${authRes.user.id}`, {
+      maxRequests: 30,
+      windowSeconds: 3600,
+    });
+    if (!rl.success) return { error: "Too many delete requests. Try again shortly." };
+
     const existing = await prisma.campusChatMessage.findUnique({
       where: { id: parsedId.data },
       select: { id: true, userId: true, isDeleted: true },

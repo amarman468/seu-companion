@@ -24,19 +24,10 @@ const LiveRouteMap = dynamic(() => import("@/components/Map"), {
   ),
 });
 
-export interface PublicBusMarker {
-  id: string;
-  routeId: string;
-  routeName: string;
-  latitude: number;
-  longitude: number;
-  speed: number | null;
-}
-
 export function PublicBusClient({
-  initialLiveBuses = [],
+  activeBusCount = 0,
 }: {
-  initialLiveBuses?: PublicBusMarker[];
+  activeBusCount?: number;
 }) {
   const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
   const [stopQuery, setStopQuery] = useState("");
@@ -86,10 +77,10 @@ export function PublicBusClient({
             <span className="inline-flex items-center gap-1.5">
               <Bus className="w-3.5 h-3.5" /> 8 Dhaka Shuttle Corridors · Zero Login Required
             </span>
-            {initialLiveBuses.length > 0 && (
+            {activeBusCount > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
                 <Radio className="w-3 h-3 animate-pulse" />
-                {initialLiveBuses.length} Bus{initialLiveBuses.length > 1 ? "es" : ""} Live Now
+                {activeBusCount} Bus{activeBusCount > 1 ? "es" : ""} Live Now
               </span>
             )}
           </span>
@@ -196,7 +187,7 @@ export function PublicBusClient({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 min-w-0 space-y-3">
           <LiveRouteMap
-            locations={initialLiveBuses}
+            locations={[]}
             routePolyline={routePolyline}
             showLocateMe
             heightClass="h-[min(340px,62dvh)] sm:h-[min(430px,68dvh)]"

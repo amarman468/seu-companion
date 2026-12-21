@@ -221,7 +221,7 @@ export function CoverPageClient({
     setData((prev) => ({
       ...prev,
       facultyName: value,
-      facultyInitial: matched ? matched.initials : "",
+      facultyInitial: matched ? matched.initials : value.trim() ? prev.facultyInitial : "",
     }));
   };
 

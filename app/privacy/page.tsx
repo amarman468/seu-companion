@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
       <PublicNavbar />
-      <main className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6">
+      <main id="main-content" className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6">
         <div className="space-y-2">
           <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
           <p className="text-xs text-text-muted">Effective Date: December 2026 · SEU Companion</p>
@@ -31,7 +31,10 @@ export default function PrivacyPage() {
               your cover page or calculator entries to our servers. When you optionally mark which
               SEU faculty member taught a course on the Curriculum Tracker, we record only the
               anonymous aggregate course-faculty count (never your completed course list) and apply
-              short-lived IP-based rate limiting to prevent abuse.
+              short-lived IP-based rate limiting to prevent abuse. If you create a CodeShare link on{" "}
+              <code className="font-mono text-xs">/tools/codeshare</code>, your snippet, language,
+              and optional display name are stored temporarily on our servers and automatically
+              deleted once the selected expiration window (24h, 7d, or 30d) passes.
             </p>
           </section>
 
@@ -42,9 +45,11 @@ export default function PrivacyPage() {
               hashed password (bcrypt), optional SEU student ID/department/batch, payment
               verification metadata (sender number and TrxID), and the content you explicitly save
               in your Cloud Dashboard—including your Class Routine, Cloud Exam Routine, Cloud ATS
-              Resume, CGPA transcript records, quiz attempts, assignments, faculty reviews, and
-              forum posts. Passwords are never stored in plaintext, and you can reset or delete
-              saved resume and exam records directly from their studios at any time.
+              Resume, CGPA transcript records, quiz attempts, assignments, Past Question Bank
+              uploads (images/PDFs), UniChat messages, Campus Mart listings and seller contact
+              details, faculty reviews, and forum posts. Passwords are never stored in plaintext,
+              and you can delete your own uploads, chat messages, marketplace listings, saved
+              resumes, and exam records directly from their studios at any time.
             </p>
           </section>
 

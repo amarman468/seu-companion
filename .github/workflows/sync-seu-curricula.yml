@@ -1,9 +1,9 @@
-name: Weekly SEU Curricula Auto-Sync
+name: SEU Curricula Sync (Manual Dispatch)
 
+# Scheduled GitHub Actions runs are intentionally omitted because GitHub datacenter IPs
+# receive Cloudflare 403 from seu.edu.bd. Run `node scripts/sync-seu-curricula.mjs` from a
+# Dhaka/BD network or trigger manually when needed.
 on:
-  schedule:
-    # Runs every Sunday at 03:00 AM Bangladesh Standard Time (21:00 UTC Saturday)
-    - cron: "0 21 * * 6"
   workflow_dispatch:
 
 concurrency:
@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
@@ -46,4 +46,5 @@ jobs:
           git config user.email "bot@seu-companion.vercel.app"
           git add records/seu-programs-curriculum.json
           git commit -m "chore(sync): auto-update official seu.edu.bd curricula"
+          git pull --rebase --autostash
           git push

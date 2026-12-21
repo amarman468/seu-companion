@@ -141,7 +141,13 @@ export async function getModerationQueue() {
   }
 
   try {
-    const [flaggedReviews, unapprovedPosts, unapprovedResources] = await Promise.all([
+    const [
+      flaggedReviews,
+      unapprovedPosts,
+      unapprovedResources,
+      unapprovedQuestions,
+      unapprovedMartItems,
+    ] = await Promise.all([
       prisma.facultyReview.findMany({
         where: { OR: [{ isApproved: false }, { isFlagged: true }] },
         include: {
@@ -160,6 +166,18 @@ export async function getModerationQueue() {
       prisma.resource.findMany({
         where: { isApproved: false },
         include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      prisma.questionPaper.findMany({
+        where: { isApproved: false },
+        include: { uploader: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      prisma.marketplaceItem.findMany({
+        where: { isApproved: false },
+        include: { seller: { select: { id: true, name: true } } },
         orderBy: { createdAt: "desc" },
         take: 100,
       }),
@@ -197,6 +215,28 @@ export async function getModerationQueue() {
         flagReason: "Pending approval",
         date: formatDhakaDate(res.createdAt),
         content: `${res.description ? `${res.description} — ` : ""}${res.fileUrl}`,
+        status: "pending" as const,
+      })),
+      ...unapprovedQuestions.map((qp) => ({
+        id: `question-${qp.id}`,
+        type: "question" as const,
+        title: `Question Paper: ${qp.courseCode} ${qp.examType} (${qp.semester}) — ${qp.title}`,
+        author: qp.uploader.name || "Unknown",
+        authorId: qp.uploader.id,
+        flagReason: "Pending approval",
+        date: formatDhakaDate(qp.createdAt),
+        content: `${qp.notes ? `${qp.notes} — ` : ""}${qp.externalUrl || "Uploaded exam paper"}`,
+        status: "pending" as const,
+      })),
+      ...unapprovedMartItems.map((m) => ({
+        id: `mart-${m.id}`,
+        type: "mart" as const,
+        title: `Campus Mart: ${m.title} (৳${m.priceBdt})`,
+        author: m.seller.name || "Unknown",
+        authorId: m.seller.id,
+        flagReason: "Pending approval",
+        date: formatDhakaDate(m.createdAt),
+        content: `${m.category} · ${m.condition} — ${m.description}`,
         status: "pending" as const,
       })),
     ];
@@ -375,17 +415,41 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
       } else {
         await prisma.resource.delete({ where: { id } });
       }
+    } else if (type === "question") {
+      if (inputResult.data.action === "approved") {
+        await prisma.questionPaper.update({
+          where: { id },
+          data: { isApproved: true },
+        });
+      } else {
+        await prisma.questionPaper.delete({ where: { id } });
+      }
+    } else if (type === "mart") {
+      if (inputResult.data.action === "approved") {
+        await prisma.marketplaceItem.update({
+          where: { id },
+          data: { isApproved: true },
+        });
+      } else {
+        await prisma.marketplaceItem.delete({ where: { id } });
+      }
     } else {
       return { success: false, error: "Unsupported moderation item type" };
     }
 
     if (type === "review") {
       updateTag(CACHE_TAGS.faculty);
+    } else if (type === "question") {
+      updateTag(CACHE_TAGS.questionBank);
+    } else if (type === "mart") {
+      updateTag(CACHE_TAGS.campusMart);
     }
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/faculty");
     revalidatePath("/dashboard/forum");
     revalidatePath("/dashboard/resources");
+    revalidatePath("/dashboard/question-bank");
+    revalidatePath("/dashboard/mart");
     return { success: true };
   } catch (err) {
     console.error("Moderation action failed:", err);
@@ -711,7 +775,7 @@ export async function getMembershipPayments() {
   }
 
   try {
-    const [payments, approvedAgg, activeStudentsCount, codes] = await Promise.all([
+    const [payments, pendingCount, approvedAgg, activeStudentsCount, codes] = await Promise.all([
       prisma.membershipPayment.findMany({
         orderBy: [{ status: "asc" }, { createdAt: "desc" }],
         take: 100,
@@ -726,6 +790,9 @@ export async function getMembershipPayments() {
             },
           },
         },
+      }),
+      prisma.membershipPayment.count({
+        where: { status: "PENDING" },
       }),
       prisma.membershipPayment.aggregate({
         where: { status: "APPROVED" },
@@ -749,7 +816,7 @@ export async function getMembershipPayments() {
       success: true,
       data: {
         summary: {
-          pendingCount: payments.filter((p) => p.status === "PENDING").length,
+          pendingCount,
           approvedRevenueBdt: approvedAgg._sum.amountBdt ?? 0,
           approvedPaymentsCount: approvedAgg._count._all,
           activeStudentsCount,
@@ -842,10 +909,12 @@ export async function reviewMembershipPayment(
       });
 
       if (parsed.data.decision === "APPROVED") {
-        const nextExpiry = computeNextExpiryDate(
-          payment.user.membershipExpiresAt,
-          payment.durationDays
-        );
+        // Never downgrade an existing active Lifetime pass to a finite expiry date
+        const isAlreadyLifetime =
+          payment.user.membershipStatus === "ACTIVE" && payment.user.membershipExpiresAt === null;
+        const nextExpiry = isAlreadyLifetime
+          ? null
+          : computeNextExpiryDate(payment.user.membershipExpiresAt, payment.durationDays);
         await tx.user.update({
           where: { id: payment.userId },
           data: {
@@ -898,16 +967,25 @@ export async function setStudentMembership(
   try {
     const target = await prisma.user.findUnique({
       where: { id: parsed.data.userId },
-      select: { id: true, role: true, membershipExpiresAt: true },
+      select: { id: true, role: true, membershipStatus: true, membershipExpiresAt: true },
     });
     if (!target) return { success: false, error: "User not found" };
     if (target.role !== "STUDENT") {
       return { success: false, error: "Only STUDENT accounts have Student Pass billing." };
     }
 
+    const isAlreadyLifetime =
+      target.membershipStatus === "ACTIVE" && target.membershipExpiresAt === null;
+
     let nextStatus: "ACTIVE" | "UNPAID" = "ACTIVE";
     let nextExpiry: Date | null = null;
     if (parsed.data.action === "GRANT_SEMESTER") {
+      if (isAlreadyLifetime) {
+        return {
+          success: false,
+          error: "This student already holds a Lifetime Pass. Revoke first to change plan.",
+        };
+      }
       nextExpiry = computeNextExpiryDate(target.membershipExpiresAt, 120);
     } else if (parsed.data.action === "GRANT_LIFETIME") {
       nextExpiry = null;
@@ -944,6 +1022,10 @@ const createAccessCodeSchema = z.object({
     .trim()
     .max(32)
     .regex(/^[a-zA-Z0-9_-]*$/, "Code may only contain letters, numbers, hyphens, and underscores")
+    .refine(
+      (val) => val.length === 0 || val.length >= 4,
+      "Custom access code must be at least 4 characters (or leave blank to auto-generate)"
+    )
     .optional(),
   planCode: z.enum(["SEMESTER", "LIFETIME"]),
   maxUses: z.coerce.number().int().min(1).max(500).default(1),
@@ -1040,8 +1122,17 @@ export async function syncOfficialSeuDirectory() {
   }
 
   try {
-    const { runFullSeuDirectorySync } = await import("@/lib/seu-directory-sync");
+    const [{ runFullSeuDirectorySync }, { syncOfficialSeuLiveSnapshotsToDb }] = await Promise.all([
+      import("@/lib/seu-directory-sync"),
+      import("@/lib/seu-live-sync"),
+    ]);
     const result = await runFullSeuDirectorySync();
+    try {
+      await syncOfficialSeuLiveSnapshotsToDb();
+    } catch (liveErr) {
+      console.error("Official SEU live snapshots sync warning:", liveErr);
+      result.warnings.push("Live notices/calendar/tuition snapshot refresh partially failed.");
+    }
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/faculty");
     revalidatePath("/tools/cover-page");
@@ -1056,7 +1147,7 @@ export async function syncOfficialSeuDirectory() {
     console.error("Failed to sync official SEU data:", err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to sync official SEU data",
+      error: "Failed to sync official SEU data. Please try again in a few moments.",
     };
   }
 }

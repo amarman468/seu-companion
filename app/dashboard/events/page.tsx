@@ -284,7 +284,7 @@ export default function EventsPage() {
                         className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
                           isGoing
                             ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-                            : "bg-primary/15 text-primary-light hover:bg-primary/25"
+                            : "bg-primary/15 text-primary-light dark:text-sky-300 hover:bg-primary/25"
                         }`}
                       >
                         {isGoing && <Check className="w-3.5 h-3.5" />}

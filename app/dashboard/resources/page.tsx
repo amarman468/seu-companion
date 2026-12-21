@@ -281,7 +281,7 @@ export default function ResourcesPage() {
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-text-muted">
-                  <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light font-medium max-w-full truncate">
+                  <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 font-medium max-w-full truncate">
                     {resource.course}
                   </span>
                   <span className="uppercase">{resource.type}</span>
@@ -300,7 +300,7 @@ export default function ResourcesPage() {
               <button
                 onClick={() => handleDownload(resource.id, resource.url)}
                 aria-label={`Open ${resource.title}`}
-                className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-primary/10 text-text-muted hover:text-primary-light transition-all flex-shrink-0"
+                className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-primary-light hover:bg-primary/10 text-text-muted hover:text-primary-light dark:hover:text-sky-300 transition-colors flex-shrink-0"
                 title="Open resource"
               >
                 <Download className="w-4 h-4" />

@@ -51,28 +51,47 @@ export default function UniChatPage() {
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const shouldScrollOnNextRenderRef = useRef(true);
+  const roomReqIdRef = useRef(0);
+  const activeRoomRef = useRef<RoomId>(activeRoom);
+  const pendingMutationsRef = useRef(0);
+  const likingIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    activeRoomRef.current = activeRoom;
+  }, [activeRoom]);
 
   const loadRoom = useCallback(
     async (room: RoomId, opts?: { silent?: boolean; forceScroll?: boolean }) => {
+      if (opts?.silent && pendingMutationsRef.current > 0) return;
+      const reqId = ++roomReqIdRef.current;
       if (!opts?.silent) setIsRefreshing(true);
       try {
         const res = await getChatMessages(room);
+        if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return;
         if (res.data) {
+          const container = scrollContainerRef.current;
+          const isNearBottom = container
+            ? container.scrollHeight - container.scrollTop - container.clientHeight < 96
+            : true;
+          if (opts?.forceScroll || isNearBottom) {
+            shouldScrollOnNextRenderRef.current = true;
+          }
           setMessages(res.data.messages);
           setActiveCount(res.data.activeCount);
           setRoomCounts(res.data.roomCounts);
           setError("");
-          if (opts?.forceScroll) {
-            shouldScrollOnNextRenderRef.current = true;
-          }
         } else if (res.error) {
           setError(res.error);
         }
       } catch {
-        if (!opts?.silent) setError("Could not refresh UniChat. Check your connection.");
+        if (reqId === roomReqIdRef.current && !opts?.silent) {
+          setError("Could not refresh UniChat. Check your connection.");
+        }
       } finally {
-        setIsLoading(false);
-        setIsRefreshing(false);
+        if (reqId === roomReqIdRef.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
     },
     []
@@ -97,8 +116,8 @@ export default function UniChatPage() {
   }, [activeRoom, loadRoom]);
 
   useEffect(() => {
-    if (shouldScrollOnNextRenderRef.current && listEndRef.current) {
-      listEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (shouldScrollOnNextRenderRef.current && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       shouldScrollOnNextRenderRef.current = false;
     }
   }, [messages]);
@@ -108,16 +127,22 @@ export default function UniChatPage() {
     const content = draft.trim();
     if (!content || isSending) return;
 
+    const targetRoom = activeRoom;
     setIsSending(true);
+    pendingMutationsRef.current += 1;
     try {
-      const res = await sendChatMessage({ room: activeRoom, content });
+      const res = await sendChatMessage({ room: targetRoom, content });
       if (res.success && res.data) {
         setDraft("");
-        shouldScrollOnNextRenderRef.current = true;
-        setMessages((prev) => [...prev, res.data!]);
+        if (activeRoomRef.current === targetRoom) {
+          shouldScrollOnNextRenderRef.current = true;
+          setMessages((prev) =>
+            prev.some((m) => m.id === res.data!.id) ? prev : [...prev, res.data!]
+          );
+        }
         setRoomCounts((prev) => ({
           ...prev,
-          [activeRoom]: (prev[activeRoom] || 0) + 1,
+          [targetRoom]: (prev[targetRoom] || 0) + 1,
         }));
       } else {
         toast.error(res.error || "Failed to send message.");
@@ -125,11 +150,15 @@ export default function UniChatPage() {
     } catch {
       toast.error("Network error while sending message.");
     } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       setIsSending(false);
     }
   };
 
   const handleToggleLike = async (messageId: string) => {
+    if (likingIdsRef.current.has(messageId)) return;
+    likingIdsRef.current.add(messageId);
+    pendingMutationsRef.current += 1;
     // Optimistic update
     setMessages((prev) =>
       prev.map((m) =>
@@ -154,31 +183,61 @@ export default function UniChatPage() {
         );
       } else {
         toast.error("error" in res && res.error ? res.error : "Could not update reaction.");
-        void loadRoom(activeRoom, { silent: true });
+        void loadRoom(activeRoomRef.current, { silent: true });
       }
     } catch {
-      void loadRoom(activeRoom, { silent: true });
+      void loadRoom(activeRoomRef.current, { silent: true });
+    } finally {
+      likingIdsRef.current.delete(messageId);
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
   };
 
   const handleDelete = async (messageId: string) => {
-    const prevMessages = messages;
-    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Remove this message from UniChat?")
+    ) {
+      return;
+    }
+    const targetRoom = activeRoom;
+    let removedMsg: ChatMessageDto | undefined;
+    setMessages((prev) => {
+      removedMsg = prev.find((m) => m.id === messageId);
+      return prev.filter((m) => m.id !== messageId);
+    });
+    pendingMutationsRef.current += 1;
     try {
       const res = await deleteChatMessage(messageId);
       if (res.success) {
         setRoomCounts((prev) => ({
           ...prev,
-          [activeRoom]: Math.max(0, (prev[activeRoom] || 1) - 1),
+          [targetRoom]: Math.max(0, (prev[targetRoom] || 1) - 1),
         }));
         toast.success("Message removed");
       } else {
-        setMessages(prevMessages);
+        if (removedMsg && activeRoomRef.current === targetRoom) {
+          const restored = removedMsg;
+          setMessages((prev) =>
+            prev.some((m) => m.id === restored.id)
+              ? prev
+              : [...prev, restored].sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso))
+          );
+        }
         toast.error(res.error || "Could not delete message.");
       }
     } catch {
-      setMessages(prevMessages);
+      if (removedMsg && activeRoomRef.current === targetRoom) {
+        const restored = removedMsg;
+        setMessages((prev) =>
+          prev.some((m) => m.id === restored.id)
+            ? prev
+            : [...prev, restored].sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso))
+        );
+      }
       toast.error("Network error while deleting message.");
+    } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
   };
 
@@ -279,7 +338,7 @@ export default function UniChatPage() {
         {/* Messages Feed */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3"
         >
           {isLoading ? (
             <div className="space-y-3 animate-pulse">
@@ -306,9 +365,20 @@ export default function UniChatPage() {
               </p>
             </div>
           ) : (
-            messages.map((msg) => (
+            messages.map((msg, idx) => {
+              const showDateDivider = idx === 0 || messages[idx - 1].dateLabel !== msg.dateLabel;
+              return (
+              <div key={msg.id} className="space-y-2.5">
+                {showDateDivider && (
+                  <div className="flex items-center gap-3 py-1">
+                    <div className="flex-1 h-px bg-border/60" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted px-2 py-0.5 rounded-full bg-bg-dark/50 border border-border/60">
+                      {msg.dateLabel}
+                    </span>
+                    <div className="flex-1 h-px bg-border/60" />
+                  </div>
+                )}
               <div
-                key={msg.id}
                 className={`flex items-start gap-2.5 sm:gap-3 group ${
                   msg.isMine ? "flex-row-reverse" : ""
                 }`}
@@ -399,7 +469,9 @@ export default function UniChatPage() {
                   </div>
                 </div>
               </div>
-            ))
+              </div>
+              );
+            })
           )}
           <div ref={listEndRef} />
         </div>

@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { Bookmark, GitCompareArrows, Trash2, X, Upload } from "lucide-react";
 import { ParsedSection } from "@/lib/routine-parser";
 import { computeMetrics, minutesToClock } from "@/lib/routine-ranking";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
 export interface SavedRoutineRecord {
   id: string;
@@ -31,6 +33,19 @@ export function SavedRoutines({
   onDelete,
   onAssignCompare,
 }: SavedRoutinesProps) {
+  useEffect(() => {
+    if (!open) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      releaseLock();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -38,7 +53,7 @@ export function SavedRoutines({
       role="dialog"
       aria-modal="true"
       aria-label="Saved Routines"
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs no-print"
+      className="fixed inset-0 z-[60] flex justify-end bg-black/70 backdrop-blur-xs no-print"
       onClick={onClose}
     >
       <div

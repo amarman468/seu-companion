@@ -5,39 +5,48 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { getDhakaIsoDate, getDhakaNow } from "@/lib/timezone";
 import { calculateExactCGPA, calculateEarnedCredits } from "@/lib/constants";
 
+function parseScheduleTimeToMinutes(timeStr: string): number | null {
+  const trimmed = (timeStr || "").trim().toUpperCase();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/);
+  if (!match) return null;
+  let hours = Number.parseInt(match[1], 10);
+  const mins = Number.parseInt(match[2], 10);
+  const period = match[3];
+  if (Number.isNaN(hours) || Number.isNaN(mins) || mins > 59) return null;
+  if (period) {
+    if (hours < 1 || hours > 12) return null;
+    if (period === "PM" && hours !== 12) hours += 12;
+    if (period === "AM" && hours === 12) hours = 0;
+  } else if (hours > 23) {
+    return null;
+  }
+  return hours * 60 + mins;
+}
+
 export async function getDashboardStats() {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
     const userId = authRes.user.id;
 
-    // 1. Next Class (evaluated in Dhaka campus time, UTC+6)
-    const { dayOfWeek: today, timeStr: nowTimeStr } = getDhakaNow();
+    // 1. Today's Classes (evaluated numerically in Dhaka campus time, UTC+6)
+    const { dayOfWeek: today, hour, minute } = getDhakaNow();
+    const nowMinutes = hour * 60 + minute;
     const todayIso = getDhakaIsoDate();
 
     const [
-      nextClass,
-      todayClasses,
+      todayClassesRaw,
       semesters,
       pendingTasks,
       forumPosts,
       upcomingExams,
       upcomingAssignments,
     ] = await Promise.all([
-        prisma.classSchedule.findFirst({
-          where: {
-            userId,
-            dayOfWeek: today,
-            startTime: { gt: nowTimeStr },
-          },
-          orderBy: { startTime: "asc" },
-        }),
         prisma.classSchedule.findMany({
           where: {
             userId,
             dayOfWeek: today,
           },
-          orderBy: { startTime: "asc" },
           select: {
             id: true,
             courseCode: true,
@@ -74,6 +83,18 @@ export async function getDashboardStats() {
         }),
       ]);
 
+    const todayClasses = [...todayClassesRaw].sort((a, b) => {
+      const aMin = parseScheduleTimeToMinutes(a.startTime) ?? 9999;
+      const bMin = parseScheduleTimeToMinutes(b.startTime) ?? 9999;
+      return aMin - bMin;
+    });
+
+    const nextClass =
+      todayClasses.find((c) => {
+        const startMin = parseScheduleTimeToMinutes(c.startTime);
+        return startMin !== null && startMin > nowMinutes;
+      }) ?? null;
+
     const nextClassData = nextClass
       ? {
           course: nextClass.courseName || nextClass.courseCode || "Class",
@@ -103,6 +124,7 @@ export async function getDashboardStats() {
 
     return {
       data: {
+        todayIso,
         nextClass: nextClassData,
         todayClasses: todayClasses.map((c) => ({
           id: c.id,

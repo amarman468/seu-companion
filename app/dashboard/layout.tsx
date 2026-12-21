@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getPendingAssignmentCount } from "./actions";
 import { getClasses } from "./routine/actions";
 import {
@@ -101,16 +102,23 @@ export default function DashboardLayout({
     setAvatarFailed(false);
   }, [session?.user?.image]);
 
-  // Client-side safety net: keep DRIVER on Driver Portal and unpaid STUDENT on /activate
+  // Client-side safety net: keep DRIVER on Driver Portal, unpaid STUDENT on /activate,
+  // and non-ADMIN away from Admin Panel & Driver Portal
   useEffect(() => {
     if (isDriverRole && !isDriverPortal) {
       router.replace(DRIVER_PORTAL_PATH);
       return;
     }
-    if (status === "authenticated" && userRole === "STUDENT" && !hasActivePass) {
-      router.replace(ACTIVATE_PATH);
+    if (status === "authenticated" && userRole === "STUDENT") {
+      if (!hasActivePass) {
+        router.replace(ACTIVATE_PATH);
+        return;
+      }
+      if (isDriverPortal || pathname === "/dashboard/admin" || pathname.startsWith("/dashboard/admin/")) {
+        router.replace("/dashboard");
+      }
     }
-  }, [isDriverRole, isDriverPortal, status, userRole, hasActivePass, router]);
+  }, [isDriverRole, isDriverPortal, status, userRole, hasActivePass, pathname, router]);
 
   const classesRef = useRef<SchedulableClass[]>([]);
 
@@ -123,11 +131,16 @@ export default function DashboardLayout({
     }
   };
 
-  // Unlock Web Audio on first user interaction so scheduled class alarms play reliably
+  // Unlock Web Audio on user interaction until AudioContext is running (iOS scroll swipes don't unlock)
   useEffect(() => {
-    const handleUnlock = () => unlockAlarmAudio();
-    window.addEventListener("pointerdown", handleUnlock, { once: true, passive: true });
-    window.addEventListener("keydown", handleUnlock, { once: true, passive: true });
+    const handleUnlock = () => {
+      if (unlockAlarmAudio()) {
+        window.removeEventListener("pointerdown", handleUnlock);
+        window.removeEventListener("keydown", handleUnlock);
+      }
+    };
+    window.addEventListener("pointerdown", handleUnlock, { passive: true });
+    window.addEventListener("keydown", handleUnlock, { passive: true });
     return () => {
       window.removeEventListener("pointerdown", handleUnlock);
       window.removeEventListener("keydown", handleUnlock);
@@ -144,30 +157,40 @@ export default function DashboardLayout({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sidebarOpen]);
 
-  // Lock background page scroll when mobile navigation drawer is open
+  // Lock background page scroll cleanly via shared reference-counted lock
   useEffect(() => {
     if (!sidebarOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
     };
   }, [sidebarOpen]);
 
   // Keep notification indicator accurate & run live class alarm checks across all dashboard pages
   useEffect(() => {
-    if (isDriverPortal || isDriverRole || !session?.user?.id) return;
+    if (
+      isDriverPortal ||
+      isDriverRole ||
+      !session?.user?.id ||
+      (userRole === "STUDENT" && !hasActivePass)
+    ) {
+      return;
+    }
     let cancelled = false;
 
     registerServiceWorker();
 
-    getPendingAssignmentCount()
-      .then((res) => {
-        if (!cancelled) {
-          setPendingTasks(res.count ?? 0);
-        }
-      })
-      .catch(() => {});
+    const refreshPendingTasks = () => {
+      getPendingAssignmentCount()
+        .then((res) => {
+          if (!cancelled) {
+            setPendingTasks(res.count ?? 0);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshPendingTasks();
 
     const refreshClasses = () => {
       getClasses()
@@ -189,13 +212,15 @@ export default function DashboardLayout({
     }, 30_000);
 
     window.addEventListener("seu:classes-updated", refreshClasses);
+    window.addEventListener("seu:assignments-updated", refreshPendingTasks);
 
     return () => {
       cancelled = true;
       clearInterval(alarmTimer);
       window.removeEventListener("seu:classes-updated", refreshClasses);
+      window.removeEventListener("seu:assignments-updated", refreshPendingTasks);
     };
-  }, [session?.user?.id, isDriverPortal, isDriverRole]);
+  }, [session?.user?.id, isDriverPortal, isDriverRole, userRole, hasActivePass]);
 
   // Locked-down minimal shell for DRIVER accounts (and while hydrating on Driver Portal to avoid flashing student nav)
   if (isDriverRole || (isDriverPortal && status === "loading")) {
@@ -261,7 +286,7 @@ export default function DashboardLayout({
       </AnimatePresence>
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-all duration-300 w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
+        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-transform duration-300 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
           collapsed ? "lg:w-[72px]" : "lg:w-56 xl:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -291,7 +316,7 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
+        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 px-2 space-y-1">
           {navItems
             .filter((item) => {
               if (item.href === "/dashboard/admin") {
@@ -475,12 +500,12 @@ export default function DashboardLayout({
                   <Link
                     key={tab.href}
                     href={tab.href}
-                    className={`flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                    className={`min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                       isActive ? "text-accent" : "text-text-muted hover:text-text-secondary"
                     }`}
                   >
-                    <tab.icon className="w-5 h-5" />
-                    <span className="text-[10px] font-medium leading-none [@media(max-height:480px)]:hidden">
+                    <tab.icon className="w-5 h-5 flex-shrink-0" />
+                    <span className="text-[10px] font-medium leading-none whitespace-nowrap truncate max-w-full [@media(max-height:480px)]:hidden">
                       {tab.label}
                     </span>
                   </Link>
@@ -489,12 +514,12 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                className={`min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                   sidebarOpen ? "text-accent" : "text-text-muted hover:text-text-secondary"
                 }`}
               >
-                <Menu className="w-5 h-5" />
-                <span className="text-[10px] font-medium leading-none [@media(max-height:480px)]:hidden">
+                <Menu className="w-5 h-5 flex-shrink-0" />
+                <span className="text-[10px] font-medium leading-none whitespace-nowrap [@media(max-height:480px)]:hidden">
                   More
                 </span>
               </button>

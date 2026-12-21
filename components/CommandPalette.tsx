@@ -4,12 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { isDriverPortalPath } from "@/lib/role-access";
-import {
-  COMMAND_PALETTE_OPEN_EVENT,
-  openCommandPalette,
-} from "@/lib/command-palette-trigger";
+import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-export { openCommandPalette };
 import {
   Search,
   Calculator,
@@ -404,7 +400,6 @@ const COMMAND_ITEMS: CommandItem[] = [
 ];
 
 export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean }) {
-  const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -415,6 +410,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const isDisabled = userRole === "DRIVER" || isDriverPortalPath(pathname);
+  const [open, setOpen] = useState(() => initialOpen && !isDisabled);
 
   useEffect(() => {
     if (isDisabled) {
@@ -439,7 +435,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   }, [isDisabled]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isDisabled) return;
     const releaseLock = acquireBodyScrollLock();
     const onEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -459,7 +455,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
       window.removeEventListener("keydown", onEscape, { capture: true });
       releaseLock();
     };
-  }, [open]);
+  }, [open, isDisabled]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -476,10 +472,10 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isDisabled) return;
     const activeEl = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');
     activeEl?.scrollIntoView({ block: "nearest" });
-  }, [safeIndex, open]);
+  }, [safeIndex, open, isDisabled]);
 
   const handleSelect = (href: string) => {
     setOpen(false);
@@ -504,7 +500,10 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
           <Search className="w-4.5 h-4.5 text-text-muted flex-shrink-0" />
           <input
             ref={inputRef}
-            type="text"
+            type="search"
+            enterKeyHint="search"
+            autoCapitalize="none"
+            autoCorrect="off"
             aria-label="Search SEU tools, calculators, curriculum, and dashboard pages"
             value={query}
             onChange={(e) => {

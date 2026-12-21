@@ -113,7 +113,12 @@ describe("Role-Based Route Access Matrix", () => {
     expect(getSafeCallbackUrl("/\\evil.example")).toBeNull();
     expect(getSafeCallbackUrl("/login?next=/dashboard")).toBeNull();
     expect(getSafeCallbackUrl("/register")).toBeNull();
-    expect(getSafeCallbackUrl("/activate?renew=1")).toBeNull();
+    expect(getSafeCallbackUrl("/activate")).toBeNull();
+    expect(getSafeCallbackUrl("/activate?renew=2")).toBeNull();
+    expect(getSafeCallbackUrl("/activate?renew=1&evil=1")).toBeNull();
+    expect(getSafeCallbackUrl("/activate?renew=1")).toBe("/activate?renew=1");
+    expect(getSafeCallbackUrl("/\t/evil.example")).toBeNull();
+    expect(getSafeCallbackUrl("/\x00/evil.example")).toBeNull();
     expect(getSafeCallbackUrl("/dashboard\r\nSet-Cookie: bad=1")).toBeNull();
   });
 });

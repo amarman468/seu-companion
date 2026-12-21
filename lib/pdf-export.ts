@@ -825,11 +825,16 @@ export function downloadExamRoutinePng(
     ctx.fillStyle = "#f59e0b";
     ctx.fillRect(pad, y + 10, 5, rowH - 20);
 
-    // Date column
-    const d = new Date(`${ex.date}T00:00:00`);
+    // Date column (parse as UTC so western timezones never shift the calendar day backward)
+    const d = new Date(`${ex.date}T00:00:00Z`);
     const dateText = Number.isNaN(d.getTime())
       ? ex.date
-      : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", weekday: "short" });
+      : d.toLocaleDateString("en-GB", {
+          timeZone: "UTC",
+          day: "2-digit",
+          month: "short",
+          weekday: "short",
+        });
     ctx.fillStyle = "#fbbf24";
     ctx.font = "700 14px ui-monospace, Menlo, Consolas, monospace";
     ctx.fillText(dateText, pad + 22, y + 32, 175);
@@ -865,7 +870,7 @@ export function downloadExamRoutinePng(
 
   ctx.fillStyle = "#64748b";
   ctx.font = "500 12px Inter, system-ui, sans-serif";
-  ctx.fillText("Generated free with SEU Companion (seu-companion.vercel.app)", pad, height - pad + 4);
+  ctx.fillText("Generated free with SEU Companion", pad, height - pad + 4);
 
   const link = document.createElement("a");
   link.download = "SEU_Exam_Routine.png";

@@ -1,20 +1,12 @@
 import type { Metadata } from "next";
-import { SITE_URL } from "@/lib/constants";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Sign In",
   description:
-    "Sign in to SEU Companion to access your cloud-synced Class Routine, Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, CGPA Tracker, and AI Study Studio.",
-  alternates: { canonical: "/login" },
-  openGraph: {
-    title: "Sign In | SEU Companion",
-    description: "Sign in to your Southeast University Companion Student Dashboard workspace.",
-    url: `${SITE_URL}/login`,
-    siteName: "SEU Companion",
-    type: "website",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "SEU Companion" }],
-  },
-};
+    "Sign in to SEU Companion to access your cloud-synced Class Routine, Past Question Bank, UniChat, Campus Mart, Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, CGPA Tracker, and AI Study Studio.",
+  path: "/login",
+});
 
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
   return children;

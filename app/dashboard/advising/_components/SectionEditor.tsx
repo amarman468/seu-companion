@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { ParsedSection, ParsedSlot, timeToMinutes } from "@/lib/routine-parser";
 import { WEEK_DAYS } from "@/lib/routine-ranking";
+import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
 interface SectionEditorProps {
   initialSection: ParsedSection | null;
@@ -42,6 +44,18 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
   );
   const [formError, setFormError] = useState("");
 
+  useEffect(() => {
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      releaseLock();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose]);
+
   const addSlot = () => {
     setSlots((prev) => [
       ...prev,
@@ -59,7 +73,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = courseCode.trim().replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    const cleanCode = normalizeCourseCodeKey(courseCode);
     const cleanSec = sectionNum.trim().replace(/[^A-Za-z0-9_-]/g, "").toUpperCase();
     if (!cleanCode || !cleanSec) {
       setFormError("Course code and section number are required.");
@@ -94,6 +108,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       courseCode: cleanCode,
       section: cleanSec,
       facultyInitials: initials,
+      hasExplicitInitials: Boolean(facultyInitials.trim() && initials !== "TBA"),
       facultyName: name,
       slots: parsedSlots,
       isLocked: initialSection?.isLocked ?? false,
@@ -111,7 +126,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       role="dialog"
       aria-modal="true"
       aria-label={initialSection ? `Edit ${initialSection.id}` : "Add Course Section"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 modal-safe backdrop-blur-xs no-print"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 modal-safe backdrop-blur-xs no-print"
       onClick={onClose}
     >
       <form

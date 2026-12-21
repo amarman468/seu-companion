@@ -7,8 +7,9 @@ import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
+import { isValidRealCourseCode } from "@/lib/course-faculty";
 import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
-import { recordMappingWithDedupe } from "@/app/tools/curriculum/actions";
+import { recordMappingWithDedupe } from "@/lib/course-faculty";
 
 const cuidSchema = z.string().cuid();
 
@@ -25,7 +26,7 @@ const getCachedFacultyDirectory = unstable_cache(
             reportCount: true,
           },
           orderBy: [{ reportCount: "desc" }, { lastReportedAt: "desc" }],
-          take: 12,
+          take: 50,
         },
       },
       orderBy: [{ overallRating: "desc" }, { name: "asc" }],
@@ -90,7 +91,9 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
 
     const { facultyId, courseCode, teachingQuality, gradingFairness, helpfulness, reviewText } =
       parsed.data;
-    const normalizedCourseCode = courseCode ? normalizeCourseCodeKey(courseCode) : null;
+    const rawNormCode = courseCode ? normalizeCourseCodeKey(courseCode) : "";
+    const normalizedCourseCode =
+      rawNormCode && isValidRealCourseCode(rawNormCode) ? rawNormCode : null;
     const rateLimit = await checkPersistentRateLimit(`faculty-review:${authRes.user.id}`, {
       maxRequests: 5,
       windowSeconds: 60 * 60,

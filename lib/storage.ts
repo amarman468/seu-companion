@@ -159,8 +159,12 @@ export async function deleteStoredFile(key: string): Promise<void> {
 
   if (storageDriver() === "vercel") {
     if (!isSafeStorageKey(key) && !isAllowedVercelBlobUrl(key)) return;
-    const { del } = await import("@vercel/blob");
-    await del(key);
+    try {
+      const { del } = await import("@vercel/blob");
+      await del(key);
+    } catch {
+      // Ignore already-deleted or missing blob errors during cleanup
+    }
     return;
   }
 

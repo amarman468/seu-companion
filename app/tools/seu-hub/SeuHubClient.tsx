@@ -168,10 +168,10 @@ const COMPANION_SHORTCUTS = [
     icon: Calculator,
   },
   {
-    name: "CGPA & 75% Attendance Calculators",
-    desc: "Official UGC 4.00 GPA planner and SEU 75% minimum attendance eligibility checker",
+    name: "CGPA & Semester GPA Calculator",
+    desc: "Official UGC 4.00 grading scale planner, retake simulator, and target CGPA calculator",
     url: "/tools/cgpa",
-    tag: "Free Tools",
+    tag: "Free Tool",
     icon: Sparkles,
   },
   {
@@ -259,7 +259,7 @@ const CONTACTS: ContactEntry[] = [
     office: "SEU Central Library",
     detail: "Library Card Activation, Book Borrowing, E-Journals, Research Databases & Clearance",
     email: "librarian@seu.edu.bd",
-    website: "https://seu.edu.bd/library",
+    website: "https://library.seu.edu.bd/",
     hours: "Sat – Thu · 8:30 AM – 8:00 PM",
   },
   {
@@ -408,22 +408,30 @@ function exportIcsCalendar(
 
 function formatNoticeDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString("en-US", {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() < 2000) {
+      return "Undated";
+    }
+    return parsed.toLocaleDateString("en-US", {
       timeZone: "Asia/Dhaka",
       month: "short",
       day: "numeric",
       year: "numeric",
     });
   } catch {
-    return iso.slice(0, 10);
+    return "Undated";
   }
 }
 
 function getNoticeDhakaIso(iso: string): string {
   try {
-    return getDhakaIsoDate(new Date(iso));
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() < 2000) {
+      return "";
+    }
+    return getDhakaIsoDate(parsed);
   } catch {
-    return iso.slice(0, 10);
+    return "";
   }
 }
 
@@ -662,10 +670,27 @@ export function SeuHubClient({
     [viewYear, viewMonth]
   );
 
+  const datedFilteredEvents = useMemo(
+    () => filteredEvents.filter((e) => Boolean(e.isoDate)),
+    [filteredEvents]
+  );
+
+  const exportYear = useMemo(() => {
+    const firstIso = datedFilteredEvents[0]?.isoDate;
+    const parsedYear = firstIso ? Number(firstIso.slice(0, 4)) : NaN;
+    return Number.isFinite(parsedYear) && parsedYear >= 2000 ? parsedYear : viewYear;
+  }, [datedFilteredEvents, viewYear]);
+
   const selectedDayEvents = selectedDate ? eventsByDate.get(selectedDate) ?? [] : [];
 
   const jumpToMilestone = (ev: OfficialCalendarItem, scrollToGrid = true) => {
     if (!ev.isoDate) return;
+    // Clear conflicting filters if the clicked milestone is currently filtered out
+    if (!filteredEvents.some((item) => item.id === ev.id)) {
+      if (semFilter !== "ALL" && ev.semester !== semFilter) setSemFilter("ALL");
+      if (catFilter !== "ALL" && ev.category !== catFilter) setCatFilter("ALL");
+      if (search.trim()) setSearch("");
+    }
     // If today is inside an ongoing multi-day event, land on today; otherwise land on its start date
     const targetIso =
       todayIso && ev.isoEndDate && todayIso >= ev.isoDate && todayIso <= ev.isoEndDate
@@ -942,7 +967,7 @@ export function SeuHubClient({
                 {filteredNotices.slice(0, noticeLimit).map((item) => {
                   const isNotice = item.category === "Notice";
                   const noticeIso = getNoticeDhakaIso(item.publishedAt);
-                  const ageDays = todayIso ? diffIsoDays(noticeIso, todayIso) : 999;
+                  const ageDays = todayIso && noticeIso ? diffIsoDays(noticeIso, todayIso) : 999;
                   const isRecent = ageDays >= 0 && ageDays <= 7;
 
                   return (
@@ -1014,8 +1039,8 @@ export function SeuHubClient({
       {/* Tab 2: Interactive Monthly Academic Calendar */}
       {tab === "calendar" && (
         <div className="space-y-5">
-          {hasBiSemester && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {hasBiSemester ? (
               <div className="flex flex-wrap rounded-xl border border-border bg-bg-card p-1 gap-1">
                 {(["Trimester", "Bi-Semester"] as const).map((sys) => (
                   <button
@@ -1039,21 +1064,25 @@ export function SeuHubClient({
                   </button>
                 ))}
               </div>
+            ) : (
+              <span className="text-xs font-semibold text-text-secondary">
+                SEU Trimester Academic Calendar
+              </span>
+            )}
 
-              <a
-                href={
-                  systemFilter === "Trimester"
-                    ? calendarData.trimesterSourceUrl
-                    : calendarData.biSemesterSourceUrl
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-accent font-semibold hover:underline"
-              >
-                Official SEU Source <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          )}
+            <a
+              href={
+                systemFilter === "Trimester"
+                  ? calendarData.trimesterSourceUrl
+                  : calendarData.biSemesterSourceUrl
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-accent font-semibold hover:underline"
+            >
+              Official SEU Source <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
 
           {/* Upcoming / Ongoing Highlight Strip */}
           {upcomingMilestones.length > 0 && (
@@ -1226,13 +1255,13 @@ export function SeuHubClient({
                 </div>
                 <button
                   type="button"
-                  disabled={filteredEvents.length === 0}
+                  disabled={datedFilteredEvents.length === 0}
                   onClick={() =>
-                    exportIcsCalendar(filteredEvents, viewYear, systemFilter, semFilter)
+                    exportIcsCalendar(datedFilteredEvents, exportYear, systemFilter, semFilter)
                   }
                   className="inline-flex items-center gap-1 text-accent font-semibold hover:underline disabled:opacity-40 disabled:no-underline"
                 >
-                  <Download className="w-3.5 h-3.5" /> Export .ics ({filteredEvents.length})
+                  <Download className="w-3.5 h-3.5" /> Export .ics ({datedFilteredEvents.length})
                 </button>
               </div>
             </div>
@@ -1538,12 +1567,38 @@ export function SeuHubClient({
               value={contactSearch}
               onChange={(e) => setContactSearch(e.target.value)}
               placeholder="Search office, department, email, or phone (e.g. Registrar, IT, Accounts, IACP)..."
-              className="w-full rounded-xl bg-bg-card border border-border pl-10 pr-4 py-2.5 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+              className="w-full rounded-xl bg-bg-card border border-border pl-10 pr-10 py-2.5 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
             />
+            {contactSearch && (
+              <button
+                type="button"
+                onClick={() => setContactSearch("")}
+                aria-label="Clear contact search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-text-muted hover:text-text-primary"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
+          {filteredContacts.length === 0 ? (
+            <div className="glass-card p-8 text-center space-y-2.5">
+              <p className="text-sm font-semibold text-text-primary">
+                No offices match &ldquo;{contactSearch.trim()}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => setContactSearch("")}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+              >
+                Clear Search
+              </button>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {filteredContacts.map((c) => (
+            {filteredContacts.map((c) => {
+              const emailCopyKey = c.email ? `${c.office}-${c.email}` : "";
+              return (
               <div
                 key={c.office}
                 className={`glass-card p-5 space-y-3 ${c.urgent ? "border-danger/40" : ""}`}
@@ -1595,11 +1650,11 @@ export function SeuHubClient({
                       </a>
                       <button
                         type="button"
-                        onClick={() => copyValue(c.email!, c.email!)}
+                        onClick={() => copyValue(c.email!, c.email!, emailCopyKey)}
                         aria-label={`Copy ${c.email}`}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border text-[10px] font-semibold text-text-muted hover:text-text-primary hover:border-accent/50 transition-colors flex-shrink-0"
                       >
-                        {copiedKey === c.email ? (
+                        {copiedKey === emailCopyKey ? (
                           <>
                             <Check className="w-3 h-3 text-emerald-500" /> Copied
                           </>
@@ -1630,8 +1685,10 @@ export function SeuHubClient({
                   {c.hours}
                 </p>
               </div>
-            ))}
+            );
+            })}
           </div>
+          )}
           <p className="text-[11px] text-text-muted text-center">
             Contact numbers &amp; emails verified against{" "}
             <a
@@ -1718,8 +1775,18 @@ export function SeuHubClient({
                   value={roomSearch}
                   onChange={(e) => setRoomSearch(e.target.value)}
                   placeholder="Find room, floor, lab, office..."
-                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                  className="w-full pl-8 pr-8 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
                 />
+                {roomSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setRoomSearch("")}
+                    aria-label="Clear room search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1742,12 +1809,29 @@ export function SeuHubClient({
               ))}
             </div>
 
+            {filteredPlaces.length === 0 ? (
+              <div className="glass-card p-8 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-text-primary">
+                  No campus rooms or facilities match your filter
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomSearch("");
+                    setRoomCategory("All");
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+                >
+                  Clear Filters
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {filteredPlaces.map((place) => (
                 <div key={place.id} className="glass-card p-4 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-bold text-text-primary">{place.name}</h4>
-                    <span className="px-2 py-0.5 rounded-md bg-primary/12 text-primary-light text-[10px] font-semibold whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 text-[10px] font-semibold whitespace-nowrap">
                       {place.category}
                     </span>
                   </div>
@@ -1764,6 +1848,7 @@ export function SeuHubClient({
                 </div>
               ))}
             </div>
+            )}
           </div>
 
           <div className="glass-card p-4 sm:p-5 space-y-3">
@@ -1823,11 +1908,38 @@ export function SeuHubClient({
                 value={clubSearch}
                 onChange={(e) => setClubSearch(e.target.value)}
                 placeholder="Search clubs or activities..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full pl-8 pr-8 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               />
+              {clubSearch && (
+                <button
+                  type="button"
+                  onClick={() => setClubSearch("")}
+                  aria-label="Clear club search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
+          {filteredClubs.length === 0 ? (
+            <div className="glass-card p-8 text-center space-y-2.5">
+              <p className="text-sm font-semibold text-text-primary">
+                No student clubs match your search
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setClubSearch("");
+                  setClubCategory("All");
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+              >
+                Clear Filters
+              </button>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredClubs.map((club) => (
               <div
@@ -1837,7 +1949,7 @@ export function SeuHubClient({
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
-                      {club.shortName.slice(0, 4)}
+                      {club.badge}
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-bg-dark/60 border border-border text-[10px] font-semibold text-text-secondary">
                       {club.category}
@@ -1886,6 +1998,7 @@ export function SeuHubClient({
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
 
@@ -1924,11 +2037,38 @@ export function SeuHubClient({
                 value={faqSearch}
                 onChange={(e) => setFaqSearch(e.target.value)}
                 placeholder="Search waiver, drop, retake, exam..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="w-full pl-8 pr-8 py-2 rounded-xl bg-bg-card border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
               />
+              {faqSearch && (
+                <button
+                  type="button"
+                  onClick={() => setFaqSearch("")}
+                  aria-label="Clear FAQ search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
+          {filteredFaq.length === 0 ? (
+            <div className="glass-card p-8 text-center space-y-2.5">
+              <p className="text-sm font-semibold text-text-primary">
+                No policy answers match your filter
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFaqSearch("");
+                  setFaqCategory("All");
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-semibold"
+              >
+                Clear Filters
+              </button>
+            </div>
+          ) : (
           <div className="space-y-2.5">
             {filteredFaq.map((item) => {
               const isOpen = openFaqIds.has(item.id);
@@ -1963,6 +2103,7 @@ export function SeuHubClient({
               );
             })}
           </div>
+          )}
         </div>
       )}
     </div>

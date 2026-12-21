@@ -34,6 +34,7 @@ export default async function DashboardPage() {
       stats={stats || {}}
       officialNotices={noticesPayload?.items.slice(0, 4) ?? []}
       noticesLive={Boolean(noticesPayload?.isLive)}
+      initialNowIso={new Date().toISOString()}
     />
   );
 }

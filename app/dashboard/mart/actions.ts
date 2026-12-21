@@ -58,6 +58,7 @@ const createItemSchema = z.object({
 
 export interface MarketplaceItemDto {
   id: string;
+  sellerId: string;
   title: string;
   description: string;
   priceBdt: number;
@@ -99,6 +100,7 @@ export async function getMarketplaceItems() {
 
     const data: MarketplaceItemDto[] = items.map((item) => ({
       id: item.id,
+      sellerId: item.sellerId,
       title: item.title,
       description: item.description,
       priceBdt: item.priceBdt,
@@ -163,13 +165,19 @@ export async function createMarketplaceItem(raw: unknown) {
   }
 }
 
-export async function toggleMarketplaceSold(id: string) {
+export async function toggleMarketplaceSold(id: string, nextSold?: boolean) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
     const parsedId = cuidSchema.safeParse(id);
     if (!parsedId.success) return { error: "Invalid listing ID." };
+
+    const rl = await checkPersistentRateLimit(`mart-update:${authRes.user.id}`, {
+      maxRequests: 60,
+      windowSeconds: 3600,
+    });
+    if (!rl.success) return { error: "Too many updates. Try again shortly." };
 
     const existing = await prisma.marketplaceItem.findUnique({
       where: { id: parsedId.data },
@@ -180,9 +188,10 @@ export async function toggleMarketplaceSold(id: string) {
       return { error: "You can only update your own listings." };
     }
 
+    const targetSold = typeof nextSold === "boolean" ? nextSold : !existing.isSold;
     const updated = await prisma.marketplaceItem.update({
       where: { id: existing.id },
-      data: { isSold: !existing.isSold },
+      data: { isSold: targetSold },
       select: { isSold: true },
     });
 
@@ -202,6 +211,12 @@ export async function deleteMarketplaceItem(id: string) {
 
     const parsedId = cuidSchema.safeParse(id);
     if (!parsedId.success) return { error: "Invalid listing ID." };
+
+    const rl = await checkPersistentRateLimit(`mart-delete:${authRes.user.id}`, {
+      maxRequests: 30,
+      windowSeconds: 3600,
+    });
+    if (!rl.success) return { error: "Too many delete requests. Try again shortly." };
 
     const existing = await prisma.marketplaceItem.findUnique({
       where: { id: parsedId.data },

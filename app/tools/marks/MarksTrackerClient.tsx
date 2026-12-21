@@ -34,7 +34,9 @@ const COMPONENT_LABELS: Array<{ key: ComponentKey; label: string }> = [
   { key: "classPerformance", label: "Class Perf." },
 ];
 
-const VALID_GRADES = new Set<string>(GRADING_SCALE.map((g) => g.grade));
+const VALID_GRADES = new Set<string>(
+  GRADING_SCALE.filter((g) => g.grade !== "F").map((g) => g.grade)
+);
 
 const SAMPLE_COURSES: TrackedMarksCourse[] = [
   {

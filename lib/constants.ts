@@ -141,7 +141,7 @@ export function isNonGpaGrade(grade?: string | null): boolean {
 }
 
 export function normalizeTranscriptGrade(grade: string): string {
-  const normalized = grade.trim().toUpperCase();
+  const normalized = grade.replace(/\s+/g, "").toUpperCase();
   if ((VALID_TRANSCRIPT_GRADES as readonly string[]).includes(normalized)) {
     return normalized;
   }

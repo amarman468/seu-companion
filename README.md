@@ -8,20 +8,21 @@ Live app: [https://seu-companion.vercel.app](https://seu-companion.vercel.app)
 
 ## Features
 
-### Public Tools (No Sign-In Required)
+### Public Tools (13 Tools · No Sign-In Required)
 
 - **Calculators:** Official UGC 4.00 CGPA calculator, 75% attendance tracker, tuition and waiver installment estimator (40/30/30), and course marks target calculator.
-- **Documents & Academics:** Vector PDF cover page generator, all-department course catalog with crowdsourced faculty links, and 20 official SEU program curricula with prerequisite mapping.
-- **Campus & Community:** Interactive 8-route Dhaka shuttle bus map, SEU Quick Hub (synced notices, Trimester and Bi-Semester calendars with `.ics` export, verified portals and contacts), privacy-protected blood donor directory, and Codeforces CP leaderboard.
+- **Documents, Coding & Academics:** Vector PDF cover page generator, instant CodeShare lab snippet sharing, Bangladesh Hackathons & Contests tracker, all-department course catalog with crowdsourced faculty links, and 20 official SEU program curricula with prerequisite mapping.
+- **Campus & Community:** Interactive 8-route Dhaka shuttle bus map, unified SEU Quick Hub & Campus Guide (synced notices, Trimester and Bi-Semester calendars with `.ics` export, verified portals, contacts, Tejgaon room directory, prayer times, clubs, and policy FAQ), privacy-protected blood donor directory, and Codeforces CP leaderboard.
 
 ### Cloud Student Pass Workspace
 
 - **Advising Clash Solver:** Parse UMS advising tables or upload up to 10 screenshots via AI OCR. Rank clash-free routines by time window, gap limits, preferred days, and favourite faculty, then compare side by side or save to Class Routine.
 - **Exam Routine Studio:** Extract exam schedules from up to 10 screenshots, auto-match enrolled classes, detect clashes, and export `.ics` alarms, PNGs, and PDFs.
+- **Past Question Bank:** Browse, preview inline (images & PDFs), and contribute course midterm, final, quiz, and lab exam papers.
 - **ATS Resume Studio:** Autofill your SEU profile, cloud CGPA, and Codeforces rank, polish bullets with AI, and export selectable-text A4 PDFs across three templates.
 - **CGPA History & AI Study Studio:** Track fractional lab credits (1.5, 0.75), parse transcripts via Gemini or OpenAI OCR, chat with an AI assistant grounded in SEU grading rules, and generate interactive MCQ quizzes from slides or PDFs.
-- **Live Bus GPS, Forum & Faculty Reviews:** Follow real-time driver GPS shuttles (authenticated with HMAC-SHA256 session tokens), join student discussions, and browse moderated faculty ratings.
-- **Admin Portal:** Manage users, review Student Pass payments, moderate content, and publish campus announcements.
+- **Live Bus GPS, UniChat, Campus Mart, Forum & Faculty Reviews:** Follow real-time driver GPS shuttles (authenticated with HMAC-SHA256 session tokens), chat in UniChat campus rooms, buy/sell books & gadgets in Campus Mart, join student discussions, and browse moderated faculty ratings.
+- **Admin Portal:** Manage users, review Student Pass payments and access codes, moderate reviews, posts, resources, question papers, and mart listings, trigger live SEU syncs, and publish campus announcements.
 
 ---
 
@@ -68,6 +69,12 @@ cp .env.example .env
 | `DRIVER_TOKEN_SECRET` | HMAC secret for bus driver session tokens (required) | `openssl rand -base64 32` |
 | `CRON_SECRET` | Bearer token for `GET`/`POST /api/cron/sync-seu` | `openssl rand -hex 32` |
 | `NEXT_PUBLIC_SITE_URL` | Public site origin for canonical URLs and sitemap | `https://seu-companion.vercel.app` |
+| `TRUST_CLOUDFLARE` | Set `true` or `1` only behind Cloudflare proxy for client IP rate-limiting | `false` |
+| `NEXT_PUBLIC_BKASH_NUMBER` | Merchant/personal bKash number shown on `/activate` | `01XXXXXXXXX` |
+| `NEXT_PUBLIC_NAGAD_NUMBER` | Merchant/personal Nagad number shown on `/activate` | `01XXXXXXXXX` |
+| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | Optional WhatsApp number for fast-track payment verification | `8801XXXXXXXXX` |
+| `NEXT_PUBLIC_PASS_SEMESTER_PRICE` | Semester Student Pass price in BDT (default `100`) | `100` |
+| `NEXT_PUBLIC_PASS_LIFETIME_PRICE` | Lifetime Student Pass price in BDT (default `300`) | `300` |
 | `STORAGE_DRIVER` | Upload backend (`local` or `vercel`) | `local` |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token when `STORAGE_DRIVER=vercel` | `vercel_blob_rw_...` |
 | `GOOGLE_CLIENT_ID` | Optional Google OAuth client ID | `...apps.googleusercontent.com` |

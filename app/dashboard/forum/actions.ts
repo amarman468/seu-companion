@@ -6,8 +6,10 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { formatDhakaDate } from "@/lib/timezone";
+import { FORUM_TAGS } from "@/lib/constants";
 
 const cuidSchema = z.string().cuid();
+const ALLOWED_FORUM_TAGS = new Set<string>(FORUM_TAGS);
 
 export async function getPosts() {
   try {
@@ -58,7 +60,15 @@ const createPostSchema = z.object({
   title: z.string().trim().min(5, "Title must be at least 5 characters").max(150),
   content: z.string().trim().min(10, "Content must be at least 10 characters").max(5000),
   departmentCode: z.string().trim().max(20).optional(),
-  tags: z.array(z.string().trim().min(1).max(24)).max(3),
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .refine((t) => ALLOWED_FORUM_TAGS.has(t), "Unsupported forum tag")
+    )
+    .max(3),
   isAnonymous: z.boolean().default(false),
 });
 
@@ -136,14 +146,20 @@ export async function getPost(postId: string) {
       return { error: "Post not found" };
     }
 
-    let nextViews = post.views + 1;
+    let nextViews = post.views;
     try {
-      const bumped = await prisma.post.update({
-        where: { id: post.id },
-        data: { views: { increment: 1 } },
-        select: { views: true },
+      const viewRl = await checkPersistentRateLimit(`forum-view:${userId}:${post.id}`, {
+        maxRequests: 1,
+        windowSeconds: 1800,
       });
-      nextViews = bumped.views;
+      if (viewRl.success) {
+        const bumped = await prisma.post.update({
+          where: { id: post.id },
+          data: { views: { increment: 1 } },
+          select: { views: true },
+        });
+        nextViews = bumped.views;
+      }
     } catch {
       // Non-fatal if view bump fails
     }
@@ -196,6 +212,56 @@ export async function getPost(postId: string) {
   } catch (error) {
     console.error("Failed to fetch post:", error);
     return { error: "Failed to fetch post" };
+  }
+}
+
+export async function getMorePostComments(postId: string, cursorId: string) {
+  try {
+    const authRes = await requireStudentOrAdmin();
+    if (!authRes.ok) return { error: authRes.error };
+
+    const parsedPostId = cuidSchema.safeParse(postId);
+    const parsedCursor = cuidSchema.safeParse(cursorId);
+    if (!parsedPostId.success || !parsedCursor.success) {
+      return { error: "Invalid pagination cursor" };
+    }
+
+    const post = await prisma.post.findUnique({
+      where: { id: parsedPostId.data },
+      select: { isApproved: true },
+    });
+    if (!post || !post.isApproved) return { error: "Post not found" };
+
+    const comments = await prisma.comment.findMany({
+      where: { postId: parsedPostId.data },
+      include: {
+        user: { select: { name: true, role: true, batch: true } },
+      },
+      orderBy: { createdAt: "asc" },
+      cursor: { id: parsedCursor.data },
+      skip: 1,
+      take: 100,
+    });
+
+    return {
+      data: comments.map((c) => ({
+        id: c.id,
+        author: c.isAnonymous ? "Anonymous Student" : c.user?.name || "Student",
+        authorRole: c.isAnonymous
+          ? undefined
+          : c.user?.role === "ADMIN"
+            ? "Admin"
+            : c.user?.batch
+              ? `Batch ${c.user.batch}`
+              : undefined,
+        isAnonymous: c.isAnonymous,
+        content: c.content,
+        createdAt: formatDhakaDate(c.createdAt),
+      })),
+    };
+  } catch (error) {
+    console.error("Failed to fetch more comments:", error);
+    return { error: "Failed to load more replies" };
   }
 }
 

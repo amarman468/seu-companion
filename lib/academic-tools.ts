@@ -34,8 +34,12 @@ export function calculateAttendance(
     };
   }
 
-  const percentage = Number(((attended / total) * 100).toFixed(2));
   const isSafe = attended * 100 >= clampedTarget * total - 1e-9;
+  const rawPct = (attended / total) * 100;
+  // Never round a failing attendance (e.g. 74.995%) up to targetPercent (75.00%) inside a red badge
+  const percentage = isSafe
+    ? Number(rawPct.toFixed(2))
+    : Math.min(Number((Math.floor(rawPct * 100) / 100).toFixed(2)), Number((clampedTarget - 0.01).toFixed(2)));
 
   // Max future absences k such that attended / (total + k) >= targetRatio
   const safeSkips = isSafe

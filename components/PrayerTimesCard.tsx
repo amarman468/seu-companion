@@ -37,7 +37,30 @@ export function PrayerTimesCard({ compact = false }: { compact?: boolean }) {
 
   if (!schedule) {
     return (
-      <div className="glass-card p-4 animate-pulse h-28" aria-label="Loading Dhaka prayer times" />
+      <div
+        className="glass-card p-4 sm:p-5 space-y-3 animate-pulse min-h-[218px] sm:min-h-[154px]"
+        aria-label="Loading Dhaka prayer times"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-bg-dark/60" />
+            <div className="space-y-1.5">
+              <div className="h-4 w-44 rounded bg-bg-dark/60" />
+              <div className="h-3 w-32 rounded bg-bg-dark/50" />
+            </div>
+          </div>
+          <div className="h-6 w-36 rounded-full bg-bg-dark/60" />
+        </div>
+        <div
+          className={`grid gap-2 ${
+            compact ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+          }`}
+        >
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-[58px] rounded-xl bg-bg-dark/50 border border-border/50" />
+          ))}
+        </div>
+      </div>
     );
   }
 

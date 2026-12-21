@@ -19,7 +19,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { getCurrentSeuSemester } from "@/lib/timezone";
 import { stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   deleteQuestionPaper,
   getQuestionPapers,
@@ -28,6 +30,9 @@ import {
 } from "./actions";
 
 const EXAM_TYPES = ["All", "Midterm", "Final", "Quiz", "Lab Exam"] as const;
+const MAX_UPLOAD_FILES = 6;
+const MAX_SINGLE_FILE_BYTES = 2_500_000;
+const MAX_TOTAL_UPLOAD_BYTES = 4_000_000;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -49,6 +54,7 @@ export default function QuestionBankPage() {
   const [uploading, setUploading] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const defaultSemester = useMemo(() => getCurrentSeuSemester(), []);
   const [form, setForm] = useState({
     courseCode: "",
     courseTitle: "",
@@ -56,7 +62,7 @@ export default function QuestionBankPage() {
     facultyName: "",
     facultyInitials: "",
     examType: "Midterm",
-    semester: "Fall 2026",
+    semester: defaultSemester,
     title: "",
     notes: "",
     externalUrl: "",
@@ -67,6 +73,7 @@ export default function QuestionBankPage() {
 
   useEffect(() => {
     if (!previewPaper && !showUpload) return;
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (previewPaper) setPreviewPaper(null);
@@ -74,7 +81,10 @@ export default function QuestionBankPage() {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
   }, [previewPaper, showUpload, uploading]);
 
   const loadPapers = async () => {
@@ -142,8 +152,32 @@ export default function QuestionBankPage() {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (picked.length === 0) return;
-    const combined = [...files, ...picked].slice(0, 6);
-    setFiles(combined);
+
+    const accepted: File[] = [...files];
+    let totalBytes = accepted.reduce((sum, f) => sum + f.size, 0);
+    const warnings: string[] = [];
+
+    for (const f of picked) {
+      if (accepted.length >= MAX_UPLOAD_FILES) {
+        warnings.push(`Maximum ${MAX_UPLOAD_FILES} files allowed per question paper.`);
+        break;
+      }
+      if (f.size > MAX_SINGLE_FILE_BYTES) {
+        warnings.push(`"${f.name}" exceeds 2.5 MB per-file limit.`);
+        continue;
+      }
+      if (totalBytes + f.size > MAX_TOTAL_UPLOAD_BYTES) {
+        warnings.push("Total size exceeds 4 MB — share a Google Drive link for larger sets.");
+        continue;
+      }
+      accepted.push(f);
+      totalBytes += f.size;
+    }
+
+    if (warnings.length > 0) {
+      toast.error(warnings[0]);
+    }
+    setFiles(accepted);
   };
 
   const handleUpload = async (e: React.FormEvent) => {
@@ -184,7 +218,7 @@ export default function QuestionBankPage() {
         facultyName: "",
         facultyInitials: "",
         examType: "Midterm",
-        semester: "Fall 2026",
+        semester: defaultSemester,
         title: "",
         notes: "",
         externalUrl: "",
@@ -198,6 +232,12 @@ export default function QuestionBankPage() {
   };
 
   const handleDelete = async (paper: QuestionPaperItem) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Permanently delete "${paper.title}" from Question Bank?`)
+    ) {
+      return;
+    }
     const res = await deleteQuestionPaper(paper.id);
     if (!res.ok) {
       toast.error(res.error || "Could not delete paper.");
@@ -303,7 +343,7 @@ export default function QuestionBankPage() {
                   : "bg-bg-card border-border text-text-secondary hover:text-text-primary"
               }`}
             >
-              All ({papers.length})
+              All ({courseFolders.reduce((sum, folder) => sum + folder.count, 0)})
             </button>
             {courseFolders.slice(0, 20).map((folder) => (
               <button
@@ -586,6 +626,18 @@ export default function QuestionBankPage() {
                   </select>
                 </label>
               </div>
+
+              <label className="block">
+                <span className="text-text-muted font-medium">Course Title (Optional)</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.courseTitle}
+                  onChange={(e) => setForm((p) => ({ ...p, courseTitle: e.target.value }))}
+                  placeholder="e.g. Numerical Methods"
+                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-text-primary"
+                />
+              </label>
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">

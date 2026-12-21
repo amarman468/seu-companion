@@ -94,7 +94,12 @@ export function CpLeaderboardClient({
   initialStale: boolean;
   initialError?: string | null;
 }) {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const sessionUser = session?.user as { role?: string; hasActiveMembership?: boolean } | undefined;
+  const canLinkHandle =
+    status === "authenticated" &&
+    (sessionUser?.role === "ADMIN" || sessionUser?.hasActiveMembership === true);
+  const isUnpaidStudent = status === "authenticated" && !canLinkHandle;
   const [entries, setEntries] = useState<CfLeaderboardEntry[]>(initialEntries);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(initialLastSyncedAt);
   const [stale, setStale] = useState(initialStale);
@@ -110,7 +115,7 @@ export function CpLeaderboardClient({
   const fetchSeqRef = useRef(0);
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (!canLinkHandle) return;
     getMyCpProfile()
       .then((res) => {
         if (res.verificationCode) setVerificationCode(res.verificationCode);
@@ -121,7 +126,7 @@ export function CpLeaderboardClient({
         }
       })
       .catch(() => {});
-  }, [status]);
+  }, [canLinkHandle]);
 
   const activeCount = useMemo(() => entries.filter((e) => e.isActive).length, [entries]);
 
@@ -204,6 +209,8 @@ export function CpLeaderboardClient({
       applyLeaderboardSnapshot(reqId, refreshed);
       if (refreshed.error) {
         toast.info(refreshed.error);
+      } else if (refreshed.stale) {
+        toast.info("Showing cached Codeforces ratings while API recovers.");
       } else {
         toast.success("Synced live ratings from Codeforces.");
       }
@@ -282,7 +289,7 @@ export function CpLeaderboardClient({
 
       {/* Link Handle Card */}
       <div className="glass-card p-4 sm:p-5 space-y-3">
-        {status === "authenticated" ? (
+        {canLinkHandle ? (
           <>
             <form
               onSubmit={handleLink}
@@ -355,14 +362,26 @@ export function CpLeaderboardClient({
               </div>
             )}
           </>
+        ) : isUnpaidStudent ? (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <span className="text-text-secondary">
+              Activate your SEU Student Pass to verify and link your Codeforces handle on the leaderboard.
+            </span>
+            <Link
+              href="/activate?callbackUrl=%2Ftools%2Fcp-leaderboard"
+              className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold whitespace-nowrap"
+            >
+              Activate Student Pass
+            </Link>
+          </div>
         ) : (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
             <span className="text-text-secondary">
-              Are you an SEU competitive programmer? Sign in free to link your Codeforces handle.
+              Are you an SEU competitive programmer? Sign in with your Student Pass to verify and link your Codeforces handle.
             </span>
             <Link
-              href="/login?callbackUrl=/tools/cp-leaderboard"
-              className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold"
+              href="/login?callbackUrl=%2Ftools%2Fcp-leaderboard"
+              className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold whitespace-nowrap"
             >
               Sign In to Join
             </Link>

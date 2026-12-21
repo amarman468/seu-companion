@@ -4,13 +4,13 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
-import { extractGeminiCandidateText, getGeminiModel } from "@/lib/gemini-helpers";
+import { extractGeminiCandidateText, getGeminiModel, getOpenAiModel } from "@/lib/gemini-helpers";
 import { getDhakaYear } from "@/lib/timezone";
 import {
+  ensureValidExamTimeRange,
   normalizeClockTo24h,
   normalizeCourseRoot,
   normalizeDateToIso,
-  timeToMinutes,
   type ExamType,
 } from "@/lib/exam-utils";
 
@@ -184,7 +184,7 @@ Rules:
             Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
           },
           body: JSON.stringify({
-            model: "gpt-4o-mini",
+            model: getOpenAiModel(),
             messages: [
               {
                 role: "user",
@@ -266,12 +266,9 @@ Rules:
       .map((row) => {
         const isoDate = normalizeDateToIso(row.date);
         if (!isoDate) return null;
-        const startTime = normalizeClockTo24h(row.startTime, "09:00");
-        let endTime = normalizeClockTo24h(row.endTime, "11:00");
-        if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-          const endMin = Math.min(23 * 60 + 55, timeToMinutes(startTime) + 120);
-          endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
-        }
+        const rawStart = normalizeClockTo24h(row.startTime, "09:00");
+        const rawEnd = normalizeClockTo24h(row.endTime, "11:00");
+        const { startTime, endTime } = ensureValidExamTimeRange(rawStart, rawEnd);
         const code = normalizeCourseRoot(row.courseCode);
         return {
           courseCode: code,

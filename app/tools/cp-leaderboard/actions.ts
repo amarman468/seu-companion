@@ -18,10 +18,15 @@ let activeSyncPromise: Promise<boolean> | null = null;
 let lastSyncAttemptMs = 0;
 
 function computeVerificationCode(userId: string): string {
-  const secret =
-    process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "seu-companion-dev-cp-verify";
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Missing AUTH_SECRET / NEXTAUTH_SECRET for Codeforces verification");
+    }
+  }
+  const effectiveSecret = secret || "seu-companion-dev-cp-verify";
   const digest = crypto
-    .createHmac("sha256", secret)
+    .createHmac("sha256", effectiveSecret)
     .update(`cp-verify:${userId}`)
     .digest("hex")
     .slice(0, 8)
@@ -206,7 +211,7 @@ function buildEntries(
 }
 
 async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLeaderboardResponse> {
-  const profiles = await prisma.cpProfile.findMany({
+  let profiles = await prisma.cpProfile.findMany({
     orderBy: [{ maxRating: "desc" }, { createdAt: "asc" }],
     take: 100,
   });
@@ -233,6 +238,7 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
   const canAttemptSync = forceRefresh || nowMs - lastSyncAttemptMs > SYNC_COOLDOWN_MS;
 
   if (needsSync && canAttemptSync) {
+    const joinedExistingSync = Boolean(activeSyncPromise);
     if (!activeSyncPromise) {
       lastSyncAttemptMs = nowMs;
       activeSyncPromise = (async () => {
@@ -245,10 +251,14 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
           }
 
           const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
-          // Rotate 90-day solved refreshes across the stalest profiles (not just top 12)
-          const solvedTargets = [...profiles]
-            .sort((a, b) => (a.lastSyncedAt?.getTime() ?? 0) - (b.lastSyncedAt?.getTime() ?? 0))
-            .slice(0, 8);
+          // Rotate 90-day solved refreshes evenly across ALL profiles using a deterministic window offset
+          const batchSize = Math.min(8, profiles.length);
+          const windowIndex = Math.floor(nowMs / CACHE_TTL_MS);
+          const startOffset = (windowIndex * batchSize) % profiles.length;
+          const solvedTargets: typeof profiles = [];
+          for (let idx = 0; idx < batchSize; idx++) {
+            solvedTargets.push(profiles[(startOffset + idx) % profiles.length]);
+          }
           const solvedMap = new Map<string, number>();
           for (const prof of solvedTargets) {
             const cf = cfMap.get(prof.handle.toLowerCase());
@@ -321,6 +331,13 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
       })();
     }
     stale = await activeSyncPromise;
+    // Concurrent waiters must re-read the freshly persisted rows instead of returning pre-sync snapshots
+    if (joinedExistingSync && !stale) {
+      profiles = await prisma.cpProfile.findMany({
+        orderBy: [{ maxRating: "desc" }, { createdAt: "asc" }],
+        take: 100,
+      });
+    }
   } else if (needsSync) {
     stale = true;
   }
@@ -364,8 +381,14 @@ export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Pr
     }
 
     const fresh = await loadCpLeaderboardFromSource(true);
-    updateTag(CACHE_TAGS.cpLeaderboard);
-    return fresh;
+    if (!fresh.stale) {
+      updateTag(CACHE_TAGS.cpLeaderboard);
+      return fresh;
+    }
+    return {
+      ...fresh,
+      error: "Codeforces API is temporarily busy. Showing cached standings.",
+    };
   } catch (err) {
     console.error("CP leaderboard error:", err);
     return { data: [], lastSyncedAt: null, stale: true, error: "Failed to load leaderboard" };

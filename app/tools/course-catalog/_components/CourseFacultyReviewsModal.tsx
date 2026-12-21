@@ -128,14 +128,16 @@ export function CourseFacultyReviewsModal({
   useEffect(() => {
     const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting && !linkingExisting && !addingVisiting) {
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       releaseLock();
     };
-  }, [onClose]);
+  }, [onClose, submitting, linkingExisting, addingVisiting]);
 
   useEffect(() => {
     if (!showAddPanel || addMode !== "existing" || facultyListLoaded) return;
@@ -456,8 +458,18 @@ export function CourseFacultyReviewsModal({
               <p className="text-xs">Loading faculty ratings &amp; student reviews...</p>
             </div>
           ) : loadError ? (
-            <div className="p-4 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs">
-              {loadError}
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void reloadDetails(activeFacultyId)}
+                className="px-3 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary font-semibold hover:border-accent"
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <div className="space-y-4">

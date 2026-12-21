@@ -8,7 +8,7 @@ export default function NotFound() {
       <PublicNavbar />
       <main
         id="main-content"
-        className="mx-auto flex flex-1 max-w-xl flex-col items-center justify-center gap-4 px-4 py-16 text-center"
+        className="mx-auto flex flex-1 max-w-xl flex-col items-center justify-center gap-4 px-4 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-16 text-center"
       >
         <span className="text-xs font-mono font-semibold uppercase tracking-wider text-accent">
           404

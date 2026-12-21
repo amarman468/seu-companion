@@ -2,7 +2,7 @@
  * SEU Companion — Web Audio Alarm & Browser/SW Notification Scheduler
  */
 
-import { getDhakaNow } from "@/lib/timezone";
+import { getDhakaIsoDate, getDhakaNow } from "@/lib/timezone";
 
 export interface SchedulableClass {
   id: string;
@@ -16,6 +16,7 @@ export interface SchedulableClass {
 }
 
 let sharedAudioContext: AudioContext | null = null;
+const firedAlarmKeysInMemory = new Set<string>();
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -33,15 +34,19 @@ function getOrCreateAudioContext(): AudioContext | null {
 /**
  * Unlocks the shared Web Audio context on a user gesture so scheduled alarms
  * triggered later from `setInterval` are not blocked by browser autoplay rules.
+ * Returns true once the AudioContext is running.
  */
-export function unlockAlarmAudio() {
+export function unlockAlarmAudio(): boolean {
   try {
     const ctx = getOrCreateAudioContext();
-    if (ctx && ctx.state === "suspended") {
+    if (!ctx) return false;
+    if (ctx.state === "running") return true;
+    if (ctx.state === "suspended") {
       void ctx.resume().catch(() => {});
     }
+    return false;
   } catch {
-    // Ignore autoplay errors until next user interaction
+    return false;
   }
 }
 
@@ -166,12 +171,7 @@ export function evaluateDueClassAlarms(classes: SchedulableClass[]) {
   const now = new Date();
   const dhaka = getDhakaNow(now);
   const nowTotalMin = dhaka.hour * 60 + dhaka.minute;
-  const dateKey = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Dhaka",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  const dateKey = getDhakaIsoDate(now);
 
   for (const cls of classes) {
     if (!cls.alarmEnabled || cls.dayOfWeek !== dhaka.dayOfWeek) continue;
@@ -183,15 +183,23 @@ export function evaluateDueClassAlarms(classes: SchedulableClass[]) {
     const diffMin = startTotalMin - nowTotalMin;
     if (diffMin >= 0 && diffMin <= cls.alarmMinutesBefore) {
       const storageKey = `seu_alarm_fired:${cls.id}:${dateKey}:${cls.startTime}`;
+      if (firedAlarmKeysInMemory.has(storageKey)) continue;
+
+      let alreadyFiredInStorage = false;
       try {
-        if (!localStorage.getItem(storageKey)) {
-          localStorage.setItem(storageKey, "1");
-          void showClassAlarmNotification(
-            cls.courseName || cls.courseCode || "Class",
-            cls.room || "TBA",
-            diffMin
-          );
-        }
+        alreadyFiredInStorage = Boolean(localStorage.getItem(storageKey));
+      } catch {
+        // Storage unavailable (e.g. Safari Private Mode) — rely on in-memory dedup
+      }
+
+      if (alreadyFiredInStorage) {
+        firedAlarmKeysInMemory.add(storageKey);
+        continue;
+      }
+
+      firedAlarmKeysInMemory.add(storageKey);
+      try {
+        localStorage.setItem(storageKey, "1");
         if (Math.random() < 0.02) {
           const staleKeys: string[] = [];
           for (let i = 0; i < localStorage.length; i++) {
@@ -203,8 +211,14 @@ export function evaluateDueClassAlarms(classes: SchedulableClass[]) {
           staleKeys.slice(0, 100).forEach((key) => localStorage.removeItem(key));
         }
       } catch {
-        // Storage can be disabled; allow the alarm to be retried on the next check.
+        // Always still ring the alarm even when localStorage throws QuotaExceededError
       }
+
+      void showClassAlarmNotification(
+        cls.courseName || cls.courseCode || "Class",
+        cls.room || "TBA",
+        diffMin
+      );
     }
   }
 }

@@ -29,6 +29,24 @@ const ALLOWED_QUIZ_MIMES = new Set([
   "application/pdf",
 ]);
 
+const QUIZ_EXT_TO_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".pdf": "application/pdf",
+};
+
+function resolveQuizAttachmentMime(file: File): string | null {
+  if (file.type && ALLOWED_QUIZ_MIMES.has(file.type)) return file.type;
+  const dotIdx = file.name.lastIndexOf(".");
+  if (dotIdx >= 0) {
+    return QUIZ_EXT_TO_MIME[file.name.slice(dotIdx).toLowerCase()] ?? null;
+  }
+  return null;
+}
+
 const QUICK_TOPICS = [
   { code: "CSE261", topic: "Binary Search Trees & Tree Traversals" },
   { code: "CSE383", topic: "Database Normalization (1NF, 2NF, 3NF, BCNF)" },
@@ -77,7 +95,8 @@ export function SmartQuizPanel({
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.type && !ALLOWED_QUIZ_MIMES.has(file.type)) {
+    const resolvedMime = resolveQuizAttachmentMime(file);
+    if (!resolvedMime) {
       setError("Allowed attachment types: JPEG, PNG, WebP, GIF, or PDF.");
       e.target.value = "";
       return;
@@ -90,7 +109,12 @@ export function SmartQuizPanel({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setFileAttachment({ base64: reader.result, name: file.name });
+        const normalized = reader.result.startsWith("data:application/octet-stream;")
+          ? reader.result.replace("data:application/octet-stream;", `data:${resolvedMime};`)
+          : reader.result.startsWith("data:;base64,")
+            ? reader.result.replace("data:;base64,", `data:${resolvedMime};base64,`)
+            : reader.result;
+        setFileAttachment({ base64: normalized, name: file.name });
         setError("");
       }
     };
@@ -137,6 +161,7 @@ export function SmartQuizPanel({
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         const msg = data.error || "Failed to generate quiz.";
         setError(msg);
@@ -304,7 +329,11 @@ export function SmartQuizPanel({
           ))}
         </div>
 
-        {error && <p className="text-xs text-danger">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
       </div>
 
       {/* Active Quiz */}
@@ -320,19 +349,23 @@ export function SmartQuizPanel({
                     {Math.round((score / questions.length) * 100)}%)
                   </p>
                   <p className="text-xs text-text-secondary">
-                    {savedOk === false
-                      ? "Score calculated locally (could not sync to history)."
-                      : "Attempt saved to your quiz progress history below."}
+                    {submitting || savedOk === null
+                      ? "Saving attempt to your quiz progress history..."
+                      : savedOk === false
+                        ? "Score calculated locally (could not sync to history)."
+                        : "Attempt saved to your quiz progress history below."}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => {
                   setAnswers({});
                   setSubmitted(false);
+                  setSavedOk(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent self-start sm:self-auto"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent self-start sm:self-auto disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Retry Quiz
               </button>

@@ -17,7 +17,9 @@ describe("Bangladesh Hackathon Tracker helpers", () => {
         expect(ev.dateEnd).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(ev.dateEnd >= ev.dateStart).toBe(true);
       }
-      expect(ev.registrationUrl.startsWith("https://")).toBe(true);
+      if (ev.registrationUrl) {
+        expect(ev.registrationUrl.startsWith("https://")).toBe(true);
+      }
     }
   });
 

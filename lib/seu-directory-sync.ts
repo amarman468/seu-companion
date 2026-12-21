@@ -185,9 +185,15 @@ async function syncOfficialSeuFacultyToDb(deptIdMap: Map<string, string>): Promi
       const initials = raw.facultyInitial ? String(raw.facultyInitial).trim().toUpperCase() : null;
       const room = raw.room ? String(raw.room).replace(/\s+/g, " ").trim() : null;
 
-      const existing = merged.get(dedupeKey);
+      const existingByEmail = useEmailAsKey ? merged.get(dedupeKey) : undefined;
+      const existingByName =
+        !existingByEmail && nameKey.length >= 3
+          ? [...merged.values()].find((m) => normalizeFacultyNameKey(m.name) === nameKey)
+          : undefined;
+      const existing = existingByEmail || existingByName;
       if (existing) {
         existing.deptCodes.add(res.deptCode);
+        if (!existing.email && useEmailAsKey && email) existing.email = email;
         if (!existing.room && room) existing.room = room;
         if (!existing.initials && initials) existing.initials = initials;
         if (!existing.designation && designation) existing.designation = designation;
@@ -421,16 +427,15 @@ export async function runFullSeuDirectorySync(): Promise<DirectorySyncResult> {
   const facResult = await syncOfficialSeuFacultyToDb(deptIdMap);
   const coursesUpserted = await syncCurriculumCoursesToDb(deptIdMap);
 
-  // Expire immediately ({ expire: 0 }) rather than stale-while-revalidate ("max")
-  for (const tag of [
-    CACHE_TAGS.faculty,
-    CACHE_TAGS.courses,
-    CACHE_TAGS.events,
-    CACHE_TAGS.seuNotices,
-    CACHE_TAGS.seuCalendar,
-    CACHE_TAGS.seuTuition,
-    CACHE_TAGS.courseFaculty,
-  ]) {
+  // Only expire directory tags when rows actually changed — never wipe cached live views on 0-row blocked runs
+  const tagsToInvalidate: string[] = [];
+  if (facResult.facultyAdded > 0 || facResult.facultyUpdated > 0) {
+    tagsToInvalidate.push(CACHE_TAGS.faculty, CACHE_TAGS.courseFaculty);
+  }
+  if (coursesUpserted > 0) {
+    tagsToInvalidate.push(CACHE_TAGS.courses);
+  }
+  for (const tag of tagsToInvalidate) {
     try {
       revalidateTag(tag, { expire: 0 });
     } catch {

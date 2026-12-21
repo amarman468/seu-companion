@@ -44,6 +44,15 @@ export function getDhakaYear(now: Date = new Date()): number {
   return Number.parseInt(getDhakaIsoDate(now).slice(0, 4), 10);
 }
 
+export function getCurrentSeuSemester(now: Date = new Date()): string {
+  const iso = getDhakaIsoDate(now);
+  const year = Number.parseInt(iso.slice(0, 4), 10) || 2026;
+  const month = Number.parseInt(iso.slice(5, 7), 10) || 1;
+  if (month <= 4) return `Spring ${year}`;
+  if (month <= 8) return `Summer ${year}`;
+  return `Fall ${year}`;
+}
+
 interface DhakaWallClock {
   dayOfWeek: number;
   hour: number;

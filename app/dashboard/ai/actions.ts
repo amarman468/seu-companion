@@ -70,7 +70,7 @@ export async function saveQuizAttempt(raw: unknown) {
       data: {
         userId: guard.user.id,
         courseCode: parsed.data.courseCode
-          ? normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 40)
+          ? normalizeDisplayCourseCode(parsed.data.courseCode).slice(0, 40) || null
           : null,
         topic: parsed.data.topic,
         score: Math.min(parsed.data.score, parsed.data.totalQuestions),

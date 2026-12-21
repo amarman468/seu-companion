@@ -11,7 +11,7 @@ export interface HackathonEvent {
   mode: HackathonMode;
   category: HackathonCategory;
   prizePool?: string;
-  registrationUrl: string;
+  registrationUrl?: string;
   summary: string;
   tags: string[];
 }
@@ -30,7 +30,6 @@ export const BANGLADESH_HACKATHONS: HackathonEvent[] = [
     mode: "In-Person",
     category: "AI / ML",
     prizePool: "BDT 2,00,000+ & Cloud Credits",
-    registrationUrl: "https://seu.edu.bd/",
     summary:
       "Full-day hands-on AI agent, RAG, and applied machine learning buildathon open to university teams across Bangladesh.",
     tags: ["AI Agents", "LLM", "Dhaka", "University Teams"],
@@ -45,7 +44,6 @@ export const BANGLADESH_HACKATHONS: HackathonEvent[] = [
     mode: "Hybrid",
     category: "Hackathon",
     prizePool: "BDT 1,50,000",
-    registrationUrl: "https://codeforces.com/",
     summary:
       "24-hour product engineering hackathon focused on civic tech, EdTech, and campus automation for undergraduate teams of 2–4.",
     tags: ["Full-Stack", "EdTech", "24h Sprint"],
@@ -118,7 +116,7 @@ export const BANGLADESH_HACKATHONS: HackathonEvent[] = [
     mode: "In-Person",
     category: "Datathon",
     prizePool: "BDT 3,00,000",
-    registrationUrl: "https://www.kaggle.com/",
+    registrationUrl: "https://www.kaggle.com/competitions",
     summary:
       "Real-world predictive modeling and analytics competition using Bangladeshi fintech and urban mobility datasets.",
     tags: ["Python", "ML", "Analytics"],
@@ -133,7 +131,6 @@ export const BANGLADESH_HACKATHONS: HackathonEvent[] = [
     mode: "In-Person",
     category: "Hackathon",
     prizePool: "BDT 2,50,000",
-    registrationUrl: "https://seu.edu.bd/",
     summary:
       "Flagship 24-hour software & AI engineering hackathon open to undergraduate teams from all private and public universities.",
     tags: ["Software Engineering", "AI", "Inter-University"],

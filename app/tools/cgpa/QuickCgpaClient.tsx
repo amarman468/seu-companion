@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Calculator, Plus, Trash2, RotateCcw, Sparkles, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   CREDIT_OPTIONS,
   GRADING_SCALE,
@@ -83,14 +84,13 @@ export function QuickCgpaClient() {
 
   useEffect(() => {
     if (!confirmClearOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setConfirmClearOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [confirmClearOpen]);

@@ -88,7 +88,7 @@ export async function createAssignment(raw: {
       data: {
         userId: authRes.user.id,
         title: parsed.data.title,
-        courseCode: parsed.data.course ? normalizeDisplayCourseCode(parsed.data.course) : null,
+        courseCode: parsed.data.course ? normalizeDisplayCourseCode(parsed.data.course) || null : null,
         dueDate,
         status: "TODO",
       },

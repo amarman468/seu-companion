@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, use, useRef } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -17,7 +17,7 @@ import {
   Check,
   ShieldCheck,
 } from "lucide-react";
-import { getPost, addComment, upvotePost, downvotePost } from "../actions";
+import { getPost, getMorePostComments, addComment, upvotePost, downvotePost } from "../actions";
 
 interface CommentItem {
   id: string;
@@ -129,8 +129,12 @@ export default function PostDetailPage({
     }
   };
 
+  const [loadingMoreComments, setLoadingMoreComments] = useState(false);
+  const votingRef = useRef(false);
+
   const handleVote = async (type: "up" | "down") => {
-    if (!post) return;
+    if (!post || votingRef.current) return;
+    votingRef.current = true;
     const prevVotes = votes;
 
     // Accurate optimistic UI update (+1/-1 per counter, never +2 on single counter)
@@ -171,6 +175,28 @@ export default function PostDetailPage({
       }
     } catch {
       setVotes(prevVotes);
+    } finally {
+      votingRef.current = false;
+    }
+  };
+
+  const handleLoadMoreComments = async () => {
+    if (loadingMoreComments || comments.length === 0) return;
+    const lastId = comments[comments.length - 1]?.id;
+    if (!lastId) return;
+    setLoadingMoreComments(true);
+    try {
+      const res = await getMorePostComments(postId, lastId);
+      if (res.data && res.data.length > 0) {
+        setComments((prev) => {
+          const seen = new Set(prev.map((c) => c.id));
+          return [...prev, ...res.data!.filter((c) => !seen.has(c.id))];
+        });
+      }
+    } catch {
+      // Retain existing replies on transient error
+    } finally {
+      setLoadingMoreComments(false);
     }
   };
 
@@ -488,6 +514,21 @@ export default function PostDetailPage({
               </p>
             </div>
           ))}
+
+          {comments.length < totalComments && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                disabled={loadingMoreComments}
+                onClick={() => void handleLoadMoreComments()}
+                className="px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors disabled:opacity-50"
+              >
+                {loadingMoreComments
+                  ? "Loading more replies..."
+                  : `Load more replies (${totalComments - comments.length} remaining)`}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

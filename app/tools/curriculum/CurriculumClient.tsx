@@ -248,14 +248,16 @@ export function CurriculumClient({
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === "Escape") {
-        setModalCourse(null);
-        setPendingMarkCourse(null);
-        setPendingMarkSemester(null);
+        // Only close the read-only course detail modal here; MarkCourseFacultyModal /
+        // MarkSemesterFacultyModal manage their own Escape close guards while submitting.
+        if (modalCourse) {
+          setModalCourse(null);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [anyModalOpen]);
+  }, [anyModalOpen, modalCourse]);
 
   useEffect(() => {
     if (!anyModalOpen) return;
@@ -631,15 +633,20 @@ export function CurriculumClient({
         {/* Official Credit Distribution Pills */}
         {data.creditBreakdown.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {data.creditBreakdown.map((item) => (
-              <span
-                key={item.category}
-                className="px-2.5 py-1 rounded-lg bg-bg-dark/50 border border-border/70 text-[11px] text-text-secondary"
-              >
-                <strong className="text-text-primary">{item.category}:</strong> {item.credits} Cr
-                {item.courses > 0 ? ` (${item.courses})` : ""}
-              </span>
-            ))}
+            {data.creditBreakdown
+              .filter((item) => !/^total\b/i.test(item.category.trim()))
+              .map((item) => (
+                <span
+                  key={item.category}
+                  className="px-2.5 py-1 rounded-lg bg-bg-dark/50 border border-border/70 text-[11px] text-text-secondary"
+                >
+                  <strong className="text-text-primary">
+                    {item.category.replace(/:\s*$/, "")}:
+                  </strong>{" "}
+                  {item.credits} Cr
+                  {item.courses > 0 ? ` (${item.courses})` : ""}
+                </span>
+              ))}
           </div>
         )}
       </div>

@@ -11,24 +11,26 @@ import {
 } from "../lib/seu-live-sync";
 
 function loadDotEnvIfPresent() {
-  const envPath = path.resolve(process.cwd(), ".env");
-  if (!fs.existsSync(envPath)) return;
-  const raw = fs.readFileSync(envPath, "utf8");
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let val = trimmed.slice(eq + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (!(key in process.env)) {
-      process.env[key] = val;
+  for (const fileName of [".env.local", ".env"]) {
+    const envPath = path.resolve(process.cwd(), fileName);
+    if (!fs.existsSync(envPath)) continue;
+    const raw = fs.readFileSync(envPath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (!(key in process.env)) {
+        process.env[key] = val;
+      }
     }
   }
 }
@@ -50,6 +52,7 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const skipDb = args.has("--no-db");
   const shouldPush = args.has("--push");
+  const forcePush = args.has("--force-push");
   const pushIfSecret = args.has("--push-if-secret");
   const onlyIfChanged = args.has("--only-if-changed");
   const snapshotPath = path.resolve(process.cwd(), "records/seu-live-snapshot.json");
@@ -122,15 +125,17 @@ async function main() {
     console.log("[sync:seu] No content changes detected; keeping existing snapshot file untouched.");
   }
 
-  if (!skipDb) {
+  if (!skipDb && (!onlyIfChanged || anyDataChanged)) {
     const saved = await persistOfficialSeuSnapshots({ notices, calendar, tuition });
     console.log(
       `[sync:seu] Database snapshot upsert: notices=${saved.noticesSaved}, calendar=${saved.calendarSaved}, tuition=${saved.tuitionSaved}`
     );
+  } else if (!skipDb) {
+    console.log("[sync:seu] Skipping local DB upsert (--only-if-changed and no content diff).");
   }
 
   const secret = process.env.CRON_SECRET?.trim();
-  if (shouldPush || (pushIfSecret && secret)) {
+  if ((shouldPush || (pushIfSecret && secret)) && (forcePush || !onlyIfChanged || anyDataChanged)) {
     const baseUrl = (process.env.SEU_SYNC_URL || "https://seu-companion.vercel.app").replace(
       /\/+$/,
       ""
@@ -142,6 +147,7 @@ async function main() {
 
     const res = await fetch(`${baseUrl}/api/cron/sync-seu`, {
       method: "POST",
+      signal: AbortSignal.timeout(30_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${secret}`,
@@ -154,15 +160,19 @@ async function main() {
       process.exit(1);
     }
     console.log(`[sync:seu] Remote push succeeded (${baseUrl}): ${bodyText}`);
+  } else if (shouldPush || (pushIfSecret && secret)) {
+    console.log("[sync:seu] Skipping remote push (--only-if-changed and no content diff).");
   } else if (pushIfSecret) {
     console.log("[sync:seu] CRON_SECRET not set; skipping direct API push (will sync via git snapshot if changed).");
   }
 
-  try {
-    const { prisma } = await import("../lib/prisma");
-    await prisma.$disconnect();
-  } catch {
-    // Ignore if prisma was not initialized
+  if (!skipDb) {
+    try {
+      const { prisma } = await import("../lib/prisma");
+      await prisma.$disconnect();
+    } catch {
+      // Ignore if prisma was not initialized
+    }
   }
 }
 

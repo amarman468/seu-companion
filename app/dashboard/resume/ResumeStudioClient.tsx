@@ -192,7 +192,6 @@ export function ResumeStudioClient({
     }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
-    setSyncState("dirty");
     saveTimerRef.current = setTimeout(() => {
       void persistToCloud(data, template, false);
     }, 1100);
@@ -204,11 +203,13 @@ export function ResumeStudioClient({
 
   const updateData = useCallback((updater: (prev: ResumeData) => ResumeData) => {
     hasEditedRef.current = true;
+    setSyncState("dirty");
     setData(updater);
   }, []);
 
   const updateTemplate = useCallback((next: ResumeTemplateKey) => {
     hasEditedRef.current = true;
+    setSyncState("dirty");
     setTemplate(next);
   }, []);
 
@@ -289,7 +290,7 @@ export function ResumeStudioClient({
         if (seuIdx >= 0) {
           nextEdu[seuIdx] = {
             ...nextEdu[seuIdx],
-            degree: degreeLine || nextEdu[seuIdx].degree,
+            degree: nextEdu[seuIdx].degree.trim() ? nextEdu[seuIdx].degree : degreeLine,
           };
         } else {
           nextEdu.unshift({
@@ -1832,7 +1833,7 @@ export function ResumeStudioClient({
           aria-modal="true"
           aria-label="Reset Cloud Resume"
           className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
-          onClick={() => setConfirmResetOpen(false)}
+          onClick={() => !resetting && setConfirmResetOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}

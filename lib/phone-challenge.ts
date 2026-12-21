@@ -2,22 +2,31 @@ import crypto from "node:crypto";
 
 const CHALLENGE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
-function getChallengeSecret(): string {
+function getChallengeKey(): Buffer {
   const secret =
     process.env.DRIVER_TOKEN_SECRET ||
     process.env.AUTH_SECRET ||
     process.env.NEXTAUTH_SECRET;
-  if (secret && secret.length >= 16) return secret;
+  if (secret && secret.length >= 16) {
+    // Domain-separate key so Auth/Driver secrets are never reused raw for math challenges.
+    return crypto
+      .createHmac("sha256", secret)
+      .update("seu-companion-phone-challenge-v1")
+      .digest();
+  }
   if (process.env.NODE_ENV === "production") {
     throw new Error("Missing AUTH_SECRET / NEXTAUTH_SECRET for phone challenge signing");
   }
-  return "seu-companion-dev-phone-challenge-secret";
+  return crypto
+    .createHmac("sha256", "seu-companion-dev-phone-challenge-secret")
+    .update("seu-companion-phone-challenge-v1")
+    .digest();
 }
 
-function signPayload(payloadB64: string): string {
+function signPayloadWithAnswer(payloadB64: string, answer: number): string {
   return crypto
-    .createHmac("sha256", getChallengeSecret())
-    .update(payloadB64)
+    .createHmac("sha256", getChallengeKey())
+    .update(`${payloadB64}:${answer}`)
     .digest("base64url");
 }
 
@@ -41,14 +50,14 @@ export function generatePhoneChallenge(donorId: string, nowMs = Date.now()): Sig
   const answer = useSub ? a - b : a + b;
   const question = useSub ? `${a} - ${b}` : `${a} + ${b}`;
 
+  // Never include the answer in the base64 payload; bind it cryptographically into the HMAC.
   const payload = {
     d: donorId,
-    a: answer,
     e: nowMs + CHALLENGE_TTL_MS,
-    n: crypto.randomBytes(6).toString("hex"),
+    n: crypto.randomBytes(8).toString("hex"),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = signPayload(payloadB64);
+  const sig = signPayloadWithAnswer(payloadB64, answer);
 
   return {
     question,
@@ -61,7 +70,7 @@ export function verifyPhoneChallenge(
   token: string,
   submittedAnswer: number,
   nowMs = Date.now()
-): { ok: true } | { ok: false; error: string } {
+): { ok: true; nonce: string } | { ok: false; error: string } {
   if (!token || typeof token !== "string" || !Number.isInteger(submittedAnswer)) {
     return { ok: false, error: "Invalid verification input." };
   }
@@ -72,15 +81,8 @@ export function verifyPhoneChallenge(
   }
 
   const [payloadB64, sig] = parts;
-  const expectedSig = signPayload(payloadB64);
-  const sigBuf = Buffer.from(sig, "utf8");
-  const expectedBuf = Buffer.from(expectedSig, "utf8");
 
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return { ok: false, error: "Verification token tampered or invalid." };
-  }
-
-  let parsed: { d?: string; a?: number; e?: number };
+  let parsed: { d?: string; e?: number; n?: string };
   try {
     parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
   } catch {
@@ -95,9 +97,17 @@ export function verifyPhoneChallenge(
     return { ok: false, error: "Verification expired. Please try a fresh question." };
   }
 
-  if (parsed.a !== submittedAnswer) {
-    return { ok: false, error: "Incorrect answer. Please try again." };
+  if (typeof parsed.n !== "string" || parsed.n.length < 8) {
+    return { ok: false, error: "Malformed verification nonce." };
   }
 
-  return { ok: true };
+  const expectedSig = signPayloadWithAnswer(payloadB64, submittedAnswer);
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return { ok: false, error: "Incorrect answer or invalid verification token. Please try again." };
+  }
+
+  return { ok: true, nonce: parsed.n };
 }

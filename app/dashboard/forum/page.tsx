@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback, useDeferredValue, useMemo } from "react";
+import { useState, useEffect, useCallback, useDeferredValue, useMemo, useRef } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   MessageSquare,
   ThumbsUp,
@@ -112,13 +113,19 @@ export default function ForumPage() {
     };
   }, [fetchPosts]);
 
+  const votingIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (!showNewPost) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShowNewPost(false);
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
   }, [showNewPost]);
 
   const tagCounts = useMemo(() => {
@@ -154,6 +161,8 @@ export default function ForumPage() {
   }, [posts, deferredSearch, selectedDept, selectedTag]);
 
   const handleVote = async (id: string, type: "up" | "down") => {
+    if (votingIdsRef.current.has(id)) return;
+    votingIdsRef.current.add(id);
     setPageError("");
     setPosts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...computeOptimisticVote(p, type) } : p))
@@ -180,6 +189,8 @@ export default function ForumPage() {
     } catch {
       setPageError("Network error while voting. Please try again.");
       fetchPosts();
+    } finally {
+      votingIdsRef.current.delete(id);
     }
   };
 
@@ -391,7 +402,7 @@ export default function ForumPage() {
               </div>
 
               <div className="flex flex-wrap gap-2 mt-3">
-                <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light text-xs font-medium">
+                <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light dark:text-sky-300 text-xs font-medium">
                   {post.department}
                 </span>
                 {post.tags.map((tag) => (
@@ -477,10 +488,13 @@ export default function ForumPage() {
         </div>
       )}
 
+      <AnimatePresence>
       {showNewPost && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 modal-safe"
           onClick={() => setShowNewPost(false)}
         >
@@ -488,8 +502,10 @@ export default function ForumPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Create New Post"
-            initial={{ scale: 0.95, opacity: 0 }}
+            initial={{ scale: 0.96, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
             className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
           >
@@ -632,6 +648,7 @@ export default function ForumPage() {
           </motion.div>
         </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

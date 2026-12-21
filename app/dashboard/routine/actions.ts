@@ -296,9 +296,17 @@ export async function getCourses() {
       where: { id: authRes.user.id },
       select: { departmentId: true },
     });
-    const departmentKey = user?.departmentId || "ALL";
-
-    const courses = await getCachedCoursesByDepartment(departmentKey);
+    const courses = await getCachedCoursesByDepartment("ALL");
+    // Surface user's own department courses first while still allowing cross-dept courses (MAT, PHY, ENG, GED)
+    if (user?.departmentId) {
+      const ownDeptId = user.departmentId;
+      courses.sort((a, b) => {
+        const aOwn = a.departmentId === ownDeptId ? 0 : 1;
+        const bOwn = b.departmentId === ownDeptId ? 0 : 1;
+        if (aOwn !== bOwn) return aOwn - bOwn;
+        return a.code.localeCompare(b.code);
+      });
+    }
     return { data: courses };
   } catch {
     return { error: "Failed to fetch courses" };

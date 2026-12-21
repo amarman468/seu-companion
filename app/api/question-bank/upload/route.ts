@@ -4,16 +4,23 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { stripImageMetadata } from "@/lib/image";
+import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { getCurrentSeuSemester } from "@/lib/timezone";
 import {
   inferDepartmentCodeFromCourseCode,
   ingestCourseFacultyFromSchedules,
   normalizeDisplayCourseCode,
 } from "@/lib/course-faculty";
 
+export const maxDuration = 60;
+
 const MAX_FILES = 6;
 const MAX_SINGLE_FILE_BYTES = 2_500_000; // 2.5 MB per file
 const MAX_TOTAL_BYTES = 4_000_000; // 4 MB total per upload
+const MAX_MULTIPART_BODY_BYTES = 5_000_000; // Hard cap before req.formData()
 const EXAM_TYPES = new Set(["Midterm", "Final", "Quiz", "Lab Exam"]);
+const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
 
 function detectSafeFileMime(buf: Buffer): string | null {
   if (buf.length < 4) return null;
@@ -77,11 +84,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const contentLengthHeader = req.headers.get("content-length");
+    if (contentLengthHeader) {
+      const parsedLen = Number(contentLengthHeader);
+      if (Number.isFinite(parsedLen) && parsedLen > MAX_MULTIPART_BODY_BYTES) {
+        return NextResponse.json(
+          { error: "Upload payload exceeds the 4 MB limit." },
+          { status: 413 }
+        );
+      }
+    }
+
     const formData = await req.formData();
     const rawCourseCode = String(formData.get("courseCode") || "").trim();
     const courseCode = normalizeDisplayCourseCode(rawCourseCode).toUpperCase().slice(0, 24);
     const courseTitle = String(formData.get("courseTitle") || "").trim().slice(0, 120);
-    const departmentInput = String(formData.get("departmentCode") || "").trim().toUpperCase().slice(0, 16);
+    const rawDept = String(formData.get("departmentCode") || "").trim().toUpperCase().slice(0, 16);
+    const departmentInput = VALID_DEPT_CODES.has(rawDept) ? rawDept : "";
     const facultyName = String(formData.get("facultyName") || "").trim().slice(0, 80);
     const facultyInitials = String(formData.get("facultyInitials") || "")
       .trim()
@@ -90,7 +109,9 @@ export async function POST(req: NextRequest) {
       .slice(0, 10);
     const examTypeRaw = String(formData.get("examType") || "Midterm").trim();
     const examType = EXAM_TYPES.has(examTypeRaw) ? examTypeRaw : "Midterm";
-    const semester = String(formData.get("semester") || "Fall 2026").trim().slice(0, 32) || "Fall 2026";
+    const defaultSemester = getCurrentSeuSemester();
+    const semester =
+      String(formData.get("semester") || defaultSemester).trim().slice(0, 32) || defaultSemester;
     const titleInput = String(formData.get("title") || "").trim().slice(0, 140);
     const notes = String(formData.get("notes") || "").trim().slice(0, 1000);
     const externalUrl = String(formData.get("externalUrl") || "").trim().slice(0, 1000);
@@ -147,22 +168,29 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const buf = Buffer.from(await f.arrayBuffer());
-      const detectedMime = detectSafeFileMime(buf);
+      const rawBuf = Buffer.from(await f.arrayBuffer());
+      const detectedMime = detectSafeFileMime(rawBuf);
       if (!detectedMime) {
         return NextResponse.json(
           { error: `"${f.name}" is not a valid PDF, JPEG, PNG, or WebP file.` },
           { status: 400 }
         );
       }
+      // Strip EXIF/GPS/device metadata from smartphone photos before storage
+      const sanitizedBuf =
+        detectedMime === "image/jpeg" ||
+        detectedMime === "image/png" ||
+        detectedMime === "image/webp"
+          ? stripImageMetadata(rawBuf, detectedMime)
+          : rawBuf;
       const cleanName = (f.name || `page-${i + 1}`)
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .slice(0, 80);
       preparedFiles.push({
         fileName: cleanName,
         mimeType: detectedMime,
-        sizeBytes: buf.length,
-        data: buf,
+        sizeBytes: sanitizedBuf.length,
+        data: sanitizedBuf,
         sortOrder: i,
       });
     }

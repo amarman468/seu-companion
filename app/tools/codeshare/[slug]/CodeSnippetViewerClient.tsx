@@ -2,10 +2,24 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Copy, Check, Share2, Eye, Clock, Code2, User } from "lucide-react";
+import { ArrowLeft, Copy, Check, Share2, Eye, Clock, Code2, User, Download } from "lucide-react";
 import { toast } from "sonner";
-import type { PublicCodeSnippet } from "../actions";
+import type { PublicCodeSnippet } from "@/lib/codeshare";
 import { CODESHARE_LANGUAGES } from "../constants";
+
+const LANG_EXT_MAP: Record<string, string> = {
+  cpp: "cpp",
+  c: "c",
+  java: "java",
+  python: "py",
+  javascript: "js",
+  typescript: "ts",
+  sql: "sql",
+  html: "html",
+  css: "css",
+  bash: "sh",
+  text: "txt",
+};
 
 export function CodeSnippetViewerClient({ snippet }: { snippet: PublicCodeSnippet }) {
   const [copiedCode, setCopiedCode] = useState(false);
@@ -37,6 +51,26 @@ export function CodeSnippetViewerClient({ snippet }: { snippet: PublicCodeSnippe
     }
   };
 
+  const downloadFile = () => {
+    const ext = LANG_EXT_MAP[snippet.language] || "txt";
+    const safeBase =
+      snippet.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48) || `snippet-${snippet.slug}`;
+    const blob = new Blob([snippet.code], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${safeBase}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast.success(`Downloaded ${safeBase}.${ext}`);
+  };
+
   const expiresDate = new Date(snippet.expiresAt).toLocaleDateString("en-US", {
     timeZone: "Asia/Dhaka",
     month: "short",
@@ -62,6 +96,14 @@ export function CodeSnippetViewerClient({ snippet }: { snippet: PublicCodeSnippe
           >
             {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
             {copiedLink ? "Link Copied" : "Share Link"}
+          </button>
+          <button
+            type="button"
+            onClick={downloadFile}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-bg-card hover:border-accent text-xs font-semibold text-text-primary"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download
           </button>
           <button
             type="button"

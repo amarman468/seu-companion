@@ -52,7 +52,7 @@ function createUserDivIcon() {
   });
 }
 
-export interface RouteStopPin {
+interface RouteStopPin {
   name: string;
   time: string;
   location?: string;

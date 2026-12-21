@@ -23,6 +23,7 @@ const MOBILE_DAILY_TOOLS = [
   { href: "/tools/cgpa", label: "CGPA Calculator" },
   { href: "/tools/attendance", label: "75% Attendance" },
   { href: "/tools/tuition", label: "Tuition & Waiver" },
+  { href: "/tools/marks", label: "Marks Tracker" },
   { href: "/tools/cover-page", label: "Cover Page PDF" },
   { href: "/tools/codeshare", label: "CodeShare" },
   { href: "/tools/hackathons", label: "Hackathons BD" },
@@ -42,15 +43,27 @@ export function PublicNavbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Close mobile drawer on route changes or when resizing up to desktop layout
+  useEffect(() => {
+    const t = window.setTimeout(() => setMobileOpen(false), 0);
+    return () => window.clearTimeout(t);
+  }, [pathname]);
+
   useEffect(() => {
     if (!mobileOpen) return;
     const releaseLock = acquireBodyScrollLock();
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onResizeDesktop = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileOpen(false);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
     };
+    mq.addEventListener("change", onResizeDesktop);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       releaseLock();
+      mq.removeEventListener("change", onResizeDesktop);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [mobileOpen]);
@@ -72,7 +85,11 @@ export function PublicNavbar() {
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-3">
           {/* Brand */}
-          <Link href="/" className="flex items-center gap-2 min-w-0 lg:flex-shrink-0">
+          <Link
+            href="/"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-2 min-w-0 lg:flex-shrink-0"
+          >
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
@@ -112,7 +129,10 @@ export function PublicNavbar() {
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             <button
               type="button"
-              onClick={openCommandPalette}
+              onClick={() => {
+                setMobileOpen(false);
+                openCommandPalette();
+              }}
               aria-label="Search tools"
               className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 px-2.5 sm:px-3 py-2 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors whitespace-nowrap"
             >

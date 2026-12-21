@@ -241,7 +241,7 @@ function parseUMSAdvisingTable(rawText: string): ParsedCourse[] {
       }
       if (/^-?\d+(\.\d+)?$/.test(cell)) {
         const num = parseFloat(cell);
-        if (credits === undefined && num > 0 && num <= 12) {
+        if (credits === undefined && num >= 0 && num <= 12) {
           credits = num;
         } else if (seats === undefined) {
           seats = Math.max(0, Math.floor(num));
@@ -307,9 +307,9 @@ function parseCompactSEUData(rawText: string): ParsedCourse[] {
     const trimmed = line.trim();
     if (!trimmed) return;
 
-    // Supports all 7 days including FRI (for graduate MBA/EMBA/LLM/MDS classes at SEU)
+    // Supports all 7 days (short or full names) and 2-6 letter department prefixes
     const headerMatch = trimmed.match(
-      /^([A-Za-z]{2,5})\s?(\d{3,4}[A-Za-z]?)\.(\d+[A-Za-z]?)\s+\[([A-Za-z0-9._-]+)\]\s*(.*?)(?=\s+(?:SUN|MON|TUE|WED|THU|FRI|SAT)\s*#|$)/i
+      /^([A-Za-z]{2,6})\s?(\d{3,4}[A-Za-z]?)\.(\d+[A-Za-z]?)\s+\[([A-Za-z0-9._-]+)\]\s*(.*?)(?=\s+(?:SUN(?:DAY)?|MON(?:DAY)?|TUE(?:S|SDAY)?|WED(?:NESDAY)?|THU(?:R|RS|RSDAY)?|FRI(?:DAY)?|SAT(?:URDAY)?)\s*#|$)/i
     );
 
     if (!headerMatch) return;

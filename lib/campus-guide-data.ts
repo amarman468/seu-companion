@@ -19,6 +19,7 @@ export interface SeuClubInfo {
   id: string;
   name: string;
   shortName: string;
+  badge: string;
   category: "Tech & Engineering" | "Culture & Debate" | "Sports & Welfare" | "Business & Law";
   description: string;
   activities: string[];
@@ -78,7 +79,7 @@ export const SEU_CAMPUS_PLACES: CampusPlace[] = [
     room: "Accounts Counter",
     category: "Administration",
     description: "Student ledger checks, tuition installments (40/30/30), bank deposit verification, fines, and waivers.",
-    hours: "9:00 AM – 5:00 PM",
+    hours: "9:00 AM – 4:30 PM",
   },
   {
     id: "registrar-office",
@@ -249,6 +250,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seucc",
     name: "Southeast Computer Club (SEUCC)",
     shortName: "SEUCC",
+    badge: "CC",
     category: "Tech & Engineering",
     description:
       "Flagship computing community of SEU hosting intra-university programming contests, workshops, hackathons, and ICPC preparation.",
@@ -259,6 +261,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-robotics",
     name: "SEU Robotics & Innovation Club",
     shortName: "SEU Robotics",
+    badge: "ROB",
     category: "Tech & Engineering",
     description:
       "Brings together EEE, CSE, SWE, and ICT students to build autonomous bots, IoT prototypes, and compete in national robotics fests.",
@@ -268,6 +271,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-debate",
     name: "Southeast Debate Club (SEUDC)",
     shortName: "SEUDC",
+    badge: "DC",
     category: "Culture & Debate",
     description:
       "Builds public speaking, parliamentary debating, and critical thinking skills for inter-university national debate championships.",
@@ -277,6 +281,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-cultural",
     name: "Southeast Cultural Society (SEUCS)",
     shortName: "SEUCS",
+    badge: "CS",
     category: "Culture & Debate",
     description:
       "Celebrates music, dance, drama, Pohela Boishakh, and national cultural festivals across Southeast University.",
@@ -286,6 +291,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-sports",
     name: "Southeast Games & Sports Club",
     shortName: "SEU Sports",
+    badge: "SPT",
     category: "Sports & Welfare",
     description:
       "Organizes campus cricket, football, badminton, table tennis, chess, and inter-university sports tournaments.",
@@ -295,6 +301,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-social",
     name: "Southeast Social Services Club",
     shortName: "SEU Social",
+    badge: "SSC",
     category: "Sports & Welfare",
     description:
       "Student-led humanitarian club running winter cloth drives, blood donation campaigns, flood relief, and community volunteering.",
@@ -304,6 +311,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-photography",
     name: "Southeast University Photography Club",
     shortName: "SEUPC",
+    badge: "PC",
     category: "Culture & Debate",
     description:
       "Covers campus events, photo walks across Dhaka, exhibitions, and visual storytelling workshops.",
@@ -313,6 +321,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-business",
     name: "Southeast Business Club (SEUBC)",
     shortName: "SEUBC",
+    badge: "BC",
     category: "Business & Law",
     description:
       "Connects SBS students with national business case competitions, corporate talks, entrepreneurship fairs, and marketing challenges.",
@@ -322,6 +331,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-textile",
     name: "Southeast Textile Club",
     shortName: "SEUTC",
+    badge: "TC",
     category: "Tech & Engineering",
     description:
       "Supports Textile Engineering students with apparel industry visits, sustainable textile seminars, and technical competitions.",
@@ -331,6 +341,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-pharma",
     name: "Southeast Pharma Club",
     shortName: "SEUPC-Pharma",
+    badge: "PHR",
     category: "Tech & Engineering",
     description:
       "Academic and professional forum for B. Pharm students focusing on healthcare awareness, pharma industry talks, and research.",
@@ -340,6 +351,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-moot",
     name: "SEU Law & Moot Court Society",
     shortName: "SEU Moot",
+    badge: "LAW",
     category: "Business & Law",
     description:
       "Prepares LLB and LLM students for national and international moot court competitions and legal advocacy.",
@@ -349,6 +361,7 @@ export const SEU_CLUBS: SeuClubInfo[] = [
     id: "seu-english",
     name: "SEU English Literary & Language Club",
     shortName: "SEU English",
+    badge: "ENG",
     category: "Culture & Debate",
     description:
       "Fosters creative writing, literary circles, IELTS/communication practice, and campus magazine publishing.",

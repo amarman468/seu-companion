@@ -144,10 +144,23 @@ export async function submitMembershipPayment(rawInput: {
   }
 
   const channels = getPaymentChannels();
+  if (parsed.data.method === "BKASH_MANUAL" && !channels.bkashNumber) {
+    return {
+      success: false,
+      error: "bKash payments are temporarily unavailable. Please use Nagad or redeem an Access Code.",
+    };
+  }
   if (parsed.data.method === "NAGAD_MANUAL" && !channels.nagadNumber) {
     return {
       success: false,
       error: "Nagad payments are not enabled yet. Please pay via bKash or redeem an Access Code.",
+    };
+  }
+
+  if (guard.user.membershipStatus === "ACTIVE" && guard.user.membershipExpiresAt === null) {
+    return {
+      success: false,
+      error: "You already hold a Lifetime SEU Student Pass — no additional payment is needed.",
     };
   }
 
@@ -157,18 +170,32 @@ export async function submitMembershipPayment(rawInput: {
   const cleanPhone = parsed.data.senderPhone.replace(/\s+/g, "");
 
   try {
-    const existingPending = await prisma.membershipPayment.findFirst({
-      where: { userId: guard.user.id, status: "PENDING" },
-      select: { id: true, trxId: true },
-    });
-    if (existingPending) {
-      return {
-        success: false,
-        error: `You already have a pending verification (TrxID: ${existingPending.trxId}). Please wait for Admin approval or contact support if you need it updated.`,
-      };
-    }
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Lock the user row so concurrent submissions cannot create duplicate PENDING payments
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${guard.user.id} FOR UPDATE`;
 
-    await prisma.$transaction(async (tx) => {
+      const freshUser = await tx.user.findUnique({
+        where: { id: guard.user.id },
+        select: { membershipStatus: true, membershipExpiresAt: true },
+      });
+      if (freshUser?.membershipStatus === "ACTIVE" && freshUser.membershipExpiresAt === null) {
+        return {
+          success: false as const,
+          error: "You already hold a Lifetime SEU Student Pass — no additional payment is needed.",
+        };
+      }
+
+      const existingPending = await tx.membershipPayment.findFirst({
+        where: { userId: guard.user.id, status: "PENDING" },
+        select: { id: true, trxId: true },
+      });
+      if (existingPending) {
+        return {
+          success: false as const,
+          error: `You already have a pending verification (TrxID: ${existingPending.trxId}). Please wait for Admin approval or contact support if you need it updated.`,
+        };
+      }
+
       await tx.membershipPayment.create({
         data: {
           userId: guard.user.id,
@@ -189,7 +216,13 @@ export async function submitMembershipPayment(rawInput: {
           data: { membershipStatus: "PENDING" },
         });
       }
+
+      return { success: true as const };
     });
+
+    if (!txResult.success) {
+      return txResult;
+    }
 
     revalidatePath("/activate");
     revalidatePath("/dashboard/admin");
@@ -257,8 +290,15 @@ export async function redeemAccessCode(rawCode: string) {
 
       const currentUser = await tx.user.findUnique({
         where: { id: guard.user.id },
-        select: { membershipExpiresAt: true },
+        select: { membershipStatus: true, membershipExpiresAt: true },
       });
+
+      // Never downgrade an existing active Lifetime pass to a finite expiry date
+      const isAlreadyLifetime =
+        currentUser?.membershipStatus === "ACTIVE" && currentUser.membershipExpiresAt === null;
+      if (isAlreadyLifetime) {
+        throw new Error("ALREADY_LIFETIME");
+      }
 
       const nextExpiry = computeNextExpiryDate(
         currentUser?.membershipExpiresAt,
@@ -313,6 +353,9 @@ export async function redeemAccessCode(rawCode: string) {
       }
       if (err.message === "CODE_EXHAUSTED") {
         return { success: false, error: "This access code has reached its redemption limit." };
+      }
+      if (err.message === "ALREADY_LIFETIME") {
+        return { success: false, error: "You already hold a Lifetime SEU Student Pass." };
       }
     }
     if (err && typeof err === "object" && "code" in err && err.code === "P2002") {

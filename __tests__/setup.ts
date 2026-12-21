@@ -1,9 +1,9 @@
 // Vitest setup file - runs before each test file
 import { vi } from "vitest";
 
-// Mock Prisma client for all tests
-vi.mock("@/lib/prisma", () => ({
-  default: {
+// Mock Prisma client for all tests (both default and named export)
+vi.mock("@/lib/prisma", () => {
+  const prismaMock = {
     $queryRaw: vi.fn(),
     $executeRaw: vi.fn(),
     user: {
@@ -18,5 +18,9 @@ vi.mock("@/lib/prisma", () => ({
     classSchedule: {
       findMany: vi.fn(),
     },
-  },
-}));
+  };
+  return {
+    default: prismaMock,
+    prisma: prismaMock,
+  };
+});

@@ -1,3 +1,4 @@
+import "server-only";
 import { unstable_cache } from "next/cache";
 import prisma from "@/lib/prisma";
 import { auth } from "@/auth";
@@ -209,7 +210,7 @@ export async function ingestCourseFacultyFromSchedules(
   }> = [];
   const seenKeys = new Set<string>();
 
-  for (const entry of entries) {
+  for (const entry of entries.slice(0, 60)) {
     const rootCode = extractCanonicalCourseCode(entry.courseCode);
     if (!rootCode) continue;
     const parsed = parseFacultyLabel(entry.faculty);
@@ -395,4 +396,56 @@ export async function ingestCourseFacultyFromSchedules(
   }
 
   return { createdFaculty, enrichedFaculty, mappingsAdded };
+}
+
+export function isValidRealCourseCode(raw: string): boolean {
+  const norm = normalizeCourseCodeKey(raw);
+  if (norm.length < 4 || norm.length > 16) return false;
+  if (isPlaceholderCourse(raw)) return false;
+  // Real SEU course codes always contain letters + digits (e.g. CSE2101, BPH1102L, MAT101)
+  return /^[A-Z]{2,6}\d{2,4}[A-Z]?$/.test(norm);
+}
+
+/**
+ * Server-only helper (NEVER export from a "use server" module) that upserts a
+ * CourseFacultyMapping deduplicated per (actorKey, courseCode, facultyId) for 30 days.
+ */
+export async function recordMappingWithDedupe(
+  actorKey: string,
+  courseCode: string,
+  facultyId: string,
+  programId?: string
+): Promise<{ counted: boolean }> {
+  const normalizedCode = normalizeCourseCodeKey(courseCode);
+  if (!normalizedCode || !isValidRealCourseCode(normalizedCode)) return { counted: false };
+
+  const dedupe = await checkPersistentRateLimit(
+    `cf-dedupe:${actorKey}:${normalizedCode}:${facultyId}`,
+    { maxRequests: 1, windowSeconds: 30 * 24 * 60 * 60 }
+  );
+  if (!dedupe.success) {
+    return { counted: false };
+  }
+
+  await prisma.courseFacultyMapping.upsert({
+    where: {
+      courseCode_facultyId: {
+        courseCode: normalizedCode,
+        facultyId,
+      },
+    },
+    update: {
+      reportCount: { increment: 1 },
+      lastReportedAt: new Date(),
+      ...(programId ? { programId } : {}),
+    },
+    create: {
+      courseCode: normalizedCode,
+      facultyId,
+      programId: programId || null,
+      reportCount: 1,
+    },
+  });
+
+  return { counted: true };
 }

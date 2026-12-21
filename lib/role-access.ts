@@ -7,28 +7,41 @@ export const ACTIVATE_PATH = "/activate";
 export function getSafeCallbackUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
+  // Reject control characters (including \t, \r, \n, NUL), backslashes, and protocol-relative URLs
+  // before URL parsing so WHATWG tab/newline stripping cannot turn "/\t/evil.com" into "//evil.com".
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
-    trimmed.startsWith("/\\") ||
-    /[\r\n]/.test(trimmed)
+    /[\x00-\x1f\x7f\\]/.test(trimmed)
   ) {
     return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, "https://seu.local");
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== "https://seu.local") {
+    return null;
+  }
+
+  const normalizedPath = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  if (normalizedPath === "/activate?renew=1") {
+    return normalizedPath;
   }
   if (
-    trimmed === "/login" ||
-    trimmed.startsWith("/login?") ||
-    trimmed.startsWith("/login/") ||
-    trimmed === "/register" ||
-    trimmed.startsWith("/register?") ||
-    trimmed.startsWith("/register/") ||
-    trimmed === "/activate" ||
-    trimmed.startsWith("/activate?") ||
-    trimmed.startsWith("/activate/")
+    parsed.pathname === "/login" ||
+    parsed.pathname.startsWith("/login/") ||
+    parsed.pathname === "/register" ||
+    parsed.pathname.startsWith("/register/") ||
+    parsed.pathname === "/activate" ||
+    parsed.pathname.startsWith("/activate/")
   ) {
     return null;
   }
-  return trimmed;
+  return normalizedPath;
 }
 
 export function matchesRoutePrefix(pathname: string, prefix: string): boolean {

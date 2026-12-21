@@ -33,13 +33,14 @@ export function SiteFooter() {
             </h3>
             <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               {[
+                { href: "/tools", label: "All 13 Free Student Tools" },
                 { href: "/tools/cgpa", label: "CGPA Calculator" },
                 { href: "/tools/attendance", label: "75% Attendance Tracker" },
                 { href: "/tools/tuition", label: "Tuition & Waiver Calculator" },
                 { href: "/tools/marks", label: "Marks & Final Target" },
                 { href: "/tools/cover-page", label: "Cover Page PDF Generator" },
                 { href: "/tools/codeshare", label: "CodeShare (Lab Links)" },
-                { href: "/tools/seu-hub?tab=campus", label: "Campus Rooms, Clubs & Prayer Times" },
+                { href: "/tools/course-catalog", label: "Course Catalog (1,200+)" },
                 { href: "/tools/curriculum", label: "All-Dept Curricula (20)" },
               ].map((link) => (
                 <li key={link.href}>
@@ -61,6 +62,7 @@ export function SiteFooter() {
             </h3>
             <ul className="space-y-0.5 sm:space-y-2 text-xs text-text-secondary">
               {[
+                { href: "/tools/seu-hub?tab=campus", label: "Campus Rooms, Clubs & Prayer Times" },
                 { href: "/tools/bus", label: "Bus Routes & Map" },
                 { href: "/dashboard/question-bank", label: "SEU Past Question Bank" },
                 { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },

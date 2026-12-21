@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -256,6 +256,10 @@ export function CourseCatalogClient({
     });
   };
 
+  const handleCloseReviewModal = useCallback(() => {
+    setReviewModalState(null);
+  }, []);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -449,14 +453,27 @@ export function CourseCatalogClient({
 
       {/* Results Grid */}
       {activeList.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-2">
+        <div className="glass-card p-10 text-center space-y-2.5">
           <p className="text-sm font-semibold text-text-primary">
-            No courses match &ldquo;{query}&rdquo;
+            {query.trim()
+              ? `No courses match “${query.trim()}”`
+              : "No courses in this category for the selected program"}
           </p>
           <p className="text-xs text-text-muted">
-            Try switching to &ldquo;All SEU Programs&rdquo; or searching by code like CSE2101,
-            EEE1101, BUS1101, BPH1101, or LLB1111.
+            Try switching to &ldquo;All SEU Programs&rdquo;, selecting &ldquo;All&rdquo;, or
+            searching by code like CSE2101, EEE1101, BUS1101, BPH1101, or LLB1111.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setFilterKind("all");
+              setVisibleCount(PAGE_SIZE);
+            }}
+            className="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95"
+          >
+            Reset Filters
+          </button>
         </div>
       ) : (
         <div className="space-y-5">
@@ -614,9 +631,21 @@ export function CourseCatalogClient({
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold hover:bg-amber-500/25 transition-colors"
                           >
                             {viewerAccess === "active" ? (
-                              <>
-                                <Star className="w-2.5 h-2.5 fill-current" /> Reviews ({taughtBy.length})
-                              </>
+                              (() => {
+                                const totalRev = taughtBy.reduce(
+                                  (sum, f) =>
+                                    sum + (paidRatings[f.facultyId]?.totalReviews ?? f.totalReviews),
+                                  0
+                                );
+                                return (
+                                  <>
+                                    <Star className="w-2.5 h-2.5 fill-current" />{" "}
+                                    {totalRev > 0
+                                      ? `Reviews (${totalRev})`
+                                      : `Faculty (${taughtBy.length})`}
+                                  </>
+                                );
+                              })()
                             ) : (
                               <>
                                 <Lock className="w-2.5 h-2.5" /> Faculty Reviews
@@ -643,12 +672,14 @@ export function CourseCatalogClient({
                                 + Add Faculty
                               </button>
                             )}
-                            <Link
-                              href={`/tools/curriculum?program=${encodeURIComponent(course.programId)}`}
-                              className="text-text-secondary hover:text-accent hover:underline"
-                            >
-                              Tag in Curriculum →
-                            </Link>
+                            {!course.trackName && (
+                              <Link
+                                href={`/tools/curriculum?program=${encodeURIComponent(course.programId)}`}
+                                className="text-text-secondary hover:text-accent hover:underline"
+                              >
+                                Tag in Curriculum →
+                              </Link>
+                            )}
                           </div>
                         </div>
                       )}
@@ -768,7 +799,7 @@ export function CourseCatalogClient({
           onFacultyAdded={(fac) =>
             handleFacultyAddedForCourse(reviewModalState.course.code, fac)
           }
-          onClose={() => setReviewModalState(null)}
+          onClose={handleCloseReviewModal}
         />
       )}
     </div>

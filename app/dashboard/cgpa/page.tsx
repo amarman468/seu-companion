@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Plus,
   X,
@@ -153,14 +154,18 @@ export default function CGPAPage() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges, whatIfMode]);
 
-  // Escape key closes transcript modal
+  // Escape key & scroll lock for transcript modal
   useEffect(() => {
     if (!showExportModal) return;
+    const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShowExportModal(false);
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      releaseLock();
+    };
   }, [showExportModal]);
 
   const toggleWhatIfMode = () => {
@@ -1017,8 +1022,13 @@ export default function CGPAPage() {
       </div>
 
       {/* Export / Transcript Modal */}
+      <AnimatePresence>
       {showExportModal && (
-        <div
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
           onClick={() => setShowExportModal(false)}
           className="cgpa-transcript-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-sm modal-safe"
         >
@@ -1026,10 +1036,12 @@ export default function CGPAPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Academic Grade Report"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="cgpa-transcript-modal bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-3.5 sm:p-6 space-y-5 sm:space-y-6 shadow-2xl"
+            className="cgpa-transcript-modal bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-3.5 sm:p-6 space-y-5 sm:space-y-6 shadow-2xl"
           >
             <div className="no-print flex items-center justify-between border-b border-border pb-4">
               <div>
@@ -1151,8 +1163,9 @@ export default function CGPAPage() {
               </button>
             </div>
           </motion.div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

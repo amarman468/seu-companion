@@ -396,8 +396,9 @@ export function TuitionClient({ tuitionData }: { tuitionData: OfficialSeuTuition
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {tuitionData.waiverSlabs.slice(0, 10).map((slab, idx) => {
-              const pctMatch = slab.waiver.match(/\d+/);
-              const pctVal = pctMatch ? pctMatch[0] : null;
+              const allPcts = [...slab.waiver.matchAll(/\d+/g)].map((m) => Number(m[0]));
+              const maxPct = allPcts.length > 0 ? Math.max(...allPcts) : null;
+              const pctVal = maxPct !== null && Number.isFinite(maxPct) ? String(Math.min(100, maxPct)) : null;
               return (
                 <button
                   key={`${slab.group}-${slab.criteria}-${idx}`}

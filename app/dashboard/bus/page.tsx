@@ -16,6 +16,7 @@ import { getLiveBusLocations, getBusUpdates, reportBusLocation } from "./actions
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { getDhakaNow } from "@/lib/timezone";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { toast } from "sonner";
 import dynamic from "next/dynamic";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
@@ -93,18 +94,20 @@ export default function BusPage() {
     }
   };
 
-  const fetchUpdates = useCallback(async () => {
-    if (typeof document !== "undefined" && document.hidden) return;
-    if (isFetchingRef.current) return;
+  const fetchUpdates = useCallback(async (force = false) => {
+    if (!force && typeof document !== "undefined" && document.hidden) return;
+    if (!force && isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
       const [live, crowd] = await Promise.all([getLiveBusLocations(), getBusUpdates()]);
       if (!mountedRef.current) return;
       if (live.success && live.data) {
         setUpdates(live.data);
-        setTrackerError("");
+        setTrackerError(crowd.error ?? "");
       } else if (live.error) {
         setTrackerError(live.error);
+      } else if (crowd.error) {
+        setTrackerError(crowd.error);
       }
       if (crowd.data) setCrowdUpdates(crowd.data);
     } catch (err) {
@@ -157,7 +160,8 @@ export default function BusPage() {
       if (res.success) {
         setShowReportModal(false);
         setReportForm((prev) => ({ ...prev, location: "", note: "" }));
-        fetchUpdates();
+        toast.success("Bus sighting shared with SEU students!");
+        void fetchUpdates(true);
       } else {
         setReportError(res.error || "Failed to submit update");
       }
@@ -233,17 +237,17 @@ export default function BusPage() {
         </button>
       </div>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence>
         {activeTab === "tracker" ? (
           <motion.div
             key="tracker"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.16 }}
             className="space-y-6"
           >
             {/* Interactive Route Filter Cards */}
-            <div className="flex overflow-x-auto pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 xl:grid-cols-3 gap-3 hide-scrollbar">
+            <div className="flex overflow-x-auto snap-x snap-mandatory pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 xl:grid-cols-3 gap-3 hide-scrollbar">
               {SEU_BUS_SCHEDULES.map((route) => {
                 const isSelected = trackerRouteId === route.id;
                 const isLive = updates.some((u) => u.routeId === route.id);
@@ -348,7 +352,7 @@ export default function BusPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-bold text-accent">{item.route}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-primary/20 text-primary-light">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-primary/20 text-primary-light dark:text-sky-300">
                             {item.direction}
                           </span>
                         </div>

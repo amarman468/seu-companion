@@ -11,6 +11,7 @@ $ErrorActionPreference = "Continue"
 $RepoDir = Split-Path -Parent $PSScriptRoot
 $LogDir = Join-Path $env:LOCALAPPDATA "SEU-Companion"
 $LogFile = Join-Path $LogDir "auto-sync.log"
+$LockFile = Join-Path $LogDir "auto-sync.lock"
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
@@ -18,6 +19,17 @@ function Write-Log([string]$Message) {
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     Add-Content -Path $LogFile -Value "[$ts] $Message" -Encoding UTF8
 }
+
+# Prevent overlapping scheduled runs from corrupting git index or logs
+if (Test-Path $LockFile) {
+    $lockAgeMin = ((Get-Date) - (Get-Item $LockFile).LastWriteTime).TotalMinutes
+    if ($lockAgeMin -lt 20) {
+        Write-Log "Another auto-sync instance is already running; skipping."
+        exit 0
+    }
+    Remove-Item -Path $LockFile -Force -ErrorAction SilentlyContinue
+}
+Set-Content -Path $LockFile -Value $PID -Encoding UTF8
 
 # Keep log file compact (~500 lines max)
 if (Test-Path $LogFile) {
@@ -43,22 +55,28 @@ try {
         exit $syncExit
     }
 
-    # Check whether records/seu-live-snapshot.json changed
+    # Check whether records/seu-live-snapshot.json changed (exit 1 = diff found; exit 0 = clean; >1 = error)
     & git diff --quiet -- records/seu-live-snapshot.json
-    $snapshotChanged = ($LASTEXITCODE -ne 0)
+    $diffExit = $LASTEXITCODE
+    if ($diffExit -gt 1) {
+        Write-Log "git diff failed with exit code $diffExit."
+        exit $diffExit
+    }
+    $snapshotChanged = ($diffExit -eq 1)
 
     if (-not $snapshotChanged) {
         Write-Log "Auto-sync complete (no snapshot changes to commit)."
         exit 0
     }
 
-    # Safety guard: only auto-commit/push if on master and nothing else is staged
-    $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
+    # Safety guard: only auto-commit/push if on master/main and nothing else is staged
+    $rawBranch = & git rev-parse --abbrev-ref HEAD 2>$null
+    $branch = if ($rawBranch) { ([string]$rawBranch).Trim() } else { "" }
     & git diff --cached --quiet
     $hasStagedChanges = ($LASTEXITCODE -ne 0)
 
-    if ($branch -ne "master") {
-        Write-Log "Snapshot updated locally, skipping git push (current branch is '$branch', not 'master')."
+    if ($branch -ne "master" -and $branch -ne "main") {
+        Write-Log "Snapshot updated locally, skipping git push (current branch is '$branch')."
         exit 0
     }
     if ($hasStagedChanges) {
@@ -67,6 +85,10 @@ try {
     }
 
     & git add -- records/seu-live-snapshot.json
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "git add failed with exit code $LASTEXITCODE."
+        exit $LASTEXITCODE
+    }
     $commitOut = & git commit -m "chore(sync): auto-update official seu.edu.bd notices, calendar & tuition" -- records/seu-live-snapshot.json 2>&1
     foreach ($line in $commitOut) {
         if ($line) { Write-Log "  $line" }
@@ -76,7 +98,16 @@ try {
         exit $LASTEXITCODE
     }
 
-    $pushOut = & git push origin master 2>&1
+    $pullOut = & git pull --rebase --autostash origin $branch 2>&1
+    foreach ($line in $pullOut) {
+        if ($line) { Write-Log "  $line" }
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "git pull --rebase failed with exit code $LASTEXITCODE (commit saved locally)."
+        exit $LASTEXITCODE
+    }
+
+    $pushOut = & git push origin $branch 2>&1
     foreach ($line in $pushOut) {
         if ($line) { Write-Log "  $line" }
     }
@@ -85,9 +116,11 @@ try {
         exit $LASTEXITCODE
     }
 
-    Write-Log "Auto-sync complete: committed and pushed updated snapshot to origin/master."
+    Write-Log "Auto-sync complete: committed and pushed updated snapshot to origin/$branch."
     exit 0
 } catch {
     Write-Log "Unhandled error: $($_.Exception.Message)"
     exit 1
+} finally {
+    Remove-Item -Path $LockFile -Force -ErrorAction SilentlyContinue
 }

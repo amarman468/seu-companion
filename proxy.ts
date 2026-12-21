@@ -38,12 +38,18 @@ export default auth((req) => {
   );
   if (redirectTo) {
     const targetUrl = new URL(redirectTo, req.nextUrl);
-    if (
-      redirectTo === LOGIN_PATH &&
-      (req.nextUrl.pathname.startsWith("/dashboard") || req.nextUrl.pathname === ACTIVATE_PATH)
-    ) {
+    if (redirectTo === LOGIN_PATH && req.nextUrl.pathname.startsWith("/dashboard")) {
       const requested = `${req.nextUrl.pathname}${req.nextUrl.search}`;
       targetUrl.searchParams.set("callbackUrl", requested);
+    } else if (redirectTo === LOGIN_PATH && req.nextUrl.pathname === ACTIVATE_PATH) {
+      if (req.nextUrl.searchParams.get("renew") === "1") {
+        targetUrl.searchParams.set("callbackUrl", "/activate?renew=1");
+      } else {
+        const innerCb = getSafeCallbackUrl(req.nextUrl.searchParams.get("callbackUrl"));
+        if (innerCb) {
+          targetUrl.searchParams.set("callbackUrl", innerCb);
+        }
+      }
     } else if (redirectTo === ACTIVATE_PATH) {
       if (req.nextUrl.pathname.startsWith("/dashboard")) {
         const requested = `${req.nextUrl.pathname}${req.nextUrl.search}`;

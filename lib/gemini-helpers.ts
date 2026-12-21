@@ -1,7 +1,13 @@
 import { DEFAULT_GEMINI_MODEL } from "@/lib/constants";
 
+export const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
+
 export function getGeminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function getOpenAiModel(): string {
+  return process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
 }
 
 interface GeminiPartLike {

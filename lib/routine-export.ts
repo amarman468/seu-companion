@@ -78,7 +78,16 @@ export function exportRoutinePng(
   const footerH = 34;
 
   const height = pad + headerH + gridH + 28 + cardsSectionH + footerH + pad;
-  const scale = Math.min(2, window.devicePixelRatio || 1);
+  const maxIosScale = Math.sqrt(15_500_000 / Math.max(1, width * height));
+  const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1, maxIosScale));
+
+  const colorIdxFor = (code: string) => {
+    const idx = order.indexOf(code);
+    if (idx >= 0) return idx;
+    let hash = 0;
+    for (let i = 0; i < code.length; i++) hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+    return hash;
+  };
 
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
@@ -193,14 +202,6 @@ export function exportRoutinePng(
       return;
     }
 
-    const colorIdxFor = (code: string) => {
-      const idx = order.indexOf(code);
-      if (idx >= 0) return idx;
-      let hash = 0;
-      for (let i = 0; i < code.length; i++) hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
-      return hash;
-    };
-
     daySlots.forEach(({ slot, section }) => {
       if (!Number.isFinite(slot.startMin) || !Number.isFinite(slot.endMin)) return;
       const startFromGrid = Math.max(0, slot.startMin - GRID_START * 60);
@@ -262,7 +263,7 @@ export function exportRoutinePng(
     const cx = pad + col * (cardW + cardGap);
     const cy = cardsY + 26 + row * (cardH + cardGap);
 
-    const cIdx = Math.max(0, order.indexOf(sec.courseCode));
+    const cIdx = colorIdxFor(sec.courseCode);
     const scheme = MATRIX_PALETTE[cIdx % MATRIX_PALETTE.length];
 
     drawRoundedRect(ctx, cx, cy, cardW, cardH, 6);

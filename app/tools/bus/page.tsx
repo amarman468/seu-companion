@@ -1,58 +1,34 @@
 import prisma from "@/lib/prisma";
-import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { buildToolMetadata } from "@/lib/seo";
 import { ToolStructuredData } from "@/components/ToolStructuredData";
-import { PublicBusClient, type PublicBusMarker } from "./PublicBusClient";
+import { PublicBusClient } from "./PublicBusClient";
 
 export const metadata = buildToolMetadata("bus");
 export const revalidate = 30;
 
-async function getPublicLiveBuses(): Promise<PublicBusMarker[]> {
+async function getPublicActiveBusCount(): Promise<number> {
   try {
     const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const routeNameById = new Map(SEU_BUS_SCHEDULES.map((r) => [r.id, r.name]));
-
-    const activeSessions = await prisma.busSession.findMany({
+    return await prisma.busSession.count({
       where: {
         isActive: true,
         locations: {
           some: { timestamp: { gte: fifteenMinsAgo } },
         },
       },
-      include: {
-        locations: {
-          orderBy: { timestamp: "desc" },
-          take: 1,
-        },
-      },
-      take: 20,
     });
-
-    return activeSessions
-      .filter((s) => s.locations.length > 0)
-      .map((s) => {
-        const loc = s.locations[0];
-        return {
-          id: s.id,
-          routeId: s.routeId,
-          routeName: routeNameById.get(s.routeId) || `Route ${s.routeId}`,
-          latitude: loc.latitude,
-          longitude: loc.longitude,
-          speed: loc.speed,
-        };
-      });
   } catch {
-    return [];
+    return 0;
   }
 }
 
 export default async function PublicBusPage() {
-  const liveBuses = await getPublicLiveBuses();
+  const activeBusCount = await getPublicActiveBusCount();
 
   return (
     <>
       <ToolStructuredData slug="bus" />
-      <PublicBusClient initialLiveBuses={liveBuses} />
+      <PublicBusClient activeBusCount={activeBusCount} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { toast } from "sonner";
 import {
   AlertCircle,
   Bookmark,
@@ -42,6 +43,23 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/webp",
   "image/gif",
 ]);
+
+const IMAGE_EXT_TO_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+function resolveImageMime(file: File): string | null {
+  if (file.type && ALLOWED_IMAGE_MIMES.has(file.type)) return file.type;
+  const dotIdx = file.name.lastIndexOf(".");
+  if (dotIdx >= 0) {
+    return IMAGE_EXT_TO_MIME[file.name.slice(dotIdx).toLowerCase()] ?? null;
+  }
+  return null;
+}
 
 const STORAGE_KEYS = {
   catalog: "seu-advising:v1:catalog",
@@ -126,33 +144,16 @@ export default function AdvisingPlannerPage() {
     null
   );
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [isSampleData, setIsSampleData] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const coursesRef = useRef<ParsedCourse[]>([]);
-  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     coursesRef.current = courses;
   }, [courses]);
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
-
   const showToast = useCallback((msg: string, ms = 3500) => {
-    setSuccess(msg);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setSuccess((curr) => (curr === msg ? "" : curr));
-      toastTimerRef.current = null;
-    }, ms);
+    toast.success(msg, { duration: ms });
   }, []);
 
   // Hydrate persisted state from localStorage on client mount
@@ -325,25 +326,28 @@ export default function AdvisingPlannerPage() {
       }
       setHasBuilt(false);
       setActiveIndex(0);
-      setIsSampleData(false);
+      const isSamplePayload = text.trim() === SAMPLE_UMS_DATA.trim();
+      setIsSampleData(isSamplePayload);
 
-      // Quietly crowdsource real UMS course -> faculty pairs from all parsed sections
-      const syncPairs: Array<{ courseCode: string; faculty: string }> = [];
-      for (const course of parsed) {
-        for (const sec of course.sections) {
-          const cleanName = (sec.facultyName || "").trim();
-          if (!cleanName || /^to be announced$/i.test(cleanName) || /^tba$/i.test(cleanName)) {
-            continue;
+      // Quietly crowdsource real UMS course -> faculty pairs from all parsed sections (never sample data)
+      if (!isSamplePayload) {
+        const syncPairs: Array<{ courseCode: string; faculty: string }> = [];
+        for (const course of parsed) {
+          for (const sec of course.sections) {
+            const cleanName = (sec.facultyName || "").trim();
+            if (!cleanName || /^to be announced$/i.test(cleanName) || /^tba$/i.test(cleanName)) {
+              continue;
+            }
+            const label =
+              sec.hasExplicitInitials && sec.facultyInitials && sec.facultyInitials !== "TBA"
+                ? `[${sec.facultyInitials}] ${cleanName}`.slice(0, 100)
+                : cleanName.slice(0, 100);
+            syncPairs.push({ courseCode: course.courseCode.slice(0, 40), faculty: label });
           }
-          const label =
-            sec.hasExplicitInitials && sec.facultyInitials && sec.facultyInitials !== "TBA"
-              ? `[${sec.facultyInitials}] ${cleanName}`.slice(0, 100)
-              : cleanName.slice(0, 100);
-          syncPairs.push({ courseCode: course.courseCode.slice(0, 40), faculty: label });
         }
-      }
-      if (syncPairs.length > 0) {
-        void syncAdvisingCatalogFaculty(syncPairs.slice(0, 100)).catch(() => {});
+        if (syncPairs.length > 0) {
+          void syncAdvisingCatalogFaculty(syncPairs.slice(0, 100)).catch(() => {});
+        }
       }
 
       showToast(
@@ -372,12 +376,18 @@ export default function AdvisingPlannerPage() {
     showToast("Loaded sample UMS advising catalog and ranked routines.");
   };
 
-  const readFileAsDataUrl = (file: File): Promise<string> =>
+  const readFileAsDataUrl = (file: File, resolvedMime: string): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === "string") resolve(reader.result);
-        else reject(new Error("Could not read image"));
+        if (typeof reader.result === "string") {
+          const normalized = reader.result.startsWith("data:application/octet-stream;")
+            ? reader.result.replace("data:application/octet-stream;", `data:${resolvedMime};`)
+            : reader.result.startsWith("data:;base64,")
+              ? reader.result.replace("data:;base64,", `data:${resolvedMime};base64,`)
+              : reader.result;
+          resolve(normalized);
+        } else reject(new Error("Could not read image"));
       };
       reader.onerror = () => reject(new Error("Could not read image"));
       reader.onabort = () => reject(new Error("Image read cancelled"));
@@ -396,14 +406,15 @@ export default function AdvisingPlannerPage() {
       warnings.push(`Only the first ${MAX_BATCH} images were processed (limit ${MAX_BATCH} per upload).`);
     }
 
-    const validFiles: File[] = [];
+    const validFiles: Array<{ file: File; mime: string }> = [];
     for (const file of filesToProcess) {
-      if (file.type && !ALLOWED_IMAGE_MIMES.has(file.type)) {
+      const mime = resolveImageMime(file);
+      if (!mime) {
         warnings.push(`"${file.name}" skipped (only JPEG, PNG, WebP, or GIF images are supported).`);
       } else if (file.size > 3 * 1024 * 1024) {
         warnings.push(`"${file.name}" skipped (exceeds 3MB limit).`);
       } else {
-        validFiles.push(file);
+        validFiles.push({ file, mime });
       }
     }
 
@@ -420,9 +431,9 @@ export default function AdvisingPlannerPage() {
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
-        const file = validFiles[i];
+        const { file, mime } = validFiles[i];
         try {
-          const base64 = await readFileAsDataUrl(file);
+          const base64 = await readFileAsDataUrl(file, mime);
           const res = await fetch("/api/ai/extract-routine", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -448,8 +459,11 @@ export default function AdvisingPlannerPage() {
 
       if (extractedChunks.length > 0) {
         const combinedText = extractedChunks.join("\n");
-        setRawText((prev) => (prev ? `${prev}\n${combinedText}` : combinedText));
-        const parsedOk = applyParsedText(combinedText, "merge");
+        const replacingSample = isSampleData;
+        setRawText((prev) =>
+          replacingSample || !prev.trim() ? combinedText : `${prev}\n${combinedText}`
+        );
+        const parsedOk = applyParsedText(combinedText, replacingSample ? "replace" : "merge");
         if (warnings.length > 0) {
           if (parsedOk) {
             setError(
@@ -555,7 +569,15 @@ export default function AdvisingPlannerPage() {
         credits: section.credits,
         sections: [section],
       },
-    ]);
+    ]).map((c) =>
+      c.courseCode === section.courseCode
+        ? {
+            ...c,
+            title: section.title ?? c.title,
+            credits: section.credits ?? c.credits,
+          }
+        : c
+    );
     const remainingCodes = new Set(nextCourses.map((c) => c.courseCode));
     coursesRef.current = nextCourses;
     setCourses(nextCourses);
@@ -835,16 +857,13 @@ export default function AdvisingPlannerPage() {
         )}
 
         {displayedError && (
-          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-3.5 rounded-md no-print">
+          <div
+            role="alert"
+            className="border border-red-500/50 bg-red-950/40 text-red-400 p-3.5 rounded-md no-print"
+          >
             <div className="font-bold flex items-center gap-2 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" /> {displayedError}
             </div>
-          </div>
-        )}
-
-        {success && (
-          <div className="border border-green-500/50 bg-green-950/40 text-green-400 p-3.5 rounded-md text-xs font-bold no-print">
-            {success}
           </div>
         )}
 

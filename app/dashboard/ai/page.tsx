@@ -209,7 +209,9 @@ function AIAssistantContent() {
       // Ensure data URI carries the inferred MIME if the browser left file.type empty
       const base64 = rawUrl.startsWith("data:application/octet-stream;")
         ? rawUrl.replace("data:application/octet-stream;", `data:${resolvedMime};`)
-        : rawUrl;
+        : rawUrl.startsWith("data:;base64,")
+          ? rawUrl.replace("data:;base64,", `data:${resolvedMime};base64,`)
+          : rawUrl;
       setAttachment({
         base64,
         type: resolvedMime,
@@ -544,7 +546,7 @@ function AIAssistantContent() {
                 </div>
                 {message.role === "user" && (
                   <div className="hidden sm:flex w-8 h-8 rounded-xl bg-primary/20 items-center justify-center flex-shrink-0 mt-1">
-                    <User className="w-4 h-4 text-primary-light" />
+                    <User className="w-4 h-4 text-primary-light dark:text-sky-300" />
                   </div>
                 )}
               </motion.div>

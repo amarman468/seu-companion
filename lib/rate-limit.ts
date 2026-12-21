@@ -43,7 +43,8 @@ export function resolveClientIp(reqHeaders: { get(name: string): string | null }
     if (val) return val;
   }
 
-  if (process.env.TRUST_CLOUDFLARE === "1") {
+  const trustCf = process.env.TRUST_CLOUDFLARE?.trim().toLowerCase();
+  if (trustCf === "1" || trustCf === "true") {
     const cfIp = reqHeaders.get("cf-connecting-ip")?.trim();
     if (cfIp) return cfIp;
   }

@@ -73,6 +73,7 @@ export function ActivateClient({
   const activeMethod = !hasNagad && method === "NAGAD_MANUAL" ? "BKASH_MANUAL" : method;
   const activePlan = plans[selectedPlan];
   const pendingPayment = snapshot.payments.find((p) => p.status === "PENDING");
+  const isLifetime = snapshot.hasActiveMembership && !snapshot.membershipExpiresAt;
   const latestRejected = !pendingPayment
     ? snapshot.payments.find((p) => p.status === "REJECTED")
     : undefined;
@@ -96,15 +97,28 @@ export function ActivateClient({
   const refreshStatus = async () => {
     setIsRefreshing(true);
     setError("");
+    setSuccessMsg("");
     try {
+      const prevPendingId = pendingPayment?.id;
       const res = await getMyMembershipStatus();
       if (res.ok) {
         setSnapshot(res.data);
-        if (res.data.hasActiveMembership) {
+        const stillPending = res.data.payments.some((p) => p.status === "PENDING");
+        const approvedPrevPending =
+          prevPendingId &&
+          res.data.payments.some((p) => p.id === prevPendingId && p.status === "APPROVED");
+
+        if (
+          (!initialSnapshot.hasActiveMembership && res.data.hasActiveMembership) ||
+          approvedPrevPending
+        ) {
           await update({});
           router.push(postActivateDestination);
           router.refresh();
           return;
+        }
+        if (stillPending) {
+          setSuccessMsg("Your payment is still pending Admin verification. Check again shortly.");
         }
       } else {
         setError(res.error);
@@ -172,9 +186,12 @@ export function ActivateClient({
     }
   };
 
+  const pendingPlanName = pendingPayment
+    ? (plans[pendingPayment.planCode as PlanCode]?.name ?? pendingPayment.planCode)
+    : activePlan.name;
   const whatsappHref = channels.supportWhatsapp
     ? `https://wa.me/${channels.supportWhatsapp.replace(/[^\d]/g, "")}?text=${encodeURIComponent(
-        `Hi! I just paid for SEU Companion (${activePlan.name}) from ${snapshot.email}${
+        `Hi! I just paid for SEU Companion (${pendingPlanName}) from ${snapshot.email}${
           pendingPayment ? ` (TrxID: ${pendingPayment.trxId})` : ""
         }. Please verify my pass.`
       )}`
@@ -290,8 +307,33 @@ export function ActivateClient({
         </div>
       )}
 
-      {/* Plan Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Active Lifetime Pass Banner */}
+      {isLifetime ? (
+        <div className="glass-card p-6 sm:p-8 border-emerald-500/35 bg-emerald-500/10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+            <Crown className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-text-primary">
+              You Hold a Lifetime SEU Student Pass
+            </h2>
+            <p className="text-xs sm:text-sm text-text-secondary max-w-lg mx-auto">
+              Your account already has permanent unlimited access to every Cloud Studio, Question
+              Bank, UniChat, Campus Mart, AI Study Studio, and Live Bus GPS — no further payments
+              or access codes are needed.
+            </p>
+          </div>
+          <Link
+            href={postActivateDestination}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-bold hover:opacity-95"
+          >
+            Go to Dashboard
+          </Link>
+        </div>
+      ) : (
+        <>
+          {/* Plan Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {(["SEMESTER", "LIFETIME"] as const).map((code) => {
           const plan = plans[code];
           const isSelected = selectedPlan === code;
@@ -432,7 +474,7 @@ export function ActivateClient({
                     <button
                       type="button"
                       onClick={() => copyText(activeChannelNumber, activeMethod)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 text-primary-light hover:bg-primary/25 text-xs font-semibold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 text-primary-light dark:text-accent hover:bg-primary/25 text-xs font-semibold transition-colors"
                     >
                       {copiedField === activeMethod ? (
                         <>
@@ -571,14 +613,14 @@ export function ActivateClient({
               {snapshot.hasActiveMembership ? (
                 <Link
                   href="/dashboard"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/15 text-primary-light text-xs font-semibold hover:bg-primary/25 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/15 text-primary-light dark:text-accent text-xs font-semibold hover:bg-primary/25 transition-colors"
                 >
                   Back to Dashboard
                 </Link>
               ) : (
                 <button
                   type="button"
-                  onClick={() => signOut({ callbackUrl: "/" })}
+                  onClick={() => signOut({ redirectTo: "/" })}
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-border hover:bg-danger/10 hover:text-danger text-xs font-medium text-text-muted transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -589,6 +631,8 @@ export function ActivateClient({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Recent Submissions History */}
       {snapshot.payments.length > 0 && (

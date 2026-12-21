@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { calculateEarnedCredits, calculateExactCGPA } from "@/lib/constants";
+import { calculateEarnedCredits, calculateExactCGPA, getGradePoint } from "@/lib/constants";
 import {
   EMPTY_RESUME,
   normalizeResumeTemplate,
@@ -182,7 +182,7 @@ export async function getSeuProfileForResume(): Promise<{
           courseName: c.courseName,
           credits: c.credits,
           grade: c.grade,
-          gradePoint: c.gradePoint,
+          gradePoint: getGradePoint(c.grade),
         })),
       }));
       const computed = calculateExactCGPA(normalized);

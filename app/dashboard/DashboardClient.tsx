@@ -34,6 +34,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 import type { OfficialSeuNotice } from "@/lib/seu-live-sync";
 import { PrayerTimesCard } from "@/components/PrayerTimesCard";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { getDhakaIsoDate } from "@/lib/timezone";
 import { createAssignment } from "./assignments/actions";
 
 const QUICK_ACTIONS_STORAGE_KEY = "seu_dashboard_quick_actions_v1";
@@ -167,6 +169,7 @@ interface TodayClassSlot {
 }
 
 interface DashboardStats {
+  todayIso?: string;
   nextClass?: { course: string; room: string; time: string } | null;
   todayClasses?: TodayClassSlot[];
   cgpa?: { value: string; credits: number } | null;
@@ -250,30 +253,21 @@ function getDhakaSecondsOfDay(date: Date): number {
   return h * 3600 + m * 60 + s;
 }
 
-function getTodayDhakaIso(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Dhaka",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const y = parts.find((p) => p.type === "year")?.value || "2026";
-  const m = parts.find((p) => p.type === "month")?.value || "01";
-  const d = parts.find((p) => p.type === "day")?.value || "01";
-  return `${y}-${m}-${d}`;
-}
-
 export default function DashboardClient({
   stats,
   officialNotices = [],
   noticesLive = false,
+  initialNowIso,
 }: {
   stats: DashboardStats;
   officialNotices?: OfficialSeuNotice[];
   noticesLive?: boolean;
+  initialNowIso?: string;
 }) {
   const router = useRouter();
-  const [nowDate, setNowDate] = useState<Date | null>(null);
+  const [nowDate, setNowDate] = useState<Date | null>(() =>
+    initialNowIso ? new Date(initialNowIso) : null
+  );
   const [pinnedIds, setPinnedIds] = useState<string[]>(DEFAULT_PINNED_IDS);
   const [showCustomizeModal, setShowCustomizeModal] = useState(false);
 
@@ -281,8 +275,29 @@ export default function DashboardClient({
   const [showQuickTask, setShowQuickTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskCourse, setTaskCourse] = useState("");
-  const [taskDueDate, setTaskDueDate] = useState(() => getTodayDhakaIso());
+  const [taskDueDate, setTaskDueDate] = useState(() => stats?.todayIso || getDhakaIsoDate());
   const [isAddingTask, setIsAddingTask] = useState(false);
+
+  const openQuickTaskModal = () => {
+    setTaskDueDate(getDhakaIsoDate());
+    setShowQuickTask(true);
+  };
+
+  useEffect(() => {
+    if (!showCustomizeModal && !showQuickTask) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (showQuickTask && !isAddingTask) setShowQuickTask(false);
+        else if (showCustomizeModal) setShowCustomizeModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      releaseLock();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showCustomizeModal, showQuickTask, isAddingTask]);
 
   useEffect(() => {
     const initTimer = window.setTimeout(() => {
@@ -352,10 +367,14 @@ export default function DashboardClient({
     toast.success("Quick Actions reset to default.");
   };
 
+  const todayClasses = stats?.todayClasses;
+  const todayIso = stats?.todayIso;
+
   // Compute live class progress + 15-min attendance grace window
   const liveClassState = useMemo(() => {
-    const slots = stats?.todayClasses || [];
+    const slots = todayClasses || [];
     if (!nowDate || slots.length === 0) return null;
+    if (todayIso && getDhakaIsoDate(nowDate) !== todayIso) return null;
 
     const nowSec = getDhakaSecondsOfDay(nowDate);
     const parsedSlots = slots
@@ -377,12 +396,14 @@ export default function DashboardClient({
       const remainingSec = Math.max(0, active.endSec - nowSec);
       const progressPct = Math.min(100, Math.max(0, Math.round((elapsedSec / totalSec) * 100)));
       const remainingMins = Math.ceil(remainingSec / 60);
-      const graceRemainingSec = Math.max(0, 15 * 60 - elapsedSec);
+      const graceRemainingSec = Math.max(0, Math.min(15 * 60 - elapsedSec, remainingSec));
       const graceMin = Math.floor(graceRemainingSec / 60);
       const graceSec = graceRemainingSec % 60;
+      const nextAfterActive = parsedSlots.find((s) => s.startSec >= active.endSec)?.slot ?? null;
       return {
         mode: "ongoing" as const,
         slot: active.slot,
+        nextSlot: nextAfterActive,
         progressPct,
         remainingMins,
         inAttendanceWindow: graceRemainingSec > 0,
@@ -401,12 +422,42 @@ export default function DashboardClient({
       return {
         mode: "upcoming" as const,
         slot: upcoming.slot,
+        nextSlot: upcoming.slot,
         countdownLabel,
       };
     }
 
     return null;
-  }, [stats?.todayClasses, nowDate]);
+  }, [todayClasses, todayIso, nowDate]);
+
+  // Tick every 1s during the 15-min attendance grace countdown so MM:SS counts down smoothly
+  const inGraceWindow = Boolean(
+    liveClassState?.mode === "ongoing" && liveClassState.inAttendanceWindow
+  );
+  useEffect(() => {
+    if (!inGraceWindow) return;
+    const fastTick = window.setInterval(() => setNowDate(new Date()), 1_000);
+    return () => window.clearInterval(fastTick);
+  }, [inGraceWindow]);
+
+  // Refresh server stats if the user keeps /dashboard open past Dhaka midnight
+  useEffect(() => {
+    if (!nowDate || !stats?.todayIso) return;
+    if (getDhakaIsoDate(nowDate) !== stats.todayIso) {
+      router.refresh();
+    }
+  }, [nowDate, stats?.todayIso, router]);
+
+  const effectiveNextClass = useMemo(() => {
+    if (!nowDate) return stats?.nextClass ?? null;
+    const nextSlot = liveClassState?.nextSlot ?? null;
+    if (!nextSlot) return null;
+    return {
+      course: nextSlot.courseName || nextSlot.courseCode || "Class",
+      room: nextSlot.room || "TBA",
+      time: nextSlot.startTime,
+    };
+  }, [nowDate, liveClassState, stats?.nextClass]);
 
   const handleQuickAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -423,6 +474,7 @@ export default function DashboardClient({
         setTaskTitle("");
         setTaskCourse("");
         setShowQuickTask(false);
+        window.dispatchEvent(new Event("seu:assignments-updated"));
         router.refresh();
       } else {
         toast.error(res.error || "Could not add task.");
@@ -451,7 +503,7 @@ export default function DashboardClient({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => setShowQuickTask(true)}
+            onClick={openQuickTaskModal}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:shadow-md hover:shadow-amber-500/20 transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -524,8 +576,8 @@ export default function DashboardClient({
 
               <div className="w-full h-2 rounded-full bg-bg-dark/60 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-700"
-                  style={{ width: `${liveClassState.progressPct}%` }}
+                  className="h-full w-full origin-left rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-transform duration-500 ease-[var(--ease-out)]"
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, liveClassState.progressPct / 100))})` }}
                 />
               </div>
             </div>
@@ -576,9 +628,9 @@ export default function DashboardClient({
           {[
             {
               label: "Next Class",
-              value: stats?.nextClass?.course || "None",
-              sub: stats?.nextClass
-                ? `${formatRoom(stats.nextClass.room)} • ${stats.nextClass.time}`
+              value: effectiveNextClass?.course || "None",
+              sub: effectiveNextClass
+                ? `${formatRoom(effectiveNextClass.room)} • ${effectiveNextClass.time}`
                 : "No classes left today",
               icon: Clock,
               color: "#3b82f6",
@@ -739,7 +791,7 @@ export default function DashboardClient({
             <div className="flex items-center gap-2.5 flex-shrink-0">
               <button
                 type="button"
-                onClick={() => setShowQuickTask(true)}
+                onClick={openQuickTaskModal}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-accent transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -853,7 +905,7 @@ export default function DashboardClient({
             aria-modal="true"
             aria-label="Customize Quick Actions"
             onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
+            className="modal-surface w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
           >
             <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/70">
               <div>
@@ -872,7 +924,7 @@ export default function DashboardClient({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {ALL_QUICK_ACTIONS.map((action) => {
                 const pinned = pinnedIds.includes(action.id);
                 return (
@@ -934,14 +986,14 @@ export default function DashboardClient({
       {showQuickTask && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 modal-safe"
-          onClick={() => setShowQuickTask(false)}
+          onClick={() => !isAddingTask && setShowQuickTask(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Quick Add Task"
             onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-md overflow-hidden"
+            className="modal-surface w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
           >
             <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/70">
               <h2 className="text-base font-bold">Quick Add Task / Deadline</h2>
@@ -955,7 +1007,7 @@ export default function DashboardClient({
               </button>
             </div>
 
-            <form onSubmit={handleQuickAddTask} className="p-5 space-y-4">
+            <form onSubmit={handleQuickAddTask} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-text-secondary mb-1">
                   Task Title *

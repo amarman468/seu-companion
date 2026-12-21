@@ -72,13 +72,8 @@ export function LandingClient() {
       {/* Hero Section */}
       <section className="pt-[calc(5.5rem+env(safe-area-inset-top,0px))] lg:pt-[calc(7.5rem+env(safe-area-inset-top,0px))] pb-14 sm:pb-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left Copy */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left"
-          >
+          {/* Left Copy (visible on first paint for instant LCP) */}
+          <div className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left">
             <p className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
               <span>{PUBLIC_TOOLS.length} free public tools</span>
               <span className="text-text-muted">·</span>
@@ -100,14 +95,14 @@ export function LandingClient() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
               <a
                 href="#features"
-                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/20 transition-all hover:-translate-y-0.5"
+                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/20 transition-transform hover:-translate-y-0.5"
               >
                 Explore {PUBLIC_TOOLS.length} Free Tools
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </a>
               <Link
                 href="/register"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl glass text-text-primary font-semibold text-sm sm:text-base hover:border-border-hover transition-all"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl glass text-text-primary font-semibold text-sm sm:text-base hover:border-border-hover transition-colors"
               >
                 <KeyRound className="w-4 h-4 text-accent" />
                 Get Student Pass
@@ -125,7 +120,7 @@ export function LandingClient() {
                 <CheckCircle2 className="w-3.5 h-3.5 text-success" /> 3 daily guest AI chats
               </span>
             </div>
-          </motion.div>
+          </div>
 
           {/* Right Live Interactive Mini-Widget Playground */}
           <motion.div
@@ -397,7 +392,7 @@ export function LandingClient() {
       </section>
 
       {/* The SEU Student Toolkit Grid */}
-      <section id="features" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
+      <section id="features" className="scroll-mt-20 py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>

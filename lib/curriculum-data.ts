@@ -62,11 +62,26 @@ export function normalizeCourseCode(code: string): string {
   return stripCourseSectionSuffix(code).replace(/\s+/g, "").toUpperCase();
 }
 
+const PREREQ_STOPWORDS = new Set([
+  "OF",
+  "IN",
+  "AT",
+  "TO",
+  "OR",
+  "BY",
+  "AN",
+  "AS",
+  "IS",
+  "ON",
+  "NO",
+  "UP",
+]);
+
 export function extractPrereqCodes(raw: string): string[] {
   if (!raw || raw.toLowerCase() === "nil") return [];
-  return [...raw.toUpperCase().matchAll(/\b[A-Z]{2,5}\s*\d{3,4}[A-Z]?\b/g)].map((m) =>
-    m[0].replace(/\s+/g, "")
-  );
+  return [...raw.toUpperCase().matchAll(/\b([A-Z]{2,5})\s*(\d{3,4}[A-Z]?)\b/g)]
+    .filter((m) => !PREREQ_STOPWORDS.has(m[1]))
+    .map((m) => `${m[1]}${m[2]}`);
 }
 
 /**

@@ -64,9 +64,19 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      const targetResolved = new URL(targetUrl, self.location.origin);
       for (const client of clientList) {
-        if (client.url.includes(targetUrl) && "focus" in client) {
-          return client.focus();
+        try {
+          const clientUrl = new URL(client.url);
+          if (
+            clientUrl.origin === targetResolved.origin &&
+            clientUrl.pathname === targetResolved.pathname &&
+            "focus" in client
+          ) {
+            return client.focus();
+          }
+        } catch {
+          // Ignore malformed client URL
         }
       }
       if (self.clients.openWindow) {

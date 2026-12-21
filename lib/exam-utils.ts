@@ -29,11 +29,35 @@ export function normalizeCourseRoot(code: string): string {
   const cleaned = (code || "")
     .trim()
     .replace(/\s*\([^)]*\)\s*$/, "")
-    .replace(/\s+/g, "")
+    .replace(/[\s-]+/g, "")
     .toUpperCase();
   const match = cleaned.match(/^([A-Z]{2,6}\d{2,4}[A-Z]?)/);
   if (match) return match[1];
   return cleaned.replace(/[./]\d+[A-Z]?$/, "");
+}
+
+export function ensureValidExamTimeRange(
+  startTime: string,
+  endTime: string
+): { startTime: string; endTime: string } {
+  const startMin = timeToMinutes(startTime);
+  const endMin = timeToMinutes(endTime);
+  if (startMin >= 0 && endMin > startMin) {
+    return { startTime, endTime };
+  }
+  const safeStartMin = startMin >= 0 ? startMin : 9 * 60;
+  if (safeStartMin >= 23 * 60 + 50) {
+    return { startTime: "22:00", endTime: "23:55" };
+  }
+  const safeEndMin = Math.min(23 * 60 + 55, safeStartMin + 120);
+  return {
+    startTime: `${String(Math.floor(safeStartMin / 60)).padStart(2, "0")}:${String(
+      safeStartMin % 60
+    ).padStart(2, "0")}`,
+    endTime: `${String(Math.floor(safeEndMin / 60)).padStart(2, "0")}:${String(
+      safeEndMin % 60
+    ).padStart(2, "0")}`,
+  };
 }
 
 export function timeToMinutes(hhmm: string): number {
@@ -47,15 +71,19 @@ export function timeToMinutes(hhmm: string): number {
 
 export function normalizeClockTo24h(raw: string, fallback = "09:00"): string {
   const s = (raw || "").trim().toUpperCase();
-  const match = s.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/);
+  const match = s.match(/^(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(AM|PM)?$/);
   if (!match) return fallback;
   let h = Number(match[1]);
   const min = Number(match[2] ?? "0");
   const meridiem = match[3];
   if (!Number.isFinite(h) || !Number.isFinite(min) || min < 0 || min > 59) return fallback;
-  if (meridiem === "PM" && h < 12) h += 12;
-  if (meridiem === "AM" && h === 12) h = 0;
-  if (h < 0 || h > 23) return fallback;
+  if (meridiem) {
+    if (h < 1 || h > 12) return fallback;
+    if (meridiem === "PM" && h < 12) h += 12;
+    if (meridiem === "AM" && h === 12) h = 0;
+  } else if (h < 0 || h > 23) {
+    return fallback;
+  }
   return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
 
@@ -160,7 +188,9 @@ export function detectExamConflicts(exams: ExamItem[]): {
 
   for (const [date, list] of byDate.entries()) {
     if (list.length < 2) continue;
-    const sorted = [...list].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    const sorted = [...list].sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime)
+    );
     sameDayClusters.push({ date, exams: sorted });
 
     for (let i = 0; i < sorted.length; i++) {
@@ -251,8 +281,23 @@ function parseSingleExamLine(
     /\b(\d{1,2}:\d{2})(?::\d{2})?\s*(AM|PM)?\s*(?:-|–|—|~|to)\s*(\d{1,2}:\d{2})(?::\d{2})?\s*(AM|PM)?\b/i
   );
   if (rangeMatch) {
-    const startMer = rangeMatch[2] || rangeMatch[4] || "";
-    const endMer = rangeMatch[4] || rangeMatch[2] || "";
+    const endMer = (rangeMatch[4] || rangeMatch[2] || "").toUpperCase();
+    let startMer = (rangeMatch[2] || "").toUpperCase();
+    if (!startMer && endMer) {
+      const startHour = Number(rangeMatch[1].split(":")[0]);
+      const endHour = Number(rangeMatch[3].split(":")[0]);
+      // Cross-meridiem morning-to-afternoon slots like "11:00 - 1:00 PM" or "10:30 - 12:30 PM"
+      if (
+        endMer === "PM" &&
+        startHour >= 7 &&
+        startHour <= 11 &&
+        (endHour === 12 || endHour < startHour)
+      ) {
+        startMer = "AM";
+      } else {
+        startMer = endMer;
+      }
+    }
     startTime = normalizeClockTo24h(`${rangeMatch[1]} ${startMer}`.trim(), "09:00");
     endTime = normalizeClockTo24h(`${rangeMatch[3]} ${endMer}`.trim(), "11:00");
     strippedLine = strippedLine.replace(rangeMatch[0], " | ");
@@ -303,25 +348,19 @@ function parseSingleExamLine(
   const titlePart = parts.find((p) => p !== roomPart && p.length > 2);
 
   const lowerLine = line.toLowerCase();
+  const isLabRoom = Boolean(roomPart && /^lab\s*[-#:]?\s*[a-z]?\d/i.test(roomPart));
   const examType: ExamType =
     lowerLine.includes("midterm") || /\bmid\b/.test(lowerLine)
       ? "Midterm"
-      : lowerLine.includes("lab exam") || /\blab\b/.test(lowerLine)
+      : /\blab\s*(?:exam|final|mid|test)\b/i.test(lowerLine) || isLabRoom
         ? "Lab Exam"
         : /\bquiz\b/.test(lowerLine)
           ? "Quiz"
           : defaultExamType;
 
-  const startMin = timeToMinutes(startTime);
-  if (timeToMinutes(endTime) <= startMin) {
-    if (startMin >= 23 * 60 + 50) {
-      startTime = "22:00";
-      endTime = "23:55";
-    } else {
-      const endMin = Math.min(23 * 60 + 55, Math.max(0, startMin) + 120);
-      endTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
-    }
-  }
+  const validatedRange = ensureValidExamTimeRange(startTime, endTime);
+  startTime = validatedRange.startTime;
+  endTime = validatedRange.endTime;
 
   return {
     courseCode,
@@ -424,8 +463,12 @@ export function buildExamIcs(exams: ExamItem[]): string {
   for (const ex of exams) {
     if (!ex.date) continue;
     const dClean = ex.date.replace(/-/g, "");
-    const sClean = `${ex.startTime.replace(":", "")}00`;
-    const eClean = `${ex.endTime.replace(":", "")}00`;
+    const safeRange = ensureValidExamTimeRange(
+      normalizeClockTo24h(ex.startTime, "09:00"),
+      normalizeClockTo24h(ex.endTime, "11:00")
+    );
+    const sClean = `${safeRange.startTime.replace(":", "")}00`;
+    const eClean = `${safeRange.endTime.replace(":", "")}00`;
     const summary = `[${ex.examType}] ${ex.courseCode} — ${ex.courseTitle}`;
     const descParts = [
       `Course: ${ex.courseCode} (${ex.courseTitle})`,

@@ -34,6 +34,17 @@ import {
   getFacultyList,
 } from "./actions";
 
+function formatClock12h(hhmm: string): string {
+  const [hStr, mStr] = (hhmm || "").split(":");
+  const h = Number(hStr);
+  const m = Number(mStr ?? "0");
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const h24 = ((h % 24) + 24) % 24;
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
 interface ClassItem {
   id: string;
   courseName: string;
@@ -510,15 +521,21 @@ export default function RoutinePage() {
             minHeight: `${gridHeightPx}px`,
           }}
         >
-          {timeSlots.map((time) => (
-            <div
-              key={time}
-              className="absolute left-0 w-12 sm:w-14 text-[11px] sm:text-xs text-text-muted flex items-center"
-              style={{ top: `${getSlotPosition(time, gridStartHour)}px` }}
-            >
-              {time}
-            </div>
-          ))}
+          {timeSlots.map((time) => {
+            const hourNum = Number(time.split(":")[0]);
+            const h24 = ((hourNum % 24) + 24) % 24;
+            const axisLabel =
+              h24 === 0 ? "12 AM" : h24 < 12 ? `${h24} AM` : h24 === 12 ? "12 PM" : `${h24 - 12} PM`;
+            return (
+              <div
+                key={time}
+                className="absolute left-0 w-12 sm:w-14 text-[10px] sm:text-xs text-text-muted flex items-center tabular-nums"
+                style={{ top: `${getSlotPosition(time, gridStartHour)}px` }}
+              >
+                {axisLabel}
+              </div>
+            );
+          })}
 
           {timeSlots.map((time) => (
             <div
@@ -557,6 +574,9 @@ export default function RoutinePage() {
                         </p>
                         <p className="text-[11px] sm:text-xs text-text-secondary mt-0.5 truncate">
                           {cls.courseCode}
+                          <span className="ml-1.5 font-mono text-[10px] sm:text-[11px] text-text-muted tabular-nums">
+                            · {formatClock12h(cls.startTime)} – {formatClock12h(cls.endTime)}
+                          </span>
                         </p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] sm:text-xs text-text-muted">
                           {cls.room && (
@@ -597,6 +617,12 @@ export default function RoutinePage() {
                           disabled={busyIds.has(cls.id)}
                           onClick={(e) => {
                             e.stopPropagation();
+                            if (
+                              typeof window !== "undefined" &&
+                              !window.confirm(`Remove "${cls.courseName}" from your class routine?`)
+                            ) {
+                              return;
+                            }
                             void handleDelete(cls.id);
                           }}
                           aria-label={`Delete ${cls.courseName}`}

@@ -20,7 +20,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0f1724",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1724" },
+  ],
   colorScheme: "dark light",
   interactiveWidget: "resizes-content",
 };
@@ -132,10 +135,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       data-scroll-behavior="smooth"
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-dvh flex flex-col font-sans overflow-x-clip">
+      <body className="min-h-svh flex flex-col font-sans overflow-x-clip">
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem("seu_theme")==="light"){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";}}catch(e){}`,
+            __html: `try{if(localStorage.getItem("seu_theme")==="light"){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f8fafc");});}}catch(e){}`,
           }}
         />
         <script

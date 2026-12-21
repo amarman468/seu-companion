@@ -3,12 +3,12 @@ import crypto from "crypto";
 const DEFAULT_TOKEN_TTL_MS = 18 * 60 * 60 * 1000; // 18 hours
 
 function getDriverSecret(): Buffer {
-  if (process.env.DRIVER_TOKEN_SECRET) {
+  if (process.env.DRIVER_TOKEN_SECRET && process.env.DRIVER_TOKEN_SECRET.length >= 16) {
     return Buffer.from(process.env.DRIVER_TOKEN_SECRET, "utf8");
   }
 
   const fallbackSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
-  if (fallbackSecret) {
+  if (fallbackSecret && fallbackSecret.length >= 16) {
     // Domain-separate fallback key so NextAuth's raw secret is never reused directly.
     return crypto
       .createHmac("sha256", fallbackSecret)

@@ -58,11 +58,6 @@
           "category": "Internship",
           "courses": 1,
           "credits": 2
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 63,
-          "credits": 141
         }
       ],
       "semesters": [
@@ -3663,11 +3658,6 @@
           "category": "Major (4 Theory + 2 Lab)",
           "courses": 6,
           "credits": 14
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 58,
-          "credits": 140
         }
       ],
       "semesters": [
@@ -4901,11 +4891,6 @@
           "category": "Major",
           "courses": 6,
           "credits": 14
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 59,
-          "credits": 140
         }
       ],
       "semesters": [
@@ -6272,11 +6257,6 @@
           "category": "Major",
           "courses": 6,
           "credits": 14
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 60,
-          "credits": 142
         }
       ],
       "semesters": [
@@ -8704,11 +8684,6 @@
           "category": "Internship",
           "courses": 1,
           "credits": 3
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 66,
-          "credits": 149
         }
       ],
       "semesters": [
@@ -10270,11 +10245,6 @@
           "category": "General Educational Development",
           "courses": 22,
           "credits": 43
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 62,
-          "credits": 170
         }
       ],
       "semesters": [
@@ -11473,11 +11443,6 @@
           "category": "Internship",
           "courses": 1,
           "credits": 4
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 43,
-          "credits": 130
         }
       ],
       "semesters": [
@@ -11503,7 +11468,7 @@
             },
             {
               "code": "ELL1101",
-              "title": "Basic English Skills Education",
+              "title": "Basic English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 3,
@@ -11518,7 +11483,7 @@
             },
             {
               "code": "GED1123",
-              "title": "Bangladesh Studies Education",
+              "title": "Bangladesh Studies",
               "category": "Theory",
               "prototype": "Theory",
               "credits": 3,
@@ -11570,7 +11535,7 @@
             },
             {
               "code": "ELL1202",
-              "title": "Intermediate English Skills Education",
+              "title": "Intermediate English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 3,
@@ -11654,7 +11619,7 @@
             },
             {
               "code": "ELL1303",
-              "title": "Advanced English Skills Education",
+              "title": "Advanced English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 3,
@@ -11722,7 +11687,7 @@
             },
             {
               "code": "ELL2104",
-              "title": "Public Speaking Education",
+              "title": "Public Speaking",
               "category": "English",
               "prototype": "Theory",
               "credits": 3,
@@ -11982,7 +11947,7 @@
             },
             {
               "code": "GED3202",
-              "title": "Sustainable Development Education",
+              "title": "Sustainable Development",
               "category": "Theory",
               "prototype": "Theory",
               "credits": 3,
@@ -12097,7 +12062,7 @@
           "courses": [
             {
               "code": "GED2265",
-              "title": "Introduction to Social Psychology Education",
+              "title": "Introduction to Social Psychology",
               "category": "Theory",
               "prototype": "Theory",
               "credits": 3,
@@ -14046,17 +14011,12 @@
           "category": "Thesis",
           "courses": 1,
           "credits": 3
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 44,
-          "credits": 132
         }
       ],
       "semesters": [
         {
           "semester": 1,
-          "total_credits": 18,
+          "total_credits": 12,
           "courses": [
             {
               "code": "ELL1101",
@@ -14104,36 +14064,6 @@
               ]
             },
             {
-              "code": "ELL4216",
-              "title": "Educational Theories",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "Behaviorism and Constructivism",
-                "Piaget Cognitive Development Stages",
-                "Vygotsky Zone of Proximal Development",
-                "Bloom Taxonomy of Learning",
-                "Humanistic and Experiential Learning"
-              ]
-            },
-            {
-              "code": "ELL4217",
-              "title": "Technologies in ELT",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "Computer-Assisted Language Learning",
-                "Learning Management Systems in ELT",
-                "Digital Corpora and Concordancers",
-                "Multimedia and Podcasting Tasks",
-                "AI Tools for Language Assessment"
-              ]
-            },
-            {
               "code": "GED1161",
               "title": "Computer Application",
               "category": "Theory & Practical",
@@ -14152,38 +14082,8 @@
         },
         {
           "semester": 2,
-          "total_credits": 18,
+          "total_credits": 12,
           "courses": [
-            {
-              "code": "ELL4218",
-              "title": "Teaching Language Through Literature",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "Stylistic Analysis in Classroom",
-                "Reader-Response Language Activities",
-                "Poetry for Vocabulary and Pronunciation",
-                "Short Stories for Reading Comprehension",
-                "Drama Role-Play for Speaking"
-              ]
-            },
-            {
-              "code": "ELL4236",
-              "title": "American Literature",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "American Romanticism and Transcendentalism",
-                "Realism and Naturalism in Fiction",
-                "Harlem Renaissance Poetry",
-                "Lost Generation Modernist Novels",
-                "Post-War American Drama"
-              ]
-            },
             {
               "code": "BEN1101",
               "title": "Bangla Language and Literature",
@@ -14248,38 +14148,8 @@
         },
         {
           "semester": 3,
-          "total_credits": 18,
+          "total_credits": 12,
           "courses": [
-            {
-              "code": "ELL4237",
-              "title": "21st Century Literature",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "Post-9/11 Global Fiction",
-                "Climate Fiction and Ecocriticism",
-                "Postcolonial Diaspora Narratives",
-                "Metafiction and Hybrid Genres",
-                "Digital Age Literary Voices"
-              ]
-            },
-            {
-              "code": "ELL4238",
-              "title": "Creative Writing",
-              "category": "Theory",
-              "prototype": "Theory",
-              "credits": 3,
-              "prerequisite": "Nil",
-              "topics": [
-                "Fiction Plotting and Scene Building",
-                "Voice, Dialogue, and Pacing",
-                "Poetic Craft and Lineation",
-                "Creative Non-Fiction and Memoir",
-                "Workshop Critique and Revision"
-              ]
-            },
             {
               "code": "ELL1303",
               "title": "Advanced English Skills",
@@ -14794,7 +14664,7 @@
         },
         {
           "semester": 11,
-          "total_credits": 3,
+          "total_credits": 21,
           "courses": [
             {
               "code": "GED4270",
@@ -14809,6 +14679,96 @@
                 "Sampling and Survey Instruments",
                 "Data Analysis and Interpretation",
                 "MLA and APA Citation Ethics"
+              ]
+            },
+            {
+              "code": "ELL4216",
+              "title": "Educational Theories",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "Behaviorism and Constructivism",
+                "Piaget Cognitive Development Stages",
+                "Vygotsky Zone of Proximal Development",
+                "Bloom Taxonomy of Learning",
+                "Humanistic and Experiential Learning"
+              ]
+            },
+            {
+              "code": "ELL4217",
+              "title": "Technologies in ELT",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "Computer-Assisted Language Learning",
+                "Learning Management Systems in ELT",
+                "Digital Corpora and Concordancers",
+                "Multimedia and Podcasting Tasks",
+                "AI Tools for Language Assessment"
+              ]
+            },
+            {
+              "code": "ELL4218",
+              "title": "Teaching Language Through Literature",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "Stylistic Analysis in Classroom",
+                "Reader-Response Language Activities",
+                "Poetry for Vocabulary and Pronunciation",
+                "Short Stories for Reading Comprehension",
+                "Drama Role-Play for Speaking"
+              ]
+            },
+            {
+              "code": "ELL4236",
+              "title": "American Literature",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "American Romanticism and Transcendentalism",
+                "Realism and Naturalism in Fiction",
+                "Harlem Renaissance Poetry",
+                "Lost Generation Modernist Novels",
+                "Post-War American Drama"
+              ]
+            },
+            {
+              "code": "ELL4237",
+              "title": "21st Century Literature",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "Post-9/11 Global Fiction",
+                "Climate Fiction and Ecocriticism",
+                "Postcolonial Diaspora Narratives",
+                "Metafiction and Hybrid Genres",
+                "Digital Age Literary Voices"
+              ]
+            },
+            {
+              "code": "ELL4238",
+              "title": "Creative Writing",
+              "category": "Theory",
+              "prototype": "Theory",
+              "credits": 3,
+              "prerequisite": "Nil",
+              "topics": [
+                "Fiction Plotting and Scene Building",
+                "Voice, Dialogue, and Pacing",
+                "Poetic Craft and Lineation",
+                "Creative Non-Fiction and Memoir",
+                "Workshop Critique and Revision"
               ]
             }
           ]
@@ -15631,11 +15591,6 @@
           "category": "Research Methodology",
           "courses": 1,
           "credits": 3
-        },
-        {
-          "category": "Total:",
-          "courses": 47,
-          "credits": 141
         }
       ],
       "semesters": [
@@ -16425,11 +16380,6 @@
           "category": "Non Credit",
           "courses": 1,
           "credits": 0
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 77,
-          "credits": 160
         }
       ],
       "semesters": [
@@ -16439,7 +16389,7 @@
           "courses": [
             {
               "code": "BEN1101",
-              "title": "Bangla Language and Literature E D",
+              "title": "Bangla Language and Literature",
               "category": "Theory",
               "prototype": "Theory",
               "credits": 2,
@@ -16574,7 +16524,7 @@
             },
             {
               "code": "ELL1101",
-              "title": "Basic English Skills E D",
+              "title": "Basic English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 2,
@@ -16730,7 +16680,7 @@
             },
             {
               "code": "ELL1202",
-              "title": "Intermediate English Skills E D",
+              "title": "Intermediate English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 2,
@@ -16916,7 +16866,7 @@
             },
             {
               "code": "ELL1303",
-              "title": "Advanced English Skills E D",
+              "title": "Advanced English Skills",
               "category": "English",
               "prototype": "Theory",
               "credits": 2,
@@ -17674,11 +17624,6 @@
           "category": "General Education",
           "courses": 2,
           "credits": 6
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 20,
-          "credits": 60
         }
       ],
       "semesters": [
@@ -18575,11 +18520,6 @@
           "category": "General Education",
           "courses": 2,
           "credits": 6
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 16,
-          "credits": 48
         }
       ],
       "semesters": [
@@ -19409,11 +19349,6 @@
           "category": "General Education",
           "courses": 2,
           "credits": 6
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 16,
-          "credits": 48
         }
       ],
       "semesters": [
@@ -20238,11 +20173,6 @@
           "category": "Dissertation/Project",
           "courses": 1,
           "credits": 3
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 12,
-          "credits": 36
         }
       ],
       "semesters": [
@@ -21010,11 +20940,6 @@
           "category": "Elective",
           "courses": 4,
           "credits": 12
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 13,
-          "credits": 39
         }
       ],
       "semesters": [
@@ -21700,11 +21625,6 @@
           "category": "Core",
           "courses": 9,
           "credits": 36
-        },
-        {
-          "category": "TOTAL:",
-          "courses": 10,
-          "credits": 40
         }
       ],
       "semesters": [

@@ -2,6 +2,11 @@ import { PrismaClient } from '@prisma/client'
 import * as fs from 'fs'
 import * as path from 'path'
 import { SEU_DEPARTMENTS } from '../lib/constants'
+import {
+  isPlaceholderCourse,
+  normalizeCourseCodeKey,
+  resolveProgramDepartmentCode,
+} from '../lib/course-faculty-utils'
 
 const prisma = new PrismaClient()
 
@@ -29,7 +34,7 @@ async function main() {
   const allDepts = await prisma.department.findMany()
   const deptByCode = Object.fromEntries(allDepts.map(d => [d.code, d]))
 
-  // 3. Seed Courses from official all-department curricula dataset (1,000+ courses)
+  // 2. Seed Courses from official all-department curricula dataset (1,000+ courses)
   const curriculaPath = path.join(__dirname, '../records/seu-programs-curriculum.json')
   if (fs.existsSync(curriculaPath)) {
     const curriculaRaw = fs.readFileSync(curriculaPath, 'utf8')
@@ -41,25 +46,13 @@ async function main() {
       }>;
     }
 
-    const gradDeptMap: Record<string, string> = {
-      MBA: 'BBA',
-      'MBA-F': 'BBA',
-      EMBA: 'BBA',
-      'MBA-1Y': 'BBA',
-      MDS: 'ECO',
-      'MA-BAN': 'BAN',
-      'MA-ENG': 'ENG',
-      LLM: 'LAW',
-    }
-
     const uniqueCourses = new Map<
       string,
       { code: string; title: string; credits: number; departmentId: string | null }
     >()
 
     for (const prog of curricula.programs) {
-      const strippedCode = prog.code.replace(/\s*\(.*\)$/, '').trim().toUpperCase()
-      const deptCode = gradDeptMap[strippedCode] || strippedCode
+      const deptCode = resolveProgramDepartmentCode(prog.code)
       const dept = deptByCode[deptCode]
 
       const allCourses = [
@@ -68,11 +61,10 @@ async function main() {
       ]
 
       for (const c of allCourses) {
-        const cleanCode = String(c.code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+        const cleanCode = normalizeCourseCodeKey(c.code)
         if (
           !cleanCode ||
-          /X{2,}|\*{2,}/i.test(c.code) ||
-          /^(ELECTIVE|MAJORCOURSE|OPTIONAL)/i.test(cleanCode) ||
+          isPlaceholderCourse(c.code, c.title) ||
           uniqueCourses.has(cleanCode)
         ) {
           continue
@@ -94,9 +86,11 @@ async function main() {
     })
 
     console.log(`Seeded ${inserted.count} new courses (${courseData.length} total in official SEU curricula).`)
+  } else {
+    console.warn(`Warning: ${curriculaPath} not found; skipping course seeding.`)
   }
 
-  // 4. Seed Faculty
+  // 3. Seed Faculty (preserves live synced UMS initials, designations, and rooms on re-seed)
   const facultyPath = path.join(__dirname, '../records/faculty.json')
   if (fs.existsSync(facultyPath)) {
     const facultyRaw = fs.readFileSync(facultyPath, 'utf8')
@@ -154,11 +148,11 @@ async function main() {
             await prisma.faculty.update({
               where: { id: existingByEmail.id },
               data: {
-                name: fac.name || existingByEmail.name,
-                designation: fac.designation ?? existingByEmail.designation,
-                initials: fac.initials ?? existingByEmail.initials,
-                photoUrl: fac.photoUrl ?? existingByEmail.photoUrl,
-                room: fac.room ?? existingByEmail.room,
+                name: existingByEmail.name || fac.name,
+                designation: existingByEmail.designation ?? fac.designation,
+                initials: existingByEmail.initials ?? fac.initials,
+                photoUrl: existingByEmail.photoUrl ?? fac.photoUrl,
+                room: existingByEmail.room ?? fac.room,
                 ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
@@ -178,7 +172,6 @@ async function main() {
         } else {
           const existing = await prisma.faculty.findFirst({
             where: {
-              email: null,
               name: { equals: fac.name, mode: 'insensitive' },
             },
           })
@@ -186,10 +179,10 @@ async function main() {
             await prisma.faculty.update({
               where: { id: existing.id },
               data: {
-                designation: fac.designation ?? existing.designation,
-                initials: fac.initials ?? existing.initials,
-                photoUrl: fac.photoUrl ?? existing.photoUrl,
-                room: fac.room ?? existing.room,
+                designation: existing.designation ?? fac.designation,
+                initials: existing.initials ?? fac.initials,
+                photoUrl: existing.photoUrl ?? fac.photoUrl,
+                room: existing.room ?? fac.room,
                 ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
