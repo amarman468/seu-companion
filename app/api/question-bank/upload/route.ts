@@ -5,6 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { stripImageMetadata } from "@/lib/image";
+import { deleteStoredFile, isPrivateStorageReady, putPrivateFile } from "@/lib/storage";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { getCurrentSeuSemester } from "@/lib/timezone";
 import {
@@ -199,23 +200,81 @@ export async function POST(req: NextRequest) {
     const departmentCode = departmentInput || inferredDept || null;
     const title = titleInput || `${courseCode} ${examType} Question (${semester})`;
 
-    const created = await prisma.questionPaper.create({
-      data: {
-        uploaderId: guard.user.id,
-        courseCode,
-        courseTitle: courseTitle || null,
-        departmentCode,
-        facultyName: facultyName || null,
-        facultyInitials: facultyInitials || null,
-        examType,
-        semester,
-        title,
-        notes: notes || null,
-        externalUrl: externalUrl || null,
-        files: preparedFiles.length > 0 ? { create: preparedFiles } : undefined,
-      },
-      select: { id: true, courseCode: true, title: true },
-    });
+    // Offload validated file binaries to private object storage (Vercel Blob / local .uploads)
+    // so Postgres stays lean. Fall back gracefully to Postgres BYTEA if object storage is unavailable.
+    const uploadedKeys: string[] = [];
+    let filesForDb: Array<{
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      data: Buffer | null;
+      storageKey: string | null;
+      sortOrder: number;
+    }> = [];
+
+    if (preparedFiles.length > 0) {
+      if (isPrivateStorageReady()) {
+        try {
+          const storedRows: typeof filesForDb = [];
+          for (const pf of preparedFiles) {
+            const stored = await putPrivateFile(pf.data, pf.mimeType, "question-bank");
+            uploadedKeys.push(stored.key);
+            storedRows.push({
+              fileName: pf.fileName,
+              mimeType: pf.mimeType,
+              sizeBytes: pf.sizeBytes,
+              data: null,
+              storageKey: stored.key,
+              sortOrder: pf.sortOrder,
+            });
+          }
+          filesForDb = storedRows;
+        } catch (storageErr) {
+          console.warn(
+            "Question bank private storage unavailable; falling back to Postgres BYTEA:",
+            storageErr
+          );
+          if (uploadedKeys.length > 0) {
+            await Promise.allSettled(uploadedKeys.splice(0).map((key) => deleteStoredFile(key)));
+          }
+          filesForDb = preparedFiles.map((pf) => ({
+            ...pf,
+            storageKey: null,
+          }));
+        }
+      } else {
+        filesForDb = preparedFiles.map((pf) => ({
+          ...pf,
+          storageKey: null,
+        }));
+      }
+    }
+
+    let created: { id: string; courseCode: string; title: string };
+    try {
+      created = await prisma.questionPaper.create({
+        data: {
+          uploaderId: guard.user.id,
+          courseCode,
+          courseTitle: courseTitle || null,
+          departmentCode,
+          facultyName: facultyName || null,
+          facultyInitials: facultyInitials || null,
+          examType,
+          semester,
+          title,
+          notes: notes || null,
+          externalUrl: externalUrl || null,
+          files: filesForDb.length > 0 ? { create: filesForDb } : undefined,
+        },
+        select: { id: true, courseCode: true, title: true },
+      });
+    } catch (dbErr) {
+      if (uploadedKeys.length > 0) {
+        await Promise.allSettled(uploadedKeys.map((key) => deleteStoredFile(key)));
+      }
+      throw dbErr;
+    }
 
     // Best-effort sync of course -> faculty if faculty name/initials were provided
     const facLabel =

@@ -5,6 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { revalidatePath } from "next/cache";
 import { formatDhakaDate } from "@/lib/timezone";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { deleteStoredFile } from "@/lib/storage";
 import { z } from "zod";
 
 const cuidSchema = z.string().cuid();
@@ -99,8 +100,25 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
   try {
     const where =
       guard.user.role === "ADMIN" ? { id } : { id, uploaderId: guard.user.id };
-    const deleted = await prisma.questionPaper.deleteMany({ where });
+    const existing = await prisma.questionPaper.findFirst({
+      where,
+      select: {
+        id: true,
+        files: { select: { storageKey: true } },
+      },
+    });
+    if (!existing) return { ok: false, error: "Question paper not found or unauthorized" };
+
+    const deleted = await prisma.questionPaper.deleteMany({ where: { id: existing.id } });
     if (deleted.count === 0) return { ok: false, error: "Question paper not found or unauthorized" };
+
+    const storageKeys = existing.files
+      .map((f) => f.storageKey)
+      .filter((key): key is string => Boolean(key));
+    if (storageKeys.length > 0) {
+      await Promise.allSettled(storageKeys.map((key) => deleteStoredFile(key)));
+    }
+
     revalidatePath("/dashboard/question-bank");
     return { ok: true };
   } catch {

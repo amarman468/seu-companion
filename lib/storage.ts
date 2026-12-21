@@ -22,11 +22,16 @@ interface StoredPrivateFile {
   key: string;
 }
 
-const MIME_EXTENSIONS: Record<string, string> = {
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
+};
+
+const PRIVATE_FILE_EXTENSIONS: Record<string, string> = {
+  ...IMAGE_MIME_EXTENSIONS,
+  "application/pdf": "pdf",
 };
 
 function storageDriver(): StorageDriver {
@@ -42,8 +47,23 @@ function storageDriver(): StorageDriver {
   return process.env.BLOB_READ_WRITE_TOKEN ? "vercel" : "local";
 }
 
-function extensionForMime(contentType: string): string {
-  const ext = MIME_EXTENSIONS[contentType];
+export function isPrivateStorageReady(): boolean {
+  try {
+    storageDriver();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extensionForImageMime(contentType: string): string {
+  const ext = IMAGE_MIME_EXTENSIONS[contentType];
+  if (!ext) throw new Error(`Unsupported content type: ${contentType}`);
+  return ext;
+}
+
+function extensionForPrivateFileMime(contentType: string): string {
+  const ext = PRIVATE_FILE_EXTENSIONS[contentType];
   if (!ext) throw new Error(`Unsupported content type: ${contentType}`);
   return ext;
 }
@@ -60,12 +80,12 @@ function localPrivateRoot(): string {
   return path.join(process.cwd(), ".uploads");
 }
 
-export async function putPrivateImage(
+async function storePrivateBuffer(
   buffer: Buffer,
   contentType: string,
-  prefix = "driver-photos",
+  ext: string,
+  prefix: string,
 ): Promise<StoredPrivateFile> {
-  const ext = extensionForMime(contentType);
   const key = `${safePrefix(prefix)}/${randomUUID()}.${ext}`;
 
   if (storageDriver() === "vercel") {
@@ -82,6 +102,24 @@ export async function putPrivateImage(
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, buffer);
   return { key };
+}
+
+export async function putPrivateImage(
+  buffer: Buffer,
+  contentType: string,
+  prefix = "driver-photos",
+): Promise<StoredPrivateFile> {
+  const ext = extensionForImageMime(contentType);
+  return storePrivateBuffer(buffer, contentType, ext, prefix);
+}
+
+export async function putPrivateFile(
+  buffer: Buffer,
+  contentType: string,
+  prefix = "question-bank",
+): Promise<StoredPrivateFile> {
+  const ext = extensionForPrivateFileMime(contentType);
+  return storePrivateBuffer(buffer, contentType, ext, prefix);
 }
 
 function isSafeStorageKey(key: string): boolean {
@@ -141,13 +179,15 @@ export async function readPrivateFile(
       },
     });
     const lower = target.toLowerCase();
-    const contentType = lower.endsWith(".png")
-      ? "image/png"
-      : lower.endsWith(".webp")
-        ? "image/webp"
-        : lower.endsWith(".gif")
-          ? "image/gif"
-          : "image/jpeg";
+    const contentType = lower.endsWith(".pdf")
+      ? "application/pdf"
+      : lower.endsWith(".png")
+        ? "image/png"
+        : lower.endsWith(".webp")
+          ? "image/webp"
+          : lower.endsWith(".gif")
+            ? "image/gif"
+            : "image/jpeg";
     return { stream, contentType };
   } catch {
     return null;

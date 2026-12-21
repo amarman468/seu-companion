@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { readPrivateFile } from "@/lib/storage";
 import { z } from "zod";
 
 const cuidSchema = z.string().cuid();
@@ -31,15 +32,44 @@ export async function GET(
     return NextResponse.json({ error: "Invalid file ID" }, { status: 400 });
   }
 
+  // Select metadata only so Blob-backed files never pull BYTEA payloads from Postgres
   const file = await prisma.questionPaperFile.findUnique({
     where: { id: fileId },
-    include: {
+    select: {
+      id: true,
+      fileName: true,
+      mimeType: true,
+      sizeBytes: true,
+      storageKey: true,
       paper: { select: { id: true, isApproved: true } },
     },
   });
 
   if (!file || (!file.paper.isApproved && guard.user.role !== "ADMIN")) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+
+  let body: BodyInit | null = null;
+  if (file.storageKey) {
+    const stored = await readPrivateFile(file.storageKey);
+    if (stored) {
+      body = stored.stream;
+    }
+  }
+
+  // Backward-compatible fallback for legacy Postgres BYTEA rows
+  if (!body) {
+    const legacy = await prisma.questionPaperFile.findUnique({
+      where: { id: file.id },
+      select: { data: true },
+    });
+    if (legacy?.data) {
+      body = new Uint8Array(legacy.data);
+    }
+  }
+
+  if (!body) {
+    return NextResponse.json({ error: "File content not found" }, { status: 404 });
   }
 
   const isDownload = req.nextUrl.searchParams.get("download") === "1";
@@ -66,7 +96,7 @@ export async function GET(
 
   const safeName = file.fileName.replace(/["\\\r\n]/g, "_");
   const isImage = file.mimeType.startsWith("image/");
-  return new NextResponse(new Uint8Array(file.data), {
+  return new NextResponse(body, {
     status: 200,
     headers: {
       "Content-Type": file.mimeType,

@@ -617,14 +617,15 @@ model QuestionPaper {
 }
 
 model QuestionPaperFile {
-  id        String   @id @default(cuid())
-  paperId   String
-  fileName  String
-  mimeType  String
-  sizeBytes Int
-  data      Bytes
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  paperId    String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  data       Bytes?
+  storageKey String?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
 
   paper QuestionPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
 

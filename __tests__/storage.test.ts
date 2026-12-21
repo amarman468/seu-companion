@@ -4,7 +4,12 @@ import path from "path";
 
 vi.mock("server-only", () => ({}));
 
-import { putPrivateImage, readPrivateFile, deleteStoredFile } from "@/lib/storage";
+import {
+  putPrivateImage,
+  putPrivateFile,
+  readPrivateFile,
+  deleteStoredFile,
+} from "@/lib/storage";
 
 describe("Local Storage Path Traversal Protection", () => {
   const prevDriver = process.env.STORAGE_DRIVER;
@@ -42,6 +47,25 @@ describe("Local Storage Path Traversal Protection", () => {
     expect(pkgStat.isFile()).toBe(true);
 
     // Legitimate delete removes the stored private file
+    await deleteStoredFile(stored.key);
+    expect(await readPrivateFile(stored.key)).toBeNull();
+  });
+
+  it("supports private PDF files in putPrivateFile while keeping putPrivateImage image-only", async () => {
+    const pdfBytes = Buffer.from("%PDF-1.7\n%test\n", "ascii");
+
+    await expect(putPrivateImage(pdfBytes, "application/pdf", "avatars")).rejects.toThrow(
+      /Unsupported content type/
+    );
+
+    const stored = await putPrivateFile(pdfBytes, "application/pdf", "question-bank-test");
+    createdKeys.push(stored.key);
+    expect(stored.key).toMatch(/^question-bank-test\/[a-f0-9-]+\.pdf$/);
+
+    const loaded = await readPrivateFile(stored.key);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.contentType).toBe("application/pdf");
+
     await deleteStoredFile(stored.key);
     expect(await readPrivateFile(stored.key)).toBeNull();
   });

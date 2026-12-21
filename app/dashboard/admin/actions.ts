@@ -422,7 +422,17 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
           data: { isApproved: true },
         });
       } else {
+        const existing = await prisma.questionPaper.findUnique({
+          where: { id },
+          select: { files: { select: { storageKey: true } } },
+        });
         await prisma.questionPaper.delete({ where: { id } });
+        const keys = (existing?.files ?? [])
+          .map((f) => f.storageKey)
+          .filter((key): key is string => Boolean(key));
+        if (keys.length > 0) {
+          await Promise.allSettled(keys.map((key) => deleteStoredFile(key)));
+        }
       }
     } else if (type === "mart") {
       if (inputResult.data.action === "approved") {

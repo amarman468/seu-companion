@@ -113,7 +113,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the app, or check `/
 1. Import this repository in Vercel, select `master` as the production branch, and keep the detected Next.js build settings.
 2. Create a PostgreSQL database on Neon or Supabase and set `DATABASE_URL` (pooled) and `DIRECT_URL` (direct) in Vercel production environment variables.
 3. Add production secrets from `.env.example` without surrounding quotes. Set at least `NEXTAUTH_SECRET` (or `AUTH_SECRET`), `DRIVER_TOKEN_SECRET`, and `CRON_SECRET`.
-4. Attach a Vercel Blob store and set `BLOB_READ_WRITE_TOKEN`. Use Vercel Blob storage in production instead of `STORAGE_DRIVER=local`.
+4. Attach a Vercel Blob store and set `BLOB_READ_WRITE_TOKEN`. Use Vercel Blob storage in production instead of `STORAGE_DRIVER=local`. New Question Bank PDF/image uploads automatically store binaries in private Vercel Blob (falling back gracefully to Postgres `BYTEA` if no store is attached); to backfill legacy `BYTEA` rows into Vercel Blob, run `npm run migrate:qbank-blobs -- --dry-run` and then `npm run migrate:qbank-blobs`.
 
 The `vercel-build` script runs `prisma generate`, `next build`, and (on production) `prisma migrate deploy`. Preview builds skip migrations, so configure a separate preview database if previews need database access.
 

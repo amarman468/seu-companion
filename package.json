@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:seed": "prisma db seed",
     "sync:seu": "tsx scripts/sync-seu.ts",
+    "migrate:qbank-blobs": "tsx scripts/migrate-question-bank-blobs.ts",
     "postinstall": "prisma generate"
   },
   "engines": {
