@@ -69,16 +69,16 @@ export function PreferencesPanel({
   };
 
   return (
-    <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg space-y-4">
+    <div className="studio-card bg-none bg-[#0f1726] border-slate-800/90 p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
+        <h2 className="text-amber-400 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
           <SlidersHorizontal className="w-4 h-4 flex-shrink-0" /> 2. PREFERENCES &amp; RANKING
         </h2>
         {isDirty && (
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1 text-[10px] text-gray-400 hover:text-amber-400 transition-colors uppercase tracking-wider"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-amber-300 hover:bg-slate-800/70 transition-colors duration-150 uppercase tracking-wider"
             title="Reset preferences, favourite faculty, and section locks"
           >
             <RotateCcw className="w-3 h-3" /> Reset
@@ -88,7 +88,7 @@ export function PreferencesPanel({
 
       {/* Time Slot */}
       <div>
-        <div className="text-[10px] uppercase tracking-widest text-gray-400 mb-1.5">
+        <div className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-2">
           Time Window
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -99,14 +99,20 @@ export function PreferencesPanel({
                 key={opt.id}
                 type="button"
                 onClick={() => onChange((prev) => ({ ...prev, timePreference: opt.id }))}
-                className={`px-2.5 py-2 rounded-sm border text-left transition-all ${
+                className={`px-3 py-2 rounded-xl border text-left transition-colors duration-150 ${
                   active
-                    ? "bg-amber-500/20 text-amber-400 border-amber-500/60"
-                    : "bg-[#0a0f1c] text-gray-400 border-gray-800 hover:border-gray-600"
+                    ? "bg-amber-500/15 text-amber-300 border-amber-400/60 ring-1 ring-amber-400/20"
+                    : "bg-[#0b1220] text-slate-300 border-slate-800 hover:border-slate-600 hover:text-slate-100"
                 }`}
               >
                 <div className="text-xs font-bold leading-tight">{opt.label}</div>
-                <div className="text-[10px] text-gray-500 mt-0.5">{opt.hint}</div>
+                <div
+                  className={`text-[10px] font-mono tabular-nums mt-0.5 ${
+                    active ? "text-amber-300/80" : "text-slate-500"
+                  }`}
+                >
+                  {opt.hint}
+                </div>
               </button>
             );
           })}
@@ -115,7 +121,7 @@ export function PreferencesPanel({
 
       {/* Gap Preference */}
       <div>
-        <div className="text-[10px] uppercase tracking-widest text-gray-400 mb-1.5">
+        <div className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-2">
           Gap Between Classes
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -126,10 +132,10 @@ export function PreferencesPanel({
                 key={opt.id}
                 type="button"
                 onClick={() => onChange((prev) => ({ ...prev, gapPreference: opt.id }))}
-                className={`px-2.5 py-2 rounded-sm border text-xs font-bold transition-all ${
+                className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono tabular-nums transition-colors duration-150 ${
                   active
-                    ? "bg-amber-500/20 text-amber-400 border-amber-500/60"
-                    : "bg-[#0a0f1c] text-gray-400 border-gray-800 hover:border-gray-600"
+                    ? "bg-amber-500/15 text-amber-300 border-amber-400/60 ring-1 ring-amber-400/20"
+                    : "bg-[#0b1220] text-slate-300 border-slate-800 hover:border-slate-600 hover:text-slate-100"
                 }`}
               >
                 {opt.label}
@@ -141,19 +147,19 @@ export function PreferencesPanel({
 
       {/* Preferred Days */}
       <div>
-        <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-gray-400 mb-1.5">
+        <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-2">
           <span>Allowed Days</span>
           {preferences.allowedDays.length < WEEK_DAYS.length && (
             <button
               type="button"
               onClick={() => onChange((prev) => ({ ...prev, allowedDays: [...WEEK_DAYS] }))}
-              className="text-amber-500/80 hover:text-amber-400"
+              className="text-amber-400 hover:text-amber-300 transition-colors duration-150"
             >
               All Days
             </button>
           )}
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {WEEK_DAYS.map((day) => {
             const active = preferences.allowedDays.includes(day);
             return (
@@ -161,10 +167,10 @@ export function PreferencesPanel({
                 key={day}
                 type="button"
                 onClick={() => toggleDay(day)}
-                className={`px-2 py-1 text-[10px] font-bold transition-all border rounded-sm ${
+                className={`px-2.5 py-1 text-[10px] font-bold font-mono transition-colors duration-150 border rounded-lg ${
                   active
-                    ? "bg-amber-500/20 text-amber-400 border-amber-500/50"
-                    : "bg-[#0a0f1c] text-gray-500 border-gray-800 hover:border-gray-600"
+                    ? "bg-amber-500/15 text-amber-300 border-amber-400/60"
+                    : "bg-[#0b1220] text-slate-500 border-slate-800 hover:border-slate-600 hover:text-slate-300"
                 }`}
               >
                 {day}
@@ -176,7 +182,7 @@ export function PreferencesPanel({
 
       {/* Sort Mode */}
       <div>
-        <div className="text-[10px] uppercase tracking-widest text-gray-400 mb-1.5">
+        <div className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-2">
           Sort Routines By
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -187,10 +193,10 @@ export function PreferencesPanel({
                 key={opt.id}
                 type="button"
                 onClick={() => onChange((prev) => ({ ...prev, sortMode: opt.id }))}
-                className={`px-2.5 py-1.5 rounded-sm border text-[11px] font-bold transition-all ${
+                className={`px-3 py-2 rounded-xl border text-[11px] font-bold transition-colors duration-150 ${
                   active
-                    ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/60"
-                    : "bg-[#0a0f1c] text-gray-400 border-gray-800 hover:border-gray-600"
+                    ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/60 ring-1 ring-cyan-400/20"
+                    : "bg-[#0b1220] text-slate-300 border-slate-800 hover:border-slate-600 hover:text-slate-100"
                 }`}
               >
                 {opt.label}

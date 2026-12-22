@@ -70,17 +70,19 @@ export function CourseList({
   const includedCount = courses.filter((c) => includedCourseCodes.has(c.courseCode)).length;
 
   return (
-    <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg space-y-3">
+    <div className="studio-card bg-none bg-[#0f1726] border-slate-800/90 p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
+        <h2 className="text-amber-400 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
           <CheckSquare className="w-3.5 h-3.5 flex-shrink-0" /> 3. COURSES &amp; FACULTY
         </h2>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <span className="text-[11px] text-amber-500">{includedCount} Active</span>
+          <span className="font-mono tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-500/30 text-amber-300">
+            {includedCount} Active
+          </span>
           <button
             type="button"
             onClick={onAddSection}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-sm border border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-lg border border-amber-500/40 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20 transition-colors duration-150"
             title="Manually add a course section"
           >
             <Plus className="w-3 h-3" /> Add
@@ -91,27 +93,27 @@ export function CourseList({
       {/* Search courses or faculty */}
       {courses.length > 0 && (
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search course, title, faculty, room..."
-            className="w-full bg-[#0a0f1c] border border-gray-800 focus:border-amber-500/60 rounded-sm pl-8 pr-3 py-1.5 text-xs text-gray-200 placeholder-gray-500 focus:outline-none transition-colors"
+            className="studio-input w-full bg-[#0b1220] border-slate-700/80 rounded-xl pl-8 pr-3 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500"
           />
         </div>
       )}
 
       <div className="space-y-2.5 max-h-[360px] lg:max-h-[54dvh] overflow-y-auto pr-1">
         {courses.length === 0 && (
-          <div className="text-center text-xs text-gray-500 py-5 border border-dashed border-gray-800 rounded-sm">
-            Paste UMS data above or click <span className="text-amber-400">+ Add</span> to create a
-            section.
+          <div className="text-center text-xs text-slate-400 py-6 px-3 border border-dashed border-slate-700/80 bg-[#0b1220]/50 rounded-xl">
+            Paste UMS data above or click <span className="text-amber-300 font-semibold">+ Add</span>{" "}
+            to create a section.
           </div>
         )}
 
         {courses.length > 0 && visibleCourses.length === 0 && (
-          <div className="text-center text-xs text-gray-500 py-4">
+          <div className="text-center text-xs text-slate-400 py-5">
             No courses or faculty match &ldquo;{query}&rdquo;.
           </div>
         )}
@@ -136,42 +138,42 @@ export function CourseList({
           return (
             <div
               key={course.courseCode}
-              className={`border rounded-sm overflow-hidden transition-opacity ${
+              className={`border rounded-xl overflow-hidden transition-opacity duration-150 ${
                 isIncluded
-                  ? "border-gray-800 bg-[#0a0f1c]"
-                  : "border-gray-800/60 bg-[#0a0f1c]/50 opacity-60"
+                  ? "border-slate-800/90 bg-[#0b1220]"
+                  : "border-slate-800/60 bg-[#0b1220]/50 opacity-60"
               }`}
             >
               {/* Course header */}
-              <div className="p-2.5 sm:p-3 border-b border-gray-800 flex items-start justify-between gap-2">
+              <div className="p-2.5 sm:p-3 border-b border-slate-800/80 flex items-start justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onToggleCourseIncluded(course.courseCode)}
                   className="flex items-start gap-2.5 text-left min-w-0 flex-1"
                 >
                   <span
-                    className={`w-4 h-4 mt-0.5 rounded-sm flex items-center justify-center flex-shrink-0 border transition-colors ${
+                    className={`w-4 h-4 mt-0.5 rounded-md flex items-center justify-center flex-shrink-0 border transition-colors duration-150 ${
                       isIncluded
-                        ? "bg-amber-500 border-amber-400 text-black"
-                        : "bg-transparent border-gray-600 text-transparent"
+                        ? "bg-amber-400 border-amber-400 text-slate-950"
+                        : "bg-transparent border-slate-600 text-transparent"
                     }`}
                   >
                     <Check className="w-3 h-3 stroke-[3]" />
                   </span>
                   <div className="min-w-0">
-                    <div className="font-bold text-gray-200 text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
+                    <div className="font-bold text-slate-100 text-xs sm:text-sm flex items-center gap-1.5 flex-wrap font-mono tabular-nums">
                       <span>{course.courseCode}</span>
-                      <span className="text-[10px] text-gray-500 font-normal">
+                      <span className="text-[10px] text-slate-400 font-normal">
                         ({course.matchingSections.length}/{course.sections.length} Sec)
                       </span>
                       {course.credits !== undefined && (
-                        <span className="text-[10px] px-1.5 py-0.2 bg-gray-800 text-amber-400 rounded-sm font-normal">
+                        <span className="text-[10px] px-1.5 py-0.5 bg-slate-800/90 border border-slate-700/70 text-amber-300 rounded-md font-semibold">
                           {course.credits} cr
                         </span>
                       )}
                     </div>
                     {course.title && (
-                      <div className="text-[10px] text-gray-400 truncate mt-0.5">
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
                         {course.title}
                       </div>
                     )}
@@ -182,10 +184,10 @@ export function CourseList({
                   <button
                     type="button"
                     onClick={() => onToggleLock(selectedSec.id)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-sm text-[10px] font-bold transition-colors border flex-shrink-0 ${
+                    className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors duration-150 border flex-shrink-0 ${
                       lockedSectionIds.has(selectedSec.id)
-                        ? "bg-amber-500/20 text-amber-400 border-amber-500/60"
-                        : "bg-slate-800/80 text-gray-400 hover:text-white border-gray-700"
+                        ? "bg-amber-500/18 text-amber-300 border-amber-400/60"
+                        : "bg-slate-800/80 text-slate-300 hover:text-white border-slate-700/80"
                     }`}
                     title={
                       lockedSectionIds.has(selectedSec.id)
@@ -200,9 +202,9 @@ export function CourseList({
               </div>
 
               {/* Section picker + edit/delete */}
-              <div className="p-2.5 sm:p-3 bg-[#0d1323] space-y-2">
+              <div className="p-2.5 sm:p-3 bg-[#0f1726]/80 space-y-2">
                 {allExcludedByDays && isIncluded && (
-                  <div className="text-[10px] text-red-400">
+                  <div className="text-[11px] text-red-400 font-medium">
                     No section fits currently allowed days.
                   </div>
                 )}
@@ -210,7 +212,7 @@ export function CourseList({
                 <div className="flex items-center gap-1.5">
                   <select
                     disabled={!isIncluded}
-                    className="flex-1 min-w-0 bg-[#0a0f1c] text-amber-400 text-[11px] border border-gray-700 rounded-sm px-2 py-1.5 focus:outline-none focus:border-amber-500 disabled:opacity-50"
+                    className="studio-input flex-1 min-w-0 bg-[#0b1220] text-amber-300 text-base sm:text-[11px] font-mono tabular-nums border-slate-700/80 rounded-lg px-2.5 py-1.5 disabled:opacity-50"
                     value={selectedSec?.id || ""}
                     onChange={(e) => onSelectSection(course.courseCode, e.target.value)}
                   >
@@ -233,7 +235,7 @@ export function CourseList({
                         onClick={() => onEditSection(selectedSec)}
                         aria-label={`Edit ${selectedSec.id}`}
                         title="Edit section"
-                        className="p-1.5 rounded-sm border border-gray-700 bg-[#0a0f1c] text-gray-400 hover:text-amber-400 hover:border-amber-500/50 transition-colors"
+                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-amber-300 hover:border-amber-500/50 transition-colors duration-150"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -242,7 +244,7 @@ export function CourseList({
                         onClick={() => onDeleteSection(selectedSec.id)}
                         aria-label={`Delete ${selectedSec.id}`}
                         title="Remove section from catalog"
-                        className="p-1.5 rounded-sm border border-gray-700 bg-[#0a0f1c] text-gray-400 hover:text-red-400 hover:border-red-500/50 transition-colors"
+                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-red-400 hover:border-red-500/50 transition-colors duration-150"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -252,21 +254,21 @@ export function CourseList({
 
                 {/* Selected section details */}
                 {selectedSec && isIncluded && (
-                  <div className="text-[10px] text-gray-400 leading-relaxed flex flex-wrap items-center justify-between gap-1">
+                  <div className="text-[10px] text-slate-400 leading-relaxed flex flex-wrap items-center justify-between gap-1 font-mono tabular-nums">
                     <span className="truncate" title={selectedSec.facultyName}>
                       {selectedSec.facultyName}
                     </span>
-                    <span className="text-gray-500">{summarizeSlots(selectedSec)}</span>
+                    <span className="text-slate-500">{summarizeSlots(selectedSec)}</span>
                   </div>
                 )}
 
                 {/* Favourite faculty chips */}
                 {facultyList.length > 1 && isIncluded && (
-                  <div className="pt-1.5 border-t border-gray-800/70">
-                    <div className="text-[9px] uppercase tracking-widest text-gray-500 mb-1 flex items-center gap-1">
-                      <Star className="w-2.5 h-2.5 text-amber-500" /> Favourite Faculty
+                  <div className="pt-2 border-t border-slate-800/80">
+                    <div className="text-[9px] uppercase tracking-widest text-slate-400 mb-1.5 flex items-center gap-1">
+                      <Star className="w-2.5 h-2.5 text-amber-400" /> Favourite Faculty
                     </div>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {facultyList.map(([initials, fullName]) => {
                         const starred = courseFavs.includes(initials);
                         return (
@@ -275,10 +277,10 @@ export function CourseList({
                             type="button"
                             onClick={() => onToggleFavouriteFaculty(course.courseCode, initials)}
                             title={`${starred ? "Remove" : "Prefer"} ${fullName}`}
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] border transition-colors ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border transition-colors duration-150 ${
                               starred
-                                ? "bg-amber-500/20 border-amber-400/70 text-amber-300 font-bold"
-                                : "bg-[#0a0f1c] border-gray-800 text-gray-400 hover:border-gray-600"
+                                ? "bg-amber-500/18 border-amber-400/70 text-amber-300 font-bold"
+                                : "bg-[#0b1220] border-slate-700/80 text-slate-400 hover:border-slate-500 hover:text-slate-200"
                             }`}
                           >
                             <Star

@@ -21,19 +21,24 @@ import {
   Zap,
   X,
   Image as ImageIcon,
+  Lock,
+  MessageSquare,
+  BrainCircuit,
 } from "lucide-react";
+import { usePageOverride } from "@/components/studio/StudioContext";
+import { StudioEmptyState, StudioPageHeader } from "@/components/studio/StudioUI";
 const SmartQuizPanel = dynamic(
   () => import("./_components/SmartQuizPanel").then((m) => m.SmartQuizPanel),
   {
     loading: () => (
-      <div className="glass-card p-5 space-y-4 animate-pulse">
+      <div className="studio-card p-5 space-y-4 animate-pulse">
         <div className="grid grid-cols-2 md:grid-cols-12 gap-3">
-          <div className="col-span-2 md:col-span-3 h-9 rounded-xl bg-bg-dark/60" />
-          <div className="col-span-2 md:col-span-5 h-9 rounded-xl bg-bg-dark/60" />
-          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-dark/60" />
-          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-dark/60" />
+          <div className="col-span-2 md:col-span-3 h-9 rounded-xl bg-bg-input" />
+          <div className="col-span-2 md:col-span-5 h-9 rounded-xl bg-bg-input" />
+          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-input" />
+          <div className="col-span-1 md:col-span-2 h-9 rounded-xl bg-bg-input" />
         </div>
-        <div className="h-10 rounded-xl bg-bg-dark/50" />
+        <div className="h-10 rounded-xl bg-bg-input" />
       </div>
     ),
   }
@@ -67,6 +72,25 @@ const SUGGESTIONS = [
     icon: Zap,
     label: "Quiz Me",
     prompt: "Generate 5 MCQ questions on Database Normalization (1NF, 2NF, 3NF)",
+  },
+];
+
+const QUICK_STARTER_PILLS = [
+  {
+    label: "SEU Grading Policy",
+    prompt: "Explain Southeast University grading scale, probation rules, and retake GPA calculation.",
+  },
+  {
+    label: "Midterm Study Plan",
+    prompt: "Build a 5-day midterm exam revision schedule with active recall blocks.",
+  },
+  {
+    label: "Big-O Cheat Sheet",
+    prompt: "Give me a concise table of time & space complexities for common data structures and sorting algorithms.",
+  },
+  {
+    label: "Debug My Code",
+    prompt: "I want to debug a C++/Java program. Ask me to paste the code and error message.",
   },
 ];
 
@@ -121,6 +145,8 @@ function trimHistoryToBudget(history: Message[]): Array<{ role: "user" | "assist
 
 function AIAssistantContent() {
   const searchParams = useSearchParams();
+  const page = usePageOverride("/dashboard/ai");
+  const isReadOnly = page.isReadOnlyForUser;
   const [studioMode, setStudioMode] = useState<"chat" | "quiz">("chat");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -186,6 +212,10 @@ function AIAssistantContent() {
   }, [messages]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isReadOnly) {
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     setAttachError("");
@@ -227,7 +257,7 @@ function AIAssistantContent() {
   };
 
   const handleSend = async (text?: string) => {
-    if (isLoadingRef.current) return;
+    if (isReadOnly || isLoadingRef.current) return;
     const rawMessageText = text ?? input.trim();
     const messageText = rawMessageText.slice(0, MAX_CHAT_MESSAGE_CHARS);
     // Preserve an attached note/slide even when clicking a suggestion card like "Summarize Notes"
@@ -339,349 +369,488 @@ function AIAssistantContent() {
     setMessages([]);
   };
 
+  const canSend = (Boolean(input.trim()) || Boolean(attachment)) && !isLoading && !isReadOnly;
+
   return (
     <div
-      className={`max-w-4xl mx-auto ${
+      className={`max-w-5xl mx-auto ${
         studioMode === "chat"
-          ? "h-[calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:h-[calc(100dvh-8.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-7rem)] min-h-[220px] lg:min-h-[360px] flex flex-col"
+          ? "h-[calc(100dvh-10.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:h-[calc(100dvh-8.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-6.5rem)] min-h-[260px] lg:min-h-[420px] flex flex-col gap-3"
           : "space-y-4 pb-8"
       }`}
     >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 sm:mb-4 [@media(max-height:500px)]:mb-1.5">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-            <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
-            <span className="truncate">AI Study Studio</span>
-          </h1>
-          <p className="text-text-secondary text-xs sm:text-sm mt-0.5 [@media(max-height:500px)]:hidden">
-            Gemini AI grounded in SEU rules • Interactive Smart Quizzes &amp; Note Explanations
-          </p>
-        </div>
-        <div className="flex items-center justify-between sm:justify-end gap-2">
-          <div className="inline-flex rounded-xl border border-border bg-bg-card p-1">
-            <button
-              type="button"
-              onClick={() => setStudioMode("chat")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                studioMode === "chat"
-                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              AI Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioMode("quiz")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                studioMode === "quiz"
-                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              Smart Quizzes
-            </button>
-          </div>
-          {studioMode === "chat" && messages.length > 0 && (
-            <button
-              onClick={clearChat}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      {studioMode === "quiz" ? (
-        <SmartQuizPanel
-          key={`${initialQuizCode}|${initialQuizTopic}`}
-          initialCode={initialQuizCode}
-          initialTopic={initialQuizTopic}
-        />
-      ) : (
-        <>
-      {/* Chat Area */}
-      <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl glass-card p-3 sm:p-4 space-y-4">
-        {messages.length === 0 ? (
-          <div className="min-h-full py-4 flex flex-col items-center justify-center text-center">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-accent/15 flex items-center justify-center mb-3 sm:mb-4">
-              <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 text-accent" />
-            </div>
-            <h2 className="text-base sm:text-lg font-semibold mb-1">How can I help you study?</h2>
-            <p className="text-xs sm:text-sm text-text-secondary max-w-md mb-5 sm:mb-6">
-              Ask any academic question, summarize notes, generate flashcards, or create practice quizzes.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-lg">
-              {SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion.label}
-                  onClick={() => handleSend(suggestion.prompt)}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-border-hover hover:bg-bg-card-hover/50 text-left transition-all group min-w-0"
-                >
-                  <suggestion.icon className="w-5 h-5 text-text-muted group-hover:text-accent transition-colors flex-shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-text-primary">{suggestion.label}</p>
-                    <p className="text-xs text-text-muted line-clamp-1">{suggestion.prompt}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <>
-            {messages.map((message) => (
-              <motion.div
-                key={message.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`flex gap-2 sm:gap-3 ${
-                  message.role === "user" ? "justify-end" : "justify-start"
+      {/* Unified Studio Header */}
+      <StudioPageHeader
+        routePath="/dashboard/ai"
+        icon={<Bot className="w-5 h-5" />}
+        iconAccent="from-violet-400 to-purple-500"
+        title="AI Study Studio"
+        subtitle="Gemini AI grounded in SEU rules · Interactive Smart Quizzes & Note Explanations"
+        statusPill={
+          <span className="studio-pill text-[10px]">
+            <Sparkles className="w-3 h-3 text-violet-500 dark:text-violet-400" />
+            SEU Grounded
+          </span>
+        }
+        actions={
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex rounded-xl border border-border/80 bg-bg-input p-1">
+              <button
+                type="button"
+                onClick={() => setStudioMode("chat")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 ${
+                  studioMode === "chat"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-xs"
+                    : "text-text-secondary hover:text-text-primary"
                 }`}
               >
-                {message.role === "assistant" && (
-                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-accent/15 flex items-center justify-center flex-shrink-0 mt-1">
-                    <Bot className="w-4 h-4 text-accent" />
-                  </div>
-                )}
-                <div
-                  className={`max-w-[calc(100%-2.5rem)] sm:max-w-[80%] min-w-0 rounded-2xl p-3 sm:p-4 flex flex-col gap-2 ${
-                    message.role === "user"
-                      ? "bg-primary/20 border border-primary/20"
-                      : message.isError
-                        ? "bg-danger/10 border border-danger/30 text-danger"
-                        : "bg-bg-card border border-border"
-                  }`}
-                >
-                  {message.attachment && (
-                    <div className="max-w-full sm:max-w-xs rounded-xl overflow-hidden border border-border relative">
-                      {message.attachment.type.startsWith("image/") ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={message.attachment.base64}
-                          alt="Attachment"
-                          className="w-full h-auto object-cover"
-                        />
-                      ) : (
-                        <div className="p-3 sm:p-4 bg-bg-dark flex items-center gap-3 min-w-0">
-                          <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-accent flex-shrink-0" />
-                          <span className="text-xs sm:text-sm truncate">{message.attachment.name}</span>
+                <MessageSquare className="w-3.5 h-3.5" />
+                AI Tutor Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudioMode("quiz")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 ${
+                  studioMode === "quiz"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-xs"
+                    : "text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                <BrainCircuit className="w-3.5 h-3.5" />
+                Smart Quiz
+              </button>
+            </div>
+            {studioMode === "chat" && messages.length > 0 && (
+              <button
+                type="button"
+                onClick={clearChat}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Clear Chat
+              </button>
+            )}
+          </div>
+        }
+      />
+
+      {studioMode === "quiz" ? (
+        isReadOnly ? (
+          <StudioEmptyState
+            icon={<Lock className="w-6 h-6" />}
+            iconAccent="from-violet-400 to-purple-500"
+            title="Smart Quiz is in Read-Only Mode"
+            description="Campus Admin has temporarily paused AI quiz generation. Switch back to AI Tutor Chat or check back shortly."
+            action={
+              <button
+                type="button"
+                onClick={() => setStudioMode("chat")}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Back to AI Tutor Chat
+              </button>
+            }
+          />
+        ) : (
+          <SmartQuizPanel
+            key={`${initialQuizCode}|${initialQuizTopic}`}
+            initialCode={initialQuizCode}
+            initialTopic={initialQuizTopic}
+          />
+        )
+      ) : (
+        /* Unified UniChat-style Messenger Shell */
+        <div className="flex-1 min-h-0 flex flex-col studio-card overflow-hidden">
+          {/* Chat Stage */}
+          <div className="flex-1 min-h-0 overflow-y-auto bg-bg-sidebar/50 px-3 py-4 sm:px-5 sm:py-5 space-y-3.5">
+            {messages.length === 0 ? (
+              <div className="min-h-full py-4 flex flex-col items-center justify-center text-center">
+                <div className="w-14 h-14 rounded-3xl bg-gradient-to-br from-violet-400 to-purple-500 text-slate-950 flex items-center justify-center mb-3.5 shadow-sm">
+                  <Sparkles className="w-7 h-7" />
+                </div>
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-text-primary">
+                  How can I help you study today?
+                </h2>
+                <p className="text-xs sm:text-sm text-text-muted max-w-md mt-1 mb-5 leading-relaxed">
+                  Ask academic questions, upload lecture slides or PDFs, generate flashcards, or prep for SEU midterms and finals.
+                </p>
+
+                {/* Suggestion Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-xl">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion.label}
+                      type="button"
+                      disabled={isReadOnly || isLoading}
+                      onClick={() => handleSend(suggestion.prompt)}
+                      className="flex items-start gap-3 p-3.5 rounded-2xl bg-bg-card border border-border/80 hover:border-border-hover text-left transition-colors duration-150 group min-w-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400 flex items-center justify-center flex-shrink-0">
+                        <suggestion.icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs sm:text-sm font-semibold text-text-primary group-hover:text-accent transition-colors duration-150">
+                          {suggestion.label}
+                        </p>
+                        <p className="text-xs text-text-muted line-clamp-1 mt-0.5">
+                          {suggestion.prompt}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Quick Prompt Starter Pills */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-4 max-w-xl">
+                  {QUICK_STARTER_PILLS.map((pill) => (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      disabled={isReadOnly || isLoading}
+                      onClick={() => handleSend(pill.prompt)}
+                      className="studio-pill hover:border-border-hover hover:text-text-primary transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Sparkles className="w-3 h-3 text-accent" />
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                    className={`flex items-end gap-2 ${
+                      message.role === "user" ? "justify-end" : "justify-start"
+                    }`}
+                  >
+                    {message.role === "assistant" && (
+                      <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-violet-400 to-purple-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div
+                      className={`max-w-[calc(100%-2.5rem)] sm:max-w-[78%] min-w-0 px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-col gap-2 border shadow-xs ${
+                        message.role === "user"
+                          ? "rounded-2xl rounded-br-sm bg-primary text-white border-primary/80 dark:bg-primary/90"
+                          : message.isError
+                            ? "rounded-2xl rounded-bl-sm bg-danger/10 border-danger/30 text-danger"
+                            : "rounded-2xl rounded-bl-sm bg-bg-card border-border/80 text-text-primary"
+                      }`}
+                    >
+                      {message.attachment && (
+                        <div
+                          className={`max-w-full sm:max-w-xs rounded-xl overflow-hidden border relative ${
+                            message.role === "user" ? "border-white/20" : "border-border/80"
+                          }`}
+                        >
+                          {message.attachment.type.startsWith("image/") ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={message.attachment.base64}
+                              alt="Attachment"
+                              className="w-full h-auto object-cover"
+                            />
+                          ) : (
+                            <div
+                              className={`p-3 flex items-center gap-2.5 min-w-0 ${
+                                message.role === "user" ? "bg-slate-950/35 text-white" : "bg-bg-input text-text-primary"
+                              }`}
+                            >
+                              <FileText className="w-5 h-5 text-amber-300 flex-shrink-0" />
+                              <span className="text-xs font-medium truncate">{message.attachment.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {message.content &&
+                        (message.role === "user" ? (
+                          <div className="text-[14px] whitespace-pre-wrap break-words leading-relaxed text-white">
+                            {message.content}
+                          </div>
+                        ) : (
+                          <div
+                            className={`text-[14px] break-words overflow-x-auto leading-relaxed max-w-none space-y-2 ${
+                              message.isError ? "text-danger" : "text-text-primary"
+                            }`}
+                          >
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              disallowedElements={["img"]}
+                              unwrapDisallowed
+                              components={{
+                                a: ({ href, children }) => (
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-accent underline underline-offset-2 break-all"
+                                  >
+                                    {children}
+                                  </a>
+                                ),
+                                h1: ({ children }) => (
+                                  <h1 className="text-base font-bold mt-3 mb-1.5 text-text-primary">{children}</h1>
+                                ),
+                                h2: ({ children }) => (
+                                  <h2 className="text-sm font-bold mt-3 mb-1 text-text-primary">{children}</h2>
+                                ),
+                                h3: ({ children }) => (
+                                  <h3 className="text-sm font-semibold mt-2.5 mb-1 text-text-primary">{children}</h3>
+                                ),
+                                p: ({ children }) => <p className="my-1.5 leading-6">{children}</p>,
+                                ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
+                                ol: ({ children }) => <ol className="my-2 list-decimal pl-5 space-y-1">{children}</ol>,
+                                li: ({ children }) => <li className="leading-6">{children}</li>,
+                                blockquote: ({ children }) => (
+                                  <blockquote className="my-2 border-l-2 border-accent/60 pl-3 text-text-secondary italic">
+                                    {children}
+                                  </blockquote>
+                                ),
+                                table: ({ children }) => (
+                                  <div className="my-2.5 overflow-x-auto rounded-xl border border-border/80">
+                                    <table className="w-full text-xs text-left border-collapse">{children}</table>
+                                  </div>
+                                ),
+                                thead: ({ children }) => (
+                                  <thead className="bg-bg-input text-text-secondary">{children}</thead>
+                                ),
+                                th: ({ children }) => (
+                                  <th className="px-2.5 py-1.5 font-semibold border-b border-border/80 whitespace-nowrap">
+                                    {children}
+                                  </th>
+                                ),
+                                td: ({ children }) => (
+                                  <td className="px-2.5 py-1.5 border-b border-border/50 align-top">{children}</td>
+                                ),
+                                hr: () => <hr className="my-3 border-border/80" />,
+                                code: ({ children }) => (
+                                  <code className="rounded-md bg-bg-input border border-border/60 px-1.5 py-0.5 font-mono text-xs text-accent">
+                                    {children}
+                                  </code>
+                                ),
+                                pre: ({ children }) => (
+                                  <pre className="my-2.5 overflow-x-auto rounded-xl bg-bg-input border border-border/80 p-3 font-mono text-xs">
+                                    {children}
+                                  </pre>
+                                ),
+                              }}
+                            >
+                              {message.content}
+                            </ReactMarkdown>
+                          </div>
+                        ))}
+                      {message.role === "assistant" && !message.isError && (
+                        <div className="pt-1.5 border-t border-border/60 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                            AI Tutor
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(message.content, message.id)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors duration-150"
+                          >
+                            {copiedId === message.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-success" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                Copy
+                              </>
+                            )}
+                          </button>
                         </div>
                       )}
                     </div>
-                  )}
-                  {message.content && (
-                    message.role === "user" ? (
-                      <div className="text-sm whitespace-pre-wrap break-words leading-relaxed text-text-primary">
-                        {message.content}
+                    {message.role === "user" && (
+                      <div className="hidden sm:flex w-8 h-8 rounded-full bg-bg-card border border-border/80 items-center justify-center flex-shrink-0">
+                        <User className="w-4 h-4 text-text-secondary" />
                       </div>
-                    ) : (
-                      <div
-                        className={`text-sm break-words overflow-x-auto leading-relaxed max-w-none space-y-2 ${
-                          message.isError ? "text-danger" : "text-text-primary"
-                        }`}
-                      >
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          disallowedElements={["img"]}
-                          unwrapDisallowed
-                          components={{
-                            a: ({ href, children }) => (
-                              <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">
-                                {children}
-                              </a>
-                            ),
-                            h1: ({ children }) => <h1 className="text-base font-bold mt-3 mb-1.5 text-text-primary">{children}</h1>,
-                            h2: ({ children }) => <h2 className="text-sm font-bold mt-3 mb-1 text-text-primary">{children}</h2>,
-                            h3: ({ children }) => <h3 className="text-sm font-semibold mt-2.5 mb-1 text-text-primary">{children}</h3>,
-                            p: ({ children }) => <p className="my-1.5 leading-6">{children}</p>,
-                            ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
-                            ol: ({ children }) => <ol className="my-2 list-decimal pl-5 space-y-1">{children}</ol>,
-                            li: ({ children }) => <li className="leading-6">{children}</li>,
-                            blockquote: ({ children }) => (
-                              <blockquote className="my-2 border-l-2 border-accent/60 pl-3 text-text-secondary italic">
-                                {children}
-                              </blockquote>
-                            ),
-                            table: ({ children }) => (
-                              <div className="my-2.5 overflow-x-auto rounded-lg border border-border">
-                                <table className="w-full text-xs text-left border-collapse">{children}</table>
-                              </div>
-                            ),
-                            thead: ({ children }) => <thead className="bg-bg-dark/60 text-text-secondary">{children}</thead>,
-                            th: ({ children }) => <th className="px-2.5 py-1.5 font-semibold border-b border-border whitespace-nowrap">{children}</th>,
-                            td: ({ children }) => <td className="px-2.5 py-1.5 border-b border-border/50 align-top">{children}</td>,
-                            hr: () => <hr className="my-3 border-border" />,
-                            code: ({ children }) => <code className="rounded bg-bg-dark px-1 py-0.5 font-mono text-xs">{children}</code>,
-                            pre: ({ children }) => <pre className="my-2.5 overflow-x-auto rounded-xl bg-bg-dark p-3">{children}</pre>,
-                          }}
-                        >
-                          {message.content}
-                        </ReactMarkdown>
-                      </div>
-                    )
-                  )}
-                  {message.role === "assistant" && !message.isError && (
-                    <div className="mt-1 sm:mt-2 flex items-center gap-2">
-                      <button
-                        onClick={() => copyToClipboard(message.content, message.id)}
-                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
-                      >
-                        {copiedId === message.id ? (
-                          <>
-                            <Check className="w-3 h-3 text-success" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            Copy
-                          </>
-                        )}
-                      </button>
+                    )}
+                  </motion.div>
+                ))}
+
+                {isLoading && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                    className="flex items-end gap-2"
+                  >
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-violet-400 to-purple-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+                      <Bot className="w-4 h-4" />
                     </div>
+                    <div className="bg-bg-card border border-border/80 rounded-2xl rounded-bl-sm px-4 py-3 shadow-xs">
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          className="w-2 h-2 rounded-full bg-violet-400 animate-bounce"
+                          style={{ animationDelay: "0ms" }}
+                        />
+                        <div
+                          className="w-2 h-2 rounded-full bg-violet-400 animate-bounce"
+                          style={{ animationDelay: "150ms" }}
+                        />
+                        <div
+                          className="w-2 h-2 rounded-full bg-violet-400 animate-bounce"
+                          style={{ animationDelay: "300ms" }}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                <div ref={messagesEndRef} />
+              </>
+            )}
+          </div>
+
+          {/* Bottom Composer matching UniChat */}
+          {isReadOnly ? (
+            <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md px-4 py-3 flex items-center justify-center gap-2 text-xs text-text-muted flex-shrink-0">
+              <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+              <span>AI Tutor Chat is currently set to read-only by Campus Admin.</span>
+            </div>
+          ) : (
+            <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md flex-shrink-0">
+              {promptParam && !dismissedPromptBanner && messages.length === 0 && input.trim().length > 0 && (
+                <div className="px-3.5 py-2 border-b border-border/60 bg-accent/10 flex flex-wrap items-center justify-between gap-2 text-xs text-accent">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
+                    Course prompt loaded{codeParam ? ` for ${codeParam}` : ""} — edit if needed and press Enter to start.
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSend()}
+                      disabled={isLoading}
+                      className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold hover:opacity-95 transition-opacity duration-150"
+                    >
+                      Start Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedPromptBanner(true)}
+                      aria-label="Dismiss prompt notice"
+                      className="p-1 rounded-lg text-text-muted hover:text-text-primary transition-colors duration-150"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {attachError && (
+                <div className="px-3.5 py-2 border-b border-danger/20 bg-danger/10 text-xs text-danger flex items-center justify-between gap-2">
+                  <span>{attachError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAttachError("")}
+                    aria-label="Dismiss attachment error"
+                    className="p-0.5 rounded hover:bg-danger/15 transition-colors duration-150"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {attachment && (
+                <div className="px-3.5 pt-2.5 flex items-center">
+                  <div className="inline-flex items-center gap-2 bg-bg-card border border-border/80 rounded-xl px-3 py-1.5 max-w-full sm:max-w-xs">
+                    {attachment.type.startsWith("image/") ? (
+                      <ImageIcon className="w-4 h-4 text-accent flex-shrink-0" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-accent flex-shrink-0" />
+                    )}
+                    <span className="text-xs font-medium truncate text-text-primary">
+                      {attachment.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachment(null)}
+                      aria-label="Remove attachment"
+                      className="p-0.5 rounded-full text-text-muted hover:text-danger transition-colors duration-150 flex-shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="px-2.5 sm:px-4 py-2.5 flex items-end gap-2">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  className="hidden"
+                  accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Attach image or PDF"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150 flex-shrink-0"
+                  title="Attach image or PDF (max 3MB)"
+                >
+                  <Paperclip className="w-5 h-5" />
+                </button>
+
+                <div className="flex-1 min-w-0 relative bg-bg-card border border-border/80 focus-within:border-accent rounded-2xl transition-colors duration-150">
+                  <textarea
+                    ref={inputRef}
+                    value={input}
+                    maxLength={MAX_CHAT_MESSAGE_CHARS}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      e.target.style.height = "auto";
+                      e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+                    }}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Ask anything about your SEU courses, notes, or exams..."
+                    rows={1}
+                    className="w-full min-w-0 resize-none bg-transparent px-3.5 py-2.5 pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none max-h-32 leading-snug"
+                    style={{
+                      height: "auto",
+                      minHeight: "2.5rem",
+                    }}
+                  />
+                  {input.length > MAX_CHAT_MESSAGE_CHARS - 600 && (
+                    <span
+                      className={`absolute right-3 bottom-2 text-[10px] font-mono tabular-nums ${
+                        input.length >= MAX_CHAT_MESSAGE_CHARS - 100
+                          ? "text-danger font-bold"
+                          : "text-text-muted"
+                      }`}
+                    >
+                      {MAX_CHAT_MESSAGE_CHARS - input.length}
+                    </span>
                   )}
                 </div>
-                {message.role === "user" && (
-                  <div className="hidden sm:flex w-8 h-8 rounded-xl bg-primary/20 items-center justify-center flex-shrink-0 mt-1">
-                    <User className="w-4 h-4 text-primary-light dark:text-sky-300" />
-                  </div>
-                )}
-              </motion.div>
-            ))}
 
-            {isLoading && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex gap-3"
-              >
-                <div className="w-8 h-8 rounded-xl bg-accent/15 flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-4 h-4 text-accent" />
-                </div>
-                <div className="bg-bg-card border border-border rounded-2xl p-4">
-                  <div className="flex gap-1.5">
-                    <div
-                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
-                      style={{ animationDelay: "0ms" }}
-                    />
-                    <div
-                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
-                      style={{ animationDelay: "150ms" }}
-                    />
-                    <div
-                      className="w-2 h-2 rounded-full bg-text-muted animate-bounce"
-                      style={{ animationDelay: "300ms" }}
-                    />
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
-            <div ref={messagesEndRef} />
-          </>
-        )}
-      </div>
-
-      {/* Input Area */}
-      <div className="mt-3 sm:mt-4 glass-card p-2.5 sm:p-3 flex flex-col gap-2">
-        {promptParam && !dismissedPromptBanner && messages.length === 0 && input.trim().length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-accent bg-accent/10 border border-accent/25 rounded-lg px-3 py-1.5">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
-              Course prompt loaded{codeParam ? ` for ${codeParam}` : ""} — edit if needed and press Enter to start.
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleSend()}
-                disabled={isLoading}
-                className="px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 font-bold hover:opacity-95 transition-opacity"
-              >
-                Start Now
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissedPromptBanner(true)}
-                aria-label="Dismiss prompt notice"
-                className="p-1 rounded text-text-muted hover:text-text-primary"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSend()}
+                  disabled={!canSend}
+                  aria-label="Send message"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-colors duration-150 ${
+                    canSend
+                      ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-sm hover:opacity-95"
+                      : "bg-bg-card border border-border/80 text-text-muted opacity-50 cursor-not-allowed"
+                  }`}
+                >
+                  <Send className="w-4 h-4 translate-x-[0.5px]" />
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-
-        {attachError && (
-          <div className="text-xs text-danger bg-danger/10 border border-danger/20 rounded-lg px-3 py-1.5">
-            {attachError}
-          </div>
-        )}
-
-        {attachment && (
-          <div className="relative self-start inline-flex items-center gap-2 bg-bg-dark border border-border rounded-lg px-3 py-2 max-w-full sm:max-w-xs">
-            {attachment.type.startsWith("image/") ? (
-              <ImageIcon className="w-4 h-4 text-accent flex-shrink-0" />
-            ) : (
-              <FileText className="w-4 h-4 text-accent flex-shrink-0" />
-            )}
-            <span className="text-xs truncate text-text-primary">{attachment.name}</span>
-            <button
-              onClick={() => setAttachment(null)}
-              aria-label="Remove attachment"
-              className="p-1 hover:bg-bg-card-hover rounded-full transition-colors ml-1 text-text-muted hover:text-danger flex-shrink-0"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-end gap-2 sm:gap-3">
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            className="hidden"
-            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            aria-label="Attach image or PDF"
-            className="p-2.5 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all flex-shrink-0"
-            title="Attach image or PDF (max 3MB)"
-          >
-            <Paperclip className="w-5 h-5" />
-          </button>
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask anything about your studies..."
-            rows={1}
-            className="flex-1 min-w-0 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none py-2.5 max-h-32"
-            style={{
-              height: "auto",
-              minHeight: "2.5rem",
-            }}
-          />
-          <button
-            onClick={() => handleSend()}
-            disabled={(!input.trim() && !attachment) || isLoading}
-            aria-label="Send message"
-            className="p-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:shadow-lg hover:shadow-amber-500/25 transition-all disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
-          >
-            <Send className="w-5 h-5" />
-          </button>
+          )}
         </div>
-      </div>
-        </>
       )}
     </div>
   );
@@ -691,7 +860,7 @@ export default function AIAssistantPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-4xl mx-auto py-12 text-center text-sm text-text-muted">
+        <div className="max-w-5xl mx-auto py-12 text-center text-sm text-text-muted">
           Loading AI Study Studio...
         </div>
       }

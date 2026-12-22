@@ -16,8 +16,16 @@ import {
   Clock,
   X,
   Send,
+  Lock,
+  RotateCcw,
 } from "lucide-react";
 import { SEU_DEPARTMENTS, FORUM_TAGS } from "@/lib/constants";
+import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
+import {
+  StudioPageHeader,
+  StudioToolbar,
+  StudioEmptyState,
+} from "@/components/studio/StudioUI";
 import { getPosts, createPost, upvotePost, downvotePost } from "./actions";
 
 interface ForumPost {
@@ -66,6 +74,14 @@ function computeOptimisticVote(
 }
 
 export default function ForumPage() {
+  const ui = useUiConfig();
+  const page = usePageOverride("/dashboard/forum");
+
+  const allowAnonymous = ui.modules.forum.allowAnonymous || page.isAdmin;
+  const effectiveMaxLength = page.isAdmin
+    ? Math.max(ui.modules.forum.maxPostLength, 10000)
+    : ui.modules.forum.maxPostLength;
+
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -160,6 +176,9 @@ export default function ForumPage() {
     });
   }, [posts, deferredSearch, selectedDept, selectedTag]);
 
+  const hasActiveFilters =
+    searchQuery.trim() !== "" || selectedDept !== "all" || selectedTag !== "all";
+
   const handleVote = async (id: string, type: "up" | "down") => {
     if (votingIdsRef.current.has(id)) return;
     votingIdsRef.current.add(id);
@@ -205,10 +224,27 @@ export default function ForumPage() {
     }));
   };
 
+  const handleOpenNewPost = () => {
+    if (page.isReadOnlyForUser) return;
+    setFormError("");
+    if (!allowAnonymous) {
+      setNewPost((prev) => ({ ...prev, isAnonymous: false }));
+    }
+    setShowNewPost(true);
+  };
+
   const handleSubmitPost = async () => {
-    if (isSubmitting) return;
-    if (!newPost.title.trim() || !newPost.content.trim()) {
+    if (isSubmitting || page.isReadOnlyForUser) return;
+    const trimmedTitle = newPost.title.trim();
+    const trimmedContent = newPost.content.trim();
+    if (!trimmedTitle || !trimmedContent) {
       setFormError("Please enter both a title and content for your post.");
+      return;
+    }
+    if (trimmedContent.length > effectiveMaxLength) {
+      setFormError(
+        `Post content cannot exceed ${effectiveMaxLength.toLocaleString()} characters.`
+      );
       return;
     }
     setFormError("");
@@ -218,7 +254,7 @@ export default function ForumPage() {
         title: newPost.title,
         content: newPost.content,
         tags: newPost.tags,
-        isAnonymous: newPost.isAnonymous,
+        isAnonymous: allowAnonymous ? newPost.isAnonymous : false,
         departmentCode: newPost.departmentCode,
       });
 
@@ -242,412 +278,555 @@ export default function ForumPage() {
     }
   };
 
+  const contentLength = newPost.content.length;
+  const isOverLimit = contentLength > effectiveMaxLength;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Community Forum</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Discuss, share, and help fellow SEU students
-          </p>
-        </div>
-        <button
-          onClick={() => {
-            setFormError("");
-            setShowNewPost(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          New Post
-        </button>
-      </div>
+    <div className="max-w-4xl mx-auto space-y-5">
+      <StudioPageHeader
+        routePath="/dashboard/forum"
+        icon={<MessageSquare className="w-5 h-5" />}
+        iconAccent="from-blue-400 to-indigo-500"
+        title="Student Forum"
+        subtitle="Department discussions, advising Q&A, and peer help across SEU"
+        extraNotice={ui.modules.forum.welcomeNotice}
+        statusPill={
+          !isLoading ? (
+            <span className="studio-pill font-mono tabular-nums">
+              {posts.length} {posts.length === 1 ? "thread" : "threads"}
+            </span>
+          ) : null
+        }
+        actions={
+          <button
+            type="button"
+            disabled={page.isReadOnlyForUser}
+            onClick={handleOpenNewPost}
+            title={page.isReadOnlyForUser ? "Forum is currently read-only" : "Create a new thread"}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold hover:brightness-105 transition-colors disabled:opacity-45 disabled:cursor-not-allowed shadow-sm"
+          >
+            {page.isReadOnlyForUser ? (
+              <Lock className="w-4 h-4" />
+            ) : (
+              <Plus className="w-4 h-4" />
+            )}
+            New Post
+          </button>
+        }
+      />
 
       {pageError && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/25 text-danger text-sm"
         >
           {pageError}
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search posts..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
-          />
-        </div>
-        <div className="grid grid-cols-2 sm:flex gap-2.5 sm:gap-3">
-          <select
-            value={selectedDept}
-            onChange={(e) => setSelectedDept(e.target.value)}
-            className="w-full min-w-0 sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
-          >
-            <option value="all">All Depts</option>
-            {SEU_DEPARTMENTS.map((dept) => (
-              <option key={dept.code} value={dept.code}>
-                {dept.code}
-              </option>
-            ))}
-          </select>
-          <select
-            value={selectedTag}
-            onChange={(e) => setSelectedTag(e.target.value)}
-            className="w-full min-w-0 sm:w-auto px-3 sm:px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
-          >
-            <option value="all">All Tags</option>
-            {FORUM_TAGS.map((tag) => (
-              <option key={tag} value={tag}>
-                #{tag}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <div className="space-y-3">
+        <StudioToolbar>
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search discussions, courses, or topics..."
+              className="studio-input w-full pl-10 pr-4 py-2.5 text-base sm:text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:flex gap-2">
+            <select
+              aria-label="Filter by department"
+              value={selectedDept}
+              onChange={(e) => setSelectedDept(e.target.value)}
+              className="studio-input w-full min-w-0 sm:w-auto px-3 py-2.5 text-base sm:text-sm"
+            >
+              <option value="all">All Depts</option>
+              {SEU_DEPARTMENTS.map((dept) => (
+                <option key={dept.code} value={dept.code}>
+                  {dept.code}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by tag"
+              value={selectedTag}
+              onChange={(e) => setSelectedTag(e.target.value)}
+              className="studio-input w-full min-w-0 sm:w-auto px-3 py-2.5 text-base sm:text-sm"
+            >
+              <option value="all">All Tags</option>
+              {FORUM_TAGS.map((tag) => (
+                <option key={tag} value={tag}>
+                  #{tag}
+                </option>
+              ))}
+            </select>
+          </div>
+        </StudioToolbar>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setSelectedTag("all")}
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
-            selectedTag === "all"
-              ? "bg-primary text-white border-primary"
-              : "bg-bg-card border-border text-text-secondary hover:text-text-primary"
-          }`}
-        >
-          <span>All</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-              selectedTag === "all" ? "bg-white/20 text-white" : "bg-bg-dark/60 text-text-muted"
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedTag("all")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+              selectedTag === "all"
+                ? "bg-accent/15 text-accent border-accent/40"
+                : "bg-bg-card border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
             }`}
           >
-            {deptMatchedCount}
-          </span>
-        </button>
-        {FORUM_TAGS.map((tag) => {
-          const count = tagCounts[tag] || 0;
-          const active = selectedTag === tag;
-          return (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => setSelectedTag(active ? "all" : tag)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
-                active
-                  ? "bg-accent/20 text-accent border-accent/40"
-                  : "bg-bg-card border-border text-text-muted hover:text-text-primary"
+            <span>All</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                selectedTag === "all"
+                  ? "bg-accent/20 text-accent"
+                  : "bg-bg-sidebar/80 text-text-muted"
               }`}
             >
-              <span>#{tag}</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                  active ? "bg-accent/25 text-accent" : "bg-bg-dark/60 text-text-muted"
+              {deptMatchedCount}
+            </span>
+          </button>
+          {FORUM_TAGS.map((tag) => {
+            const count = tagCounts[tag] || 0;
+            const active = selectedTag === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setSelectedTag(active ? "all" : tag)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  active
+                    ? "bg-accent/15 text-accent border-accent/40 font-semibold"
+                    : "bg-bg-card border-border/80 text-text-muted hover:text-text-primary hover:border-border-hover"
                 }`}
               >
-                {count}
-              </span>
+                <span>#{tag}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                    active ? "bg-accent/20 text-accent" : "bg-bg-sidebar/80 text-text-muted"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setSelectedDept("all");
+                setSelectedTag("all");
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-text-muted hover:text-text-primary transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Reset
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
       {isLoading ? (
-        <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading posts">
+        <div className="space-y-3.5 animate-pulse" aria-busy="true" aria-label="Loading posts">
           {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="glass-card p-4 sm:p-5 space-y-3">
+            <div key={idx} className="studio-card p-4 sm:p-5 space-y-3">
               <div className="h-5 w-3/4 rounded-lg bg-bg-card-hover" />
               <div className="space-y-2">
                 <div className="h-3.5 w-full rounded bg-bg-card-hover/70" />
                 <div className="h-3.5 w-5/6 rounded bg-bg-card-hover/60" />
               </div>
               <div className="flex gap-2 pt-1">
-                <div className="h-5 w-14 rounded-lg bg-bg-card-hover" />
-                <div className="h-5 w-16 rounded-lg bg-bg-card-hover/70" />
+                <div className="h-5 w-14 rounded-full bg-bg-card-hover" />
+                <div className="h-5 w-16 rounded-full bg-bg-card-hover/70" />
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-border">
-                <div className="h-6 w-28 rounded bg-bg-card-hover/80" />
+              <div className="flex items-center justify-between pt-3 border-t border-border/80">
+                <div className="h-7 w-32 rounded-xl bg-bg-card-hover/80" />
                 <div className="h-4 w-32 rounded bg-bg-card-hover/70" />
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="space-y-4">
-          {filteredPosts.map((post, i) => (
-            <motion.div
-              key={post.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(i * 0.03, 0.24) }}
-              className="glass-card p-4 sm:p-5"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/dashboard/forum/${post.id}`}
-                    className="font-semibold text-text-primary line-clamp-2 break-words hover:text-accent transition-colors"
-                  >
-                    {post.title}
-                  </Link>
-                  <p className="text-sm text-text-secondary mt-1.5 line-clamp-2 break-words">
-                    {post.content}
-                  </p>
+        <div className="space-y-3.5">
+          {filteredPosts.map((post, i) => {
+            const netScore = post.upvotes - post.downvotes;
+            return (
+              <motion.article
+                key={post.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16, delay: Math.min(i * 0.025, 0.18) }}
+                className="studio-card studio-card-interactive p-4 sm:p-5"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-blue-500/12 border border-blue-500/25 text-blue-700 dark:text-sky-300 text-[11px] font-semibold">
+                        {post.department}
+                      </span>
+                      {post.tags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setSelectedTag(tag)}
+                          className="px-2.5 py-0.5 rounded-full bg-bg-sidebar/70 border border-border/80 hover:border-border-hover text-text-muted hover:text-text-primary text-[11px] font-medium transition-colors"
+                        >
+                          #{tag}
+                        </button>
+                      ))}
+                    </div>
+
+                    <Link
+                      href={`/dashboard/forum/${post.id}`}
+                      className="block text-base font-bold text-text-primary line-clamp-2 break-words hover:text-accent transition-colors leading-snug"
+                    >
+                      {post.title}
+                    </Link>
+                    <p className="text-sm text-text-secondary mt-1.5 line-clamp-2 break-words leading-relaxed">
+                      {post.content}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap gap-2 mt-3">
-                <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-primary-light dark:text-sky-300 text-xs font-medium">
-                  {post.department}
-                </span>
-                {post.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="px-2.5 py-0.5 rounded-lg bg-bg-card border border-border text-text-muted text-xs"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3.5 border-t border-border/80">
+                  <div className="flex items-center gap-2.5 sm:gap-3">
+                    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-bg-sidebar/70 border border-border/80">
+                      <button
+                        type="button"
+                        onClick={() => handleVote(post.id, "up")}
+                        aria-label="Upvote post"
+                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors ${
+                          post.userVoted === "up"
+                            ? "bg-success/20 text-success"
+                            : "text-text-muted hover:bg-success/12 hover:text-success"
+                        }`}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                      </button>
+                      <span
+                        className={`text-xs font-bold font-mono tabular-nums min-w-[24px] text-center ${
+                          post.userVoted === "up"
+                            ? "text-success"
+                            : post.userVoted === "down"
+                              ? "text-danger"
+                              : "text-text-primary"
+                        }`}
+                      >
+                        {netScore}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleVote(post.id, "down")}
+                        aria-label="Downvote post"
+                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors ${
+                          post.userVoted === "down"
+                            ? "bg-danger/20 text-danger"
+                            : "text-text-muted hover:bg-danger/12 hover:text-danger"
+                        }`}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-border">
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleVote(post.id, "up")}
-                      aria-label="Upvote post"
-                      className={`p-2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg transition-all ${
-                        post.userVoted === "up"
-                          ? "bg-success/20 text-success"
-                          : "hover:bg-success/15 text-text-muted hover:text-success"
-                      }`}
+                    <Link
+                      href={`/dashboard/forum/${post.id}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-bg-sidebar/50 border border-border/70 text-text-secondary hover:text-accent hover:border-accent/35 transition-colors text-xs font-medium"
                     >
-                      <ThumbsUp className="w-4 h-4" />
-                    </button>
-                    <span className="text-sm font-medium text-text-secondary min-w-[20px] text-center">
-                      {post.upvotes - post.downvotes}
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span className="font-mono tabular-nums">{post.commentCount}</span>
+                    </Link>
+
+                    <span
+                      className="inline-flex items-center gap-1.5 text-text-muted text-xs py-1"
+                      title="Views"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span className="font-mono tabular-nums">{post.views ?? 0}</span>
                     </span>
-                    <button
-                      onClick={() => handleVote(post.id, "down")}
-                      aria-label="Downvote post"
-                      className={`p-2 min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg transition-all ${
-                        post.userVoted === "down"
-                          ? "bg-danger/20 text-danger"
-                          : "hover:bg-danger/15 text-text-muted hover:text-danger"
-                      }`}
-                    >
-                      <ThumbsDown className="w-4 h-4" />
-                    </button>
                   </div>
 
-                  <Link
-                    href={`/dashboard/forum/${post.id}`}
-                    className="flex items-center gap-1.5 text-text-muted hover:text-accent transition-colors py-1"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span className="text-sm">{post.commentCount}</span>
-                  </Link>
-
-                  <span
-                    className="flex items-center gap-1.5 text-text-muted py-1"
-                    title="Views"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span className="text-sm tabular-nums">{post.views ?? 0}</span>
-                  </span>
+                  <div className="flex items-center gap-2 text-xs text-text-muted min-w-0">
+                    <span className="inline-flex items-center gap-1 truncate max-w-[140px] sm:max-w-[200px] font-medium text-text-secondary">
+                      {post.isAnonymous && (
+                        <EyeOff className="w-3 h-3 text-text-muted flex-shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {post.isAnonymous ? "Anonymous" : post.author}
+                      </span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 flex-shrink-0 font-mono tabular-nums text-[11px]">
+                      <Clock className="w-3 h-3" />
+                      {post.createdAt}
+                    </span>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-2 text-xs text-text-muted min-w-0">
-                  <span className="truncate max-w-[120px] sm:max-w-[180px]">
-                    {post.isAnonymous ? "Anonymous" : post.author}
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1 flex-shrink-0">
-                    <Clock className="w-3 h-3" />
-                    {post.createdAt}
-                  </span>
-                </div>
-              </div>
-            </motion.div>
-          ))}
+              </motion.article>
+            );
+          })}
 
           {filteredPosts.length === 0 && (
-            <div className="glass-card p-8 text-center">
-              <MessageSquare className="w-10 h-10 text-text-muted mx-auto mb-2" />
-              <p className="text-text-secondary text-sm">No posts found</p>
-              <p className="text-text-muted text-xs mt-1">
-                Try adjusting your filters or create a new post
-              </p>
-            </div>
+            <StudioEmptyState
+              icon={<MessageSquare className="w-6 h-6" />}
+              iconAccent="from-blue-400 to-indigo-500"
+              title="No discussions found"
+              description={
+                hasActiveFilters
+                  ? "No threads match your current search or filters. Try clearing filters to browse all campus discussions."
+                  : "Start the conversation by asking a question, sharing advising tips, or opening a department discussion."
+              }
+              action={
+                hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSelectedDept("all");
+                      setSelectedTag("all");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Filters
+                  </button>
+                ) : !page.isReadOnlyForUser ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenNewPost}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:brightness-105 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Create First Post
+                  </button>
+                ) : null
+              }
+            />
           )}
         </div>
       )}
 
       <AnimatePresence>
-      {showNewPost && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 modal-safe"
-          onClick={() => setShowNewPost(false)}
-        >
+        {showNewPost && (
           <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Create New Post"
-            initial={{ scale: 0.96, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={(e) => e.stopPropagation()}
-            className="glass-card w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm modal-safe"
+            onClick={() => setShowNewPost(false)}
           >
-            <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-border/60 flex-shrink-0">
-              <h2 className="text-lg font-bold">Create New Post</h2>
-              <button
-                onClick={() => setShowNewPost(false)}
-                aria-label="Close new post modal"
-                className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
-            {formError && (
-              <div className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs">
-                {formError}
-              </div>
-            )}
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                  Title *
-                </label>
-                <input
-                  type="text"
-                  maxLength={150}
-                  value={newPost.title}
-                  onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
-                  placeholder="What's on your mind?"
-                  className="w-full min-w-0 px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                  Department
-                </label>
-                <select
-                  value={newPost.departmentCode}
-                  onChange={(e) => setNewPost({ ...newPost, departmentCode: e.target.value })}
-                  className="w-full min-w-0 max-w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-primary-light transition-all"
-                >
-                  <option value="all">General (All Departments)</option>
-                  {SEU_DEPARTMENTS.map((dept) => (
-                    <option key={dept.code} value={dept.code}>
-                      {dept.code} — {dept.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                  Content *
-                </label>
-                <textarea
-                  maxLength={5000}
-                  value={newPost.content}
-                  onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
-                  placeholder="Describe your question, idea, or discussion topic..."
-                  rows={4}
-                  className="w-full px-4 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1.5">
-                  Tags (up to 3)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {FORUM_TAGS.map((tag) => (
-                    <button
-                      type="button"
-                      key={tag}
-                      onClick={() => toggleTag(tag)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-                        newPost.tags.includes(tag)
-                          ? "bg-accent/20 text-accent border border-accent/30"
-                          : "bg-bg-card border border-border text-text-muted hover:text-text-secondary"
-                      }`}
-                    >
-                      #{tag}
-                    </button>
-                  ))}
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Create New Post"
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="modal-surface w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border/80 bg-bg-sidebar/40 flex-shrink-0">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-text-primary">
+                    Create New Thread
+                  </h2>
+                  <p className="text-[11px] text-text-muted mt-0.5">
+                    Max length:{" "}
+                    <span className="font-mono tabular-nums">
+                      {effectiveMaxLength.toLocaleString()}
+                    </span>{" "}
+                    characters
+                  </p>
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl bg-bg-card border border-border">
-                <div className="flex items-center gap-2">
-                  {newPost.isAnonymous ? (
-                    <EyeOff className="w-4 h-4 text-accent" />
-                  ) : (
-                    <Eye className="w-4 h-4 text-text-muted" />
-                  )}
-                  <span className="text-sm font-medium">Post Anonymously</span>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={newPost.isAnonymous}
-                  aria-label="Post anonymously"
-                  onClick={() =>
-                    setNewPost({ ...newPost, isAnonymous: !newPost.isAnonymous })
-                  }
-                  className={`w-10 h-6 flex-shrink-0 rounded-full border border-border transition-colors relative ${
-                    newPost.isAnonymous ? "bg-accent" : "bg-slate-300 dark:bg-bg-dark"
-                  }`}
-                >
-                  <div
-                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                      newPost.isAnonymous ? "left-4.5" : "left-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowNewPost(false)}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover transition-all"
+                  aria-label="Close new post modal"
+                  className="p-2 -mr-1 rounded-xl hover:bg-bg-card-hover text-text-muted hover:text-text-primary transition-colors"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={handleSubmitPost}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-lg hover:shadow-amber-500/25 transition-all disabled:opacity-50"
-                >
-                  <Send className="w-4 h-4" />
-                  {isSubmitting ? "Posting..." : "Post"}
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </div>
-            </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="mb-4 p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs font-medium"
+                  >
+                    {formError}
+                  </div>
+                )}
+
+                <div className="space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-text-secondary">
+                        Title <span className="text-danger">*</span>
+                      </label>
+                      <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                        {newPost.title.length} / 150
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={150}
+                      value={newPost.title}
+                      onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
+                      placeholder="What's on your mind?"
+                      className="studio-input w-full min-w-0 px-3.5 py-2.5 text-base sm:text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-text-secondary mb-1.5">
+                      Department
+                    </label>
+                    <select
+                      value={newPost.departmentCode}
+                      onChange={(e) => setNewPost({ ...newPost, departmentCode: e.target.value })}
+                      className="studio-input w-full min-w-0 max-w-full px-3.5 py-2.5 text-base sm:text-sm"
+                    >
+                      <option value="all">General (All Departments)</option>
+                      {SEU_DEPARTMENTS.map((dept) => (
+                        <option key={dept.code} value={dept.code}>
+                          {dept.code} — {dept.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-text-secondary">
+                        Content <span className="text-danger">*</span>
+                      </label>
+                      <span
+                        className={`text-[11px] font-mono tabular-nums ${
+                          isOverLimit
+                            ? "text-danger font-semibold"
+                            : contentLength >= 10
+                              ? "text-success"
+                              : "text-text-muted"
+                        }`}
+                      >
+                        {contentLength.toLocaleString()} / {effectiveMaxLength.toLocaleString()}
+                      </span>
+                    </div>
+                    <textarea
+                      maxLength={effectiveMaxLength}
+                      value={newPost.content}
+                      onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
+                      placeholder="Describe your question, idea, or discussion topic (min. 10 characters)..."
+                      rows={5}
+                      className="studio-input w-full px-3.5 py-2.5 text-base sm:text-sm resize-none leading-relaxed"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-text-secondary">
+                        Tags (up to 3)
+                      </label>
+                      <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                        {newPost.tags.length} / 3 selected
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {FORUM_TAGS.map((tag) => {
+                        const selected = newPost.tags.includes(tag);
+                        return (
+                          <button
+                            type="button"
+                            key={tag}
+                            onClick={() => toggleTag(tag)}
+                            className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                              selected
+                                ? "bg-accent/15 text-accent border-accent/40 font-semibold"
+                                : "bg-bg-input border-border/80 text-text-muted hover:text-text-primary hover:border-border-hover"
+                            }`}
+                          >
+                            #{tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {allowAnonymous ? (
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-bg-sidebar/50 border border-border/80">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {newPost.isAnonymous ? (
+                          <EyeOff className="w-4 h-4 text-accent flex-shrink-0" />
+                        ) : (
+                          <Eye className="w-4 h-4 text-text-muted flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <span className="text-sm font-medium text-text-primary block">
+                            Post Anonymously
+                          </span>
+                          {!ui.modules.forum.allowAnonymous && page.isAdmin && (
+                            <span className="text-[11px] text-amber-600 dark:text-amber-300">
+                              Disabled for students (Admin bypass)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={newPost.isAnonymous}
+                        aria-label="Post anonymously"
+                        onClick={() =>
+                          setNewPost({ ...newPost, isAnonymous: !newPost.isAnonymous })
+                        }
+                        className={`w-11 h-6 flex-shrink-0 rounded-full border border-border/80 transition-colors relative ${
+                          newPost.isAnonymous ? "bg-accent" : "bg-bg-input"
+                        }`}
+                      >
+                        <div
+                          className={`absolute top-px w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                            newPost.isAnonymous ? "translate-x-5" : "translate-x-0.5"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 p-3 rounded-xl bg-bg-sidebar/50 border border-border/80 text-xs text-text-muted">
+                      <Eye className="w-4 h-4 flex-shrink-0 text-text-muted" />
+                      <span>
+                        Anonymous posting is disabled by Campus Admin — your student name will appear on this thread.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPost(false)}
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-sm font-semibold text-text-secondary hover:text-text-primary transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting || isOverLimit || page.isReadOnlyForUser}
+                      onClick={handleSubmitPost}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:brightness-105 transition-colors disabled:opacity-50"
+                    >
+                      <Send className="w-4 h-4" />
+                      {isSubmitting ? "Posting..." : "Publish Thread"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
           </motion.div>
-        </motion.div>
-      )}
+        )}
       </AnimatePresence>
     </div>
   );

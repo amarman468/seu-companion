@@ -22,6 +22,7 @@ import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { getMembershipPlans } from "@/lib/membership";
 import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { useUiConfig } from "@/components/studio/StudioContext";
 import type { FlattenedCatalogCourse } from "@/lib/curriculum-data";
 import type {
   CourseFacultyReviewDetail,
@@ -56,7 +57,7 @@ function StarRow({
             type="button"
             onClick={() => onChange(n)}
             aria-label={`${label} ${n} out of 5`}
-            className="p-0.5 hover:scale-110 transition-transform"
+            className="p-0.5 [@media(hover:hover)]:hover:scale-110 transition-transform duration-150"
           >
             <Star
               className={`w-4 h-4 ${
@@ -89,6 +90,8 @@ export function CourseFacultyReviewsModal({
   onFacultyAdded: (fac: PublicFacultyOption) => void;
   onClose: () => void;
 }) {
+  const ui = useUiConfig();
+  const reviewGuideline = ui.modules.faculty.reviewGuideline.trim();
   const semesterPriceBdt = useMemo(() => getMembershipPlans().SEMESTER.priceBdt, []);
   const [loading, setLoading] = useState(viewerAccess === "active");
   const [details, setDetails] = useState<CourseFacultyReviewDetail[]>([]);
@@ -357,23 +360,28 @@ export function CourseFacultyReviewsModal({
         className="modal-surface w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
-              <Users className="w-3.5 h-3.5" /> Faculty Teaching {course.code}
-            </span>
-            <h3 className="text-base sm:text-lg font-bold text-text-primary mt-0.5 break-words">
-              {course.title}
-            </h3>
-            <p className="text-xs text-text-muted mt-0.5">
-              Crowdsourced by SEU students who completed this course
-            </p>
+        <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-border/80 bg-bg-sidebar/80">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <Users className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold font-mono uppercase tracking-wider text-accent">
+                Faculty Teaching {course.code}
+              </span>
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary mt-0.5 break-words leading-snug">
+                {course.title}
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5">
+                Crowdsourced by SEU students who completed this course
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close reviews modal"
-            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
+            className="p-2 -mr-1 -mt-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150 flex-shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -386,26 +394,28 @@ export function CourseFacultyReviewsModal({
             <div className="space-y-4">
               {publicEntries.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-text-secondary">
+                  <p className="text-xs font-semibold text-text-secondary font-mono tabular-nums">
                     Faculty Reported for {course.code} ({publicEntries.length})
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {publicEntries.map((entry) => (
                       <div
                         key={entry.facultyId}
-                        className="p-3 rounded-xl bg-bg-dark/50 border border-border flex items-center justify-between gap-2"
+                        className="studio-card p-3 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-text-primary truncate">
                             {entry.name}
-                            {entry.initials ? ` (${entry.initials})` : ""}
+                            {entry.initials ? (
+                              <span className="font-mono text-accent ml-1">({entry.initials})</span>
+                            ) : null}
                           </p>
-                          <p className="text-[11px] text-text-muted truncate">
+                          <p className="text-[11px] text-text-muted truncate font-mono tabular-nums">
                             {entry.designation} · {entry.reportCount} student
                             {entry.reportCount > 1 ? "s" : ""}
                           </p>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold flex-shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-bold font-mono tabular-nums flex-shrink-0">
                           <Lock className="w-2.5 h-2.5" />
                           {entry.totalReviews > 0 ? `${entry.totalReviews} rev` : "Locked"}
                         </span>
@@ -415,17 +425,21 @@ export function CourseFacultyReviewsModal({
                 </div>
               )}
 
-              <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-primary/10 to-transparent border border-amber-500/30 text-center space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto">
-                  <Crown className="w-5 h-5" />
+              <div className="studio-card p-5 sm:p-6 bg-gradient-to-br from-amber-500/10 via-primary/5 to-transparent border-amber-500/30 text-center space-y-3.5">
+                <div className="w-14 h-14 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center mx-auto shadow-sm">
+                  <Crown className="w-6 h-6" />
                 </div>
-                <h4 className="text-base font-bold text-text-primary">
+                <h4 className="text-base font-bold tracking-tight text-text-primary">
                   Unlock All Faculty Ratings &amp; Student Reviews for {course.code}
                 </h4>
                 <p className="text-xs text-text-secondary max-w-md mx-auto leading-relaxed">
                   See exact Teaching, Grading Fairness, and Helpfulness scores + honest student
                   reviews for every teacher who takes this course before advising — included with
-                  the SEU Student Pass (৳{semesterPriceBdt}/semester).
+                  the SEU Student Pass (
+                  <span className="font-mono tabular-nums font-semibold text-text-primary">
+                    ৳{semesterPriceBdt}/semester
+                  </span>
+                  ).
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <Link
@@ -434,7 +448,7 @@ export function CourseFacultyReviewsModal({
                         ? "/activate?callbackUrl=%2Ftools%2Fcourse-catalog"
                         : "/register?callbackUrl=%2Ftools%2Fcourse-catalog"
                     }
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 shadow-xs"
                   >
                     <Crown className="w-3.5 h-3.5" />
                     {viewerAccess === "unpaid"
@@ -444,7 +458,7 @@ export function CourseFacultyReviewsModal({
                   {viewerAccess === "guest" && (
                     <Link
                       href="/login?callbackUrl=%2Ftools%2Fcourse-catalog"
-                      className="px-4 py-2.5 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent"
+                      className="px-4 py-2.5 rounded-xl bg-bg-card border border-border/80 text-xs font-semibold text-text-primary hover:border-border-hover transition-colors duration-150"
                     >
                       Already have a pass? Log In
                     </Link>
@@ -466,7 +480,7 @@ export function CourseFacultyReviewsModal({
               <button
                 type="button"
                 onClick={() => void reloadDetails(activeFacultyId)}
-                className="px-3 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary font-semibold hover:border-accent"
+                className="px-3 py-1.5 rounded-xl border border-border/80 bg-bg-card text-text-primary font-semibold hover:border-border-hover transition-colors duration-150"
               >
                 Retry
               </button>
@@ -490,10 +504,10 @@ export function CourseFacultyReviewsModal({
                           setGradingFairness(4);
                           setHelpfulness(4);
                         }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors duration-150 ${
                           isActive
-                            ? "bg-amber-400 text-slate-950 border-amber-400"
-                            : "bg-bg-dark/50 border-border text-text-secondary hover:text-text-primary"
+                            ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 shadow-xs font-bold"
+                            : "bg-bg-sidebar/60 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
                         }`}
                       >
                         <span>
@@ -501,8 +515,8 @@ export function CourseFacultyReviewsModal({
                           {d.initials ? ` (${d.initials})` : ""}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-0.5 text-[11px] font-mono ${
-                            isActive ? "text-slate-950/80" : "text-amber-500"
+                          className={`inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums ${
+                            isActive ? "text-slate-950/85" : "text-amber-500"
                           }`}
                         >
                           <Star className="w-3 h-3 fill-current" />
@@ -516,7 +530,7 @@ export function CourseFacultyReviewsModal({
                 <button
                   type="button"
                   onClick={() => setShowAddPanel((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-accent/12 border border-accent/25 text-accent hover:bg-accent/20 transition-colors duration-150"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   {showAddPanel ? "Cancel" : "+ Add / Link Faculty"}
@@ -525,18 +539,18 @@ export function CourseFacultyReviewsModal({
 
               {/* Add Existing or Visiting Faculty Inline Panel */}
               {showAddPanel && (
-                <div className="p-3.5 rounded-xl bg-accent/5 border border-accent/30 space-y-3">
+                <div className="studio-card p-3.5 sm:p-4 bg-accent/5 border-accent/30 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-text-primary">
+                    <p className="text-xs font-bold text-text-primary">
                       Add a Faculty Member Who Teaches {course.code}
                     </p>
-                    <div className="inline-flex rounded-lg bg-bg-dark/60 border border-border p-0.5 text-[11px]">
+                    <div className="inline-flex rounded-xl bg-bg-sidebar border border-border/80 p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setAddMode("existing")}
-                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg font-semibold transition-colors duration-150 ${
                           addMode === "existing"
-                            ? "bg-amber-400 text-slate-950"
+                            ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold shadow-xs"
                             : "text-text-secondary hover:text-text-primary"
                         }`}
                       >
@@ -545,9 +559,9 @@ export function CourseFacultyReviewsModal({
                       <button
                         type="button"
                         onClick={() => setAddMode("visiting")}
-                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg font-semibold transition-colors duration-150 ${
                           addMode === "visiting"
-                            ? "bg-amber-400 text-slate-950"
+                            ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold shadow-xs"
                             : "text-text-secondary hover:text-text-primary"
                         }`}
                       >
@@ -559,26 +573,26 @@ export function CourseFacultyReviewsModal({
                   {addMode === "existing" ? (
                     <div className="space-y-2.5">
                       <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
                           value={facultyQuery}
                           onChange={(e) => setFacultyQuery(e.target.value)}
                           placeholder={`Search ${cleanDept} or any SEU faculty by name / initials...`}
-                          className="w-full rounded-lg bg-bg-dark/70 border border-border pl-8 pr-8 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                          className="studio-input w-full pl-8 pr-8 py-2 text-base sm:text-xs"
                         />
                         {facultyQuery && (
                           <button
                             type="button"
                             onClick={() => setFacultyQuery("")}
                             aria-label="Clear faculty search"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-text-primary"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-text-muted hover:text-text-primary"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
-                      <div className="max-h-40 overflow-y-auto rounded-lg border border-border bg-bg-dark/40 divide-y divide-border/50">
+                      <div className="max-h-40 overflow-y-auto rounded-xl border border-border/80 bg-bg-sidebar/50 divide-y divide-border/60">
                         {loadingFacultyList ? (
                           <div className="p-3 text-center text-xs text-text-muted flex items-center justify-center gap-1.5">
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
@@ -590,7 +604,7 @@ export function CourseFacultyReviewsModal({
                             <button
                               type="button"
                               onClick={() => setFacultyListRetryCount((c) => c + 1)}
-                              className="px-2.5 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-semibold hover:border-accent"
+                              className="px-2.5 py-1 rounded-xl border border-border/80 bg-bg-card text-text-primary font-semibold hover:border-border-hover transition-colors duration-150"
                             >
                               Retry
                             </button>
@@ -607,8 +621,8 @@ export function CourseFacultyReviewsModal({
                                 key={f.id}
                                 type="button"
                                 onClick={() => setSelectedExistingId(f.id)}
-                                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
-                                  isSel ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors duration-150 ${
+                                  isSel ? "bg-accent/12" : "hover:bg-bg-card-hover/70"
                                 }`}
                               >
                                 <div className="min-w-0">
@@ -635,7 +649,7 @@ export function CourseFacultyReviewsModal({
                         type="button"
                         disabled={!selectedExistingId || linkingExisting}
                         onClick={handleLinkExistingFaculty}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 shadow-xs"
                       >
                         {linkingExisting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -654,19 +668,19 @@ export function CourseFacultyReviewsModal({
                           onChange={(e) => setVName(e.target.value)}
                           placeholder="Faculty Full Name *"
                           required
-                          className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                          className="studio-input sm:col-span-2 px-3 py-2 text-base sm:text-xs"
                         />
                         <input
                           type="text"
                           value={vInitials}
                           onChange={(e) => setVInitials(e.target.value.toUpperCase().slice(0, 8))}
                           placeholder="Initials (optional)"
-                          className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                          className="studio-input px-3 py-2 text-base sm:text-xs font-mono"
                         />
                         <select
                           value={vDept}
                           onChange={(e) => setVDept(e.target.value)}
-                          className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                          className="studio-input px-3 py-2 text-base sm:text-xs"
                         >
                           {SEU_DEPARTMENTS.map((d) => (
                             <option key={d.code} value={d.code}>
@@ -679,13 +693,13 @@ export function CourseFacultyReviewsModal({
                           value={vDesignation}
                           onChange={(e) => setVDesignation(e.target.value)}
                           placeholder="Designation (e.g. Visiting Lecturer)"
-                          className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                          className="studio-input sm:col-span-2 px-3 py-2 text-base sm:text-xs"
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={addingVisiting}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 shadow-xs"
                       >
                         {addingVisiting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -702,10 +716,10 @@ export function CourseFacultyReviewsModal({
               {/* Active Faculty Rating Card & Reviews */}
               {activeDetail ? (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-xl bg-bg-dark/50 border border-border space-y-3">
+                  <div className="studio-card p-4 space-y-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h4 className="text-sm sm:text-base font-bold text-text-primary">
+                        <h4 className="text-sm sm:text-base font-bold text-text-primary tracking-tight">
                           {activeDetail.name}
                           {activeDetail.initials && (
                             <span className="ml-1.5 font-mono text-xs text-accent">
@@ -713,55 +727,55 @@ export function CourseFacultyReviewsModal({
                             </span>
                           )}
                         </h4>
-                        <p className="text-xs text-text-muted">
+                        <p className="text-xs text-text-muted mt-0.5">
                           {activeDetail.designation} · {activeDetail.department}
                           {activeDetail.room ? ` · Room ${activeDetail.room}` : ""}
                         </p>
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums mt-1">
                           Reported by {activeDetail.reportCount} student
                           {activeDetail.reportCount > 1 ? "s" : ""} for {course.code}
                         </p>
                       </div>
                       <div className="text-right">
-                        <div className="inline-flex items-center gap-1 text-xl font-extrabold text-amber-500 font-mono">
+                        <div className="inline-flex items-center gap-1 text-xl font-extrabold text-amber-500 font-mono tabular-nums">
                           <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
                           {activeDetail.totalReviews > 0
                             ? activeDetail.overallRating.toFixed(1)
                             : "—"}
                         </div>
-                        <p className="text-[11px] text-text-muted">
+                        <p className="text-[11px] font-mono tabular-nums text-text-muted">
                           {activeDetail.totalReviews} review
                           {activeDetail.totalReviews === 1 ? "" : "s"}
                         </p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 pt-2 border-t border-border/60 text-center">
-                      <div className="p-2 rounded-lg bg-bg-card/60">
-                        <p className="text-[10px] text-text-muted inline-flex items-center gap-1">
-                          <BookOpen className="w-3 h-3" /> Teaching
+                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 pt-3 border-t border-border/70 text-center">
+                      <div className="p-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted inline-flex items-center gap-1">
+                          <BookOpen className="w-3 h-3 text-accent" /> Teaching
                         </p>
-                        <p className="text-sm font-bold font-mono text-text-primary">
+                        <p className="text-sm font-bold font-mono tabular-nums text-text-primary mt-0.5">
                           {activeDetail.totalReviews > 0
                             ? activeDetail.avgTeachingQuality.toFixed(1)
                             : "—"}
                         </p>
                       </div>
-                      <div className="p-2 rounded-lg bg-bg-card/60">
-                        <p className="text-[10px] text-text-muted inline-flex items-center gap-1">
-                          <Award className="w-3 h-3" /> Grading
+                      <div className="p-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted inline-flex items-center gap-1">
+                          <Award className="w-3 h-3 text-accent" /> Grading
                         </p>
-                        <p className="text-sm font-bold font-mono text-text-primary">
+                        <p className="text-sm font-bold font-mono tabular-nums text-text-primary mt-0.5">
                           {activeDetail.totalReviews > 0
                             ? activeDetail.avgGradingFairness.toFixed(1)
                             : "—"}
                         </p>
                       </div>
-                      <div className="p-2 rounded-lg bg-bg-card/60">
-                        <p className="text-[10px] text-text-muted inline-flex items-center gap-1">
-                          <Heart className="w-3 h-3" /> Helpfulness
+                      <div className="p-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted inline-flex items-center gap-1">
+                          <Heart className="w-3 h-3 text-accent" /> Helpfulness
                         </p>
-                        <p className="text-sm font-bold font-mono text-text-primary">
+                        <p className="text-sm font-bold font-mono tabular-nums text-text-primary mt-0.5">
                           {activeDetail.totalReviews > 0
                             ? activeDetail.avgHelpfulness.toFixed(1)
                             : "—"}
@@ -772,14 +786,14 @@ export function CourseFacultyReviewsModal({
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <Link
                         href="/dashboard/faculty"
-                        className="text-[11px] text-text-muted hover:text-accent underline"
+                        className="text-[11px] font-medium text-text-muted hover:text-accent underline underline-offset-2 transition-colors duration-150"
                       >
                         Open full Faculty Reviews directory
                       </Link>
                       <button
                         type="button"
                         onClick={() => setShowReviewForm((v) => !v)}
-                        className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95"
+                        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 shadow-xs"
                       >
                         {showReviewForm ? "Close Review Form" : "Write / Update Review"}
                       </button>
@@ -789,11 +803,16 @@ export function CourseFacultyReviewsModal({
                   {showReviewForm && (
                     <form
                       onSubmit={handleSubmitReview}
-                      className="p-4 rounded-xl bg-bg-dark/60 border border-accent/30 space-y-3"
+                      className="studio-card p-4 border-accent/35 space-y-3"
                     >
                       <p className="text-xs font-bold text-text-primary">
                         Review {activeDetail.name} for {course.code}
                       </p>
+                      {reviewGuideline && (
+                        <p className="text-[11px] text-text-secondary bg-bg-sidebar/60 border border-border/80 rounded-xl px-3 py-2 leading-relaxed">
+                          {reviewGuideline}
+                        </p>
+                      )}
                       <StarRow
                         label="Teaching Quality"
                         value={teachingQuality}
@@ -818,10 +837,10 @@ export function CourseFacultyReviewsModal({
                           minLength={20}
                           maxLength={1000}
                           placeholder="Share quizzes, grading style, lab difficulty, or tips for juniors (min 20 chars)..."
-                          className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary focus:outline-none focus:border-accent resize-none"
+                          className="studio-input w-full p-2.5 text-base sm:text-xs resize-none"
                         />
                         <p
-                          className={`text-[10px] text-right font-mono ${
+                          className={`text-[10px] text-right font-mono tabular-nums ${
                             reviewText.trim().length >= 20
                               ? "text-emerald-600 dark:text-emerald-400"
                               : "text-text-muted"
@@ -833,7 +852,7 @@ export function CourseFacultyReviewsModal({
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 shadow-xs"
                       >
                         {submitting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -847,32 +866,34 @@ export function CourseFacultyReviewsModal({
 
                   {/* Reviews List */}
                   <div className="space-y-2.5">
-                    <p className="text-xs font-semibold text-text-secondary">
+                    <p className="text-xs font-semibold text-text-secondary font-mono tabular-nums">
                       Student Reviews ({activeDetail.reviews.length})
                     </p>
                     {activeDetail.reviews.length === 0 ? (
-                      <div className="p-5 rounded-xl bg-bg-dark/40 border border-border text-center text-xs text-text-muted">
+                      <div className="p-5 rounded-xl bg-bg-sidebar/50 border border-border/80 text-center text-xs text-text-muted">
                         No written reviews for {activeDetail.name} yet. Be the first to review!
                       </div>
                     ) : (
                       activeDetail.reviews.map((rev) => (
                         <div
                           key={rev.id}
-                          className="p-3.5 rounded-xl bg-bg-dark/40 border border-border space-y-1.5"
+                          className="studio-card p-3.5 space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {rev.courseCode && (
-                                <span className="px-2 py-0.5 rounded-md bg-primary/15 text-accent font-mono font-bold text-[10px]">
+                                <span className="px-2 py-0.5 rounded-full bg-accent/12 border border-accent/25 text-accent font-mono font-bold text-[10px]">
                                   Took {rev.courseCode}
                                 </span>
                               )}
-                              <span className="text-text-muted font-mono">
+                              <span className="text-text-muted font-mono tabular-nums">
                                 T:{rev.teachingQuality} · G:{rev.gradingFairness} · H:
                                 {rev.helpfulness}
                               </span>
                             </div>
-                            <span className="text-text-muted">{rev.createdAt}</span>
+                            <span className="text-text-muted font-mono tabular-nums">
+                              {rev.createdAt}
+                            </span>
                           </div>
                           <p className="text-xs text-text-primary leading-relaxed whitespace-pre-line break-words">
                             {rev.reviewText}
@@ -883,7 +904,7 @@ export function CourseFacultyReviewsModal({
                   </div>
                 </div>
               ) : (
-                <div className="p-6 rounded-xl bg-bg-dark/40 border border-border text-center space-y-2">
+                <div className="p-6 rounded-2xl bg-bg-sidebar/50 border border-border/80 text-center space-y-2">
                   <p className="text-sm font-semibold text-text-primary">
                     No faculty reported for {course.code} yet
                   </p>
@@ -891,7 +912,7 @@ export function CourseFacultyReviewsModal({
                     Mark this course completed in the{" "}
                     <Link
                       href={`/tools/curriculum?program=${encodeURIComponent(course.programId)}`}
-                      className="text-accent underline"
+                      className="text-accent font-medium underline underline-offset-2"
                     >
                       SEU Curriculum Roadmap
                     </Link>{" "}

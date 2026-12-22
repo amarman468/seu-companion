@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   X,
@@ -19,6 +19,8 @@ import { SEU_DEPARTMENTS } from "@/lib/constants";
 import type { ProgramCourse } from "@/lib/curriculum-data";
 import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
 import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { useUiConfig } from "@/components/studio/StudioContext";
 import {
   addCustomVisitingFacultyAction,
   reportBulkCourseFacultyAction,
@@ -53,7 +55,7 @@ function MiniStarPicker({
             type="button"
             onClick={() => onChange(n)}
             aria-label={`${label} ${n} out of 5`}
-            className="p-0.5 transition-transform hover:scale-110"
+            className="p-0.5 transition-transform duration-150 [@media(hover:hover)]:hover:scale-110"
           >
             <Star
               className={`w-4 h-4 ${
@@ -103,6 +105,8 @@ export function MarkCourseFacultyModal({
   onCompleted: (key: string, record: CompletedFacultyRecord) => void;
   onClose: () => void;
 }) {
+  const ui = useUiConfig();
+  const reviewGuideline = ui.modules.faculty.reviewGuideline.trim();
   const cleanDept = resolveProgramDepartmentCode(programDeptCode);
   const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
 
@@ -125,6 +129,20 @@ export function MarkCourseFacultyModal({
   const [helpfulness, setHelpfulness] = useState(4);
   const [reviewText, setReviewText] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting && !addingCustom) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [onClose, submitting, addingCustom]);
 
   const orderedFaculty = useMemo(
     () => sortFacultyForDept(facultyOptions, cleanDept),
@@ -272,25 +290,30 @@ export function MarkCourseFacultyModal({
         className="modal-surface w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
-              <UserCheck className="w-3.5 h-3.5" /> Mark Course Completed
-            </span>
-            <h3 className="text-base sm:text-lg font-bold text-text-primary mt-0.5 break-words">
-              {course.code} · {course.title}
-            </h3>
-            <p className="text-xs text-text-muted mt-0.5">
-              Which faculty did you complete this course under? Helps SEU students see who teaches
-              each course in the Course Catalog.
-            </p>
+        <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-border/80 bg-bg-sidebar/80">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold font-mono uppercase tracking-wider text-accent">
+                Mark Course Completed
+              </span>
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary mt-0.5 break-words leading-snug">
+                {course.code} · {course.title}
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5">
+                Which faculty did you complete this course under? Helps SEU students see who teaches
+                each course in the Course Catalog.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0 disabled:opacity-40"
+            className="p-2 -mr-1 -mt-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150 flex-shrink-0 disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -301,7 +324,7 @@ export function MarkCourseFacultyModal({
           {errorMsg && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs"
+              className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs font-medium"
             >
               {errorMsg}
             </div>
@@ -309,7 +332,7 @@ export function MarkCourseFacultyModal({
 
           {/* Faculty Search & List */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-text-primary">
                 Select Faculty <span className="text-danger">*</span>
               </label>
@@ -317,7 +340,7 @@ export function MarkCourseFacultyModal({
                 <button
                   type="button"
                   onClick={() => setShowAddCustom((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-accent/12 border border-accent/25 text-[11px] font-semibold text-accent hover:bg-accent/20 transition-colors duration-150"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   {showAddCustom ? "Cancel New Faculty" : "+ Add Visiting / Missing Faculty"}
@@ -326,8 +349,8 @@ export function MarkCourseFacultyModal({
             </div>
 
             {showAddCustom && viewerAccess === "active" && (
-              <div className="p-3.5 rounded-xl bg-accent/5 border border-accent/30 space-y-2.5">
-                <p className="text-xs font-semibold text-text-primary">
+              <div className="studio-card p-3.5 bg-accent/5 border-accent/30 space-y-2.5">
+                <p className="text-xs font-bold text-text-primary">
                   Add Visiting / New SEU Faculty to Directory
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -336,19 +359,19 @@ export function MarkCourseFacultyModal({
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
                     placeholder="Full Name (e.g. Dr. Jane Doe) *"
-                    className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input sm:col-span-2 px-3 py-2 text-base sm:text-xs"
                   />
                   <input
                     type="text"
                     value={customInitials}
                     onChange={(e) => setCustomInitials(e.target.value.toUpperCase().slice(0, 8))}
                     placeholder="Initials (optional, e.g. JD)"
-                    className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input px-3 py-2 text-base sm:text-xs font-mono"
                   />
                   <select
                     value={customDept}
                     onChange={(e) => setCustomDept(e.target.value)}
-                    className="rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input px-3 py-2 text-base sm:text-xs"
                   >
                     {SEU_DEPARTMENTS.map((d) => (
                       <option key={d.code} value={d.code}>
@@ -361,14 +384,14 @@ export function MarkCourseFacultyModal({
                     value={customDesignation}
                     onChange={(e) => setCustomDesignation(e.target.value)}
                     placeholder="Designation (e.g. Visiting Lecturer)"
-                    className="sm:col-span-2 rounded-lg bg-bg-dark/70 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input sm:col-span-2 px-3 py-2 text-base sm:text-xs"
                   />
                 </div>
                 <button
                   type="button"
                   disabled={addingCustom}
                   onClick={handleAddCustomFaculty}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 shadow-xs"
                 >
                   {addingCustom ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -381,7 +404,7 @@ export function MarkCourseFacultyModal({
             )}
 
             {selectedId && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px]">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-accent/12 border border-accent/30 text-xs">
                 <span className="truncate text-text-primary font-medium">
                   Selected:{" "}
                   <strong className="text-accent">
@@ -395,7 +418,7 @@ export function MarkCourseFacultyModal({
                 <button
                   type="button"
                   onClick={() => setSelectedId("")}
-                  className="text-text-muted hover:text-text-primary flex-shrink-0"
+                  className="p-1 rounded-lg text-text-muted hover:text-text-primary flex-shrink-0"
                   aria-label="Clear selected faculty"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -404,27 +427,27 @@ export function MarkCourseFacultyModal({
             )}
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${cleanDept} or any SEU faculty by name / initials...`}
-                className="w-full rounded-xl bg-bg-dark/60 border border-border pl-8 pr-8 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="studio-input w-full pl-8 pr-8 py-2 text-base sm:text-xs"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear faculty search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-text-muted hover:text-text-primary"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-text-muted hover:text-text-primary"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="max-h-48 overflow-y-auto rounded-xl border border-border bg-bg-dark/40 divide-y divide-border/50">
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-border/80 bg-bg-sidebar/50 divide-y divide-border/60">
               {filteredFaculty.length === 0 ? (
                 <div className="px-3 py-3 text-center text-[11px] text-text-muted">
                   {facultyOptions.length === 0
@@ -439,8 +462,8 @@ export function MarkCourseFacultyModal({
                       key={f.id}
                       type="button"
                       onClick={() => setSelectedId(f.id)}
-                      className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
-                        isSelected ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                      className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${
+                        isSelected ? "bg-accent/12" : "hover:bg-bg-card-hover/70"
                       }`}
                     >
                       <div className="min-w-0">
@@ -467,8 +490,8 @@ export function MarkCourseFacultyModal({
               <button
                 type="button"
                 onClick={() => setSelectedId(VISITING_SENTINEL)}
-                className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
-                  selectedId === VISITING_SENTINEL ? "bg-amber-500/15" : "hover:bg-bg-card-hover/60"
+                className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors duration-150 ${
+                  selectedId === VISITING_SENTINEL ? "bg-accent/12" : "hover:bg-bg-card-hover/70"
                 }`}
               >
                 <div className="min-w-0">
@@ -487,7 +510,7 @@ export function MarkCourseFacultyModal({
               </button>
             </div>
             {totalMatches > filteredFaculty.length && (
-              <p className="text-[10px] text-text-muted">
+              <p className="text-[10px] font-mono tabular-nums text-text-muted">
                 Showing {filteredFaculty.length} of {totalMatches} SEU faculty — type a name or
                 initials above to narrow results.
               </p>
@@ -497,7 +520,7 @@ export function MarkCourseFacultyModal({
           {/* Step 2: Optional Inline Review (Paid Student Pass Feature) */}
           {viewerAccess === "active" ? (
             selectedFaculty && (
-              <div className="p-3.5 rounded-xl bg-bg-dark/50 border border-border space-y-3">
+              <div className="studio-card p-3.5 space-y-3">
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-primary">
                     <Sparkles className="w-3.5 h-3.5 text-amber-400" />
@@ -512,7 +535,12 @@ export function MarkCourseFacultyModal({
                 </label>
 
                 {wantReview && (
-                  <div className="space-y-2.5 pt-2 border-t border-border/60">
+                  <div className="space-y-2.5 pt-2.5 border-t border-border/70">
+                    {reviewGuideline && (
+                      <p className="text-[11px] text-text-secondary bg-bg-sidebar/60 border border-border/80 rounded-xl px-3 py-2 leading-relaxed">
+                        {reviewGuideline}
+                      </p>
+                    )}
                     <MiniStarPicker
                       label="Teaching Quality"
                       value={teachingQuality}
@@ -535,11 +563,13 @@ export function MarkCourseFacultyModal({
                         rows={3}
                         maxLength={1000}
                         placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
-                        className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none"
+                        className="studio-input w-full p-2.5 text-base sm:text-xs resize-none"
                       />
                       <p
-                        className={`text-[10px] text-right font-mono ${
-                          reviewText.trim().length >= 20 ? "text-emerald-600 dark:text-emerald-400" : "text-text-muted"
+                        className={`text-[10px] text-right font-mono tabular-nums ${
+                          reviewText.trim().length >= 20
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-text-muted"
                         }`}
                       >
                         {reviewText.trim().length} / 20 min chars
@@ -550,7 +580,7 @@ export function MarkCourseFacultyModal({
               </div>
             )
           ) : (
-            <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/10 to-primary/10 border border-amber-500/30 space-y-2">
+            <div className="studio-card p-4 bg-gradient-to-r from-amber-500/10 to-primary/5 border-amber-500/30 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-text-primary">
                 <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
                 Rate Faculty, Add Visiting Teachers &amp; Unlock Per-Course Reviews
@@ -567,7 +597,7 @@ export function MarkCourseFacultyModal({
                     ? "/activate?callbackUrl=%2Ftools%2Fcurriculum"
                     : "/register?callbackUrl=%2Ftools%2Fcurriculum"
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-bold hover:opacity-95"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-[11px] font-bold hover:opacity-95 transition-opacity duration-150 shadow-xs"
               >
                 <Crown className="w-3 h-3" />
                 {viewerAccess === "unpaid" ? "Activate Student Pass" : "Sign Up & Unlock Pass"}
@@ -577,12 +607,12 @@ export function MarkCourseFacultyModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-4 py-3.5 sm:px-5 border-t border-border/80 bg-bg-sidebar/70 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-40"
+            className="px-4 py-2 rounded-xl bg-bg-card border border-border/80 text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150 disabled:opacity-40"
           >
             Cancel
           </button>
@@ -590,7 +620,7 @@ export function MarkCourseFacultyModal({
             type="button"
             disabled={!selectedId || submitting}
             onClick={handleConfirm}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-40 shadow-xs"
           >
             {submitting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -632,6 +662,20 @@ export function MarkSemesterFacultyModal({
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [onClose, submitting]);
 
   const { deptFaculty, otherFaculty } = useMemo(() => {
     const dept: PublicFacultyOption[] = [];
@@ -710,25 +754,32 @@ export function MarkSemesterFacultyModal({
         onClick={(e) => e.stopPropagation()}
         className="modal-surface w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden"
       >
-        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent">
-              <UserCheck className="w-3.5 h-3.5" /> Complete Semester {semesterNumber}
-            </span>
-            <h3 className="text-base sm:text-lg font-bold text-text-primary mt-0.5">
-              Select Faculty for {courses.length} Course{courses.length > 1 ? "s" : ""}
-            </h3>
-            <p className="text-xs text-text-muted mt-0.5">
-              Pick the faculty you took each course under to build SEU&apos;s crowdsourced Course
-              Catalog.
-            </p>
+        <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-border/80 bg-bg-sidebar/80">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold font-mono tabular-nums uppercase tracking-wider text-accent">
+                Complete Semester {semesterNumber}
+              </span>
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary mt-0.5 leading-snug">
+                Select Faculty for{" "}
+                <span className="font-mono tabular-nums">{courses.length}</span> Course
+                {courses.length > 1 ? "s" : ""}
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5">
+                Pick the faculty you took each course under to build SEU&apos;s crowdsourced Course
+                Catalog.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover disabled:opacity-40"
+            className="p-2 -mr-1 -mt-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150 disabled:opacity-40 flex-shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -736,7 +787,10 @@ export function MarkSemesterFacultyModal({
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs">
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs font-medium"
+            >
               {errorMsg}
             </div>
           )}
@@ -744,17 +798,19 @@ export function MarkSemesterFacultyModal({
           {courses.map(({ key, course }) => (
             <div
               key={key}
-              className="p-3 rounded-xl bg-bg-dark/50 border border-border space-y-1.5"
+              className="studio-card p-3.5 space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-mono font-bold text-accent">{course.code}</span>
-                <span className="text-[11px] font-mono text-text-muted">{course.credits} Cr</span>
+                <span className="studio-pill font-mono tabular-nums text-[10px]">
+                  {course.credits} Cr
+                </span>
               </div>
               <p className="text-xs font-semibold text-text-primary">{course.title}</p>
               <select
                 value={selections[key] || ""}
                 onChange={(e) => setSelections((prev) => ({ ...prev, [key]: e.target.value }))}
-                className="w-full rounded-lg bg-bg-card border border-border px-2.5 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
               >
                 <option value="">-- Select faculty for {course.code} --</option>
                 <option value={VISITING_SENTINEL}>Visiting / Adjunct Faculty (Not Listed)</option>
@@ -783,12 +839,12 @@ export function MarkSemesterFacultyModal({
           ))}
         </div>
 
-        <div className="p-4 sm:p-5 border-t border-border/60 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-4 py-3.5 sm:px-5 border-t border-border/80 bg-bg-sidebar/70 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-40"
+            className="px-4 py-2 rounded-xl bg-bg-card border border-border/80 text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150 disabled:opacity-40"
           >
             Cancel
           </button>
@@ -796,7 +852,7 @@ export function MarkSemesterFacultyModal({
             type="button"
             disabled={!allSelected || submitting}
             onClick={handleConfirmAll}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-40 shadow-xs"
           >
             {submitting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FileText } from "lucide-react";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { buildPageMetadata } from "@/lib/seo";
@@ -11,20 +12,51 @@ export const metadata: Metadata = buildPageMetadata({
 
 export default function TermsPage() {
   return (
-    <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
+    <div className="relative isolate min-h-dvh flex flex-col bg-bg-dark text-text-primary">
+      <div
+        aria-hidden="true"
+        className="no-print pointer-events-none fixed inset-x-0 top-0 h-72 -z-10 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--brand-accent)_6%,transparent),transparent_70%)]"
+      />
       <PublicNavbar />
-      <main id="main-content" className="flex-1 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-3xl font-extrabold">Terms of Use</h1>
-          <p className="text-xs text-text-muted">Effective Date: December 2026 · SEU Companion</p>
-        </div>
+      <main
+        id="main-content"
+        className="flex-1 pt-[calc(5.25rem+env(safe-area-inset-top,0px))] sm:pt-[calc(6rem+env(safe-area-inset-top,0px))] pb-16 sm:pb-20 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6"
+      >
+        {/* Studio Header Surface */}
+        <header className="studio-surface overflow-hidden">
+          <div className="p-5 sm:p-6 flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-400 to-violet-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-text-primary leading-tight">
+                  Terms of Use
+                </h1>
+                <span className="studio-pill font-mono tabular-nums">
+                  Effective: Dec 2026
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-text-muted leading-snug">
+                Effective Date: December 2026 · SEU Companion
+              </p>
+            </div>
+          </div>
+        </header>
 
-        <div className="glass-card p-4 sm:p-6 space-y-5 text-sm text-text-secondary leading-relaxed">
-          <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">1. Unofficial Student Companion &amp; Student Pass</h2>
+        {/* Terms Sections */}
+        <div className="studio-card overflow-hidden divide-y divide-border/70 text-sm text-text-secondary leading-relaxed">
+          <section className="p-5 sm:p-6 space-y-2">
+            <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
+              <span className="font-mono tabular-nums text-accent text-sm">1.</span>
+              <span>Unofficial Student Companion &amp; Student Pass</span>
+            </h2>
             <p>
               SEU Companion is an independent platform created for Southeast University (SEU)
-              students. All 13 public utilities under <code className="font-mono text-xs">/tools</code>{" "}
+              students. All 13 public utilities under{" "}
+              <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
+                /tools
+              </code>{" "}
               are free without login, while the optional SEU Student Dashboard Pass (Semester or
               Lifetime, activated via manual bKash/Nagad verification or Access Code) unlocks cloud
               sync, AI Study Studio, UMS OCR, Past Question Bank, UniChat, Campus Mart, and Live Bus
@@ -35,8 +67,11 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">2. Respectful Community Conduct &amp; Campus Mart</h2>
+          <section className="p-5 sm:p-6 space-y-2">
+            <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
+              <span className="font-mono tabular-nums text-accent text-sm">2.</span>
+              <span>Respectful Community Conduct &amp; Campus Mart</span>
+            </h2>
             <p>
               Users posting on the Community Forum, UniChat, Past Question Bank, CodeShare, Campus
               Mart, Faculty Reviews, Study Resources, Blood Donor Directory, or Bus Sightings agree
@@ -48,8 +83,11 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">3. Medical &amp; Emergency Disclaimer</h2>
+          <section className="p-5 sm:p-6 space-y-2">
+            <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
+              <span className="font-mono tabular-nums text-accent text-sm">3.</span>
+              <span>Medical &amp; Emergency Disclaimer</span>
+            </h2>
             <p>
               The Blood Donor Directory connects voluntary student donors. Always verify blood
               typing, cross-matching, and donor health screening at a licensed hospital or blood
@@ -57,8 +95,11 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section className="space-y-1.5">
-            <h2 className="text-base font-bold text-text-primary">4. Service Availability</h2>
+          <section className="p-5 sm:p-6 space-y-2">
+            <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
+              <span className="font-mono tabular-nums text-accent text-sm">4.</span>
+              <span>Service Availability</span>
+            </h2>
             <p>
               Third-party integrations such as Codeforces ratings, OpenStreetMap tiles, and AI
               responses are provided on a best-effort basis and may occasionally experience rate

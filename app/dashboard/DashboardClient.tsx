@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
+  LayoutDashboard,
   Clock,
   Bot,
   MessageSquare,
@@ -29,11 +29,18 @@ import {
   Check,
   Radio,
   AlertTriangle,
+  MapPin,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { OfficialSeuNotice } from "@/lib/seu-live-sync";
 import { PrayerTimesCard } from "@/components/PrayerTimesCard";
+import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
+import {
+  StudioPageHeader,
+  StudioStatCard,
+  StudioSection,
+} from "@/components/studio/StudioUI";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getDhakaIsoDate } from "@/lib/timezone";
 import { createAssignment } from "./assignments/actions";
@@ -150,14 +157,6 @@ const DEFAULT_PINNED_IDS: string[] = [
   "bus",
 ];
 
-const fadeIn = {
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.04, duration: 0.35 },
-  }),
-};
-
 interface TodayClassSlot {
   id: string;
   courseCode: string | null;
@@ -253,6 +252,28 @@ function getDhakaSecondsOfDay(date: Date): number {
   return h * 3600 + m * 60 + s;
 }
 
+function getDhakaGreeting(date: Date): string {
+  const hourStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Dhaka",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+  const hour = Number.parseInt(hourStr, 10) % 24;
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 22) return "Good evening";
+  return "Late night study";
+}
+
+function formatDhakaShortDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    timeZone: "Asia/Dhaka",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export default function DashboardClient({
   stats,
   officialNotices = [],
@@ -265,10 +286,13 @@ export default function DashboardClient({
   initialNowIso?: string;
 }) {
   const router = useRouter();
+  const ui = useUiConfig();
+  const page = usePageOverride("/dashboard");
+
   const [nowDate, setNowDate] = useState<Date | null>(() =>
     initialNowIso ? new Date(initialNowIso) : null
   );
-  const [pinnedIds, setPinnedIds] = useState<string[]>(DEFAULT_PINNED_IDS);
+  const [customPinnedIds, setCustomPinnedIds] = useState<string[] | null>(null);
   const [showCustomizeModal, setShowCustomizeModal] = useState(false);
 
   // Quick Add Task Modal state
@@ -279,6 +303,7 @@ export default function DashboardClient({
   const [isAddingTask, setIsAddingTask] = useState(false);
 
   const openQuickTaskModal = () => {
+    if (page.isReadOnlyForUser) return;
     setTaskDueDate(getDhakaIsoDate());
     setShowQuickTask(true);
   };
@@ -312,7 +337,7 @@ export default function DashboardClient({
               (id): id is string => typeof id === "string" && validIds.has(id)
             );
             if (filtered.length >= 2) {
-              setPinnedIds(filtered);
+              setCustomPinnedIds(filtered);
             }
           }
         }
@@ -331,34 +356,66 @@ export default function DashboardClient({
     };
   }, []);
 
+  const validActionIds = useMemo(
+    () => new Set<string>(ALL_QUICK_ACTIONS.map((a) => a.id)),
+    []
+  );
+
+  const isActionAllowed = useCallback(
+    (href: string) => {
+      if (page.isAdmin) return true;
+      const basePath = href.split("?")[0];
+      return !ui.pageOverrides[basePath]?.isHiddenInNav;
+    },
+    [page.isAdmin, ui.pageOverrides]
+  );
+
+  const allowedQuickActions = useMemo(
+    () => ALL_QUICK_ACTIONS.filter((a) => isActionAllowed(a.href)),
+    [isActionAllowed]
+  );
+
+  const adminDefaultPinnedIds = useMemo(() => {
+    const configured = ui.dashboardHome.defaultQuickActionIds.filter((id) =>
+      validActionIds.has(id)
+    );
+    return configured.length > 0 ? configured : DEFAULT_PINNED_IDS;
+  }, [ui.dashboardHome.defaultQuickActionIds, validActionIds]);
+
+  const effectivePinnedIds = useMemo(
+    () => customPinnedIds ?? adminDefaultPinnedIds,
+    [customPinnedIds, adminDefaultPinnedIds]
+  );
+
   const visibleQuickActions = useMemo(() => {
     const map = new Map<string, (typeof ALL_QUICK_ACTIONS)[number]>(
-      ALL_QUICK_ACTIONS.map((a) => [a.id, a])
+      allowedQuickActions.map((a) => [a.id, a])
     );
-    return pinnedIds
+    return effectivePinnedIds
       .map((id) => map.get(id))
       .filter((a): a is (typeof ALL_QUICK_ACTIONS)[number] => Boolean(a));
-  }, [pinnedIds]);
+  }, [allowedQuickActions, effectivePinnedIds]);
 
   const togglePinnedAction = (id: string) => {
-    setPinnedIds((prev) => {
-      const exists = prev.includes(id);
-      if (exists && prev.length <= 2) {
-        toast.info("Keep at least 2 quick actions pinned.");
-        return prev;
-      }
-      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
-      try {
-        localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    const current = customPinnedIds ?? adminDefaultPinnedIds;
+    const exists = current.includes(id);
+    const allowedIdSet = new Set<string>(allowedQuickActions.map((a) => a.id));
+    const visibleCount = current.filter((item) => allowedIdSet.has(item)).length;
+    if (exists && visibleCount <= 2) {
+      toast.info("Keep at least 2 quick actions pinned.");
+      return;
+    }
+    const next = exists ? current.filter((item) => item !== id) : [...current, id];
+    setCustomPinnedIds(next);
+    try {
+      localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const resetPinnedActions = () => {
-    setPinnedIds(DEFAULT_PINNED_IDS);
+    setCustomPinnedIds(null);
     try {
       localStorage.removeItem(QUICK_ACTIONS_STORAGE_KEY);
     } catch {
@@ -459,9 +516,15 @@ export default function DashboardClient({
     };
   }, [nowDate, liveClassState, stats?.nextClass]);
 
+  const nowSecForSchedule = useMemo(() => {
+    if (!nowDate) return null;
+    if (todayIso && getDhakaIsoDate(nowDate) !== todayIso) return null;
+    return getDhakaSecondsOfDay(nowDate);
+  }, [nowDate, todayIso]);
+
   const handleQuickAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taskTitle.trim() || isAddingTask) return;
+    if (!taskTitle.trim() || isAddingTask || page.isReadOnlyForUser) return;
     setIsAddingTask(true);
     try {
       const res = await createAssignment({
@@ -486,60 +549,62 @@ export default function DashboardClient({
     }
   };
 
+  const welcomeSubtitle =
+    ui.dashboardHome.welcomeSubtitle.trim() ||
+    "Your classes, deadlines, CGPA, prayer times, and live SEU notices in one place.";
+
+  const headerDateRef = nowDate ?? (initialNowIso ? new Date(initialNowIso) : null);
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Welcome Header */}
-      <motion.div
-        initial={false}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-      >
-        <div>
-          <h1 className="text-2xl font-bold">Academic Overview</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Your classes, deadlines, CGPA, prayer times, and live SEU notices in one place.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="max-w-6xl mx-auto space-y-5 sm:space-y-6">
+      {/* Studio Page Header */}
+      <StudioPageHeader
+        routePath="/dashboard"
+        icon={<LayoutDashboard className="w-5 h-5" />}
+        iconAccent="from-amber-400 to-amber-500"
+        title="Academic Overview"
+        subtitle={welcomeSubtitle}
+        statusPill={
+          <span className="studio-pill font-mono tabular-nums" suppressHydrationWarning>
+            <Calendar className="w-3 h-3 text-accent" />
+            {headerDateRef ? (
+              <span suppressHydrationWarning>
+                {getDhakaGreeting(headerDateRef)} · {formatDhakaShortDate(headerDateRef)}
+              </span>
+            ) : (
+              "SEU Campus Time"
+            )}
+          </span>
+        }
+        actions={
           <button
             type="button"
             onClick={openQuickTaskModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:shadow-md hover:shadow-amber-500/20 transition-all"
+            disabled={page.isReadOnlyForUser}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-3.5 h-3.5" />
             Quick Add Task
           </button>
-          <div className="flex items-center gap-2 text-sm text-text-muted" suppressHydrationWarning>
-            <Calendar className="w-4 h-4" />
-            <span suppressHydrationWarning>
-              {new Date().toLocaleDateString("en-US", {
-                timeZone: "Asia/Dhaka",
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })}
-            </span>
-          </div>
-        </div>
-      </motion.div>
+        }
+      />
 
       {/* Live Class Progress & 15-Min Attendance Grace Window Banner */}
       {liveClassState && (
         <div
-          className={`glass-card p-4 sm:p-5 border ${
+          className={`studio-surface p-4 sm:p-5 border ${
             liveClassState.mode === "ongoing"
-              ? "border-emerald-500/40 bg-emerald-500/5"
-              : "border-primary/35 bg-primary/5"
+              ? "border-emerald-500/35 bg-emerald-500/5"
+              : "border-accent/30 bg-accent/5"
           }`}
         >
           {liveClassState.mode === "ongoing" ? (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex-shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold flex-shrink-0">
                     <Radio className="w-3.5 h-3.5 animate-pulse" />
-                    CLASS IN PROGRESS
+                    CLASS LIVE
                   </span>
                   <div className="min-w-0">
                     <p className="text-sm sm:text-base font-bold text-text-primary truncate">
@@ -551,7 +616,7 @@ export default function DashboardClient({
                           }`
                         : liveClassState.slot.courseName || "Scheduled Class"}
                     </p>
-                    <p className="text-xs text-text-secondary truncate">
+                    <p className="text-xs text-text-secondary truncate font-mono tabular-nums">
                       {formatRoom(liveClassState.slot.room)} · {liveClassState.slot.startTime}–
                       {liveClassState.slot.endTime}
                       {liveClassState.slot.teacher && liveClassState.slot.teacher !== "TBA"
@@ -563,32 +628,34 @@ export default function DashboardClient({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {liveClassState.inAttendanceWindow && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold font-mono tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-bold font-mono tabular-nums">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       Attendance window: {liveClassState.graceLabel} left
                     </span>
                   )}
-                  <span className="px-2.5 py-1 rounded-full bg-bg-card border border-border text-xs font-mono font-semibold text-text-primary tabular-nums">
+                  <span className="studio-pill font-mono tabular-nums text-text-primary">
                     {liveClassState.remainingMins}m left
                   </span>
                 </div>
               </div>
 
-              <div className="w-full h-2 rounded-full bg-bg-dark/60 overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-bg-input border border-border/60 overflow-hidden">
                 <div
                   className="h-full w-full origin-left rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-transform duration-500 ease-[var(--ease-out)]"
-                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, liveClassState.progressPct / 100))})` }}
+                  style={{
+                    transform: `scaleX(${Math.max(0, Math.min(1, liveClassState.progressPct / 100))})`,
+                  }}
                 />
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary dark:text-accent flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent flex items-center justify-center flex-shrink-0">
                   <Clock className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary dark:text-accent">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-accent font-mono tabular-nums">
                     Up Next Today · Starts in {liveClassState.countdownLabel}
                   </p>
                   <p className="text-sm font-bold text-text-primary truncate">
@@ -600,7 +667,7 @@ export default function DashboardClient({
                         }`
                       : liveClassState.slot.courseName || "Scheduled Class"}
                   </p>
-                  <p className="text-xs text-text-muted truncate">
+                  <p className="text-xs text-text-muted truncate font-mono tabular-nums">
                     {formatRoom(liveClassState.slot.room)} · {liveClassState.slot.startTime}–
                     {liveClassState.slot.endTime}
                   </p>
@@ -608,290 +675,401 @@ export default function DashboardClient({
               </div>
               <Link
                 href="/dashboard/routine"
-                className="text-xs font-semibold text-accent hover:underline flex-shrink-0"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline flex-shrink-0"
               >
-                Full Routine →
+                Full Routine
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           )}
         </div>
       )}
 
-      {/* Stats Cards */}
-      <div>
-        <p className="text-xs text-text-muted mb-3 uppercase tracking-wider">Overview</p>
-        <motion.div
-          initial={false}
-          animate="visible"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
-        >
-          {[
-            {
-              label: "Next Class",
-              value: effectiveNextClass?.course || "None",
-              sub: effectiveNextClass
-                ? `${formatRoom(effectiveNextClass.room)} • ${effectiveNextClass.time}`
-                : "No classes left today",
-              icon: Clock,
-              color: "#3b82f6",
-              href: "/dashboard/routine",
-            },
-            {
-              label: "Current CGPA",
-              value: stats?.cgpa?.value || "0.00",
-              sub: stats?.cgpa ? `${stats.cgpa.credits} credits earned` : "No records yet",
-              icon: TrendingUp,
-              color: "#22c55e",
-              href: "/dashboard/cgpa",
-            },
-            {
-              label: "Pending Tasks",
-              value: stats?.pendingTasks?.toString() || "0",
-              sub: "Assignments left",
-              icon: Bell,
-              color: "#f59e0b",
-              href: "/dashboard/assignments",
-            },
-            {
-              label: "Forum Posts",
-              value: stats?.forumPosts?.toString() || "0",
-              sub: "Discussions started",
-              icon: MessageSquare,
-              color: "#8b5cf6",
-              href: "/dashboard/forum",
-            },
-          ].map((stat, i) => (
-            <Link href={stat.href} key={stat.label} className="block min-w-0">
-              <motion.div
-                variants={fadeIn}
-                custom={i}
-                className="glass-card p-3 sm:p-5 group hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 cursor-pointer h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <p className="text-[11px] sm:text-xs text-text-muted uppercase tracking-wider font-medium truncate">
-                    {stat.label}
-                  </p>
-                  <div
-                    className="w-7 h-7 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-110"
-                    style={{ backgroundColor: `${stat.color}15` }}
-                  >
-                    <stat.icon className="w-3.5 h-3.5 sm:w-5 sm:h-5" style={{ color: stat.color }} />
-                  </div>
-                </div>
-                <div className="min-w-0 mt-1.5 sm:mt-2">
-                  <p className="text-lg sm:text-2xl font-bold truncate">{stat.value}</p>
-                  <p className="text-[11px] sm:text-xs text-text-secondary mt-0.5 line-clamp-2">
-                    {stat.sub}
-                  </p>
-                </div>
-              </motion.div>
-            </Link>
-          ))}
-        </motion.div>
+      {/* KPI Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Link href="/dashboard/routine" className="block min-w-0 group">
+          <StudioStatCard
+            className="studio-card-interactive h-full"
+            icon={<Clock className="w-5 h-5" />}
+            iconClassName="bg-blue-500/12 text-blue-600 dark:text-blue-400"
+            label="Next Class"
+            value={effectiveNextClass?.course || "None"}
+            hint={
+              effectiveNextClass
+                ? `${formatRoom(effectiveNextClass.room)} · ${effectiveNextClass.time}`
+                : "No classes left today"
+            }
+          />
+        </Link>
+
+        <Link href="/dashboard/cgpa" className="block min-w-0 group">
+          <StudioStatCard
+            className="studio-card-interactive h-full"
+            icon={<TrendingUp className="w-5 h-5" />}
+            iconClassName="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+            label="Current CGPA"
+            value={stats?.cgpa?.value || "0.00"}
+            hint={stats?.cgpa ? `${stats.cgpa.credits} credits earned` : "No records yet"}
+          />
+        </Link>
+
+        <Link href="/dashboard/assignments" className="block min-w-0 group">
+          <StudioStatCard
+            className="studio-card-interactive h-full"
+            icon={<Bell className="w-5 h-5" />}
+            iconClassName="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+            label="Pending Tasks"
+            value={stats?.pendingTasks ?? 0}
+            hint="Assignments left"
+          />
+        </Link>
+
+        <Link href="/dashboard/forum" className="block min-w-0 group">
+          <StudioStatCard
+            className="studio-card-interactive h-full"
+            icon={<MessageSquare className="w-5 h-5" />}
+            iconClassName="bg-violet-500/12 text-violet-600 dark:text-violet-400"
+            label="Forum Posts"
+            value={stats?.forumPosts ?? 0}
+            hint="Discussions started"
+          />
+        </Link>
       </div>
 
-      {/* Quick Actions with Customize button */}
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
-          <h2 className="text-lg font-semibold">Quick Actions</h2>
-          <button
-            type="button"
-            onClick={() => setShowCustomizeModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border text-xs font-medium text-text-secondary hover:text-text-primary hover:border-accent/40 transition-all"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
-            Customize
-          </button>
-        </div>
-        <motion.div
-          initial={false}
-          animate="visible"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+      {/* Today's Classes Schedule */}
+      {todayClasses && todayClasses.length > 0 && (
+        <StudioSection
+          title="Today's Classes"
+          subtitle="Campus timetable synced in Dhaka time"
+          badge={
+            <span className="studio-pill font-mono tabular-nums">
+              {todayClasses.length} {todayClasses.length === 1 ? "slot" : "slots"}
+            </span>
+          }
+          actions={
+            <Link
+              href="/dashboard/routine"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
+            >
+              Full Routine
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          }
+          bodyClassName="divide-y divide-border/70"
         >
-          {visibleQuickActions.map((action, i) => (
-            <motion.div key={action.href} variants={fadeIn} custom={i + 4} className="min-w-0">
-              <Link href={action.href} className="block glass-card p-3.5 sm:p-5 group h-full">
-                <div className="flex items-start justify-between mb-2.5 sm:mb-3">
+          {todayClasses.map((slot) => {
+            const startMin = parseTimeToMinutes(slot.startTime);
+            const endMin = parseTimeToMinutes(slot.endTime);
+            let slotState: "live" | "next" | "done" | "scheduled" = "scheduled";
+            if (nowSecForSchedule !== null && startMin !== null && endMin !== null) {
+              if (nowSecForSchedule >= startMin * 60 && nowSecForSchedule < endMin * 60) {
+                slotState = "live";
+              } else if (nowSecForSchedule >= endMin * 60) {
+                slotState = "done";
+              } else if (liveClassState?.nextSlot?.id === slot.id) {
+                slotState = "next";
+              }
+            }
+
+            return (
+              <Link
+                key={slot.id}
+                href="/dashboard/routine"
+                className={`px-4 py-3 sm:px-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors duration-150 hover:bg-bg-card-hover/60 ${
+                  slotState === "done" ? "opacity-65" : ""
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-bg-input border border-border/80 font-mono tabular-nums text-[11px] font-semibold text-text-primary whitespace-nowrap flex-shrink-0">
+                    {slot.startTime} – {slot.endTime}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-semibold text-text-primary truncate">
+                      {slot.courseCode ? (
+                        <>
+                          <span className="font-mono text-accent">{slot.courseCode}</span>
+                          {slot.courseName ? ` · ${slot.courseName}` : ""}
+                        </>
+                      ) : (
+                        slot.courseName || "Scheduled Class"
+                      )}
+                    </p>
+                    <p className="text-[11px] text-text-muted truncate flex items-center gap-1.5 mt-0.5">
+                      <MapPin className="w-3 h-3 flex-shrink-0" />
+                      <span>{formatRoom(slot.room)}</span>
+                      {slot.teacher && slot.teacher !== "TBA" && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate">{slot.teacher}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {slotState === "live" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+                      <Radio className="w-3 h-3 animate-pulse" />
+                      Live
+                    </span>
+                  )}
+                  {slotState === "next" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+                      Up Next
+                    </span>
+                  )}
+                  {slotState === "done" && (
+                    <span className="studio-pill">Done</span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </StudioSection>
+      )}
+
+      {/* Quick Actions (controlled by Admin ui.dashboardHome.showQuickActions) */}
+      {ui.dashboardHome.showQuickActions && allowedQuickActions.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight text-text-primary">
+                Quick Actions
+              </h2>
+              <span className="studio-pill font-mono tabular-nums">
+                {visibleQuickActions.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCustomizeModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-accent" />
+              Customize
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+            {visibleQuickActions.map((action) => (
+              <Link
+                key={action.id}
+                href={action.href}
+                className="studio-card p-3.5 sm:p-4 group flex flex-col justify-between h-full min-w-0"
+              >
+                <div className="flex items-start justify-between gap-2 mb-3">
                   <div
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
-                    style={{ backgroundColor: `${action.color}15` }}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform duration-150 group-hover:scale-105"
+                    style={{ backgroundColor: `${action.color}18` }}
                   >
                     <action.icon className="w-5 h-5" style={{ color: action.color }} />
                   </div>
-                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-text-secondary group-hover:translate-x-1 transition-all flex-shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-text-muted group-hover:text-text-primary group-hover:translate-x-0.5 transition-[color,transform] duration-150 flex-shrink-0" />
                 </div>
-                <h3 className="font-semibold text-xs sm:text-sm leading-snug">{action.label}</h3>
-                <p className="text-[11px] sm:text-xs text-text-muted mt-0.5 line-clamp-1">
-                  {action.desc}
-                </p>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-xs sm:text-sm text-text-primary leading-snug truncate">
+                    {action.label}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-text-muted mt-0.5 line-clamp-1">
+                    {action.desc}
+                  </p>
+                </div>
               </Link>
-            </motion.div>
-          ))}
-        </motion.div>
-      </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* Dhaka / SEU Campus Prayer Times */}
-      <PrayerTimesCard compact />
+      {/* Dhaka / SEU Campus Prayer Times (controlled by Admin ui.dashboardHome.showPrayerTimes) */}
+      {ui.dashboardHome.showPrayerTimes && <PrayerTimesCard compact />}
 
       {/* Upcoming Exams & Pending Assignments */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="glass-card p-4 sm:p-5 space-y-3 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
-              <CalendarCheck className="w-4 h-4 text-accent flex-shrink-0" />
-              <span className="truncate">Upcoming Exams</span>
-            </h2>
+        <StudioSection
+          title="Upcoming Exams"
+          subtitle="Next scheduled midterms & finals"
+          badge={
+            <span className="studio-pill font-mono tabular-nums">
+              {stats?.upcomingExams?.length ?? 0}
+            </span>
+          }
+          actions={
             <Link
               href="/dashboard/exams"
-              className="text-xs text-accent font-medium hover:underline flex-shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
             >
-              Open Studio →
+              Open Studio
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-          </div>
+          }
+          bodyClassName="p-4 sm:p-5"
+        >
           {stats?.upcomingExams && stats.upcomingExams.length > 0 ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {stats.upcomingExams.map((ex) => (
                 <Link
                   key={ex.id}
                   href="/dashboard/exams"
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors"
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-bg-input/60 border border-border/80 hover:border-border-hover transition-colors duration-150"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-text-primary truncate">
-                      {ex.courseCode}{" "}
-                      <span className="font-normal text-text-muted">({ex.examType})</span>
-                    </p>
-                    <p className="text-[11px] text-text-muted truncate">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-xs font-bold font-mono text-text-primary truncate">
+                        {ex.courseCode}
+                      </p>
+                      <span className="studio-pill text-[10px] py-0">{ex.examType}</span>
+                    </div>
+                    <p className="text-[11px] text-text-muted truncate mt-1 font-mono tabular-nums">
                       {formatRoom(ex.room)} · {ex.startTime}
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono font-semibold text-accent flex-shrink-0">
+                  <span className="px-2.5 py-1 rounded-lg bg-accent/12 border border-accent/25 text-[11px] font-mono tabular-nums font-semibold text-accent flex-shrink-0">
                     {ex.date}
                   </span>
                 </Link>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-text-muted py-3">
-              No upcoming exams scheduled yet. Upload exam routine screenshots in{" "}
-              <Link href="/dashboard/exams" className="text-accent underline">
-                Exam Routine Studio
-              </Link>
-              .
-            </p>
+            <div className="py-4 px-2 text-center space-y-1.5">
+              <p className="text-xs font-medium text-text-secondary">No upcoming exams scheduled</p>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Upload exam routine screenshots in{" "}
+                <Link href="/dashboard/exams" className="text-accent font-semibold hover:underline">
+                  Exam Routine Studio
+                </Link>
+                .
+              </p>
+            </div>
           )}
-        </div>
+        </StudioSection>
 
-        <div className="glass-card p-4 sm:p-5 space-y-3 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
-              <Bell className="w-4 h-4 text-accent flex-shrink-0" />
-              <span className="truncate">Pending Deadlines</span>
-            </h2>
-            <div className="flex items-center gap-2.5 flex-shrink-0">
+        <StudioSection
+          title="Pending Deadlines"
+          subtitle="Upcoming labs, quizzes & coursework"
+          badge={
+            <span className="studio-pill font-mono tabular-nums">
+              {stats?.upcomingAssignments?.length ?? 0}
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={openQuickTaskModal}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-accent transition-colors"
+                disabled={page.isReadOnlyForUser}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-accent transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add
               </button>
               <Link
                 href="/dashboard/assignments"
-                className="text-xs text-accent font-medium hover:underline whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
               >
-                View All →
+                View All
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-          </div>
+          }
+          bodyClassName="p-4 sm:p-5"
+        >
           {stats?.upcomingAssignments && stats.upcomingAssignments.length > 0 ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {stats.upcomingAssignments.map((a) => (
                 <Link
                   key={a.id}
                   href="/dashboard/assignments"
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors"
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-bg-input/60 border border-border/80 hover:border-border-hover transition-colors duration-150"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-text-primary truncate">{a.title}</p>
-                    <p className="text-[11px] text-text-muted truncate">
-                      {a.courseCode || "General"} · {humanizeTaskStatus(a.status)}
+                    <p className="text-xs font-semibold text-text-primary truncate">{a.title}</p>
+                    <p className="text-[11px] text-text-muted truncate mt-0.5">
+                      <span className="font-mono">{a.courseCode || "General"}</span> ·{" "}
+                      {humanizeTaskStatus(a.status)}
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-text-secondary flex-shrink-0">
+                  <span className="studio-pill font-mono tabular-nums flex-shrink-0">
                     {a.dueDate || "No due date"}
                   </span>
                 </Link>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-text-muted py-3">
-              You&apos;re all caught up! Add tasks or lab deadlines in{" "}
-              <Link href="/dashboard/assignments" className="text-accent underline">
-                Assignments
-              </Link>
-              .
-            </p>
+            <div className="py-4 px-2 text-center space-y-1.5">
+              <p className="text-xs font-medium text-text-secondary">You&apos;re all caught up</p>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Add tasks or lab deadlines in{" "}
+                <Link
+                  href="/dashboard/assignments"
+                  className="text-accent font-semibold hover:underline"
+                >
+                  Assignments
+                </Link>
+                .
+              </p>
+            </div>
           )}
-        </div>
+        </StudioSection>
       </div>
 
-      {/* Live Official SEU Notices */}
-      {officialNotices.length > 0 && (
-        <div className="glass-card p-4 sm:p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Bell className="w-4 h-4 text-accent flex-shrink-0" />
-              <h2 className="text-sm font-semibold text-text-primary truncate">
-                Latest Official SEU Notices
-              </h2>
-              {noticesLive && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
-                  <CheckCircle2 className="w-3 h-3" /> Live seu.edu.bd
-                </span>
-              )}
-            </div>
+      {/* Live Official SEU Notices (controlled by Admin ui.dashboardHome.showOfficialNotices) */}
+      {ui.dashboardHome.showOfficialNotices && officialNotices.length > 0 && (
+        <StudioSection
+          title="Latest Official SEU Notices"
+          subtitle="Direct announcements from Southeast University"
+          badge={
+            noticesLive ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                <CheckCircle2 className="w-3 h-3" />
+                Live seu.edu.bd
+              </span>
+            ) : undefined
+          }
+          actions={
             <Link
               href="/dashboard/events"
-              className="text-xs text-accent font-medium hover:underline flex-shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline whitespace-nowrap"
             >
-              All Notices →
+              All Notices
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          }
+          bodyClassName="p-4 sm:p-5"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {officialNotices.map((notice) => (
               <a
                 key={notice.id}
                 href={notice.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-start justify-between gap-2.5 p-3 rounded-xl bg-bg-dark/50 border border-border hover:border-accent/40 transition-colors group min-w-0"
+                className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-bg-input/60 border border-border/80 hover:border-border-hover transition-colors duration-150 group min-w-0"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5">
+                  <div className="flex items-center gap-2 mb-1">
                     <span
-                      className={`text-[10px] font-bold uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                         notice.category === "Notice"
-                          ? "text-amber-600 dark:text-amber-400"
-                          : "text-blue-600 dark:text-blue-400"
+                          ? "bg-amber-500/12 border-amber-500/25 text-amber-700 dark:text-amber-300"
+                          : "bg-blue-500/12 border-blue-500/25 text-blue-700 dark:text-blue-300"
                       }`}
                     >
                       {notice.category}
                     </span>
-                    <span className="text-[10px] font-mono text-text-muted">
-                      · {formatDhakaNoticeDate(notice.publishedAt)}
+                    <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                      {formatDhakaNoticeDate(notice.publishedAt)}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-text-primary group-hover:text-accent transition-colors line-clamp-2">
+                  <p className="text-xs sm:text-[13px] font-semibold text-text-primary group-hover:text-accent transition-colors duration-150 line-clamp-2 leading-snug">
                     {notice.title}
                   </p>
                 </div>
-                <ExternalLink className="w-3.5 h-3.5 text-text-muted group-hover:text-accent flex-shrink-0 mt-0.5" />
+                <ExternalLink className="w-3.5 h-3.5 text-text-muted group-hover:text-accent flex-shrink-0 mt-0.5 transition-colors duration-150" />
               </a>
             ))}
           </div>
-        </div>
+        </StudioSection>
       )}
 
       {/* Customize Quick Actions Modal */}
@@ -907,10 +1085,10 @@ export default function DashboardClient({
             onClick={(e) => e.stopPropagation()}
             className="modal-surface w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/70">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border/80 bg-bg-sidebar/50">
               <div>
-                <h2 className="text-base font-bold">Customize Quick Actions</h2>
-                <p className="text-xs text-text-muted">
+                <h2 className="text-base font-bold text-text-primary">Customize Quick Actions</h2>
+                <p className="text-xs text-text-muted mt-0.5">
                   Pin your favorite SEU shortcuts to your home dashboard.
                 </p>
               </div>
@@ -918,41 +1096,45 @@ export default function DashboardClient({
                 type="button"
                 onClick={() => setShowCustomizeModal(false)}
                 aria-label="Close customize modal"
-                className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                className="p-2 -mr-1 rounded-xl hover:bg-bg-card-hover text-text-muted hover:text-text-primary transition-colors duration-150"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {ALL_QUICK_ACTIONS.map((action) => {
-                const pinned = pinnedIds.includes(action.id);
+              {allowedQuickActions.map((action) => {
+                const pinned = effectivePinnedIds.includes(action.id);
+                const basePath = action.href.split("?")[0];
+                const hiddenByAdmin = Boolean(ui.pageOverrides[basePath]?.isHiddenInNav);
                 return (
                   <button
                     key={action.id}
                     type="button"
                     onClick={() => togglePinnedAction(action.id)}
-                    className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all ${
+                    className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-colors duration-150 ${
                       pinned
-                        ? "bg-primary/10 border-primary/40"
-                        : "bg-bg-card border-border opacity-70 hover:opacity-100"
+                        ? "bg-accent/10 border-accent/40"
+                        : "bg-bg-input/60 border-border hover:border-border-hover opacity-80 hover:opacity-100"
                     }`}
                   >
                     <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
                       style={{ backgroundColor: `${action.color}18` }}
                     >
                       <action.icon className="w-4 h-4" style={{ color: action.color }} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-text-primary truncate">{action.label}</p>
-                      <p className="text-[11px] text-text-muted truncate">{action.desc}</p>
+                      <p className="text-[11px] text-text-muted truncate">
+                        {hiddenByAdmin && page.isAdmin ? "Hidden in nav · Admin view" : action.desc}
+                      </p>
                     </div>
                     <div
                       className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
                         pinned
-                          ? "bg-primary text-white"
-                          : "border border-border bg-bg-dark/40"
+                          ? "bg-amber-400 text-slate-950"
+                          : "border border-border bg-bg-card"
                       }`}
                     >
                       {pinned && <Check className="w-3.5 h-3.5" />}
@@ -962,20 +1144,20 @@ export default function DashboardClient({
               })}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-border/70 flex items-center justify-between gap-3">
+            <div className="px-5 py-3.5 border-t border-border/80 bg-bg-sidebar/40 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={resetPinnedActions}
-                className="text-xs font-medium text-text-muted hover:text-text-primary"
+                className="text-xs font-semibold text-text-muted hover:text-text-primary transition-colors duration-150"
               >
                 Reset to Default
               </button>
               <button
                 type="button"
                 onClick={() => setShowCustomizeModal(false)}
-                className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:brightness-105 transition-[filter] duration-150 font-mono tabular-nums"
               >
-                Done ({pinnedIds.length} pinned)
+                Done ({visibleQuickActions.length} pinned)
               </button>
             </div>
           </div>
@@ -995,21 +1177,29 @@ export default function DashboardClient({
             onClick={(e) => e.stopPropagation()}
             className="modal-surface w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/70">
-              <h2 className="text-base font-bold">Quick Add Task / Deadline</h2>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border/80 bg-bg-sidebar/50">
+              <div>
+                <h2 className="text-base font-bold text-text-primary">Quick Add Task / Deadline</h2>
+                <p className="text-xs text-text-muted mt-0.5">
+                  Synced directly with your Assignments workspace.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowQuickTask(false)}
                 aria-label="Close quick task modal"
-                className="p-2 -mr-1 rounded-lg hover:bg-bg-card-hover text-text-muted"
+                className="p-2 -mr-1 rounded-xl hover:bg-bg-card-hover text-text-muted hover:text-text-primary transition-colors duration-150"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleQuickAddTask} className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+            <form
+              onSubmit={handleQuickAddTask}
+              className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4"
+            >
               <div>
-                <label className="block text-xs font-semibold text-text-secondary mb-1">
+                <label className="block text-xs font-semibold text-text-secondary mb-1.5">
                   Task Title *
                 </label>
                 <input
@@ -1019,13 +1209,13 @@ export default function DashboardClient({
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder="e.g. Submit CSE261 Lab Report 3"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="studio-input w-full px-3.5 py-2.5 text-base sm:text-sm"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
+                  <label className="block text-xs font-semibold text-text-secondary mb-1.5">
                     Course Code (Optional)
                   </label>
                   <input
@@ -1034,11 +1224,11 @@ export default function DashboardClient({
                     value={taskCourse}
                     onChange={(e) => setTaskCourse(e.target.value)}
                     placeholder="e.g. CSE261"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input w-full px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
+                  <label className="block text-xs font-semibold text-text-secondary mb-1.5">
                     Due Date *
                   </label>
                   <input
@@ -1046,7 +1236,7 @@ export default function DashboardClient({
                     required
                     value={taskDueDate}
                     onChange={(e) => setTaskDueDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
+                    className="studio-input w-full px-3.5 py-2.5 text-base sm:text-sm font-mono tabular-nums"
                   />
                 </div>
               </div>
@@ -1055,14 +1245,14 @@ export default function DashboardClient({
                 <button
                   type="button"
                   onClick={() => setShowQuickTask(false)}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-card-hover"
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-sm font-medium text-text-secondary hover:text-text-primary transition-colors duration-150"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isAddingTask || !taskTitle.trim()}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm disabled:opacity-50"
+                  disabled={isAddingTask || !taskTitle.trim() || page.isReadOnlyForUser}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isAddingTask ? "Saving..." : "Add Task"}
                 </button>

@@ -37,6 +37,11 @@ import {
 import { UniChatAdminPanel } from "./UniChatAdminPanel";
 import type { BusRoute } from "@/lib/bus-schedules";
 import type { HackathonCategory, HackathonEvent, HackathonMode } from "@/lib/hackathons-data";
+import {
+  StudioEmptyState,
+  StudioSection,
+  StudioToolbar,
+} from "@/components/studio/StudioUI";
 
 type PublicSub = "unichat" | "bus" | "hackathons" | "campus" | "blood" | "cp";
 
@@ -218,45 +223,82 @@ export function PublicToolsTab() {
 
   if (loading) {
     return (
-      <div className="glass-card p-8 flex items-center justify-center gap-2 text-xs text-text-secondary">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading public tool datasets...
+      <div className="studio-card p-10 flex items-center justify-center gap-2.5 text-sm text-text-secondary">
+        <Loader2 className="w-4 h-4 animate-spin text-accent" />
+        <span>Loading public tool datasets...</span>
       </div>
     );
   }
 
+  const activeOverridesCount = Object.values(customFlags).filter(Boolean).length;
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold">Public Tools & Campus Datasets</h2>
-          <p className="text-xs text-text-secondary mt-0.5">
-            Tweak UniChat rooms & rules, Hackathons BD, Bus Routes & Stops, Campus Guide (Rooms/Clubs/FAQs), Blood Donors, and CP Leaderboard.
-          </p>
+      {/* Top Studio Header Bar */}
+      <div className="studio-surface p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+            <Compass className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-text-primary tracking-tight">
+                Public Tools & Campus Datasets
+              </h2>
+              <span className="studio-pill font-mono tabular-nums">
+                {activeOverridesCount} / 4 overrides live
+              </span>
+            </div>
+            <p className="text-xs text-text-muted">
+              Tweak UniChat rooms & rules, Hackathons BD, Bus Routes & Stops, Campus Guide (Rooms/Clubs/FAQs), Blood Donors, and CP Leaderboard.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 p-1 rounded-xl border border-border bg-bg-card">
-          {(
-            [
-              { id: "unichat", label: `UniChat (${unichatConfig.rooms.length})`, icon: MessageSquareHeart },
-              { id: "hackathons", label: `Hackathons (${hackathons.length})`, icon: Rocket },
-              { id: "bus", label: `Bus Routes (${busRoutes.length})`, icon: Bus },
-              { id: "campus", label: `Campus Guide (${campusGuide.places.length + campusGuide.clubs.length + campusGuide.faqs.length})`, icon: Compass },
-              { id: "blood", label: `Blood Donors (${bloodDonors.length})`, icon: Droplets },
-              { id: "cp", label: `CP Profiles (${cpProfiles.length})`, icon: Trophy },
-            ] as const
-          ).map((t) => (
+      </div>
+
+      {/* Segmented Sub-Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Public Tools Datasets"
+        className="p-1.5 rounded-2xl bg-bg-sidebar/70 border border-border/80 flex items-center gap-1 overflow-x-auto hide-scrollbar"
+      >
+        {(
+          [
+            { id: "unichat", label: "UniChat", count: unichatConfig.rooms.length, icon: MessageSquareHeart, custom: customFlags.unichatConfig },
+            { id: "hackathons", label: "Hackathons", count: hackathons.length, icon: Rocket, custom: customFlags.hackathons },
+            { id: "bus", label: "Bus Routes", count: busRoutes.length, icon: Bus, custom: customFlags.busRoutes },
+            { id: "campus", label: "Campus Guide", count: campusGuide.places.length + campusGuide.clubs.length + campusGuide.faqs.length, icon: Compass, custom: customFlags.campusGuide },
+            { id: "blood", label: "Blood Donors", count: bloodDonors.length, icon: Droplets, custom: false },
+            { id: "cp", label: "CP Profiles", count: cpProfiles.length, icon: Trophy, custom: false },
+          ] as const
+        ).map((t) => {
+          const active = sub === t.id;
+          return (
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSub(t.id)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
-                sub === t.id ? "bg-amber-400 text-slate-950" : "text-text-secondary hover:text-text-primary"
+              className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                active
+                  ? "bg-bg-card text-text-primary border border-accent/40 shadow-sm"
+                  : "text-text-secondary hover:text-text-primary hover:bg-bg-card/50 border border-transparent"
               }`}
             >
-              <t.icon className="w-3.5 h-3.5" />
-              {t.label}
+              <t.icon className={`w-3.5 h-3.5 ${active ? "text-accent" : ""}`} />
+              <span>{t.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold tabular-nums ${
+                  active ? "bg-accent/15 text-accent" : "bg-bg-input text-text-muted"
+                }`}
+              >
+                {t.count}
+              </span>
+              {t.custom && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Custom override active" />}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       {/* UniChat Channels, Slow Mode, Word Filter & Broadcast */}
@@ -271,18 +313,29 @@ export function PublicToolsTab() {
 
       {/* Hackathons CRUD */}
       {sub === "hackathons" && (
-        <div className="space-y-3">
-          <div className="flex justify-between items-center gap-2">
-            <div className="text-xs text-text-secondary">
-              {customFlags.hackathons ? "Serving Admin live override." : "Serving built-in Hackathons catalog."}
+        <div className="space-y-4">
+          <StudioToolbar className="justify-between">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  customFlags.hackathons
+                    ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                    : "bg-bg-input border-border text-text-muted"
+                }`}
+              >
+                {customFlags.hackathons ? "Live Override" : "Built-in Catalog"}
+              </span>
+              <span>
+                {customFlags.hackathons ? "Serving Admin live override." : "Serving built-in Hackathons catalog."}
+              </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2 flex-shrink-0">
               {customFlags.hackathons && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleResetKey(SITE_CONFIG_KEYS.hackathons, "Hackathons BD")}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset
                 </button>
@@ -308,69 +361,90 @@ export function PublicToolsTab() {
                     tagsStr: "Dhaka, University",
                   })
                 }
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Event
               </button>
             </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {hackathons.map((ev, idx) => (
-              <div key={ev.id} className="glass-card p-3.5 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap gap-1.5 text-[10px]">
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold">
-                      {ev.category}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-bg-input border border-border font-semibold">
-                      {ev.mode}
-                    </span>
-                    <span className="text-text-muted">{ev.dateStart}{ev.dateEnd ? ` – ${ev.dateEnd}` : ""}</span>
+          </StudioToolbar>
+
+          {hackathons.length === 0 ? (
+            <StudioEmptyState
+              icon={<Rocket className="w-6 h-6" />}
+              title="No hackathons listed"
+              description="Add an upcoming Bangladesh hackathon, ICPC contest, or datathon."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {hackathons.map((ev, idx) => (
+                <div
+                  key={ev.id}
+                  className="studio-card p-4 hover:border-border-hover transition-colors flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-700 dark:text-amber-300 font-bold">
+                        {ev.category}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-bg-input border border-border font-semibold text-text-secondary">
+                        {ev.mode}
+                      </span>
+                      <span className="font-mono tabular-nums text-text-muted">
+                        {ev.dateStart}{ev.dateEnd ? ` – ${ev.dateEnd}` : ""}
+                      </span>
+                    </div>
+                    <div className="text-xs sm:text-[13px] font-bold text-text-primary leading-snug">
+                      {ev.title}
+                    </div>
+                    <div className="text-[11px] text-text-secondary">
+                      {ev.organizer} · {ev.venue}
+                    </div>
                   </div>
-                  <div className="text-xs font-bold text-text-primary mt-1">{ev.title}</div>
-                  <div className="text-[11px] text-text-secondary">{ev.organizer} · {ev.venue}</div>
+                  <div className="flex gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setEditHack({ idx, data: { ...ev }, tagsStr: ev.tags.join(", ") })}
+                      className="p-1.5 rounded-lg bg-bg-card border border-border hover:border-accent text-text-secondary hover:text-text-primary transition-colors"
+                      aria-label="Edit hackathon"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeHackathon(idx)}
+                      className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                      aria-label="Delete hackathon"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-1 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setEditHack({ idx, data: { ...ev }, tagsStr: ev.tags.join(", ") })}
-                    className="p-1.5 rounded-lg border border-border hover:border-accent text-text-secondary"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void removeHackathon(idx)}
-                    className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* Bus Routes Editor + Past Alerts */}
       {sub === "bus" && (
         <div className="space-y-4">
-          <div className="glass-card p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold">SEU Shuttle Routes & Pickup Stops (JSON)</h3>
-                <p className="text-xs text-text-secondary">
-                  Edit route names, return times, colors, or stop coordinates & pickup times. Validated before saving.
-                </p>
-              </div>
-              <div className="flex gap-2">
+          <StudioSection
+            title="SEU Shuttle Routes & Pickup Stops (JSON)"
+            subtitle="Edit route names, return times, colors, or stop coordinates & pickup times. Validated before saving."
+            badge={
+              <span className="studio-pill font-mono tabular-nums">
+                {busRoutes.length} routes
+              </span>
+            }
+            actions={
+              <div className="flex items-center gap-2">
                 {customFlags.busRoutes && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleResetKey(SITE_CONFIG_KEYS.busRoutes, "Bus Routes")}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Reset
                   </button>
@@ -379,75 +453,89 @@ export function PublicToolsTab() {
                   type="button"
                   disabled={busy}
                   onClick={handleSaveBusRoutes}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" /> Save Bus Routes
                 </button>
               </div>
-            </div>
+            }
+          >
             <textarea
               rows={16}
               value={busJsonDraft}
               onChange={(e) => setBusJsonDraft(e.target.value)}
-              className="w-full rounded-xl bg-bg-input border border-border p-3 font-mono text-[11px]"
+              className="studio-input w-full p-3.5 font-mono text-base sm:text-xs leading-relaxed"
             />
-          </div>
+          </StudioSection>
 
-          <div className="glass-card p-4 space-y-2.5">
-            <h3 className="text-sm font-bold">Recent Route Alerts ({busUpdates.length})</h3>
+          <StudioSection
+            title="Recent Route Alerts"
+            subtitle="Live shuttle delay or route change alerts posted by drivers and admins."
+            badge={
+              <span className="studio-pill font-mono tabular-nums">
+                {busUpdates.length} alerts
+              </span>
+            }
+          >
             {busUpdates.length === 0 ? (
-              <p className="text-xs text-text-muted">No bus alerts posted yet.</p>
+              <p className="text-xs text-text-muted py-2">No bus alerts posted yet.</p>
             ) : (
-              busUpdates.map((u) => (
-                <div
-                  key={u.id}
-                  className="p-2.5 rounded-xl border border-border bg-bg-input/40 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold">{u.routeName}</div>
-                    <div className="text-[11px] text-text-secondary">{u.message}</div>
-                    <div className="text-[10px] text-text-muted">{u.author} · {u.createdAt}</div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      const res = await deleteAdminBusUpdate(u.id);
-                      if (res.success) {
-                        toast.success("Bus alert deleted.");
-                        await load();
-                      } else toast.error(res.error || "Delete failed");
-                      setBusy(false);
-                    }}
-                    className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
+              <div className="space-y-2">
+                {busUpdates.map((u) => (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-xl border border-border/80 bg-bg-sidebar/40 hover:border-border-hover transition-colors flex items-center justify-between gap-3"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-bold text-text-primary">{u.routeName}</div>
+                      <div className="text-[11px] text-text-secondary">{u.message}</div>
+                      <div className="text-[10px] font-mono tabular-nums text-text-muted">
+                        {u.author} · {u.createdAt}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        const res = await deleteAdminBusUpdate(u.id);
+                        if (res.success) {
+                          toast.success("Bus alert deleted.");
+                          await load();
+                        } else toast.error(res.error || "Delete failed");
+                        setBusy(false);
+                      }}
+                      className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                      aria-label="Delete bus alert"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
-          </div>
+          </StudioSection>
         </div>
       )}
 
       {/* Campus Guide Places / Clubs / Policy FAQs */}
       {sub === "campus" && (
-        <div className="glass-card p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold">Campus Rooms, Student Clubs & Policy FAQs (JSON)</h3>
-              <p className="text-xs text-text-secondary">
-                Edit Tejgaon rooms/offices ({campusGuide.places.length}), SEU clubs ({campusGuide.clubs.length}), and academic policy FAQs ({campusGuide.faqs.length}) shown on /tools/seu-hub.
-              </p>
-            </div>
-            <div className="flex gap-2">
+        <StudioSection
+          title="Campus Rooms, Student Clubs & Policy FAQs (JSON)"
+          subtitle={`Edit Tejgaon rooms/offices (${campusGuide.places.length}), SEU clubs (${campusGuide.clubs.length}), and academic policy FAQs (${campusGuide.faqs.length}) shown on /tools/seu-hub.`}
+          badge={
+            <span className="studio-pill font-mono tabular-nums">
+              {campusGuide.places.length} places · {campusGuide.clubs.length} clubs · {campusGuide.faqs.length} FAQs
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-2">
               {customFlags.campusGuide && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleResetKey(SITE_CONFIG_KEYS.campusGuide, "Campus Guide")}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset
                 </button>
@@ -456,43 +544,64 @@ export function PublicToolsTab() {
                 type="button"
                 disabled={busy}
                 onClick={handleSaveCampusGuide}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" /> Save Campus Guide
               </button>
             </div>
-          </div>
+          }
+        >
           <textarea
             rows={18}
             value={campusJsonDraft}
             onChange={(e) => setCampusJsonDraft(e.target.value)}
-            className="w-full rounded-xl bg-bg-input border border-border p-3 font-mono text-[11px]"
+            className="studio-input w-full p-3.5 font-mono text-base sm:text-xs leading-relaxed"
           />
-        </div>
+        </StudioSection>
       )}
 
       {/* Blood Donors */}
       {sub === "blood" && (
-        <div className="space-y-2">
-          {bloodDonors.length === 0 ? (
-            <div className="glass-card p-6 text-center text-xs text-text-muted">No registered blood donors yet.</div>
-          ) : (
-            bloodDonors.map((d) => (
-              <div key={d.id} className="glass-card p-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-bold flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-500 font-bold">{d.bloodGroup}</span>
+        bloodDonors.length === 0 ? (
+          <StudioEmptyState
+            icon={<Droplets className="w-6 h-6" />}
+            iconAccent="from-rose-400 to-red-500"
+            title="No registered blood donors yet"
+            description="Student donor cards added via the Blood Bank tool will appear here for moderation."
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {bloodDonors.map((d) => (
+              <div
+                key={d.id}
+                className="studio-card p-3.5 sm:p-4 hover:border-border-hover transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs sm:text-[13px] font-bold text-text-primary flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-red-500/15 border border-red-500/25 text-red-700 dark:text-red-300 font-mono font-bold text-[11px]">
+                      {d.bloodGroup}
+                    </span>
                     <span>{d.name}</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${d.isAvailable ? "bg-emerald-500/15 text-emerald-500" : "bg-slate-500/20 text-text-muted"}`}>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        d.isAvailable
+                          ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                          : "bg-bg-input border-border text-text-muted"
+                      }`}
+                    >
                       {d.isAvailable ? "AVAILABLE" : "PAUSED"}
                     </span>
                   </div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
-                    {d.phone} · {d.department || "SEU"} {d.batch ? `Batch ${d.batch}` : ""}{" "}
-                    {d.lastDonateDate ? `· Last donated ${d.lastDonateDate}` : ""}
+                  <div className="text-[11px] text-text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-mono tabular-nums text-text-secondary">{d.phone}</span>
+                    <span>· {d.department || "SEU"}</span>
+                    {d.batch && <span className="font-mono tabular-nums">Batch {d.batch}</span>}
+                    {d.lastDonateDate && (
+                      <span className="font-mono tabular-nums">· Last donated {d.lastDonateDate}</span>
+                    )}
                   </div>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
                     disabled={busy}
@@ -505,7 +614,7 @@ export function PublicToolsTab() {
                       } else toast.error(res.error || "Update failed");
                       setBusy(false);
                     }}
-                    className="px-2.5 py-1 rounded-lg border border-border text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
                   >
                     {d.isAvailable ? "Pause" : "Activate"}
                   </button>
@@ -522,35 +631,44 @@ export function PublicToolsTab() {
                       } else toast.error(res.error || "Remove failed");
                       setBusy(false);
                     }}
-                    className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
+                    className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                    aria-label="Remove blood donor"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )
       )}
 
       {/* CP Leaderboard Profiles */}
       {sub === "cp" && (
-        <div className="space-y-2">
-          {cpProfiles.length === 0 ? (
-            <div className="glass-card p-6 text-center text-xs text-text-muted">No Codeforces profiles linked yet.</div>
-          ) : (
-            cpProfiles.map((p) => (
-              <div key={p.id} className="glass-card p-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-bold flex items-center gap-2">
+        cpProfiles.length === 0 ? (
+          <StudioEmptyState
+            icon={<Trophy className="w-6 h-6" />}
+            title="No Codeforces profiles linked yet"
+            description="Student handles synced on the Competitive Programming leaderboard will appear here."
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {cpProfiles.map((p) => (
+              <div
+                key={p.id}
+                className="studio-card p-3.5 sm:p-4 hover:border-border-hover transition-colors flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="text-xs sm:text-[13px] font-bold text-text-primary flex flex-wrap items-center gap-2">
                     <span className="font-mono text-accent">{p.handle}</span>
-                    <span>({p.userName})</span>
-                    <span className="px-2 py-0.5 rounded bg-bg-input border border-border text-[10px] capitalize">
+                    <span className="text-text-secondary font-medium">({p.userName})</span>
+                    <span className="px-2 py-0.5 rounded-full bg-bg-input border border-border text-[10px] font-semibold capitalize text-text-secondary">
                       {p.cfRank}
                     </span>
                   </div>
-                  <div className="text-[11px] text-text-muted mt-0.5">
-                    Rating {p.rating} (Max {p.maxRating}) · {p.recentSolved} recent solves {p.batch ? `· Batch ${p.batch}` : ""}
+                  <div className="text-[11px] font-mono tabular-nums text-text-muted">
+                    Rating {p.rating} (Max {p.maxRating}) · {p.recentSolved} recent solves
+                    {p.batch ? ` · Batch ${p.batch}` : ""}
                   </div>
                 </div>
                 <button
@@ -566,122 +684,199 @@ export function PublicToolsTab() {
                     } else toast.error(res.error || "Remove failed");
                     setBusy(false);
                   }}
-                  className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
+                  className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                  aria-label="Remove Codeforces profile"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )
       )}
 
       {/* Hackathon Modal */}
       {editHack && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card max-w-lg w-full p-5 space-y-3 max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">{editHack.idx !== null ? "Edit Event" : "Add Hackathon / Competition"}</h3>
-              <button type="button" onClick={() => setEditHack(null)}><X className="w-4 h-4" /></button>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <input
-                type="text"
-                placeholder="Event Title"
-                value={editHack.data.title}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, title: e.target.value } })}
-                className="col-span-2 rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Organizer"
-                value={editHack.data.organizer}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, organizer: e.target.value } })}
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Venue"
-                value={editHack.data.venue}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, venue: e.target.value } })}
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="date"
-                value={editHack.data.dateStart}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, dateStart: e.target.value } })}
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="date"
-                value={editHack.data.dateEnd || ""}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, dateEnd: e.target.value || undefined } })}
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <select
-                value={editHack.data.category}
-                onChange={(e) =>
-                  setEditHack({
-                    ...editHack,
-                    data: { ...editHack.data, category: e.target.value as HackathonCategory },
-                  })
-                }
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
+          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+            <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-text-primary">
+                {editHack.idx !== null ? "Edit Event" : "Add Hackathon / Competition"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditHack(null)}
+                className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
-                <option value="Hackathon">Hackathon</option>
-                <option value="ICPC / CP">ICPC / CP</option>
-                <option value="AI / ML">AI / ML</option>
-                <option value="Datathon">Datathon</option>
-                <option value="CTF / Cyber">CTF / Cyber</option>
-              </select>
-              <select
-                value={editHack.data.mode}
-                onChange={(e) =>
-                  setEditHack({
-                    ...editHack,
-                    data: { ...editHack.data, mode: e.target.value as HackathonMode },
-                  })
-                }
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              >
-                <option value="In-Person">In-Person</option>
-                <option value="Online">Online</option>
-                <option value="Hybrid">Hybrid</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Prize Pool (optional)"
-                value={editHack.data.prizePool || ""}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, prizePool: e.target.value || undefined } })}
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="url"
-                placeholder="Registration https://... (optional)"
-                value={editHack.data.registrationUrl || ""}
-                onChange={(e) =>
-                  setEditHack({ ...editHack, data: { ...editHack.data, registrationUrl: e.target.value || undefined } })
-                }
-                className="rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <input
-                type="text"
-                placeholder="Tags (comma separated)"
-                value={editHack.tagsStr}
-                onChange={(e) => setEditHack({ ...editHack, tagsStr: e.target.value })}
-                className="col-span-2 rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
-              <textarea
-                rows={3}
-                placeholder="Summary"
-                value={editHack.data.summary}
-                onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, summary: e.target.value } })}
-                className="col-span-2 rounded-xl bg-bg-input border border-border px-3 py-2"
-              />
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditHack(null)} className="px-3 py-1.5 rounded-xl border border-border text-xs">Cancel</button>
-              <button type="button" disabled={busy} onClick={saveHackathonItem} className="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold">Save</button>
+            <div className="p-5 grid grid-cols-2 gap-3 overflow-y-auto">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Event Title
+                </label>
+                <input
+                  type="text"
+                  placeholder="Event Title"
+                  value={editHack.data.title}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, title: e.target.value } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Organizer
+                </label>
+                <input
+                  type="text"
+                  placeholder="Organizer"
+                  value={editHack.data.organizer}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, organizer: e.target.value } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Venue
+                </label>
+                <input
+                  type="text"
+                  placeholder="Venue"
+                  value={editHack.data.venue}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, venue: e.target.value } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Start Date
+                </label>
+                <input
+                  type="date"
+                  value={editHack.data.dateStart}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, dateStart: e.target.value } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  End Date (optional)
+                </label>
+                <input
+                  type="date"
+                  value={editHack.data.dateEnd || ""}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, dateEnd: e.target.value || undefined } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Category
+                </label>
+                <select
+                  value={editHack.data.category}
+                  onChange={(e) =>
+                    setEditHack({
+                      ...editHack,
+                      data: { ...editHack.data, category: e.target.value as HackathonCategory },
+                    })
+                  }
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                >
+                  <option value="Hackathon">Hackathon</option>
+                  <option value="ICPC / CP">ICPC / CP</option>
+                  <option value="AI / ML">AI / ML</option>
+                  <option value="Datathon">Datathon</option>
+                  <option value="CTF / Cyber">CTF / Cyber</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Mode
+                </label>
+                <select
+                  value={editHack.data.mode}
+                  onChange={(e) =>
+                    setEditHack({
+                      ...editHack,
+                      data: { ...editHack.data, mode: e.target.value as HackathonMode },
+                    })
+                  }
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                >
+                  <option value="In-Person">In-Person</option>
+                  <option value="Online">Online</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Prize Pool (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Prize Pool"
+                  value={editHack.data.prizePool || ""}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, prizePool: e.target.value || undefined } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Registration URL (optional)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={editHack.data.registrationUrl || ""}
+                  onChange={(e) =>
+                    setEditHack({ ...editHack, data: { ...editHack.data, registrationUrl: e.target.value || undefined } })
+                  }
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Tags (comma separated)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Dhaka, University, AI"
+                  value={editHack.tagsStr}
+                  onChange={(e) => setEditHack({ ...editHack, tagsStr: e.target.value })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Summary
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Summary"
+                  value={editHack.data.summary}
+                  onChange={(e) => setEditHack({ ...editHack, data: { ...editHack.data, summary: e.target.value } })}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 border-t border-border/80 bg-bg-sidebar/30 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditHack(null)}
+                className="px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={saveHackathonItem}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
+              >
+                Save
+              </button>
             </div>
           </div>
         </div>

@@ -55,18 +55,18 @@ export function TimetableMatrix({
   const minWidthClass = compact ? "min-w-[600px] print:min-w-0" : "min-w-[760px] print:min-w-0";
 
   return (
-    <div className="bg-[#0a0f1c] border border-gray-800 rounded-sm overflow-x-auto print:overflow-visible shadow-2xl print:shadow-none relative flex flex-col">
+    <div className="studio-card bg-none bg-[#0b1220] border-slate-800/90 overflow-x-auto print:overflow-visible print:shadow-none print:rounded-none relative flex flex-col">
       <div className={`${minWidthClass} flex-1 flex flex-col`}>
-        <div className="flex border-b border-gray-800 text-xs font-bold text-gray-400 bg-[#0d1323]">
-          <div className="w-14 sm:w-20 sticky print:static left-0 z-20 bg-[#0d1323] flex-shrink-0 border-r border-gray-800 p-2 sm:p-3 flex items-center justify-center tracking-widest text-[10px] sm:text-xs shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
+        <div className="flex border-b border-slate-800/90 text-xs font-bold text-slate-400 bg-[#0f1726]">
+          <div className="w-14 sm:w-20 sticky print:static left-0 z-20 bg-[#0f1726] flex-shrink-0 border-r border-slate-800/90 p-2 sm:p-3 flex items-center justify-center tracking-widest text-[10px] sm:text-xs shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
             DAY
           </div>
           {Array.from({ length: totalHours }).map((_, i) => (
             <div
               key={i}
-              className="flex-1 text-center py-2.5 sm:py-3 border-r border-gray-800/50 last:border-0 relative text-[10px] sm:text-xs"
+              className="flex-1 text-center py-2.5 sm:py-3 border-r border-slate-800/50 last:border-0 relative text-[10px] sm:text-xs font-mono tabular-nums"
             >
-              <span className="bg-[#0d1323] px-0.5 z-10 relative">
+              <span className="bg-[#0f1726] px-0.5 z-10 relative">
                 {String(gridStart + i).padStart(2, "0")}:00
               </span>
             </div>
@@ -76,7 +76,7 @@ export function TimetableMatrix({
         <div className={`flex-1 flex flex-col relative ${containerMinHeight}`}>
           <div className="absolute inset-0 flex pointer-events-none pl-14 sm:pl-20">
             {Array.from({ length: totalHours }).map((_, i) => (
-              <div key={i} className="flex-1 border-r border-gray-800/30 h-full" />
+              <div key={i} className="flex-1 border-r border-slate-800/35 h-full" />
             ))}
           </div>
 
@@ -90,18 +90,20 @@ export function TimetableMatrix({
             return (
               <div
                 key={day}
-                className={`flex-1 border-b border-gray-800 last:border-0 flex relative ${rowHeightClass}`}
+                className={`flex-1 border-b border-slate-800/80 last:border-0 flex relative ${rowHeightClass}`}
               >
-                <div className="w-14 sm:w-20 sticky print:static left-0 z-20 flex-shrink-0 border-r border-gray-800 bg-[#0d1323] flex flex-col items-center justify-center py-1.5 shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
-                  <span className="font-bold text-gray-200 text-xs sm:text-sm">{day}</span>
-                  <span className="text-[9px] sm:text-[10px] text-gray-500 mt-0.5">
+                <div className="w-14 sm:w-20 sticky print:static left-0 z-20 flex-shrink-0 border-r border-slate-800/90 bg-[#0f1726] flex flex-col items-center justify-center py-1.5 shadow-[2px_0_8px_rgba(0,0,0,0.4)] print:shadow-none">
+                  <span className="font-bold text-slate-100 text-xs sm:text-sm font-mono">
+                    {day}
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] text-slate-400 font-mono tabular-nums mt-0.5">
                     {daySlots.length} {daySlots.length === 1 ? "Class" : "Classes"}
                   </span>
                 </div>
 
                 <div className="flex-1 relative">
                   {daySlots.length === 0 ? (
-                    <div className="absolute inset-0 flex items-center justify-center text-gray-700 italic text-xs sm:text-sm font-mono opacity-50">
+                    <div className="absolute inset-0 flex items-center justify-center text-slate-600 italic text-xs sm:text-sm font-mono opacity-60">
                       No Classes Scheduled
                     </div>
                   ) : (
@@ -141,31 +143,33 @@ export function TimetableMatrix({
                         <div
                           key={`${slot.section.id}-${i}`}
                           title={`${slot.section.courseCode}.${slot.section.section} (${slot.section.facultyName}) · ${slot.startTime}-${slot.endTime} @${slot.room}`}
-                          className={`absolute top-1.5 bottom-1.5 border px-1.5 sm:px-2 py-1 flex flex-col justify-center overflow-hidden transition-all shadow-lg ${
-                            isConflicting ? "border-red-500 bg-red-900/50 z-10 animate-pulse" : ""
+                          className={`absolute top-1.5 bottom-1.5 rounded-lg border px-1.5 sm:px-2 py-1 flex flex-col justify-center overflow-hidden transition-colors duration-150 shadow-sm ${
+                            isConflicting
+                              ? "border-red-500 bg-red-900/60 ring-1 ring-red-400/50 z-10 animate-pulse"
+                              : ""
                           }`}
                           style={{
                             left: `${leftPerc}%`,
                             width: `${widthPerc}%`,
-                            backgroundColor: isConflicting ? undefined : `${scheme.bg}cc`,
+                            backgroundColor: isConflicting ? undefined : `${scheme.bg}dd`,
                             borderColor: isConflicting ? undefined : scheme.border,
                           }}
                         >
                           <div className="flex justify-between items-start w-full">
                             <span
-                              className="font-bold text-[11px] sm:text-xs truncate"
+                              className="font-bold text-[11px] sm:text-xs font-mono tabular-nums truncate"
                               style={{ color: isConflicting ? "#fca5a5" : scheme.text }}
                             >
                               {slot.section.courseCode}.{slot.section.section}
                             </span>
                           </div>
                           {!compact && (
-                            <div className="text-[10px] mt-0.5 flex justify-between text-gray-300/80">
+                            <div className="text-[10px] mt-0.5 flex justify-between text-slate-100/85 font-mono">
                               <span className="truncate">@{slot.room}</span>
                               <span className="truncate ml-1">{slot.section.facultyInitials}</span>
                             </div>
                           )}
-                          <div className="text-[9px] text-gray-400 mt-0.5 truncate">
+                          <div className="text-[9px] text-slate-200/80 font-mono tabular-nums mt-0.5 truncate">
                             {slot.startTime}-{slot.endTime}
                             {compact ? ` · ${slot.section.facultyInitials}` : ""}
                           </div>

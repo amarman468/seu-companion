@@ -355,7 +355,7 @@ export function FloatingAIWidget() {
               opacity: 1,
               y: 0,
               scale: 1,
-              transition: { duration: 0.2, ease: [0.23, 1, 0.32, 1] },
+              transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] },
             }}
             exit={{
               opacity: 0,
@@ -363,37 +363,44 @@ export function FloatingAIWidget() {
               scale: 0.97,
               transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
             }}
-            className="sm:origin-bottom-right fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:static sm:mb-3 sm:w-[390px] sm:h-[min(510px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] [@media(max-height:540px)]:fixed [@media(max-height:540px)]:inset-x-auto [@media(max-height:540px)]:right-[calc(0.75rem+env(safe-area-inset-right,0px))] [@media(max-height:540px)]:left-[calc(0.75rem+env(safe-area-inset-left,0px))] [@media(max-height:540px)]:sm:left-auto [@media(max-height:540px)]:sm:w-[400px] [@media(max-height:540px)]:top-[calc(0.5rem+env(safe-area-inset-top,0px))] [@media(max-height:540px)]:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:540px)]:h-auto [@media(max-height:540px)]:mb-0 rounded-2xl bg-bg-card border border-border shadow-2xl flex flex-col overflow-hidden"
+            className="modal-surface sm:origin-bottom-right fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:static sm:mb-3 sm:w-[400px] sm:h-[min(540px,calc(100dvh-7.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] [@media(max-height:540px)]:fixed [@media(max-height:540px)]:inset-x-auto [@media(max-height:540px)]:right-[calc(0.75rem+env(safe-area-inset-right,0px))] [@media(max-height:540px)]:left-[calc(0.75rem+env(safe-area-inset-left,0px))] [@media(max-height:540px)]:sm:left-auto [@media(max-height:540px)]:sm:w-[400px] [@media(max-height:540px)]:top-[calc(0.5rem+env(safe-area-inset-top,0px))] [@media(max-height:540px)]:bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:540px)]:h-auto [@media(max-height:540px)]:mb-0 flex flex-col overflow-hidden"
           >
-            {/* Header */}
-            <div className="flex-shrink-0 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-border bg-bg-sidebar/95 flex items-center justify-between gap-2">
+            {/* UniChat Studio Messenger Header */}
+            <div className="flex-shrink-0 px-3.5 sm:px-4 py-3 border-b border-border/80 bg-bg-sidebar/90 backdrop-blur-md flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="relative w-8 h-8 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-4.5 h-4.5 text-white" />
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-success border-2 border-bg-sidebar" />
+                <div className="relative w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+                  <Bot className="w-5 h-5" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-bg-sidebar" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-text-primary flex items-center gap-1.5 min-w-0">
+                  <p className="text-sm font-bold tracking-tight text-text-primary flex items-center gap-1.5 min-w-0">
                     <span className="truncate">SEU AI Assistant</span>
                     {status !== "authenticated" && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-accent/15 text-accent flex-shrink-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-accent/15 border border-accent/25 text-accent flex-shrink-0">
                         Free
                       </span>
                     )}
                   </p>
-                  <p className="text-[11px] text-text-muted truncate">
-                    {isLoading ? "Responding..." : "SEU rules, bus routes & study help"}
+                  <p className="text-[11px] text-text-muted truncate flex items-center gap-1.5">
+                    <span
+                      className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                        isLoading ? "bg-amber-400 animate-pulse" : "bg-emerald-500"
+                      }`}
+                    />
+                    <span className="truncate">
+                      {isLoading ? "Responding..." : "SEU rules, bus routes & study help"}
+                    </span>
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
+              <div className="flex items-center gap-1 flex-shrink-0">
                 {messages.length > 0 && (
                   <button
                     type="button"
                     onClick={clearChat}
                     aria-label="Clear chat"
                     title="New chat"
-                    className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover"
+                    className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 p-1.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -408,7 +415,7 @@ export function FloatingAIWidget() {
                   }
                   onClick={() => setOpen(false)}
                   title={hasActivePass ? "Open full AI Study Studio" : "Unlock SEU Student Pass"}
-                  className="inline-flex items-center px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] font-medium text-accent whitespace-nowrap hover:bg-accent/10 transition-colors"
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-accent/12 border border-accent/25 text-accent whitespace-nowrap hover:bg-accent/20 transition-colors duration-150"
                 >
                   {hasActivePass ? "Studio" : "Get Pass"}
                 </Link>
@@ -416,24 +423,28 @@ export function FloatingAIWidget() {
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close AI chat"
-                  className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover"
+                  className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 p-1.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Messages */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3">
+            {/* Messages Feed */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-bg-dark/25">
               {messages.length === 0 ? (
                 <div className="space-y-3 pt-1">
-                  <div className="p-3 rounded-xl bg-bg-dark/60 border border-border text-xs text-text-secondary leading-relaxed">
-                    <span className="inline-flex items-center gap-1 font-semibold text-text-primary mb-1">
-                      <Sparkles className="w-3.5 h-3.5 text-accent" />{" "}
-                      {hasActivePass
-                        ? "SEU AI Assistant — Full Access"
-                        : "Try SEU AI Free (3 messages/day)"}
-                    </span>
+                  <div className="studio-card p-3.5 space-y-2 text-xs text-text-secondary leading-relaxed">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="font-bold text-text-primary">
+                        {hasActivePass
+                          ? "SEU AI Assistant · Full Access"
+                          : "Try SEU AI Free (3 messages/day)"}
+                      </span>
+                    </div>
                     <p>
                       Grounded in SEU grading, 75% attendance, waivers, bus routes &amp; coursework.
                       For unlimited chat, PDF slide uploads &amp; Smart Quizzes,{" "}
@@ -446,7 +457,7 @@ export function FloatingAIWidget() {
                             : "/register"
                         }
                         onClick={() => setOpen(false)}
-                        className="text-accent font-medium underline"
+                        className="text-accent font-semibold underline underline-offset-2"
                       >
                         {hasActivePass ? "open AI Study Studio" : "unlock the SEU Student Pass"}
                       </Link>
@@ -454,12 +465,15 @@ export function FloatingAIWidget() {
                     </p>
                   </div>
                   <div className="space-y-1.5">
+                    <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                      Suggested prompts
+                    </p>
                     {QUICK_PROMPTS.map((q) => (
                       <button
                         key={q}
                         type="button"
                         onClick={() => sendMessage(q)}
-                        className="w-full text-left text-xs px-3 py-2 rounded-xl border border-border bg-bg-dark/40 hover:bg-bg-card-hover hover:border-accent/40 text-text-primary transition-colors"
+                        className="w-full text-left text-xs px-3 py-2.5 rounded-xl border border-border/80 bg-bg-card hover:bg-bg-card-hover hover:border-accent/40 text-text-primary transition-colors duration-150"
                       >
                         {q}
                       </button>
@@ -475,8 +489,8 @@ export function FloatingAIWidget() {
                     <div
                       className={`group relative max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed break-words overflow-x-auto ${
                         m.role === "user"
-                          ? "bg-primary text-white rounded-br-sm"
-                          : "bg-bg-dark/60 border border-border text-text-primary rounded-bl-sm"
+                          ? "bg-primary text-white rounded-br-md shadow-xs"
+                          : "bg-bg-sidebar/80 border border-border/80 text-text-primary rounded-bl-md shadow-xs"
                       }`}
                     >
                       {m.role === "user" ? (
@@ -489,12 +503,12 @@ export function FloatingAIWidget() {
                           >
                             {m.content}
                           </ReactMarkdown>
-                          <div className="mt-1.5 flex justify-end">
+                          <div className="mt-1.5 pt-1 border-t border-border/50 flex justify-end">
                             <button
                               type="button"
                               onClick={() => copyMessage(m.id, m.content)}
                               aria-label="Copy response"
-                              className="inline-flex items-center gap-1 px-2 py-1.5 -mr-1.5 rounded-lg text-[11px] text-text-muted hover:text-accent hover:bg-bg-card-hover transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 -mr-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150"
                             >
                               {copiedId === m.id ? (
                                 <>
@@ -519,14 +533,14 @@ export function FloatingAIWidget() {
                 ))
               )}
               {upgradePromptUrl && !hasActivePass && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
-                  <p className="font-semibold text-text-primary">
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 text-xs">
+                  <p className="font-bold text-text-primary">
                     Ready for unlimited AI Study Studio &amp; UMS OCR?
                   </p>
                   <Link
                     href={upgradePromptUrl}
                     onClick={() => setOpen(false)}
-                    className="inline-flex items-center justify-center w-full py-2 px-3 rounded-lg bg-amber-400 text-slate-950 font-bold hover:bg-amber-300 transition-colors"
+                    className="inline-flex items-center justify-center w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold hover:opacity-95 transition-opacity duration-150"
                   >
                     Unlock SEU Student Pass →
                   </Link>
@@ -535,13 +549,13 @@ export function FloatingAIWidget() {
               <div ref={endRef} />
             </div>
 
-            {/* Composer */}
+            {/* Studio Composer */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 sendMessage();
               }}
-              className="flex-shrink-0 p-2.5 border-t border-border bg-bg-sidebar/70 flex items-end gap-2"
+              className="flex-shrink-0 p-2.5 sm:p-3 border-t border-border/80 bg-bg-sidebar/90 flex items-end gap-2"
             >
               <textarea
                 ref={textareaRef}
@@ -557,7 +571,7 @@ export function FloatingAIWidget() {
                   }
                 }}
                 placeholder="Ask SEU AI... (Enter to send)"
-                className="flex-1 min-w-0 resize-none bg-bg-dark/60 border border-border rounded-xl px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50 max-h-24"
+                className="studio-input flex-1 min-w-0 resize-none px-3 py-2 text-base sm:text-xs max-h-24"
               />
               {isLoading ? (
                 <button
@@ -565,7 +579,7 @@ export function FloatingAIWidget() {
                   onClick={stopGeneration}
                   aria-label="Stop generating"
                   title="Stop generating"
-                  className="inline-flex items-center justify-center min-w-10 min-h-10 p-2 rounded-xl bg-danger text-white hover:opacity-90 transition-opacity flex-shrink-0"
+                  className="inline-flex items-center justify-center min-w-10 min-h-10 p-2 rounded-xl bg-danger text-white hover:opacity-90 transition-opacity duration-150 flex-shrink-0"
                 >
                   <Square className="w-4 h-4 fill-current" />
                 </button>
@@ -574,7 +588,7 @@ export function FloatingAIWidget() {
                   type="submit"
                   disabled={!input.trim()}
                   aria-label="Send message"
-                  className="inline-flex items-center justify-center min-w-10 min-h-10 p-2 rounded-xl bg-amber-400 text-slate-950 disabled:opacity-40 hover:opacity-90 transition-opacity flex-shrink-0"
+                  className="inline-flex items-center justify-center min-w-10 min-h-10 p-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold disabled:opacity-40 hover:opacity-95 transition-opacity duration-150 flex-shrink-0 shadow-xs"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -589,13 +603,13 @@ export function FloatingAIWidget() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={open ? "Close SEU AI Assistant" : "Open SEU AI Assistant"}
-        className={`relative w-13 h-13 rounded-full bg-gradient-to-br from-primary-light to-amber-500 text-white shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform items-center justify-center ml-auto ${
+        className={`relative w-13 h-13 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/25 ring-1 ring-amber-300/40 [@media(hover:hover)]:hover:-translate-y-0.5 hover:brightness-105 active:scale-95 transition-[transform,filter] duration-150 items-center justify-center ml-auto ${
           open ? "hidden sm:flex [@media(max-height:540px)]:hidden" : "flex"
         }`}
       >
         {open ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
         {hasUnread && !open && (
-          <span className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-success border-2 border-bg-dark" />
+          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-bg-dark" />
         )}
       </button>
     </div>

@@ -7,6 +7,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_CAMPUS_GUIDE,
+  DEFAULT_UI_CONFIG,
   DEFAULT_UNICHAT_CONFIG,
   SITE_CONFIG_KEYS,
   buildChannelsFromConfig,
@@ -17,12 +18,14 @@ import {
   mergeCampusGuide,
   mergeHackathons,
   mergeMembershipConfig,
+  mergeUiConfig,
   mergeUniChatConfig,
   type AppSettings,
   type CampusGuideConfig,
   type FeatureFlagKey,
   type MembershipConfig,
   type SiteConfigKey,
+  type UiConfig,
   type UniChatConfig,
 } from "@/lib/site-config-types";
 import type { BusRoute } from "@/lib/bus-schedules";
@@ -109,6 +112,15 @@ export const getLiveUniChatConfig = unstable_cache(
   { revalidate: 60, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.unichat] }
 );
 
+export const getLiveUiConfig = unstable_cache(
+  async (): Promise<UiConfig> => {
+    const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.uiConfig);
+    return mergeUiConfig(raw);
+  },
+  ["site-config-ui-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.uiConfig] }
+);
+
 export async function isFeatureEnabledForRole(
   feature: FeatureFlagKey,
   role?: string | null
@@ -149,6 +161,7 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
   if (key === SITE_CONFIG_KEYS.hackathons) tags.push(CACHE_TAGS.hackathons);
   if (key === SITE_CONFIG_KEYS.campusGuide) tags.push(CACHE_TAGS.campusGuide);
   if (key === SITE_CONFIG_KEYS.unichatConfig) tags.push(CACHE_TAGS.unichat);
+  if (key === SITE_CONFIG_KEYS.uiConfig) tags.push(CACHE_TAGS.uiConfig);
 
   for (const tag of tags) {
     try {
@@ -174,6 +187,8 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
       revalidatePath("/tools/seu-hub");
     } else if (key === SITE_CONFIG_KEYS.unichatConfig) {
       revalidatePath("/dashboard/chat");
+    } else if (key === SITE_CONFIG_KEYS.uiConfig) {
+      revalidatePath("/", "layout");
     }
   } catch {
     // Ignore outside request context
@@ -183,6 +198,7 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
 export {
   DEFAULT_APP_SETTINGS,
   DEFAULT_CAMPUS_GUIDE,
+  DEFAULT_UI_CONFIG,
   DEFAULT_UNICHAT_CONFIG,
   getDefaultMembershipConfig,
 };

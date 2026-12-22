@@ -6,35 +6,53 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { GraduationCap, Search, Menu, X, LayoutDashboard, Crown } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
+import { useUiConfig } from "@/components/studio/StudioContext";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
-const TOP_LINKS = [
+interface PublicNavLink {
+  href: string;
+  label: string;
+  slug?: string;
+}
+
+const TOP_LINKS: readonly PublicNavLink[] = [
   { href: "/tools", label: "All Tools" },
-  { href: "/tools/bus", label: "Bus Map" },
-  { href: "/tools/course-catalog", label: "Catalog" },
-  { href: "/tools/curriculum", label: "Curriculum" },
-  { href: "/tools/seu-hub", label: "SEU Hub" },
-  { href: "/tools/cp-leaderboard", label: "CP Rank" },
-  { href: "/tools/blood-donors", label: "Blood Bank" },
+  { href: "/tools/bus", label: "Bus Map", slug: "bus" },
+  { href: "/tools/course-catalog", label: "Catalog", slug: "course-catalog" },
+  { href: "/tools/curriculum", label: "Curriculum", slug: "curriculum" },
+  { href: "/tools/seu-hub", label: "SEU Hub", slug: "seu-hub" },
+  { href: "/tools/cp-leaderboard", label: "CP Rank", slug: "cp-leaderboard" },
+  { href: "/tools/blood-donors", label: "Blood Bank", slug: "blood-donors" },
 ];
 
-const MOBILE_DAILY_TOOLS = [
-  { href: "/tools/cgpa", label: "CGPA Calculator" },
-  { href: "/tools/attendance", label: "75% Attendance" },
-  { href: "/tools/tuition", label: "Tuition & Waiver" },
-  { href: "/tools/marks", label: "Marks Tracker" },
-  { href: "/tools/cover-page", label: "Cover Page PDF" },
-  { href: "/tools/codeshare", label: "CodeShare" },
-  { href: "/tools/hackathons", label: "Hackathons BD" },
+const MOBILE_DAILY_TOOLS: readonly PublicNavLink[] = [
+  { href: "/tools/cgpa", label: "CGPA Calculator", slug: "cgpa" },
+  { href: "/tools/attendance", label: "75% Attendance", slug: "attendance" },
+  { href: "/tools/tuition", label: "Tuition & Waiver", slug: "tuition" },
+  { href: "/tools/marks", label: "Marks Tracker", slug: "marks" },
+  { href: "/tools/cover-page", label: "Cover Page PDF", slug: "cover-page" },
+  { href: "/tools/codeshare", label: "CodeShare", slug: "codeshare" },
+  { href: "/tools/hackathons", label: "Hackathons BD", slug: "hackathons" },
 ];
 
 export function PublicNavbar() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+  const ui = useUiConfig();
   const hasActivePass = session?.user?.hasActiveMembership ?? false;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const hiddenToolSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
+  const isLinkVisible = (link: PublicNavLink) => {
+    if (ui.pageOverrides[link.href]?.isHiddenInNav) return false;
+    if (link.slug && hiddenToolSlugs.has(link.slug)) return false;
+    return true;
+  };
+
+  const visibleTopLinks = TOP_LINKS.filter(isLinkVisible);
+  const visibleMobileDailyTools = MOBILE_DAILY_TOOLS.filter(isLinkVisible);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 10);
@@ -70,10 +88,10 @@ export function PublicNavbar() {
 
   return (
     <header
-      className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe px-safe transition-all duration-200 ${
+      className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe px-safe transition-colors duration-150 ${
         scrolled || mobileOpen
-          ? "bg-bg-dark/95 backdrop-blur-md border-b border-border shadow-sm"
-          : "bg-bg-dark/65 backdrop-blur-sm border-b border-transparent"
+          ? "bg-bg-dark/92 backdrop-blur-md border-b border-border/80 shadow-xs"
+          : "bg-bg-dark/70 backdrop-blur-sm border-b border-border/40"
       }`}
     >
       <a
@@ -88,14 +106,22 @@ export function PublicNavbar() {
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2 min-w-0 lg:flex-shrink-0"
+            className="flex items-center gap-2.5 min-w-0 lg:flex-shrink-0 group"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0 shadow-xs">
               <GraduationCap className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
-            <span className="text-sm sm:text-lg font-bold text-text-primary truncate whitespace-nowrap">
-              SEU <span className="gradient-text">Companion</span>
-            </span>
+            <div className="min-w-0">
+              <span className="block text-sm sm:text-base font-bold tracking-tight text-text-primary truncate whitespace-nowrap leading-tight">
+                {ui.brand.siteNamePrefix}{" "}
+                <span className="gradient-text">{ui.brand.siteNameAccent}</span>
+              </span>
+              {ui.brand.badgeText && (
+                <span className="hidden sm:block text-[10px] font-medium text-text-muted leading-none mt-0.5 truncate">
+                  {ui.brand.badgeText}
+                </span>
+              )}
+            </div>
           </Link>
 
           {/* Center Nav (Desktop) */}
@@ -103,7 +129,7 @@ export function PublicNavbar() {
             aria-label="Primary navigation"
             className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0"
           >
-            {TOP_LINKS.map((link) => {
+            {visibleTopLinks.map((link) => {
               const active =
                 link.href === "/tools"
                   ? pathname === "/tools"
@@ -113,10 +139,10 @@ export function PublicNavbar() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`px-2 xl:px-3 py-1.5 rounded-lg text-xs xl:text-sm font-medium whitespace-nowrap transition-colors ${
+                  className={`px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-[13px] font-medium whitespace-nowrap border transition-colors duration-150 ${
                     active
-                      ? "bg-primary/15 text-accent"
-                      : "text-text-secondary hover:text-text-primary hover:bg-bg-card-hover"
+                      ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+                      : "border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-card/80"
                   }`}
                 >
                   {link.label}
@@ -127,21 +153,23 @@ export function PublicNavbar() {
 
           {/* Right Actions */}
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                openCommandPalette();
-              }}
-              aria-label="Search tools"
-              className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 px-2.5 sm:px-3 py-2 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors whitespace-nowrap"
-            >
-              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline lg:hidden xl:inline">Search</span>
-              <kbd className="hidden md:inline-block lg:hidden xl:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
-                Ctrl K
-              </kbd>
-            </button>
+            {ui.theme.showQuickJump && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  openCommandPalette();
+                }}
+                aria-label="Search tools"
+                className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border/80 bg-bg-card/80 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors duration-150 whitespace-nowrap"
+              >
+                <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline lg:hidden xl:inline">Search</span>
+                <kbd className="hidden md:inline-block lg:hidden xl:inline-block px-1.5 py-0.5 text-[10px] rounded-md bg-bg-input border border-border/80 font-mono text-text-secondary">
+                  Ctrl K
+                </kbd>
+              </button>
+            )}
 
             <ThemeToggle />
 
@@ -150,7 +178,7 @@ export function PublicNavbar() {
                 <Link
                   href="/dashboard"
                   aria-label="Go to Dashboard"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-medium text-white whitespace-nowrap hover:shadow-md transition-all"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-xs sm:text-sm font-semibold text-white whitespace-nowrap hover:opacity-95 transition-opacity duration-150 shadow-xs"
                 >
                   <LayoutDashboard className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="sr-only sm:not-sr-only">Dashboard</span>
@@ -159,7 +187,7 @@ export function PublicNavbar() {
                 <Link
                   href="/activate"
                   aria-label="Activate Student Pass"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-xs sm:text-sm font-semibold text-slate-950 whitespace-nowrap hover:opacity-95 transition-opacity"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-xs sm:text-sm font-semibold text-slate-950 whitespace-nowrap hover:opacity-95 transition-opacity duration-150 shadow-xs"
                 >
                   <Crown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="sr-only sm:not-sr-only">Activate Pass</span>
@@ -169,13 +197,13 @@ export function PublicNavbar() {
               <>
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex items-center min-h-10 px-3 py-2 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary whitespace-nowrap transition-colors"
+                  className="hidden sm:inline-flex items-center min-h-10 px-3 py-2 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-card/80 whitespace-nowrap transition-colors duration-150"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity"
+                  className="inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity duration-150 shadow-xs"
                 >
                   Get Pass
                 </Link>
@@ -187,7 +215,7 @@ export function PublicNavbar() {
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={mobileOpen}
-              className="lg:hidden inline-flex items-center justify-center min-h-10 min-w-10 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
+              className="lg:hidden inline-flex items-center justify-center min-h-10 min-w-10 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card/80 transition-colors duration-150"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -203,76 +231,80 @@ export function PublicNavbar() {
             onClick={() => setMobileOpen(false)}
             className="lg:hidden fixed inset-0 top-14 sm:top-16 bg-black/50 backdrop-blur-[2px] -z-10"
           />
-          <div className="lg:hidden border-t border-border bg-bg-dark/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
-          {TOP_LINKS.map((link) => {
-            const active =
-              link.href === "/tools"
-                ? pathname === "/tools"
-                : pathname === link.href || pathname.startsWith(`${link.href}/`);
-            return (
+          <div className="lg:hidden border-t border-border/80 bg-bg-sidebar/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
+            {visibleTopLinks.map((link) => {
+              const active =
+                link.href === "/tools"
+                  ? pathname === "/tools"
+                  : pathname === link.href || pathname.startsWith(`${link.href}/`);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 ${
+                    active
+                      ? "bg-primary/15 border-primary/30 text-accent font-semibold"
+                      : "border-transparent text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+
+            {visibleMobileDailyTools.length > 0 && (
+              <div className="pt-2.5 mt-1.5 border-t border-border/80">
+                <p className="px-3.5 pb-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                  Quick Daily Tools
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {visibleMobileDailyTools.map((tool) => {
+                    const active = pathname === tool.href || pathname.startsWith(`${tool.href}/`);
+                    return (
+                      <Link
+                        key={tool.href}
+                        href={tool.href}
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => setMobileOpen(false)}
+                        className={`px-3 py-2 rounded-xl text-xs font-medium border transition-colors duration-150 ${
+                          active
+                            ? "bg-primary/15 text-accent border-primary/30 font-semibold"
+                            : "bg-bg-card/80 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
+                        }`}
+                      >
+                        {tool.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 mt-1.5 border-t border-border/80 space-y-1">
               <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? "page" : undefined}
+                href="/about"
+                aria-current={pathname === "/about" ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
-                className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
-                  active
-                    ? "bg-primary/15 text-accent"
-                    : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+                className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 ${
+                  pathname === "/about"
+                    ? "bg-primary/15 border-primary/30 text-accent font-semibold"
+                    : "border-transparent text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
                 }`}
               >
-                {link.label}
+                About {ui.brand.siteNamePrefix} {ui.brand.siteNameAccent}
               </Link>
-            );
-          })}
-
-          <div className="pt-2 mt-1 border-t border-border">
-            <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-              Quick Daily Tools
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {MOBILE_DAILY_TOOLS.map((tool) => {
-                const active = pathname === tool.href || pathname.startsWith(`${tool.href}/`);
-                return (
-                  <Link
-                    key={tool.href}
-                    href={tool.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMobileOpen(false)}
-                    className={`px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
-                      active
-                        ? "bg-primary/15 text-accent border-primary/30"
-                        : "bg-bg-card/60 border-border text-text-secondary hover:text-text-primary"
-                    }`}
-                  >
-                    {tool.label}
-                  </Link>
-                );
-              })}
+              {status !== "authenticated" && (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="block sm:hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-accent hover:bg-bg-card/80 transition-colors duration-150"
+                >
+                  Login to Cloud Dashboard
+                </Link>
+              )}
             </div>
-          </div>
-
-          <Link
-            href="/about"
-            aria-current={pathname === "/about" ? "page" : undefined}
-            onClick={() => setMobileOpen(false)}
-            className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
-              pathname === "/about"
-                ? "bg-primary/15 text-accent"
-                : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
-            }`}
-          >
-            About SEU Companion
-          </Link>
-          {status !== "authenticated" && (
-            <Link
-              href="/login"
-              onClick={() => setMobileOpen(false)}
-              className="block sm:hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-accent hover:bg-bg-card-hover"
-            >
-              Login to Cloud Dashboard
-            </Link>
-          )}
           </div>
         </>
       )}

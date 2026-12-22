@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import { getQuizHistory, saveQuizAttempt, type QuizHistoryItem } from "../actions";
 
 interface QuizQuestion {
@@ -61,6 +62,9 @@ export function SmartQuizPanel({
   initialCode?: string;
   initialTopic?: string;
 }) {
+  const page = usePageOverride("/dashboard/ai");
+  const isReadOnly = page.isReadOnlyForUser;
+
   const [courseCode, setCourseCode] = useState(initialCode);
   const [topic, setTopic] = useState(initialTopic);
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">("medium");
@@ -126,7 +130,7 @@ export function SmartQuizPanel({
   };
 
   const generateQuiz = async (overrideTopic?: string, overrideCode?: string) => {
-    if (loading) return;
+    if (loading || isReadOnly) return;
     const activeTopic = (overrideTopic ?? topic).trim();
     const activeCode = (overrideCode ?? courseCode).trim();
     if (!activeTopic) {
@@ -186,7 +190,7 @@ export function SmartQuizPanel({
   };
 
   const handleSubmitAnswers = async () => {
-    if (submitted || submitting || questions.length === 0) return;
+    if (submitted || submitting || questions.length === 0 || isReadOnly) return;
     setSubmitting(true);
     setSubmitted(true);
     const computedScore = questions.reduce(
@@ -228,29 +232,32 @@ export function SmartQuizPanel({
   return (
     <div className="space-y-5">
       {/* Generator Card */}
-      <div className="glass-card p-3.5 sm:p-5 space-y-4">
+      <div className="studio-card p-4 sm:p-5 space-y-4">
         <div className="grid grid-cols-2 md:grid-cols-12 gap-2.5 sm:gap-3">
           <input
             type="text"
             value={courseCode}
+            disabled={isReadOnly}
             onChange={(e) => setCourseCode(e.target.value)}
             maxLength={40}
             placeholder="Course (CSE261)"
-            className="col-span-2 md:col-span-3 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary uppercase"
+            className="studio-input col-span-2 md:col-span-3 min-w-0 px-3 py-2 text-base sm:text-xs font-mono uppercase disabled:opacity-50"
           />
           <input
             type="text"
             value={topic}
+            disabled={isReadOnly}
             onChange={(e) => setTopic(e.target.value)}
             maxLength={200}
             placeholder="Topic or Week (e.g. Week 4 — Graph BFS & DFS)"
-            className="col-span-2 md:col-span-5 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+            className="studio-input col-span-2 md:col-span-5 min-w-0 px-3 py-2 text-base sm:text-xs disabled:opacity-50"
           />
           <select
             value={difficulty}
+            disabled={isReadOnly}
             onChange={(e) => setDifficulty(e.target.value as "easy" | "medium" | "hard")}
             aria-label="Quiz difficulty"
-            className="col-span-1 md:col-span-2 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+            className="studio-input col-span-1 md:col-span-2 min-w-0 px-2.5 py-2 text-base sm:text-xs disabled:opacity-50"
           >
             <option value="easy">Easy</option>
             <option value="medium">Medium</option>
@@ -258,9 +265,10 @@ export function SmartQuizPanel({
           </select>
           <select
             value={questionCount}
+            disabled={isReadOnly}
             onChange={(e) => setQuestionCount(Number(e.target.value))}
             aria-label="Number of questions"
-            className="col-span-1 md:col-span-2 min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+            className="studio-input col-span-1 md:col-span-2 min-w-0 px-2.5 py-2 text-base sm:text-xs font-mono tabular-nums disabled:opacity-50"
           >
             <option value={5}>5 MCQs</option>
             <option value={8}>8 MCQs</option>
@@ -268,25 +276,29 @@ export function SmartQuizPanel({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <input
               ref={fileRef}
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
               onChange={handleFile}
+              disabled={isReadOnly}
               className="hidden"
             />
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-bg-dark/40 text-xs text-text-secondary hover:text-text-primary"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Paperclip className="w-3.5 h-3.5 flex-shrink-0" /> Attach Lecture Slide / PDF
+              <Paperclip className="w-3.5 h-3.5 flex-shrink-0 text-accent" /> Attach Lecture Slide / PDF
             </button>
             {fileAttachment && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent/15 text-accent text-xs max-w-full min-w-0">
-                <span className="truncate max-w-[180px] sm:max-w-[260px]">{fileAttachment.name}</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/12 border border-accent/25 text-accent text-xs font-medium max-w-full min-w-0">
+                <span className="truncate max-w-[180px] sm:max-w-[260px]">
+                  {fileAttachment.name}
+                </span>
                 <button
                   type="button"
                   onClick={() => setFileAttachment(null)}
@@ -301,9 +313,9 @@ export function SmartQuizPanel({
 
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || isReadOnly}
             onClick={() => generateQuiz()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-xs hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -315,22 +327,27 @@ export function SmartQuizPanel({
         </div>
 
         {/* Quick Topic Chips */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="pt-2 border-t border-border/60 flex flex-wrap gap-1.5">
           {QUICK_TOPICS.map((item) => (
             <button
               key={item.topic}
               type="button"
-              disabled={loading}
+              disabled={loading || isReadOnly}
               onClick={() => generateQuiz(item.topic, item.code)}
-              className="text-left text-[11px] px-2.5 py-1 rounded-lg border border-border bg-bg-dark/40 text-text-secondary hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
+              className="text-left text-[11px] px-2.5 py-1.5 rounded-xl border border-border/80 bg-bg-sidebar/50 text-text-secondary hover:border-accent/50 hover:text-text-primary transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              <strong className="font-mono">{item.code}</strong> · {item.topic}
+              <strong className="font-mono text-accent">{item.code}</strong>
+              <span className="mx-1 text-text-muted">·</span>
+              {item.topic}
             </button>
           ))}
         </div>
 
         {error && (
-          <p role="alert" className="text-xs text-danger">
+          <p
+            role="alert"
+            className="text-xs text-danger px-3 py-2 rounded-xl bg-danger/10 border border-danger/25"
+          >
             {error}
           </p>
         )}
@@ -340,15 +357,17 @@ export function SmartQuizPanel({
       {questions.length > 0 && (
         <div className="space-y-4">
           {submitted && (
-            <div className="glass-card p-4 border-accent/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="studio-card p-4 sm:p-5 border-accent/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <Trophy className="w-7 h-7 text-accent flex-shrink-0" />
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+                  <Trophy className="w-5 h-5" />
+                </div>
                 <div>
-                  <p className="text-base font-bold text-text-primary">
+                  <p className="text-base font-bold text-text-primary font-mono tabular-nums">
                     Score: {score} / {questions.length} (
                     {Math.round((score / questions.length) * 100)}%)
                   </p>
-                  <p className="text-xs text-text-secondary">
+                  <p className="text-xs text-text-secondary mt-0.5">
                     {submitting || savedOk === null
                       ? "Saving attempt to your quiz progress history..."
                       : savedOk === false
@@ -365,7 +384,7 @@ export function SmartQuizPanel({
                   setSubmitted(false);
                   setSavedOk(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-text-primary hover:border-accent self-start sm:self-auto disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border/80 text-xs font-semibold text-text-primary hover:border-border-hover transition-colors duration-150 self-start sm:self-auto disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Retry Quiz
               </button>
@@ -375,9 +394,11 @@ export function SmartQuizPanel({
           {questions.map((q, qIdx) => {
             const picked = answers[qIdx];
             return (
-              <div key={qIdx} className="glass-card p-3.5 sm:p-5 space-y-3">
-                <p className="text-sm font-semibold text-text-primary break-words">
-                  <span className="text-accent font-mono mr-2">Q{qIdx + 1}.</span>
+              <div key={qIdx} className="studio-card p-4 sm:p-5 space-y-3">
+                <p className="text-sm font-semibold text-text-primary break-words leading-snug">
+                  <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-accent/12 border border-accent/25 text-accent font-mono tabular-nums text-xs font-bold mr-2">
+                    Q{qIdx + 1}
+                  </span>
                   {q.question}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -385,15 +406,17 @@ export function SmartQuizPanel({
                     const isPicked = picked === optIdx;
                     const isCorrect = optIdx === q.correctIndex;
                     let cls =
-                      "border-border bg-bg-dark/40 text-text-secondary hover:border-border-hover hover:text-text-primary";
+                      "border-border/80 bg-bg-sidebar/50 text-text-secondary hover:border-border-hover hover:text-text-primary";
                     if (submitted) {
                       if (isCorrect) {
-                        cls = "border-success bg-success/15 text-success font-semibold";
+                        cls =
+                          "border-success/60 bg-success/12 text-success font-semibold ring-1 ring-success/20";
                       } else if (isPicked && !isCorrect) {
-                        cls = "border-danger bg-danger/15 text-danger";
+                        cls = "border-danger/60 bg-danger/12 text-danger";
                       }
                     } else if (isPicked) {
-                      cls = "border-accent bg-accent/15 text-text-primary font-semibold";
+                      cls =
+                        "border-accent/60 bg-accent/12 text-text-primary font-semibold ring-1 ring-accent/25";
                     }
 
                     return (
@@ -402,7 +425,7 @@ export function SmartQuizPanel({
                         type="button"
                         disabled={submitted}
                         onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
-                        className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors flex items-center justify-between gap-2 min-w-0 ${cls}`}
+                        className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-colors duration-150 flex items-center justify-between gap-2 min-w-0 ${cls}`}
                       >
                         <span className="min-w-0 break-words">
                           <strong className="font-mono mr-1.5">
@@ -421,7 +444,7 @@ export function SmartQuizPanel({
                   })}
                 </div>
                 {submitted && (
-                  <p className="text-xs text-text-secondary bg-bg-dark/50 p-3 rounded-xl border border-border">
+                  <p className="text-xs text-text-secondary bg-bg-sidebar/60 p-3 rounded-xl border border-border/80 leading-relaxed">
                     <strong className="text-accent">Explanation:</strong> {q.explanation}
                   </p>
                 )}
@@ -433,9 +456,9 @@ export function SmartQuizPanel({
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={!allAnswered || submitting}
+                disabled={!allAnswered || submitting || isReadOnly}
                 onClick={handleSubmitAnswers}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold disabled:opacity-40"
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold font-mono tabular-nums shadow-xs hover:opacity-95 transition-opacity duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {submitting
                   ? "Grading..."
@@ -448,32 +471,39 @@ export function SmartQuizPanel({
 
       {/* Saved Score History */}
       {history.length > 0 && (
-        <div className="glass-card p-3.5 sm:p-5 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
-            Recent Smart Quiz Progress
-          </h3>
-          <div className="divide-y divide-border">
+        <div className="studio-card overflow-hidden">
+          <div className="px-4 py-3 sm:px-5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
+              Recent Smart Quiz Progress
+            </h3>
+            <span className="studio-pill font-mono tabular-nums">{history.length} saved</span>
+          </div>
+          <div className="divide-y divide-border/70 px-4 sm:px-5">
             {history.map((h) => {
               const pct = Math.round((h.score / h.totalQuestions) * 100);
               return (
                 <div
                   key={h.id}
-                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                  className="py-3 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
                     <span className="font-semibold text-text-primary truncate block">
-                      {h.courseCode ? `[${h.courseCode}] ` : ""}
+                      {h.courseCode && (
+                        <span className="font-mono text-accent mr-1.5">[{h.courseCode}]</span>
+                      )}
                       {h.topic}
                     </span>
-                    <span className="text-[11px] text-text-muted">{h.date}</span>
+                    <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                      {h.date}
+                    </span>
                   </div>
                   <span
-                    className={`font-mono font-bold px-2.5 py-1 rounded-lg flex-shrink-0 whitespace-nowrap ${
+                    className={`font-mono tabular-nums font-bold px-2.5 py-1 rounded-full border text-[11px] flex-shrink-0 whitespace-nowrap ${
                       pct >= 80
-                        ? "bg-success/15 text-success"
+                        ? "bg-success/12 border-success/30 text-success"
                         : pct >= 50
-                          ? "bg-accent/15 text-accent"
-                          : "bg-danger/15 text-danger"
+                          ? "bg-accent/12 border-accent/30 text-accent"
+                          : "bg-danger/12 border-danger/30 text-danger"
                     }`}
                   >
                     {h.score}/{h.totalQuestions} ({pct}%)

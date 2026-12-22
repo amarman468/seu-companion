@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
@@ -11,31 +12,39 @@ import {
   CheckCircle2,
   Search,
   Newspaper,
+  BookmarkCheck,
+  RotateCcw,
 } from "lucide-react";
+import {
+  StudioPageHeader,
+  StudioStatCard,
+  StudioToolbar,
+  StudioEmptyState,
+} from "@/components/studio/StudioUI";
 import { getEvents, type UnifiedCampusEvent } from "./actions";
 
 function getTypeClasses(type: string) {
   if (type === "URGENT") {
     return {
-      iconBox: "bg-danger/15 text-danger",
-      badge: "bg-danger/15 text-danger",
+      iconBox: "bg-danger/12 text-danger border border-danger/25",
+      badge: "bg-danger/12 text-danger border border-danger/25",
     };
   }
   if (type === "EVENT") {
     return {
-      iconBox: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-      badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+      iconBox: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25",
+      badge: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25",
     };
   }
   if (type === "NEWS") {
     return {
-      iconBox: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
-      badge: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
+      iconBox: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-400 border border-cyan-500/25",
+      badge: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-400 border border-cyan-500/25",
     };
   }
   return {
-    iconBox: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-    badge: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+    iconBox: "bg-blue-500/12 text-blue-700 dark:text-blue-400 border border-blue-500/25",
+    badge: "bg-blue-500/12 text-blue-700 dark:text-blue-400 border border-blue-500/25",
   };
 }
 
@@ -112,120 +121,150 @@ export default function EventsPage() {
     [events]
   );
   const adminCount = events.length - officialCount;
+  const activeRsvpCount = useMemo(
+    () => events.filter((e) => e.type === "EVENT" && rsvpSet.has(e.id)).length,
+    [events, rsvpSet]
+  );
+  const hasFilters = query.trim() !== "" || sourceFilter !== "ALL";
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold">Events &amp; Announcements</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Live official SEU notices synced from seu.edu.bd + campus announcements
-          </p>
-        </div>
-        {officialLive ? (
+    <div className="max-w-4xl mx-auto space-y-5">
+      <StudioPageHeader
+        routePath="/dashboard/events"
+        icon={<Calendar className="w-5 h-5" />}
+        iconAccent="from-rose-400 to-pink-500"
+        title="Campus Events & Notices"
+        subtitle="Live official SEU notices synced from seu.edu.bd + campus announcements"
+        statusPill={
+          officialLive ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold">
+              <CheckCircle2 className="w-3 h-3" />
+              Live seu.edu.bd sync
+            </span>
+          ) : !isLoading && officialCount === 0 ? (
+            <span className="studio-pill">Official feed offline</span>
+          ) : null
+        }
+        actions={
           <a
             href="https://seu.edu.bd/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-semibold self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Synced from seu.edu.bd
-            <ExternalLink className="w-3 h-3" />
+            <span>Open seu.edu.bd</span>
+            <ExternalLink className="w-3.5 h-3.5 text-accent" />
           </a>
-        ) : !isLoading && officialCount === 0 ? (
-          <a
-            href="https://seu.edu.bd/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-bg-card border border-border text-text-muted hover:text-accent text-xs font-medium self-start sm:self-auto"
-          >
-            Official feed temporarily offline · Open seu.edu.bd
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        ) : null}
+        }
+      />
+
+      {/* Executive Studio Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <StudioStatCard
+          icon={<Bell className="w-5 h-5" />}
+          iconClassName="bg-rose-500/12 text-rose-600 dark:text-rose-400"
+          label="Total Updates"
+          value={isLoading ? "—" : events.length}
+          hint={`${adminCount} campus announcements`}
+        />
+        <StudioStatCard
+          icon={<Newspaper className="w-5 h-5" />}
+          iconClassName="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+          label="Official SEU Feed"
+          value={isLoading ? "—" : officialCount}
+          hint={officialLive ? "Synced from seu.edu.bd" : "Cached university feed"}
+        />
+        <StudioStatCard
+          icon={<BookmarkCheck className="w-5 h-5" />}
+          iconClassName="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+          label="Your RSVPs"
+          value={activeRsvpCount}
+          hint="Saved campus events"
+        />
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="glass-card p-3.5 flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* Filter & Search Toolbar */}
+      <StudioToolbar>
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search notices, exams, payment deadlines, events..."
-            className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="studio-input w-full pl-10 pr-4 py-2.5 text-base sm:text-sm"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="inline-flex p-1 rounded-xl bg-bg-sidebar/70 border border-border/80 flex-wrap gap-1 self-start sm:self-auto">
           {(
             [
-              { key: "ALL", label: `All (${events.length})` },
-              { key: "OFFICIAL_SEU", label: `Official SEU (${officialCount})` },
-              { key: "CAMPUS_ADMIN", label: `Campus (${adminCount})` },
+              { key: "ALL", label: "All", count: events.length },
+              { key: "OFFICIAL_SEU", label: "Official SEU", count: officialCount },
+              { key: "CAMPUS_ADMIN", label: "Campus", count: adminCount },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setSourceFilter(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                sourceFilter === tab.key
-                  ? "bg-amber-400 text-slate-950 border-amber-400"
-                  : "border-border text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ).map((tab) => {
+            const active = sourceFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setSourceFilter(tab.key)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-bg-card text-text-primary shadow-sm border border-border/80"
+                    : "text-text-muted hover:text-text-primary border border-transparent"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-full bg-bg-sidebar text-text-muted">
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </StudioToolbar>
 
       {loadError && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm"
+          className="p-3.5 rounded-xl bg-danger/10 border border-danger/25 text-danger text-sm"
         >
           {loadError}
         </div>
       )}
 
       {isLoading ? (
-        <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading events">
+        <div className="space-y-3.5 animate-pulse" aria-busy="true" aria-label="Loading events">
           {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="glass-card p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4">
-              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-bg-card-hover flex-shrink-0" />
+            <div key={idx} className="studio-card p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-bg-card-hover flex-shrink-0" />
               <div className="flex-1 min-w-0 space-y-2.5">
-                <div className="h-4 w-16 rounded-md bg-bg-card-hover" />
+                <div className="h-4 w-20 rounded-full bg-bg-card-hover" />
                 <div className="h-5 w-2/3 rounded bg-bg-card-hover" />
                 <div className="h-3.5 w-full rounded bg-bg-card-hover/70" />
                 <div className="h-3.5 w-3/4 rounded bg-bg-card-hover/60" />
-                <div className="flex gap-3 pt-1">
-                  <div className="h-3.5 w-28 rounded bg-bg-card-hover/70" />
-                  <div className="h-3.5 w-32 rounded bg-bg-card-hover/60" />
-                </div>
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {filteredEvents.map((event, i) => {
             const isGoing = rsvpSet.has(event.id);
             const styles = getTypeClasses(event.type);
             return (
-              <motion.div
+              <motion.article
                 key={event.id}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i * 0.02, 0.2) }}
-                className="glass-card p-4 sm:p-5"
+                transition={{ duration: 0.16, delay: Math.min(i * 0.02, 0.16) }}
+                className="studio-card studio-card-interactive p-4 sm:p-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4">
                   <div className="flex items-start gap-3 sm:gap-3.5 flex-1 min-w-0">
                     <div
-                      className={`w-9 h-9 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${styles.iconBox}`}
+                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${styles.iconBox}`}
                     >
                       {event.type === "EVENT" ? (
                         <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -235,56 +274,65 @@ export default function EventsPage() {
                         <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
                       )}
                     </div>
+
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${styles.badge}`}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${styles.badge}`}
                         >
                           {event.type}
                         </span>
                         {event.source === "OFFICIAL_SEU" && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
                             Official seu.edu.bd
                           </span>
                         )}
                       </div>
-                      <h3 className="font-semibold [overflow-wrap:anywhere]">{event.title}</h3>
-                      <p className="text-sm text-text-secondary mt-1 whitespace-pre-line [overflow-wrap:anywhere]">
+
+                      <h3 className="text-sm sm:text-base font-bold text-text-primary leading-snug [overflow-wrap:anywhere]">
+                        {event.title}
+                      </h3>
+
+                      <p className="text-xs sm:text-sm text-text-secondary mt-1.5 leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
                         {event.description}
                       </p>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-2 text-xs text-text-muted">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 flex-shrink-0" />
-                          {event.date} {event.time && `• ${event.time}`}
+
+                      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 mt-3 pt-2.5 border-t border-border/70 text-xs text-text-muted">
+                        <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[11px]">
+                          <Clock className="w-3.5 h-3.5 flex-shrink-0 text-accent" />
+                          {event.date}
+                          {event.time ? ` · ${event.time}` : ""}
                         </span>
                         {event.location && (
-                          <span className="flex items-center gap-1 min-w-0">
-                            <MapPin className="w-3 h-3 flex-shrink-0" />
+                          <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px]">
+                            <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-text-muted" />
                             <span className="break-words">{event.location}</span>
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
+
                   <div className="flex sm:flex-col gap-2 flex-shrink-0">
                     {event.externalUrl && (
                       <a
                         href={event.externalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl border border-border hover:border-accent text-xs font-semibold text-accent transition-colors inline-flex items-center gap-1.5"
+                        className="flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-bg-sidebar/70 border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        {event.type === "NEWS" ? "Read Article" : "Read Notice"}{" "}
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{event.type === "NEWS" ? "Read Article" : "Read Notice"}</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-accent" />
                       </a>
                     )}
                     {event.type === "EVENT" && (
                       <button
+                        type="button"
                         onClick={() => toggleRsvp(event.id)}
-                        className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
+                        className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                           isGoing
-                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-                            : "bg-primary/15 text-primary-light dark:text-sky-300 hover:bg-primary/25"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35"
+                            : "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-105"
                         }`}
                       >
                         {isGoing && <Check className="w-3.5 h-3.5" />}
@@ -293,13 +341,36 @@ export default function EventsPage() {
                     )}
                   </div>
                 </div>
-              </motion.div>
+              </motion.article>
             );
           })}
+
           {filteredEvents.length === 0 && (
-            <div className="text-center p-8 text-text-muted text-sm glass-card">
-              No events or announcements match your filter.
-            </div>
+            <StudioEmptyState
+              icon={<Calendar className="w-6 h-6" />}
+              iconAccent="from-rose-400 to-pink-500"
+              title="No matching notices or events"
+              description={
+                hasFilters
+                  ? "No announcements matched your search or filter selection."
+                  : "Check back soon for new official SEU notices and campus events."
+              }
+              action={
+                hasFilters ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setSourceFilter("ALL");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Filters
+                  </button>
+                ) : null
+              }
+            />
           )}
         </div>
       )}

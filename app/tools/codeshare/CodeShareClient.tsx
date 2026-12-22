@@ -13,8 +13,11 @@ import {
   Search,
   Sparkles,
   FileCode2,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { StudioPageHeader } from "@/components/studio/StudioUI";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import { createCodeSnippetAction } from "./actions";
 import { CODESHARE_LANGUAGES } from "./constants";
 
@@ -30,6 +33,9 @@ int main() {
 
 export function CodeShareClient() {
   const router = useRouter();
+  const page = usePageOverride("/tools/codeshare");
+  const isLocked = page.isReadOnlyForUser;
+
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState("cpp");
   const [authorName, setAuthorName] = useState("");
@@ -42,6 +48,10 @@ export function CodeShareClient() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked) {
+      toast.error("CodeShare submissions are currently locked by Campus Admin.");
+      return;
+    }
     if (!code.trim()) {
       toast.error("Paste some code before creating a share link.");
       return;
@@ -105,48 +115,41 @@ export function CodeShareClient() {
   const lineCount = code ? code.split("\n").length : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-xs font-semibold mb-2">
-            <Code2 className="w-3.5 h-3.5" /> Free Lab Tool · No Sign-In Needed
-          </span>
-          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-text-primary">
-            SEU CodeShare
-          </h1>
-          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
-            Paste C++, Java, Python, or SQL code during CSE/SWE/ICT labs and get an instant short
-            share link for teammates or projectors — auto-expiring with zero login required.
-          </p>
-        </div>
-
-        {/* Open existing snippet by short code */}
-        <form onSubmit={handleOpenCode} className="flex items-center gap-2 self-start md:self-auto">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={lookupCode}
-              onChange={(e) => setLookupCode(e.target.value)}
-              placeholder="Open code ID..."
-              className="pl-8 pr-3 py-2 rounded-xl bg-bg-card border border-border text-xs font-mono text-text-primary w-40 sm:w-44 focus:outline-none focus:border-accent"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-3.5 py-2 rounded-xl border border-border bg-bg-card hover:border-accent text-xs font-semibold text-text-primary transition-colors"
-          >
-            Open
-          </button>
-        </form>
-      </div>
+    <div className="space-y-5">
+      <StudioPageHeader
+        routePath="/tools/codeshare"
+        icon={<Code2 className="w-5 h-5" />}
+        iconAccent="from-teal-400 to-emerald-500"
+        title="SEU CodeShare"
+        subtitle="Paste C++, Java, Python, or SQL code during CSE/SWE/ICT labs and get an instant short share link for teammates or projectors — auto-expiring with zero login required."
+        badge={<span className="studio-pill">Free Lab Tool</span>}
+        actions={
+          <form onSubmit={handleOpenCode} className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={lookupCode}
+                onChange={(e) => setLookupCode(e.target.value)}
+                placeholder="Open code ID..."
+                className="studio-input pl-8 pr-3 py-2 text-base sm:text-xs font-mono w-40 sm:w-44"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3.5 py-2 rounded-xl border border-border bg-bg-card hover:border-border-hover text-xs font-semibold text-text-primary transition-colors whitespace-nowrap"
+            >
+              Open
+            </button>
+          </form>
+        }
+      />
 
       {/* Created Link Banner */}
       {createdSlug && (
-        <div className="glass-card p-4 sm:p-5 border-emerald-500/40 bg-emerald-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="studio-card p-4 sm:p-5 border-emerald-500/40 bg-emerald-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
+            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
               Snippet Live &amp; Ready to Share
             </p>
             <p className="text-sm font-mono font-semibold text-text-primary truncate mt-0.5">
@@ -157,14 +160,14 @@ export function CodeShareClient() {
             <button
               type="button"
               onClick={copyShareUrl}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:opacity-95"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:opacity-95 transition-opacity"
             >
               {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedUrl ? "Copied!" : "Copy Link"}
             </button>
             <Link
               href={`/tools/codeshare/${createdSlug}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors"
             >
               View Page →
             </Link>
@@ -173,25 +176,31 @@ export function CodeShareClient() {
       )}
 
       {/* Editor Form */}
-      <form onSubmit={handleSubmit} className="glass-card p-4 sm:p-6 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <form onSubmit={handleSubmit} className="studio-card overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-border/80 bg-bg-sidebar/40 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <label className="block sm:col-span-2">
-            <span className="text-xs font-medium text-text-secondary">Snippet Title</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              Snippet Title
+            </span>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={100}
+              disabled={isLocked}
               placeholder="e.g. CSE265 Dijkstra Lab Solution"
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+              className="studio-input mt-1.5 w-full px-3 py-2 text-base sm:text-sm disabled:opacity-60"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-text-secondary">Language</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              Language
+            </span>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+              disabled={isLocked}
+              className="studio-input mt-1.5 w-full px-3 py-2 text-base sm:text-sm disabled:opacity-60"
             >
               {CODESHARE_LANGUAGES.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -201,11 +210,14 @@ export function CodeShareClient() {
             </select>
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-text-secondary">Auto-Expire</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              Auto-Expire
+            </span>
             <select
               value={expiryHours}
               onChange={(e) => setExpiryHours(e.target.value as "24" | "168" | "720")}
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+              disabled={isLocked}
+              className="studio-input mt-1.5 w-full px-3 py-2 text-base sm:text-sm disabled:opacity-60"
             >
               <option value="24">24 Hours</option>
               <option value="168">7 Days (Default)</option>
@@ -214,20 +226,25 @@ export function CodeShareClient() {
           </label>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
               <FileCode2 className="w-3.5 h-3.5 text-accent" />
-              Code ({lineCount} {lineCount === 1 ? "line" : "lines"} · {code.length.toLocaleString()} / 50,000 chars)
+              <span>Code Editor</span>
+              <span className="studio-pill font-mono tabular-nums">
+                {lineCount} {lineCount === 1 ? "line" : "lines"} ·{" "}
+                {code.length.toLocaleString("en-US")} / 50,000
+              </span>
             </span>
             <button
               type="button"
+              disabled={isLocked}
               onClick={() => {
                 setCode(STARTER_SAMPLE);
                 setLanguage("cpp");
                 if (!title) setTitle("C++ Fast I/O Lab Template");
               }}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline disabled:opacity-50 disabled:no-underline"
             >
               <Sparkles className="w-3 h-3" /> Load C++ Template
             </button>
@@ -235,41 +252,53 @@ export function CodeShareClient() {
           <textarea
             rows={14}
             required
+            disabled={isLocked}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             maxLength={50_000}
             spellCheck={false}
             placeholder="Paste your code here..."
-            className="w-full rounded-xl bg-slate-950 text-slate-100 border border-border p-3.5 text-xs sm:text-sm font-mono leading-relaxed focus:outline-none focus:border-accent"
+            className="w-full rounded-xl bg-slate-950 text-slate-100 border border-border/80 p-3.5 text-base sm:text-sm font-mono leading-relaxed focus:outline-none focus:border-accent disabled:opacity-60"
           />
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div className="px-4 py-3.5 sm:px-5 border-t border-border/80 bg-bg-sidebar/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 max-w-xs w-full">
             <input
               type="text"
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value)}
               maxLength={50}
+              disabled={isLocked}
               placeholder="Your name / batch (optional)"
-              className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs disabled:opacity-60"
             />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-[11px] text-text-muted inline-flex items-center gap-1">
               <Clock className="w-3 h-3" /> Public link · do not paste passwords
             </span>
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-bold hover:opacity-95 disabled:opacity-50"
+              disabled={submitting || isLocked}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+              {isLocked ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  Read-Only
+                </>
+              ) : submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating...
+                </>
               ) : (
-                <Share2 className="w-4 h-4" />
+                <>
+                  <Share2 className="w-4 h-4" />
+                  Create Share Link
+                </>
               )}
-              Create Share Link
             </button>
           </div>
         </div>

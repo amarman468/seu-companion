@@ -39,6 +39,12 @@ import type {
 } from "@/lib/course-faculty";
 import { isPlaceholderCourse, stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import {
+  StudioEmptyState,
+  StudioPageHeader,
+  StudioSection,
+  StudioToolbar,
+} from "@/components/studio/StudioUI";
 import type { CompletedFacultyRecord } from "./_components/MarkCourseFacultyModal";
 
 const MarkCourseFacultyModal = dynamic(
@@ -492,34 +498,32 @@ export function CurriculumClient({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-400 text-xs font-semibold mb-2">
-            <GraduationCap className="w-3.5 h-3.5" /> Official SEU Curriculum · {programs.length} Programs
+      <StudioPageHeader
+        routePath="/tools/curriculum"
+        icon={<GraduationCap className="w-5 h-5" />}
+        iconAccent="from-emerald-400 to-teal-500"
+        title={data.name}
+        subtitle={`${data.effectiveFrom} · ${data.duration} · ${data.total_credits} credits across ${data.total_semesters} semesters (Min. CGPA ${data.minCgpa}). Check off completed courses to track graduation progress and click any course to inspect prerequisites.`}
+        badge={
+          <span className="studio-pill font-mono tabular-nums">
+            {programs.length} Programs · {data.code}
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
-            {data.name}
-          </h1>
-          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
-            {data.effectiveFrom} · {data.duration} · {data.total_credits} credits across{" "}
-            {data.total_semesters} semesters (Min. CGPA {data.minCgpa}). Check off completed courses
-            to track graduation progress and click any course to inspect prerequisites.
-          </p>
-        </div>
-
-        <Link
-          href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}`}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent transition-colors self-start md:self-auto whitespace-nowrap"
-        >
-          <Library className="w-3.5 h-3.5 text-accent" />
-          Open {data.code} Course Catalog →
-        </Link>
-      </div>
+        }
+        actions={
+          <Link
+            href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-border-hover transition-colors whitespace-nowrap"
+          >
+            <Library className="w-3.5 h-3.5 text-accent" />
+            Open {data.code} Catalog →
+          </Link>
+        }
+      />
 
       {/* Program / Department Selector */}
-      <div className="glass-card p-3.5 sm:p-4 space-y-3">
+      <div className="studio-card p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
             <Layers className="w-4 h-4 text-accent flex-shrink-0" />
@@ -529,7 +533,7 @@ export function CurriculumClient({
             aria-label="Select SEU Program Curriculum"
             value={data.id}
             onChange={(e) => setSelectedProgramId(e.target.value)}
-            className="w-full sm:w-auto sm:min-w-[300px] px-3.5 py-2 rounded-xl bg-bg-dark/60 border border-border text-xs sm:text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="studio-input w-full sm:w-auto sm:min-w-[300px] px-3.5 py-2 text-base sm:text-sm"
           >
             <optgroup label={`Undergraduate Programs (${undergradPrograms.length})`}>
               {undergradPrograms.map((p) => (
@@ -555,10 +559,10 @@ export function CurriculumClient({
               key={p.id}
               type="button"
               onClick={() => setSelectedProgramId(p.id)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                 data.id === p.id
-                  ? "bg-amber-400 text-slate-950 border-amber-400"
-                  : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+                  ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                  : "bg-bg-sidebar/40 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
               }`}
             >
               {p.code}
@@ -566,7 +570,7 @@ export function CurriculumClient({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs text-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/80 text-xs text-text-muted">
           <span>
             {data.school} · {data.level}
           </span>
@@ -582,30 +586,30 @@ export function CurriculumClient({
       </div>
 
       {/* Degree Progress Tracker Card */}
-      <div className="glass-card p-5 space-y-4">
+      <div className="studio-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Your {data.code} Degree Progress (Saved Locally)
             </p>
             <div className="flex items-baseline gap-2.5 mt-1">
-              <span className="text-3xl sm:text-4xl font-extrabold font-mono gradient-text">
+              <span className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums gradient-text">
                 {doneCredits}
               </span>
-              <span className="text-sm text-text-muted font-mono">
+              <span className="text-sm text-text-muted font-mono tabular-nums">
                 / {data.total_credits} credits ({progressPct.toFixed(1)}%)
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
-            <div className="px-3 py-1.5 rounded-xl bg-bg-dark/60 border border-border font-mono">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-xs">
+            <div className="px-3 py-1.5 rounded-xl bg-bg-sidebar/60 border border-border/80 font-mono tabular-nums">
               <span className="text-text-muted">Completed: </span>
               <strong className="text-text-primary">
                 {doneCount}/{totalCoursesCount}
               </strong>
             </div>
-            <div className="px-3 py-1.5 rounded-xl bg-bg-dark/60 border border-border font-mono">
+            <div className="px-3 py-1.5 rounded-xl bg-bg-sidebar/60 border border-border/80 font-mono tabular-nums">
               <span className="text-text-muted">Remaining: </span>
               <strong className="text-accent">
                 {Math.max(0, Number((data.total_credits - doneCredits).toFixed(2)))} Cr
@@ -615,7 +619,7 @@ export function CurriculumClient({
               <button
                 type="button"
                 onClick={resetProgress}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border text-text-muted hover:text-danger hover:border-danger/40 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border/80 bg-bg-card text-text-muted hover:text-danger hover:border-danger/40 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
@@ -623,9 +627,9 @@ export function CurriculumClient({
           </div>
         </div>
 
-        <div className="h-2.5 rounded-full bg-bg-dark border border-border overflow-hidden">
+        <div className="h-2.5 rounded-full bg-bg-input border border-border/80 overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-emerald-500 transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-emerald-500 transition-[width] duration-200"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -638,9 +642,9 @@ export function CurriculumClient({
               .map((item) => (
                 <span
                   key={item.category}
-                  className="px-2.5 py-1 rounded-lg bg-bg-dark/50 border border-border/70 text-[11px] text-text-secondary"
+                  className="px-2.5 py-1 rounded-lg bg-bg-sidebar/50 border border-border/80 text-[11px] text-text-secondary font-mono tabular-nums"
                 >
-                  <strong className="text-text-primary">
+                  <strong className="text-text-primary font-sans">
                     {item.category.replace(/:\s*$/, "")}:
                   </strong>{" "}
                   {item.credits} Cr
@@ -652,23 +656,23 @@ export function CurriculumClient({
       </div>
 
       {/* Search + Year Filter */}
-      <div className="glass-card p-4 space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <StudioToolbar className="flex-col sm:flex-col items-stretch sm:items-stretch gap-3 p-3.5 sm:p-4">
+        <div className="relative w-full">
+          <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={searchRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={`Search ${data.code} courses by code, title, faculty, category, or prerequisite... (press /)`}
-            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-bg-dark/60 border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+            className="studio-input w-full pl-10 pr-10 py-2.5 text-base sm:text-sm"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-primary"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-10 min-h-10 rounded-lg text-text-muted hover:text-text-primary transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -683,8 +687,8 @@ export function CurriculumClient({
                 onClick={() => setYearFilter(0)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                   yearFilter === 0
-                    ? "bg-amber-400 text-slate-950 border-amber-400"
-                    : "border-border text-text-secondary hover:text-text-primary"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                    : "border-border/80 bg-bg-sidebar/40 text-text-secondary hover:text-text-primary hover:border-border-hover"
                 }`}
               >
                 All {totalYears} Years ({data.total_semesters} Sems)
@@ -696,8 +700,8 @@ export function CurriculumClient({
                   onClick={() => setYearFilter(yr)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                     yearFilter === yr
-                      ? "bg-amber-400 text-slate-950 border-amber-400"
-                      : "border-border text-text-secondary hover:text-text-primary"
+                      ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                      : "border-border/80 bg-bg-sidebar/40 text-text-secondary hover:text-text-primary hover:border-border-hover"
                   }`}
                 >
                   {getYearLabel(yr)}
@@ -705,14 +709,14 @@ export function CurriculumClient({
               ))}
             </div>
           ) : (
-            <span className="text-xs text-text-muted">
+            <span className="text-xs text-text-muted font-mono tabular-nums">
               Showing all {data.total_semesters} graduate semesters
             </span>
           )}
 
           {focusedCode && (
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-mono font-semibold">
                 <GitBranch className="w-3 h-3" /> Chain: {focusedCode}
               </span>
               <span className="text-blue-600 dark:text-blue-400">Blue = Prereqs</span>
@@ -727,18 +731,30 @@ export function CurriculumClient({
             </div>
           )}
         </div>
-      </div>
+      </StudioToolbar>
 
       {/* Semesters Grid */}
       {filteredSemesters.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-2">
-          <p className="text-sm font-semibold text-text-primary">
-            No courses match &ldquo;{query}&rdquo; in {data.code}
-          </p>
-          <p className="text-xs text-text-muted">
-            Try clearing your filter or switching departments above.
-          </p>
-        </div>
+        <StudioEmptyState
+          icon={<GraduationCap className="w-6 h-6" />}
+          iconAccent="from-emerald-400 to-teal-500"
+          title={`No courses match "${query}" in ${data.code}`}
+          description="Try clearing your search filter, changing the year tab, or switching departments above."
+          action={
+            query || yearFilter !== 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setYearFilter(0);
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity"
+              >
+                Reset Filters
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filteredSemesters.map((sem) => {
@@ -752,30 +768,33 @@ export function CurriculumClient({
               origCourseEntries.every((entry) => completedSet.has(entry.key));
 
             return (
-              <div key={`${data.id}-sem-${sem.semester}`} className="glass-card p-4 sm:p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+              <div
+                key={`${data.id}-sem-${sem.semester}`}
+                className="studio-card p-4 sm:p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/80">
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-base font-bold text-text-primary">
                         Semester {sem.semester}
                       </h2>
                       {totalYears > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-bg-dark/60 border border-border text-[10px] font-semibold text-text-muted">
+                        <span className="studio-pill text-[10px]">
                           {getYearLabel(getYearNumber(sem.semester, semsPerYear))}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-text-muted mt-0.5 font-mono">
+                    <p className="text-xs text-text-muted mt-0.5 font-mono tabular-nums">
                       {origSem.courses.length} courses · {origSem.total_credits} credits
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => toggleSemester(sem.semester, origCourseEntries)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
                       allSemDone
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
-                        : "border-border text-text-secondary hover:border-accent hover:text-accent"
+                        : "border-border/80 bg-bg-sidebar/40 text-text-secondary hover:border-accent hover:text-accent"
                     }`}
                   >
                     {allSemDone ? "✓ Completed" : "Mark All"}
@@ -797,7 +816,7 @@ export function CurriculumClient({
                         key={key}
                         onMouseEnter={() => setFocusedCode(norm)}
                         onMouseLeave={() => setFocusedCode((cur) => (cur === norm ? null : cur))}
-                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all ${
+                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
                           isFocused
                             ? "border-accent bg-accent/10"
                             : isPrereq
@@ -806,7 +825,7 @@ export function CurriculumClient({
                                 ? "border-emerald-500/60 bg-emerald-500/10"
                                 : done
                                   ? "border-emerald-500/30 bg-emerald-500/5"
-                                  : "border-border/70 bg-bg-dark/40 hover:border-border-hover"
+                                  : "border-border/80 bg-bg-sidebar/40 hover:border-border-hover"
                         }`}
                       >
                         <button
@@ -836,11 +855,11 @@ export function CurriculumClient({
                               <span className="text-xs font-mono font-bold text-accent">
                                 {course.code}
                               </span>
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border/70 text-text-muted">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border/80 text-text-muted">
                                 {course.prototype}
                               </span>
                             </div>
-                            <span className="text-[11px] font-mono text-text-muted whitespace-nowrap">
+                            <span className="text-[11px] font-mono tabular-nums text-text-muted whitespace-nowrap">
                               {course.credits} Cr
                             </span>
                           </div>
@@ -892,7 +911,7 @@ export function CurriculumClient({
                                 </span>
                               ))}
                               {taughtBy.length > 3 && (
-                                <span className="text-[10px] font-mono text-text-muted">
+                                <span className="text-[10px] font-mono tabular-nums text-text-muted">
                                   +{taughtBy.length - 3}
                                 </span>
                               )}
@@ -911,18 +930,16 @@ export function CurriculumClient({
 
       {/* Major / Elective Specialization Tracks */}
       {data.electiveTracks.length > 0 && activeTrack && (
-        <section className="glass-card p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent">
-                <Award className="w-3.5 h-3.5" /> Major &amp; Elective Tracks ({data.electiveTracks.length})
-              </span>
-              <h2 className="text-lg font-bold text-text-primary mt-0.5">
-                {data.code} Specialization &amp; Elective Courses
-              </h2>
-            </div>
-          </div>
-
+        <StudioSection
+          title={`${data.code} Specialization & Elective Courses`}
+          subtitle="Select a specialization track to inspect elective prerequisites and faculty"
+          badge={
+            <span className="studio-pill font-mono tabular-nums text-accent">
+              <Award className="w-3 h-3" /> {data.electiveTracks.length} Tracks
+            </span>
+          }
+          bodyClassName="p-4 sm:p-5 space-y-4"
+        >
           <div className="flex flex-wrap gap-1.5">
             {data.electiveTracks.map((tr, idx) => (
               <button
@@ -931,11 +948,12 @@ export function CurriculumClient({
                 onClick={() => setActiveTrackIdx(idx)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                   idx === activeTrackIdx
-                    ? "bg-amber-400 text-slate-950 border-amber-400"
-                    : "bg-bg-dark/40 border-border text-text-secondary hover:text-text-primary"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                    : "bg-bg-sidebar/40 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
                 }`}
               >
-                {tr.name} <span className="opacity-75 font-mono">({tr.courses.length})</span>
+                {tr.name}{" "}
+                <span className="opacity-75 font-mono tabular-nums">({tr.courses.length})</span>
               </button>
             ))}
           </div>
@@ -948,12 +966,12 @@ export function CurriculumClient({
                   key={`${activeTrack.name}-${c.code}-${idx}`}
                   type="button"
                   onClick={() => setModalCourse({ ...c, trackName: activeTrack.name })}
-                  className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 hover:border-accent/60 flex items-start justify-between gap-3 text-left transition-colors group"
+                  className="p-3 rounded-xl bg-bg-sidebar/40 border border-border/80 hover:border-accent/60 flex items-start justify-between gap-3 text-left transition-colors group"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-mono font-bold text-accent">{c.code}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border text-text-muted">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card border border-border/80 text-text-muted">
                         {c.prototype}
                       </span>
                     </div>
@@ -986,21 +1004,21 @@ export function CurriculumClient({
                           </span>
                         ))}
                         {trackTaughtBy.length > 2 && (
-                          <span className="text-[10px] font-mono text-text-muted">
+                          <span className="text-[10px] font-mono tabular-nums text-text-muted">
                             +{trackTaughtBy.length - 2}
                           </span>
                         )}
                       </div>
                     )}
                   </div>
-                  <span className="text-xs font-mono text-text-secondary whitespace-nowrap flex-shrink-0">
+                  <span className="text-xs font-mono tabular-nums text-text-secondary whitespace-nowrap flex-shrink-0">
                     {c.credits} Cr
                   </span>
                 </button>
               );
             })}
           </div>
-        </section>
+        </StudioSection>
       )}
 
       {/* Course Detail Modal */}
@@ -1016,13 +1034,13 @@ export function CurriculumClient({
             onClick={(e) => e.stopPropagation()}
             className="modal-surface w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/60">
+            <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-border/80 bg-bg-sidebar/40">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 text-accent font-mono text-xs font-bold">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-primary/15 border border-primary/25 text-accent font-mono text-xs font-bold">
                     {modalCourse.code}
                   </span>
-                  <span className="text-xs text-text-muted font-mono">
+                  <span className="text-xs text-text-muted font-mono tabular-nums">
                     {modalCourse.trackName
                       ? modalCourse.trackName
                       : modalCourse.semester
@@ -1039,7 +1057,7 @@ export function CurriculumClient({
                 type="button"
                 onClick={() => setModalCourse(null)}
                 aria-label="Close course modal"
-                className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
+                className="p-2 -mr-1 -mt-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-subtle transition-colors flex-shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1047,11 +1065,11 @@ export function CurriculumClient({
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 text-xs sm:text-sm">
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                <div className="p-3 rounded-xl bg-bg-sidebar/50 border border-border/80">
                   <p className="text-[11px] text-text-muted uppercase font-semibold">Category</p>
                   <p className="font-semibold text-text-primary mt-0.5">{modalCourse.category}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-bg-dark/60 border border-border">
+                <div className="p-3 rounded-xl bg-bg-sidebar/50 border border-border/80">
                   <p className="text-[11px] text-text-muted uppercase font-semibold">
                     Prerequisites
                   </p>
@@ -1084,7 +1102,7 @@ export function CurriculumClient({
                         <Link
                           key={fac.facultyId}
                           href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-dark/60 border border-border hover:border-accent text-xs text-text-primary transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-sidebar/50 border border-border/80 hover:border-accent text-xs text-text-primary transition-colors"
                         >
                           <span className="font-medium">{fac.name}</span>
                           {fac.initials && (
@@ -1093,7 +1111,7 @@ export function CurriculumClient({
                             </span>
                           )}
                           {fac.reportCount > 1 && (
-                            <span className="text-[10px] font-mono text-text-muted">
+                            <span className="text-[10px] font-mono tabular-nums text-text-muted">
                               · {fac.reportCount}x
                             </span>
                           )}
@@ -1152,7 +1170,7 @@ export function CurriculumClient({
                     {modalCourse.topics.map((topic, idx) => (
                       <li
                         key={idx}
-                        className="px-2.5 py-1 rounded-lg bg-bg-dark/60 border border-border text-xs text-text-secondary"
+                        className="px-2.5 py-1 rounded-lg bg-bg-sidebar/50 border border-border/80 text-xs text-text-secondary"
                       >
                         {topic}
                       </li>
@@ -1160,7 +1178,7 @@ export function CurriculumClient({
                   </ul>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-bg-dark/50 border border-border flex flex-wrap items-center justify-between gap-2">
+                <div className="p-3 rounded-xl bg-bg-sidebar/50 border border-border/80 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-text-muted">
                     Want a week-by-week syllabus &amp; exam guide for {modalCourse.code}?
                   </span>
@@ -1174,11 +1192,11 @@ export function CurriculumClient({
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
+              <div className="flex flex-wrap gap-2 pt-3 border-t border-border/80">
                 {!isPlaceholderCourse(modalCourse.code, modalCourse.title) && (
                   <Link
                     href={`/tools/course-catalog?program=${encodeURIComponent(data.id)}&q=${encodeURIComponent(modalCourse.code)}`}
-                    className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
+                    className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
                   >
                     <Library className="w-3.5 h-3.5 text-accent" />
                     Catalog
@@ -1186,7 +1204,7 @@ export function CurriculumClient({
                 )}
                 <Link
                   href={buildAiQuizHref(modalCourse)}
-                  className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors"
+                  className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-500" />
                   Practice Quiz

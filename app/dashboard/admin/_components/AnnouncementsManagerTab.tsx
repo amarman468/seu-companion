@@ -9,6 +9,7 @@ import {
   getAdminAnnouncementsDetailed,
   updateAnnouncement,
 } from "../actions/users-and-ops";
+import { StudioEmptyState, StudioSection } from "@/components/studio/StudioUI";
 
 interface AnnouncementRow {
   id: string;
@@ -84,125 +85,213 @@ export function AnnouncementsManagerTab() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <form onSubmit={handleSubmit} className="lg:col-span-5 glass-card p-5 space-y-3 h-fit">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-accent" />
-            {editingId ? "Edit Announcement" : "Publish Announcement / Event"}
-          </h3>
-          {editingId && (
-            <button type="button" onClick={resetForm} className="text-xs text-text-muted inline-flex items-center gap-1">
-              <X className="w-3.5 h-3.5" /> Cancel Edit
-            </button>
-          )}
-        </div>
-
-        <input
-          type="text"
-          required
-          placeholder="Announcement title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs"
-        />
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <select
-            value={type}
-            onChange={(e) => setType(e.target.value as "GENERAL" | "EVENT" | "URGENT")}
-            className="rounded-xl bg-bg-input border border-border px-3 py-2 text-xs"
-          >
-            <option value="GENERAL">General Notice</option>
-            <option value="EVENT">Campus Event</option>
-            <option value="URGENT">Urgent Alert</option>
-          </select>
-          <input
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            className="rounded-xl bg-bg-input border border-border px-3 py-2 text-xs"
-          />
-        </div>
-
-        <textarea
-          rows={5}
-          required
-          placeholder="Full announcement details..."
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs"
-        />
-
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-          {editingId ? "Save Changes" : "Broadcast Now"}
-        </button>
-      </form>
-
-      <div className="lg:col-span-7 space-y-2.5">
-        <h3 className="text-sm font-bold">Published Announcements ({items.length})</h3>
-        {loading ? (
-          <div className="glass-card p-6 flex items-center justify-center gap-2 text-xs text-text-secondary">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading announcements...
+    <div className="space-y-5">
+      {/* Top Studio Header Bar */}
+      <div className="studio-surface p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+            <Megaphone className="w-4 h-4" />
           </div>
-        ) : items.length === 0 ? (
-          <div className="glass-card p-6 text-center text-xs text-text-muted">No announcements yet.</div>
-        ) : (
-          items.map((a) => (
-            <div key={a.id} className="glass-card p-4 flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      a.type === "URGENT"
-                        ? "bg-red-500/15 text-red-500"
-                        : a.type === "EVENT"
-                          ? "bg-blue-500/15 text-blue-500"
-                          : "bg-bg-input border border-border text-text-secondary"
-                    }`}
-                  >
-                    {a.type}
-                  </span>
-                  <span className="text-[11px] text-text-muted">
-                    {a.date} {a.eventDateIso ? `· Event ${a.eventDateIso}` : ""}
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-text-primary">{a.title}</div>
-                <p className="text-xs text-text-secondary line-clamp-2">{a.content}</p>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-text-primary tracking-tight">
+                Campus Announcements & Events
+              </h2>
+              <span className="studio-pill font-mono tabular-nums">
+                {items.length} published
+              </span>
+              {editingId && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+                  Editing
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-muted">
+              Broadcast general notices, campus events, and urgent alerts directly to student dashboards.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <StudioSection
+          className="lg:col-span-5"
+          title={editingId ? "Edit Announcement" : "Publish Announcement / Event"}
+          subtitle={
+            editingId
+              ? "Updating an existing broadcast in-place."
+              : "Compose a new notice for all SEU students."
+          }
+          actions={
+            editingId ? (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-card border border-border hover:border-border-hover text-[11px] font-semibold text-text-secondary hover:text-text-primary transition-colors"
+              >
+                <X className="w-3.5 h-3.5" /> Cancel Edit
+              </button>
+            ) : undefined
+          }
+        >
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Announcement Title
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Announcement title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Notice Type
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as "GENERAL" | "EVENT" | "URGENT")}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                >
+                  <option value="GENERAL">General Notice</option>
+                  <option value="EVENT">Campus Event</option>
+                  <option value="URGENT">Urgent Alert</option>
+                </select>
               </div>
-              <div className="flex gap-1 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingId(a.id);
-                    setTitle(a.title);
-                    setContent(a.content);
-                    setType(a.type);
-                    setEventDate(a.eventDateIso);
-                  }}
-                  className="p-1.5 rounded-lg border border-border hover:border-accent text-text-secondary"
-                  aria-label="Edit announcement"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleDelete(a)}
-                  className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
-                  aria-label="Delete announcement"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                  Event Date (optional)
+                </label>
+                <input
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                />
               </div>
             </div>
-          ))
-        )}
+
+            <div>
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Details
+              </label>
+              <textarea
+                rows={5}
+                required
+                placeholder="Full announcement details..."
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs leading-relaxed"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              {editingId ? "Save Changes" : "Broadcast Now"}
+            </button>
+          </form>
+        </StudioSection>
+
+        <StudioSection
+          className="lg:col-span-7"
+          title="Published Announcements"
+          subtitle="Active notices ordered by latest broadcast."
+          badge={
+            <span className="studio-pill font-mono tabular-nums">
+              {items.length}
+            </span>
+          }
+        >
+          {loading ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-xs text-text-secondary">
+              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+              <span>Loading announcements...</span>
+            </div>
+          ) : items.length === 0 ? (
+            <StudioEmptyState
+              className="border-0 shadow-none"
+              icon={<Megaphone className="w-6 h-6" />}
+              title="No announcements yet"
+              description="Publish your first campus announcement or event using the composer."
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {items.map((a) => {
+                const isEditing = editingId === a.id;
+                return (
+                  <div
+                    key={a.id}
+                    className={`rounded-xl border p-3.5 sm:p-4 transition-colors flex items-start justify-between gap-3 ${
+                      isEditing
+                        ? "bg-accent/8 border-accent/50"
+                        : "bg-bg-card border-border/80 hover:border-border-hover"
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            a.type === "URGENT"
+                              ? "bg-red-500/15 border-red-500/30 text-red-700 dark:text-red-300"
+                              : a.type === "EVENT"
+                                ? "bg-blue-500/15 border-blue-500/25 text-blue-700 dark:text-blue-300"
+                                : "bg-bg-input border border-border text-text-secondary"
+                          }`}
+                        >
+                          {a.type}
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                          {a.date} {a.eventDateIso ? `· Event ${a.eventDateIso}` : ""}
+                        </span>
+                      </div>
+                      <div className="text-xs sm:text-[13px] font-bold text-text-primary leading-snug">
+                        {a.title}
+                      </div>
+                      <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed">
+                        {a.content}
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(a.id);
+                          setTitle(a.title);
+                          setContent(a.content);
+                          setType(a.type);
+                          setEventDate(a.eventDateIso);
+                        }}
+                        className="p-1.5 rounded-lg bg-bg-card border border-border hover:border-accent text-text-secondary hover:text-text-primary transition-colors"
+                        aria-label="Edit announcement"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDelete(a)}
+                        className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                        aria-label="Delete announcement"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </StudioSection>
       </div>
     </div>
   );

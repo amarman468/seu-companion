@@ -26,6 +26,7 @@ import {
   type AppSettings,
   type FeatureFlagKey,
 } from "@/lib/site-config-types";
+import { StudioSection } from "@/components/studio/StudioUI";
 
 const FEATURE_LABELS: Array<{ key: FeatureFlagKey; label: string; desc: string }> = [
   { key: "registrations", label: "Student Registrations", desc: "Allow new students to sign up at /register" },
@@ -102,32 +103,57 @@ export function SettingsTab() {
     }));
   };
 
+  const enabledFeaturesCount = FEATURE_LABELS.filter((item) => settings.features[item.key]).length;
+
   if (loading) {
     return (
-      <div className="glass-card p-8 flex items-center justify-center gap-2 text-sm text-text-secondary">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading site settings...
+      <div className="studio-card p-10 flex items-center justify-center gap-2.5 text-sm text-text-secondary">
+        <Loader2 className="w-4 h-4 animate-spin text-accent" />
+        <span>Loading site settings...</span>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-accent" /> Global App Settings & Feature Controls
-          </h2>
-          <p className="text-xs text-text-secondary mt-0.5">
-            Changes apply immediately across the live site. Admins always bypass Maintenance Mode and paused features.
-          </p>
+    <div className="space-y-5">
+      {/* Top Studio Control Bar */}
+      <div className="studio-surface p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+            <Sliders className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-text-primary tracking-tight">
+                Global App Settings & Feature Controls
+              </h2>
+              <span className="studio-pill font-mono tabular-nums">
+                {enabledFeaturesCount} / {FEATURE_LABELS.length} active
+              </span>
+              {hasCustom && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                  Live Override
+                </span>
+              )}
+              {settings.maintenanceMode && (
+                <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-700 dark:text-red-300 text-[10px] font-bold uppercase tracking-wider">
+                  Maintenance ON
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-muted">
+              Changes apply immediately across the live site. Admins always bypass Maintenance Mode and paused features.
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
           {hasCustom && (
             <button
               type="button"
               disabled={saving}
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
             </button>
@@ -136,7 +162,7 @@ export function SettingsTab() {
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             Save All Settings
@@ -145,16 +171,23 @@ export function SettingsTab() {
       </div>
 
       {/* Maintenance Mode */}
-      <div className="glass-card p-5 space-y-4 border-amber-500/20">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-amber-500" /> Maintenance Mode
-            </h3>
-            <p className="text-xs text-text-secondary">
-              Shows a maintenance screen to students & guests while keeping Admin access fully unlocked.
-            </p>
-          </div>
+      <StudioSection
+        className={settings.maintenanceMode ? "border-red-500/35" : "border-amber-500/25"}
+        title="Maintenance Mode"
+        subtitle="Shows a maintenance screen to students & guests while keeping Admin access fully unlocked."
+        badge={
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              settings.maintenanceMode
+                ? "bg-red-500/15 border-red-500/30 text-red-700 dark:text-red-300"
+                : "bg-emerald-500/15 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+            }`}
+          >
+            <Wrench className="w-3 h-3" />
+            {settings.maintenanceMode ? "PAUSED" : "LIVE"}
+          </span>
+        }
+        actions={
           <button
             type="button"
             role="switch"
@@ -162,17 +195,18 @@ export function SettingsTab() {
             onClick={() =>
               setSettings((prev) => ({ ...prev, maintenanceMode: !prev.maintenanceMode }))
             }
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors border ${
               settings.maintenanceMode
-                ? "bg-red-500 text-white"
-                : "bg-bg-input text-text-secondary border border-border"
+                ? "bg-red-600 border-red-600 text-white hover:bg-red-700"
+                : "bg-bg-card border-border text-text-secondary hover:border-border-hover hover:text-text-primary"
             }`}
           >
             {settings.maintenanceMode ? "ON — Site Paused" : "OFF — Live"}
           </button>
-        </div>
+        }
+      >
         <div>
-          <label className="block text-xs font-semibold text-text-secondary mb-1">
+          <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
             Maintenance Message
           </label>
           <textarea
@@ -181,22 +215,28 @@ export function SettingsTab() {
             onChange={(e) =>
               setSettings((prev) => ({ ...prev, maintenanceMessage: e.target.value }))
             }
-            className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+            className="studio-input w-full px-3.5 py-2.5 text-base sm:text-xs"
           />
         </div>
-      </div>
+      </StudioSection>
 
       {/* Sitewide Banner */}
-      <div className="glass-card p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-accent" /> Sitewide Alert Banner
-            </h3>
-            <p className="text-xs text-text-secondary">
-              Pin an urgent notice bar at the top of every page (exam routine release, registration dates, server update).
-            </p>
-          </div>
+      <StudioSection
+        title="Sitewide Alert Banner"
+        subtitle="Pin an urgent notice bar at the top of every page (exam routine release, registration dates, server update)."
+        badge={
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              settings.banner.enabled
+                ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                : "bg-bg-input border-border text-text-muted"
+            }`}
+          >
+            <Megaphone className="w-3 h-3" />
+            {settings.banner.enabled ? "Visible" : "Hidden"}
+          </span>
+        }
+        actions={
           <button
             type="button"
             role="switch"
@@ -207,130 +247,135 @@ export function SettingsTab() {
                 banner: { ...prev.banner, enabled: !prev.banner.enabled },
               }))
             }
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors border ${
               settings.banner.enabled
-                ? "bg-emerald-500 text-white"
-                : "bg-bg-input text-text-secondary border border-border"
+                ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
+                : "bg-bg-card border-border text-text-secondary hover:border-border-hover hover:text-text-primary"
             }`}
           >
             {settings.banner.enabled ? "Visible" : "Hidden"}
           </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
-              Banner Message
-            </label>
-            <input
-              type="text"
-              value={settings.banner.message}
-              placeholder="e.g. Fall 2026 Final Exam Routine is now live — check clashes in Exam Studio!"
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  banner: { ...prev.banner, message: e.target.value },
-                }))
-              }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">Style</label>
-            <select
-              value={settings.banner.variant}
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  banner: {
-                    ...prev.banner,
-                    variant: e.target.value as "info" | "warning" | "urgent",
-                  },
-                }))
-              }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
-            >
-              <option value="info">Info (Navy)</option>
-              <option value="warning">Warning (Amber)</option>
-              <option value="urgent">Urgent (Red)</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
-              Optional Link (/path or https://)
-            </label>
-            <input
-              type="text"
-              value={settings.banner.href || ""}
-              placeholder="/tools/seu-hub"
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  banner: { ...prev.banner, href: e.target.value },
-                }))
-              }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
-              Link Button Text
-            </label>
-            <input
-              type="text"
-              value={settings.banner.ctaLabel || ""}
-              placeholder="Open Hub"
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  banner: { ...prev.banner, ctaLabel: e.target.value },
-                }))
-              }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
-            />
-          </div>
-        </div>
-
-        {settings.banner.message.trim() && (
-          <div className="space-y-1">
-            <span className="text-[11px] text-text-muted font-semibold uppercase">Live Preview</span>
-            <div
-              className={`rounded-xl px-3 py-2 text-xs font-medium flex items-center justify-center gap-2 ${
-                settings.banner.variant === "urgent"
-                  ? "bg-red-600 text-white"
-                  : settings.banner.variant === "warning"
-                    ? "bg-amber-400 text-slate-950"
-                    : "bg-primary text-white"
-              }`}
-            >
-              {settings.banner.variant === "urgent" ? (
-                <ShieldAlert className="w-3.5 h-3.5" />
-              ) : settings.banner.variant === "warning" ? (
-                <AlertTriangle className="w-3.5 h-3.5" />
-              ) : (
-                <Info className="w-3.5 h-3.5" />
-              )}
-              <span>{settings.banner.message}</span>
-              {settings.banner.href && (
-                <span className="underline font-bold">{settings.banner.ctaLabel || "Open"}</span>
-              )}
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Banner Message
+              </label>
+              <input
+                type="text"
+                value={settings.banner.message}
+                placeholder="e.g. Fall 2026 Final Exam Routine is now live — check clashes in Exam Studio!"
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    banner: { ...prev.banner, message: e.target.value },
+                  }))
+                }
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Style
+              </label>
+              <select
+                value={settings.banner.variant}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    banner: {
+                      ...prev.banner,
+                      variant: e.target.value as "info" | "warning" | "urgent",
+                    },
+                  }))
+                }
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              >
+                <option value="info">Info (Navy)</option>
+                <option value="warning">Warning (Amber)</option>
+                <option value="urgent">Urgent (Red)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Optional Link (/path or https://)
+              </label>
+              <input
+                type="text"
+                value={settings.banner.href || ""}
+                placeholder="/tools/seu-hub"
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    banner: { ...prev.banner, href: e.target.value },
+                  }))
+                }
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                Link Button Text
+              </label>
+              <input
+                type="text"
+                value={settings.banner.ctaLabel || ""}
+                placeholder="Open Hub"
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    banner: { ...prev.banner, ctaLabel: e.target.value },
+                  }))
+                }
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              />
             </div>
           </div>
-        )}
-      </div>
+
+          {settings.banner.message.trim() && (
+            <div className="space-y-1.5 pt-2 border-t border-border/70">
+              <span className="text-[10px] text-text-muted font-bold uppercase tracking-wider">
+                Live Preview
+              </span>
+              <div
+                className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 ${
+                  settings.banner.variant === "urgent"
+                    ? "bg-red-600 text-white"
+                    : settings.banner.variant === "warning"
+                      ? "bg-amber-400 text-slate-950"
+                      : "bg-primary text-white"
+                }`}
+              >
+                {settings.banner.variant === "urgent" ? (
+                  <ShieldAlert className="w-3.5 h-3.5 flex-shrink-0" />
+                ) : settings.banner.variant === "warning" ? (
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                ) : (
+                  <Info className="w-3.5 h-3.5 flex-shrink-0" />
+                )}
+                <span>{settings.banner.message}</span>
+                {settings.banner.href && (
+                  <span className="underline font-bold">{settings.banner.ctaLabel || "Open"}</span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </StudioSection>
 
       {/* Feature Flags */}
-      <div className="glass-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold flex items-center gap-2">
-              <ToggleLeft className="w-4 h-4 text-accent" /> Feature Toggles (13 Modules)
-            </h3>
-            <p className="text-xs text-text-secondary mt-0.5">
-              Pause any module instantly during exam peaks, spam waves, or maintenance.
-            </p>
-          </div>
-        </div>
+      <StudioSection
+        title="Feature Toggles (13 Modules)"
+        subtitle="Pause any module instantly during exam peaks, spam waves, or maintenance."
+        badge={
+          <span className="studio-pill font-mono tabular-nums">
+            <ToggleLeft className="w-3 h-3 text-accent" />
+            {enabledFeaturesCount} / {FEATURE_LABELS.length} ON
+          </span>
+        }
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
           {FEATURE_LABELS.map((item) => {
             const on = settings.features[item.key];
@@ -341,21 +386,21 @@ export function SettingsTab() {
                 role="switch"
                 aria-checked={on}
                 onClick={() => toggleFeature(item.key)}
-                className={`text-left p-3 rounded-xl border transition-colors flex items-start justify-between gap-3 ${
+                className={`text-left p-3.5 rounded-xl border transition-colors flex items-start justify-between gap-3 ${
                   on
-                    ? "bg-bg-card border-border hover:border-border-hover"
-                    : "bg-red-500/5 border-red-500/30"
+                    ? "bg-bg-card border-border/80 hover:border-border-hover"
+                    : "bg-red-500/8 border-red-500/30 hover:border-red-500/45"
                 }`}
               >
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-text-primary">{item.label}</div>
-                  <div className="text-[11px] text-text-muted mt-0.5">{item.desc}</div>
+                  <div className="text-[11px] text-text-muted mt-0.5 leading-snug">{item.desc}</div>
                 </div>
                 <span
-                  className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     on
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : "bg-red-500/15 text-red-600 dark:text-red-400"
+                      ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                      : "bg-red-500/15 border-red-500/30 text-red-700 dark:text-red-300"
                   }`}
                 >
                   {on ? "ON" : "PAUSED"}
@@ -364,16 +409,22 @@ export function SettingsTab() {
             );
           })}
         </div>
-      </div>
+      </StudioSection>
 
       {/* AI & Academic Overrides */}
-      <div className="glass-card p-5 space-y-4">
-        <h3 className="text-sm font-bold flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-accent" /> AI & Semester Overrides
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <StudioSection
+        title="AI & Semester Overrides"
+        subtitle="Override active semester label, LLM routing models, and per-user daily AI chat quota."
+        badge={
+          <span className="studio-pill">
+            <Sparkles className="w-3 h-3 text-accent" />
+            Runtime
+          </span>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
               Current Semester Override
             </label>
             <input
@@ -383,11 +434,11 @@ export function SettingsTab() {
               onChange={(e) =>
                 setSettings((prev) => ({ ...prev, currentSemesterOverride: e.target.value }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
               Gemini Model Override
             </label>
             <input
@@ -400,11 +451,11 @@ export function SettingsTab() {
                   ai: { ...prev.ai, geminiModelOverride: e.target.value },
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
               OpenAI Fallback Model
             </label>
             <input
@@ -417,11 +468,11 @@ export function SettingsTab() {
                   ai: { ...prev.ai, openAiModelOverride: e.target.value },
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
               AI Chat Daily Cap / User
             </label>
             <input
@@ -441,11 +492,11 @@ export function SettingsTab() {
                   },
                 }));
               }}
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-xs text-text-primary"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
             />
           </div>
         </div>
-      </div>
+      </StudioSection>
     </div>
   );
 }

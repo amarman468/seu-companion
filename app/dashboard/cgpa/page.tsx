@@ -17,7 +17,11 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  Award,
+  BookOpen,
 } from "lucide-react";
+import { usePageOverride } from "@/components/studio/StudioContext";
+import { StudioPageHeader, StudioStatCard } from "@/components/studio/StudioUI";
 import {
   GRADING_SCALE,
   NON_GPA_GRADES,
@@ -55,6 +59,7 @@ interface Semester {
 }
 
 export default function CGPAPage() {
+  const { isReadOnlyForUser: isReadOnly } = usePageOverride("/dashboard/cgpa");
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [whatIfSnapshot, setWhatIfSnapshot] = useState<Semester[] | null>(null);
   const [studentInfo, setStudentInfo] = useState({
@@ -169,6 +174,7 @@ export default function CGPAPage() {
   }, [showExportModal]);
 
   const toggleWhatIfMode = () => {
+    if (isReadOnly) return;
     if (!whatIfMode) {
       // Deep snapshot real semesters so hypothetical edits can be discarded cleanly
       setWhatIfSnapshot(JSON.parse(JSON.stringify(semesters)) as Semester[]);
@@ -183,6 +189,7 @@ export default function CGPAPage() {
   };
 
   const handleSave = async () => {
+    if (isReadOnly) return;
     if (loadError || isLoadingData) {
       setStatusBanner({
         type: "error",
@@ -259,7 +266,7 @@ export default function CGPAPage() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files ?? []);
     if (fileInputRef.current) fileInputRef.current.value = "";
-    if (selectedFiles.length === 0) return;
+    if (isReadOnly || selectedFiles.length === 0) return;
 
     if (whatIfMode) {
       setStatusBanner({
@@ -438,6 +445,7 @@ export default function CGPAPage() {
   };
 
   const addSemester = () => {
+    if (isReadOnly) return;
     const newSemester: Semester = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: `Semester ${semesters.length + 1}`,
@@ -449,6 +457,7 @@ export default function CGPAPage() {
   };
 
   const addCourse = (semesterId: string) => {
+    if (isReadOnly) return;
     setSemesters((prev) =>
       prev.map((s) =>
         s.id === semesterId
@@ -472,6 +481,7 @@ export default function CGPAPage() {
   };
 
   const updateSemesterName = (semesterId: string, name: string) => {
+    if (isReadOnly) return;
     setSemesters((prev) => prev.map((s) => (s.id === semesterId ? { ...s, name } : s)));
     if (!whatIfMode) setHasUnsavedChanges(true);
   };
@@ -482,6 +492,7 @@ export default function CGPAPage() {
     field: string,
     value: string | number
   ) => {
+    if (isReadOnly) return;
     setSemesters((prev) =>
       prev.map((s) =>
         s.id === semesterId
@@ -503,6 +514,7 @@ export default function CGPAPage() {
   };
 
   const deleteCourse = (semesterId: string, courseId: string) => {
+    if (isReadOnly) return;
     setSemesters((prev) =>
       prev.map((s) =>
         s.id === semesterId
@@ -514,6 +526,7 @@ export default function CGPAPage() {
   };
 
   const deleteSemester = (semesterId: string) => {
+    if (isReadOnly) return;
     setSemesters((prev) => prev.filter((s) => s.id !== semesterId));
     if (!whatIfMode) setHasUnsavedChanges(true);
   };
@@ -532,6 +545,7 @@ export default function CGPAPage() {
   // Retake-aware exact course-weighted CGPA and earned credits (excludes F/W/I/U)
   const cgpa = calculateExactCGPA(semesters);
   const totalCredits = calculateEarnedCredits(semesters);
+  const totalCourseCount = semesters.reduce((sum, s) => sum + s.courses.length, 0);
 
   const getGPAColor = (gpa: number) => {
     if (gpa >= 3.7) return "#22c55e";
@@ -541,97 +555,137 @@ export default function CGPAPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className={showExportModal ? "no-print space-y-6" : "space-y-6"}>
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">CGPA Calculator</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Track your grades with SEU&apos;s official UGC grading scale
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleSave}
-            disabled={isSaving || whatIfMode || Boolean(loadError) || isLoadingData}
-            title={
-              loadError
-                ? "Retry loading saved grades before saving"
-                : whatIfMode
-                  ? "Exit What-If Mode to save real grades"
-                  : "Save grades to account"
-            }
-            className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-xs sm:text-sm font-medium hover:shadow-lg hover:shadow-emerald-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSaving ? "Saving..." : hasUnsavedChanges && !whatIfMode ? "Save Grades *" : "Save Grades"}
-          </button>
-          <button
-            onClick={() => setShowExportModal(true)}
-            className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-bg-card border border-border text-text-secondary hover:text-text-primary hover:border-accent/40 transition-all"
-          >
-            <Download className="w-4 h-4 text-accent" />
-            Export PDF
-          </button>
-          <button
-            onClick={toggleWhatIfMode}
-            className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-              whatIfMode
-                ? "bg-accent/20 text-accent border border-accent/30"
-                : "glass text-text-secondary hover:text-text-primary"
-            }`}
-          >
-            <Lightbulb className="w-4 h-4" />
-            {whatIfMode ? "Exit What-If" : "What-If Mode"}
-          </button>
-
-          <input
-            type="file"
-            multiple
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            className="hidden"
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isExtracting || whatIfMode || Boolean(loadError) || isLoadingData}
-            title={
-              whatIfMode
-                ? "Exit What-If Mode to import UMS screenshots"
-                : "Select 1 or multiple UMS transcript screenshots (up to 10)"
-            }
-            className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-xs sm:text-sm font-medium hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isExtracting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {extractProgress && extractProgress.total > 1
-                  ? `Extracting ${extractProgress.done}/${extractProgress.total}...`
-                  : "Extracting..."}
-              </>
-            ) : (
-              <>
-                <Wand2 className="w-4 h-4" />
-                Extract from UMS
-              </>
+    <div className="max-w-5xl mx-auto space-y-5">
+      <div className={showExportModal ? "no-print space-y-5" : "space-y-5"}>
+      {/* UniChat Studio Page Header */}
+      <StudioPageHeader
+        routePath="/dashboard/cgpa"
+        icon={<Calculator className="w-5 h-5" />}
+        iconAccent="from-emerald-400 to-teal-500"
+        title="CGPA Calculator"
+        subtitle="Track your grades with SEU's official UGC grading scale, What-If sandbox, and UMS AI extraction"
+        statusPill={
+          <div className="inline-flex items-center gap-1.5 flex-wrap">
+            <span className="studio-pill font-mono tabular-nums">
+              CGPA {cgpa.toFixed(2)} · {totalCredits} cr
+            </span>
+            {whatIfMode && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+                <Lightbulb className="w-3 h-3" /> Sandbox
+              </span>
             )}
-          </button>
+            {hasUnsavedChanges && !whatIfMode && !isReadOnly && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+                Unsaved
+              </span>
+            )}
+          </div>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isReadOnly || isSaving || whatIfMode || Boolean(loadError) || isLoadingData}
+              title={
+                isReadOnly
+                  ? "Workspace is read-only"
+                  : loadError
+                    ? "Retry loading saved grades before saving"
+                    : whatIfMode
+                      ? "Exit What-If Mode to save real grades"
+                      : "Save grades to account"
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {isSaving
+                ? "Saving..."
+                : hasUnsavedChanges && !whatIfMode
+                  ? "Save Grades *"
+                  : "Save Grades"}
+            </button>
 
-          <button
-            onClick={addSemester}
-            className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-xs sm:text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all hover:-translate-y-0.5"
-          >
-            <Plus className="w-4 h-4" />
-            Add Semester
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setShowExportModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-bg-card border border-border/80 text-text-primary hover:border-border-hover transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-accent" />
+              Export PDF
+            </button>
+
+            <button
+              type="button"
+              disabled={isReadOnly}
+              onClick={toggleWhatIfMode}
+              title={isReadOnly ? "Workspace is read-only" : "Simulate hypothetical grades"}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                whatIfMode
+                  ? "bg-accent/15 text-accent border-accent/35"
+                  : "bg-bg-card border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
+              }`}
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+              {whatIfMode ? "Exit What-If" : "What-If"}
+            </button>
+
+            <input
+              type="file"
+              multiple
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={isReadOnly || isExtracting}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={
+                isReadOnly || isExtracting || whatIfMode || Boolean(loadError) || isLoadingData
+              }
+              title={
+                isReadOnly
+                  ? "Workspace is read-only"
+                  : whatIfMode
+                    ? "Exit What-If Mode to import UMS screenshots"
+                    : "Select 1 or multiple UMS transcript screenshots (up to 10)"
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-violet-500/35 bg-violet-500/12 text-violet-700 dark:text-violet-300 text-xs font-semibold hover:bg-violet-500/20 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {isExtracting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {extractProgress && extractProgress.total > 1
+                    ? `Extracting ${extractProgress.done}/${extractProgress.total}...`
+                    : "Extracting..."}
+                </>
+              ) : (
+                <>
+                  <Wand2 className="w-3.5 h-3.5" />
+                  Extract UMS
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isReadOnly}
+              onClick={addSemester}
+              title={isReadOnly ? "Workspace is read-only" : "Add a new semester"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <Plus className="w-4 h-4" />
+              Add Semester
+            </button>
+          </>
+        }
+      />
 
       {loadError && (
         <div
           role="alert"
-          className="p-4 rounded-xl border bg-danger/10 border-danger/30 text-danger text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="p-4 rounded-xl border bg-danger/10 border-danger/30 text-danger text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -640,7 +694,7 @@ export default function CGPAPage() {
           <button
             type="button"
             onClick={() => void loadData()}
-            className="px-3 py-1.5 rounded-lg bg-danger/20 hover:bg-danger/30 text-danger font-medium text-xs self-start sm:self-auto"
+            className="px-3 py-1.5 rounded-xl bg-danger/20 hover:bg-danger/30 text-danger font-semibold text-xs self-start sm:self-auto transition-colors"
           >
             Retry Loading
           </button>
@@ -649,9 +703,9 @@ export default function CGPAPage() {
 
       {statusBanner && (
         <div
-          className={`p-3.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+          className={`p-3.5 rounded-xl border text-xs sm:text-sm flex items-center gap-2.5 ${
             statusBanner.type === "success"
-              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              ? "bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
               : "bg-danger/10 border-danger/30 text-danger"
           }`}
         >
@@ -664,10 +718,10 @@ export default function CGPAPage() {
         </div>
       )}
 
-      {/* CGPA Summary Card */}
+      {/* CGPA Summary Card & Studio Metrics */}
       {isLoadingData ? (
         <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading transcript">
-          <div className="glass-card p-4 sm:p-6 flex items-center justify-between gap-4">
+          <div className="studio-card p-4 sm:p-6 flex items-center justify-between gap-4">
             <div className="space-y-3 flex-1">
               <div className="h-3.5 w-32 rounded bg-bg-card-hover" />
               <div className="h-11 w-36 rounded-xl bg-bg-card-hover" />
@@ -676,7 +730,7 @@ export default function CGPAPage() {
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-bg-card-hover flex-shrink-0" />
           </div>
           {Array.from({ length: 2 }).map((_, idx) => (
-            <div key={idx} className="glass-card p-4 space-y-3">
+            <div key={idx} className="studio-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-bg-card-hover" />
@@ -694,83 +748,112 @@ export default function CGPAPage() {
         </div>
       ) : (
       <>
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-4 sm:p-6"
-      >
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm text-text-muted uppercase tracking-wider font-medium">
-              {whatIfMode ? "Simulated Cumulative GPA" : "Cumulative GPA"}
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-4xl sm:text-5xl font-bold" style={{ color: getGPAColor(cgpa) }}>
-                {cgpa.toFixed(2)}
-              </span>
-              <span className="text-text-muted text-sm">/ 4.00</span>
-            </div>
-            <p className="text-text-secondary text-xs sm:text-sm mt-2">
-              {totalCredits} credits completed • {semesters.length} semester
-              {semesters.length !== 1 ? "s" : ""}
-            </p>
-          </div>
-
-          <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0">
-            <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
-              <circle
-                cx="48"
-                cy="48"
-                r="40"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="6"
-                className="text-slate-200 dark:text-bg-card"
-              />
-              <circle
-                cx="48"
-                cy="48"
-                r="40"
-                fill="none"
-                stroke={getGPAColor(cgpa)}
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${(cgpa / 4) * 251.2} 251.2`}
-                className="transition-all duration-1000"
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-base sm:text-lg font-bold" style={{ color: getGPAColor(cgpa) }}>
-                {Math.round((cgpa / 4) * 100)}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {whatIfMode && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            className="mt-4 p-3 rounded-xl bg-accent/10 border border-accent/20"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-accent text-sm">
-              <div className="flex items-center gap-2">
-                <Lightbulb className="w-4 h-4 flex-shrink-0" />
-                <span className="font-medium">What-If Sandbox Active</span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16 }}
+          className="studio-card p-4 sm:p-5 lg:col-span-7 flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] text-text-muted uppercase tracking-wider font-semibold">
+                {whatIfMode ? "Simulated Cumulative GPA" : "Cumulative GPA"}
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span
+                  className="text-4xl sm:text-5xl font-bold font-mono tabular-nums"
+                  style={{ color: getGPAColor(cgpa) }}
+                >
+                  {cgpa.toFixed(2)}
+                </span>
+                <span className="text-text-muted text-sm font-mono tabular-nums">/ 4.00</span>
               </div>
-              <button
-                onClick={toggleWhatIfMode}
-                className="text-xs underline hover:text-accent-glow self-start sm:self-auto"
-              >
-                Discard &amp; Restore Saved Grades
-              </button>
+              <p className="text-text-secondary text-xs sm:text-sm mt-2 font-mono tabular-nums">
+                {totalCredits} credits earned · {semesters.length} semester
+                {semesters.length !== 1 ? "s" : ""}
+              </p>
             </div>
-            <p className="text-xs text-text-secondary mt-1">
-              Experiment freely with hypothetical semesters and grades. Your saved transcript will be restored when you exit What-If Mode.
-            </p>
-          </motion.div>
-        )}
-      </motion.div>
+
+            <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0">
+              <svg viewBox="0 0 96 96" className="w-full h-full -rotate-90">
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="6"
+                  className="text-slate-200 dark:text-bg-input"
+                />
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke={getGPAColor(cgpa)}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(cgpa / 4) * 251.2} 251.2`}
+                  className="transition-[stroke-dasharray] duration-500"
+                />
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span
+                  className="text-base sm:text-lg font-bold font-mono tabular-nums"
+                  style={{ color: getGPAColor(cgpa) }}
+                >
+                  {Math.round((cgpa / 4) * 100)}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {whatIfMode && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              transition={{ duration: 0.16 }}
+              className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-700 dark:text-amber-300 text-xs sm:text-sm">
+                <div className="flex items-center gap-2">
+                  <Lightbulb className="w-4 h-4 flex-shrink-0" />
+                  <span className="font-semibold">What-If Sandbox Active</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleWhatIfMode}
+                  className="text-xs font-semibold underline hover:opacity-80 self-start sm:self-auto"
+                >
+                  Discard &amp; Restore Saved Grades
+                </button>
+              </div>
+              <p className="text-xs text-text-secondary mt-1">
+                Experiment freely with hypothetical semesters and grades. Your saved transcript will
+                be restored when you exit What-If Mode.
+              </p>
+            </motion.div>
+          )}
+        </motion.div>
+
+        <div className="lg:col-span-5 grid grid-cols-2 lg:grid-cols-1 gap-3">
+          <StudioStatCard
+            icon={<Award className="w-5 h-5" />}
+            iconClassName="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+            label="Credits Earned"
+            value={totalCredits}
+            hint="Retake-aware UGC policy (excludes F/W/I/U)"
+          />
+          <StudioStatCard
+            icon={<BookOpen className="w-5 h-5" />}
+            iconClassName="bg-teal-500/12 text-teal-600 dark:text-teal-400"
+            label="Tracked Courses"
+            value={`${totalCourseCount}`}
+            hint={`${semesters.length} ${semesters.length === 1 ? "semester" : "semesters"} on transcript`}
+          />
+        </div>
+      </div>
 
       {/* Semesters */}
       <div className="space-y-4">
@@ -786,17 +869,22 @@ export default function CGPAPage() {
           return (
             <motion.div
               key={semester.id}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(si * 0.04, 0.24) }}
-              className="glass-card overflow-hidden"
+              transition={{ duration: 0.16, delay: Math.min(si * 0.03, 0.18) }}
+              className="studio-card overflow-hidden"
             >
-              <div className="w-full flex items-center justify-between p-3.5 sm:p-4 hover:bg-bg-card-hover/50 transition-colors gap-2">
+              <div
+                className={`w-full flex items-center justify-between p-3.5 sm:p-4 bg-bg-sidebar/40 hover:bg-bg-card-hover/50 transition-colors gap-2 ${
+                  semester.isOpen ? "border-b border-border/80" : ""
+                }`}
+              >
                 <div className="flex items-center gap-3 flex-1 min-w-0">
                   <button
                     type="button"
                     onClick={() => toggleSemester(semester.id)}
-                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                    aria-label={`Toggle ${semester.name}`}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 border border-border/60"
                     style={{ backgroundColor: `${getGPAColor(semGPA)}15` }}
                   >
                     <TrendingUp className="w-5 h-5" style={{ color: getGPAColor(semGPA) }} />
@@ -805,11 +893,13 @@ export default function CGPAPage() {
                     <input
                       type="text"
                       value={semester.name}
+                      disabled={isReadOnly}
                       onChange={(e) => updateSemesterName(semester.id, e.target.value)}
-                      className="w-full min-w-0 font-semibold text-sm bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none text-text-primary truncate"
+                      className="w-full min-w-0 font-bold text-base sm:text-sm bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none text-text-primary truncate disabled:opacity-90 disabled:cursor-default"
                     />
-                    <p className="text-xs text-text-muted">
-                      {semester.courses.length} courses • {semCredits} credits
+                    <p className="text-xs text-text-muted font-mono tabular-nums mt-0.5">
+                      {semester.courses.length} {semester.courses.length === 1 ? "course" : "courses"} ·{" "}
+                      {semCredits} credits
                     </p>
                   </div>
                 </div>
@@ -818,7 +908,10 @@ export default function CGPAPage() {
                   onClick={() => toggleSemester(semester.id)}
                   className="flex items-center gap-2 sm:gap-3 pl-2 flex-shrink-0"
                 >
-                  <span className="text-base sm:text-lg font-bold" style={{ color: getGPAColor(semGPA) }}>
+                  <span
+                    className="text-base sm:text-lg font-bold font-mono tabular-nums"
+                    style={{ color: getGPAColor(semGPA) }}
+                  >
                     {semGPA.toFixed(2)}
                   </span>
                   {semester.isOpen ? (
@@ -832,13 +925,14 @@ export default function CGPAPage() {
               <AnimatePresence>
                 {semester.isOpen && (
                   <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: "auto" }}
-                    exit={{ height: 0 }}
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
                     className="overflow-hidden"
                   >
-                    <div className="px-3.5 sm:px-4 pb-4 space-y-2.5 sm:space-y-2">
-                      <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-text-muted font-medium px-1">
+                    <div className="p-3.5 sm:p-4 space-y-2.5 sm:space-y-2">
+                      <div className="hidden sm:grid grid-cols-12 gap-2 text-[11px] uppercase tracking-wider text-text-muted font-semibold px-1 pb-1">
                         <span className="col-span-5">Course</span>
                         <span className="col-span-2 text-center">Credits</span>
                         <span className="col-span-2 text-center">Grade</span>
@@ -856,13 +950,14 @@ export default function CGPAPage() {
                         return (
                           <div
                             key={course.id}
-                            className="p-3 sm:p-0 rounded-xl sm:rounded-none bg-bg-card/40 sm:bg-transparent border border-border/60 sm:border-0 space-y-2.5 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center"
+                            className="p-3 sm:p-0 rounded-xl sm:rounded-none bg-bg-sidebar/40 sm:bg-transparent border border-border/70 sm:border-0 space-y-2.5 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2 sm:items-center"
                           >
                             <div className="flex items-center gap-2 sm:col-span-5">
                               <input
                                 type="text"
                                 list="course-list"
                                 value={course.courseName}
+                                disabled={isReadOnly}
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   updateCourse(semester.id, course.id, "courseName", val);
@@ -874,25 +969,28 @@ export default function CGPAPage() {
                                   }
                                 }}
                                 placeholder="Course code or name"
-                                className="flex-1 min-w-0 w-full px-3 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-light transition-all"
+                                className="studio-input flex-1 min-w-0 w-full px-3 py-2 text-base sm:text-sm disabled:opacity-75 disabled:cursor-not-allowed"
                               />
-                              <button
-                                type="button"
-                                onClick={() => deleteCourse(semester.id, course.id)}
-                                aria-label="Remove course"
-                                className="sm:hidden p-2 rounded-lg bg-bg-card border border-border text-text-muted hover:text-danger hover:border-danger/40 transition-all flex-shrink-0"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {!isReadOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteCourse(semester.id, course.id)}
+                                  aria-label="Remove course"
+                                  className="sm:hidden p-2 rounded-xl bg-bg-card border border-border/80 text-text-muted hover:text-danger hover:border-danger/40 transition-colors flex-shrink-0"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
 
                             <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center sm:contents">
                               <div className="sm:col-span-2 min-w-0">
-                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider font-semibold mb-1">
                                   Credits
                                 </span>
                                 <select
                                   value={course.credits}
+                                  disabled={isReadOnly}
                                   onChange={(e) =>
                                     updateCourse(
                                       semester.id,
@@ -901,7 +999,7 @@ export default function CGPAPage() {
                                       Number(e.target.value)
                                     )
                                   }
-                                  className="w-full min-w-0 px-1.5 sm:px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-left sm:text-center focus:outline-none focus:border-primary-light transition-all"
+                                  className="studio-input w-full min-w-0 px-2 py-2 text-base sm:text-sm font-mono tabular-nums text-left sm:text-center disabled:opacity-75 disabled:cursor-not-allowed"
                                 >
                                   {creditList.map((c) => (
                                     <option key={c} value={c}>
@@ -911,15 +1009,16 @@ export default function CGPAPage() {
                                 </select>
                               </div>
                               <div className="sm:col-span-2 min-w-0">
-                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider font-semibold mb-1">
                                   Grade
                                 </span>
                                 <select
                                   value={course.grade}
+                                  disabled={isReadOnly}
                                   onChange={(e) =>
                                     updateCourse(semester.id, course.id, "grade", e.target.value)
                                   }
-                                  className="w-full min-w-0 px-1.5 sm:px-2 py-2 rounded-lg bg-bg-card border border-border text-sm text-text-primary text-left sm:text-center focus:outline-none focus:border-primary-light transition-all"
+                                  className="studio-input w-full min-w-0 px-2 py-2 text-base sm:text-sm font-mono font-semibold text-left sm:text-center disabled:opacity-75 disabled:cursor-not-allowed"
                                 >
                                   {GRADING_SCALE.map((g) => (
                                     <option key={g.grade} value={g.grade}>
@@ -934,16 +1033,16 @@ export default function CGPAPage() {
                                 </select>
                               </div>
                               <div className="sm:col-span-2 text-center px-1 sm:px-0">
-                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider mb-1">
+                                <span className="block sm:hidden text-[10px] text-text-muted uppercase tracking-wider font-semibold mb-1">
                                   Pt
                                 </span>
                                 {isNonGpaGrade(course.grade) ? (
-                                  <span className="inline-block py-2 sm:py-0 text-sm font-semibold text-text-muted">
+                                  <span className="inline-block py-2 sm:py-0 text-sm font-mono font-semibold text-text-muted">
                                     —
                                   </span>
                                 ) : (
                                   <span
-                                    className="inline-block py-2 sm:py-0 text-sm font-semibold tabular-nums"
+                                    className="inline-block py-2 sm:py-0 text-sm font-mono font-bold tabular-nums"
                                     style={{ color: getGPAColor(course.gradePoint) }}
                                   >
                                     {course.gradePoint.toFixed(2)}
@@ -951,35 +1050,41 @@ export default function CGPAPage() {
                                 )}
                               </div>
                               <div className="hidden sm:block sm:col-span-1 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => deleteCourse(semester.id, course.id)}
-                                  aria-label="Remove course"
-                                  className="p-1.5 rounded-lg hover:bg-danger/20 text-text-muted hover:text-danger transition-all"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteCourse(semester.id, course.id)}
+                                    aria-label="Remove course"
+                                    className="p-1.5 rounded-lg hover:bg-danger/15 text-text-muted hover:text-danger transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
                         );
                       })}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                        <button
-                          onClick={() => addCourse(semester.id)}
-                          className="flex items-center gap-1.5 text-sm text-accent hover:text-accent-glow transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Add Course
-                        </button>
-                        <button
-                          onClick={() => deleteSemester(semester.id)}
-                          className="flex items-center gap-1.5 text-xs text-text-muted hover:text-danger transition-colors"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Remove Semester
-                        </button>
-                      </div>
+                      {!isReadOnly && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/60">
+                          <button
+                            type="button"
+                            onClick={() => addCourse(semester.id)}
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-accent hover:text-accent-glow transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Course
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteSemester(semester.id)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-danger transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Remove Semester
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </motion.div>
                 )}
@@ -997,22 +1102,27 @@ export default function CGPAPage() {
       )}
 
       {/* Grading Scale Reference */}
-      <details className="glass-card p-4">
-        <summary className="flex items-center gap-2 cursor-pointer text-sm font-medium text-text-secondary">
-          <Calculator className="w-4 h-4" />
+      <details className="studio-card p-4">
+        <summary className="flex items-center gap-2 cursor-pointer text-xs sm:text-sm font-semibold text-text-secondary hover:text-text-primary transition-colors">
+          <Calculator className="w-4 h-4 text-accent" />
           SEU Grading Scale Reference (UGC Uniform Policy)
         </summary>
-        <div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">
+        <div className="mt-3.5 grid grid-cols-3 sm:grid-cols-5 gap-2">
           {GRADING_SCALE.map((g) => (
             <div
               key={g.grade}
-              className="text-center p-2 rounded-lg bg-bg-card border border-border"
+              className="text-center p-2.5 rounded-xl bg-bg-sidebar/50 border border-border/80"
             >
-              <span className="text-sm font-bold" style={{ color: getGPAColor(g.point) }}>
+              <span
+                className="text-sm font-bold font-mono"
+                style={{ color: getGPAColor(g.point) }}
+              >
                 {g.grade}
               </span>
-              <span className="block text-xs text-text-muted">{g.point.toFixed(2)}</span>
-              <span className="block text-[10px] text-text-muted">
+              <span className="block text-xs font-mono tabular-nums text-text-secondary mt-0.5">
+                {g.point.toFixed(2)}
+              </span>
+              <span className="block text-[10px] font-mono tabular-nums text-text-muted">
                 {g.minMarks}%–{g.maxMarks}%
               </span>
             </div>
@@ -1039,25 +1149,26 @@ export default function CGPAPage() {
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
             onClick={(e) => e.stopPropagation()}
-            className="cgpa-transcript-modal bg-bg-dark border border-border rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-3.5 sm:p-6 space-y-5 sm:space-y-6 shadow-2xl"
+            className="cgpa-transcript-modal modal-surface max-w-2xl w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-3.5 sm:p-6 space-y-5 sm:space-y-6"
           >
-            <div className="no-print flex items-center justify-between border-b border-border pb-4">
+            <div className="no-print flex items-center justify-between border-b border-border/80 pb-4">
               <div>
                 <h2 className="text-lg font-bold text-text-primary">Academic Grade Report</h2>
                 <p className="text-xs text-text-muted">Unofficial Transcript Preview</p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowExportModal(false)}
                 aria-label="Close transcript modal"
-                className="p-2 rounded-lg hover:bg-bg-card text-text-muted hover:text-text-primary"
+                className="p-2 rounded-xl hover:bg-bg-card-hover text-text-muted hover:text-text-primary transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="cgpa-transcript-content bg-bg-card p-3 sm:p-6 rounded-xl border border-border space-y-5 print:border-none">
+            <div className="cgpa-transcript-content bg-bg-card p-3 sm:p-6 rounded-xl border border-border/80 space-y-5 print:border-none">
               <div className="text-center border-b border-border/80 pb-4 space-y-1">
                 <h3 className="text-lg sm:text-xl font-bold tracking-wide text-text-primary">
                   SOUTHEAST UNIVERSITY
@@ -1065,19 +1176,21 @@ export default function CGPAPage() {
                 <p className="text-xs text-text-muted">
                   251/A &amp; 252, Tejgaon I/A, Dhaka-1208, Bangladesh
                 </p>
-                <div className="inline-block mt-2 px-3 py-1 rounded bg-primary/20 text-accent text-xs font-semibold uppercase tracking-wider">
+                <div className="inline-block mt-2 px-3 py-1 rounded-lg bg-primary/15 text-accent text-xs font-semibold uppercase tracking-wider">
                   Unofficial Grade Sheet
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs bg-bg-dark/50 p-3 rounded-lg border border-border/50">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs bg-bg-sidebar/50 p-3 rounded-xl border border-border/70">
                 <div>
                   <span className="text-text-muted">Student Name: </span>
                   <strong className="text-text-primary break-words">{studentInfo.name}</strong>
                 </div>
                 <div>
                   <span className="text-text-muted">Student ID: </span>
-                  <strong className="text-accent font-mono">{studentInfo.studentId}</strong>
+                  <strong className="text-accent font-mono tabular-nums">
+                    {studentInfo.studentId}
+                  </strong>
                 </div>
                 <div className="sm:col-span-2">
                   <span className="text-text-muted">Department: </span>
@@ -1088,9 +1201,9 @@ export default function CGPAPage() {
               <div className="space-y-4">
                 {semesters.map((sem) => (
                   <div key={sem.id} className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-text-primary border-b border-border/40 pb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-text-primary border-b border-border/60 pb-1">
                       <span>{sem.name}</span>
-                      <span className="text-accent">
+                      <span className="text-accent font-mono tabular-nums">
                         Semester GPA: {getSemesterGPA(sem.courses).toFixed(2)}
                       </span>
                     </div>
@@ -1098,7 +1211,7 @@ export default function CGPAPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left min-w-0">
                         <thead>
-                          <tr className="text-text-muted border-b border-border/30">
+                          <tr className="text-text-muted border-b border-border/50">
                             <th className="py-1 pr-2">Course Title</th>
                             <th className="py-1 px-1 text-center whitespace-nowrap">
                               <span className="sm:hidden">Cr</span>
@@ -1111,17 +1224,19 @@ export default function CGPAPage() {
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/20">
+                        <tbody className="divide-y divide-border/30">
                           {sem.courses.map((c) => (
                             <tr key={c.id}>
                               <td className="py-1.5 pr-2 text-text-secondary break-words">
                                 {c.courseName}
                               </td>
-                              <td className="py-1.5 px-1 text-center text-text-muted">{c.credits}</td>
-                              <td className="py-1.5 px-1 text-center font-bold text-text-primary">
+                              <td className="py-1.5 px-1 text-center font-mono tabular-nums text-text-muted">
+                                {c.credits}
+                              </td>
+                              <td className="py-1.5 px-1 text-center font-mono font-bold text-text-primary">
                                 {c.grade}
                               </td>
-                              <td className="py-1.5 pl-1 text-right font-mono text-accent">
+                              <td className="py-1.5 pl-1 text-right font-mono tabular-nums text-accent">
                                 {isNonGpaGrade(c.grade) ? "—" : (c.credits * c.gradePoint).toFixed(2)}
                               </td>
                             </tr>
@@ -1133,14 +1248,16 @@ export default function CGPAPage() {
                 ))}
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-4 border-t border-border bg-bg-dark/40 p-3 rounded-lg">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-4 border-t border-border/80 bg-bg-sidebar/50 p-3 rounded-xl">
                 <div>
                   <span className="text-xs text-text-muted">Total Credits Earned: </span>
-                  <strong className="text-sm text-text-primary">{totalCredits}</strong>
+                  <strong className="text-sm font-mono tabular-nums text-text-primary">
+                    {totalCredits}
+                  </strong>
                 </div>
                 <div>
                   <span className="text-xs text-text-muted">Cumulative CGPA: </span>
-                  <strong className="text-base text-accent font-bold font-mono">
+                  <strong className="text-base text-accent font-bold font-mono tabular-nums">
                     {cgpa.toFixed(2)} / 4.00
                   </strong>
                 </div>
@@ -1149,14 +1266,16 @@ export default function CGPAPage() {
 
             <div className="no-print flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
               <button
+                type="button"
                 onClick={() => setShowExportModal(false)}
-                className="px-4 py-2.5 sm:py-2 rounded-xl text-sm font-medium border border-border text-text-secondary hover:text-text-primary"
+                className="px-4 py-2.5 sm:py-2 rounded-xl text-sm font-semibold border border-border/80 bg-bg-card text-text-secondary hover:text-text-primary transition-colors"
               >
                 Close
               </button>
               <button
+                type="button"
                 onClick={() => window.print()}
-                className="px-5 py-2.5 sm:py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white flex items-center justify-center gap-2 shadow-lg"
+                className="px-5 py-2.5 sm:py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-sm"
               >
                 <Download className="w-4 h-4" />
                 Print / Save PDF

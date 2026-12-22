@@ -15,4 +15,5 @@ export const CACHE_TAGS = {
   hackathons: "hackathons",
   campusGuide: "campus-guide",
   unichat: "unichat",
+  uiConfig: "ui-config",
 } as const;

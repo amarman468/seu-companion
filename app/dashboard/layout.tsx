@@ -35,8 +35,11 @@ import {
   FolderArchive,
   MessageSquareHeart,
   ShoppingBag,
+  EyeOff,
+  type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
+import { useUiConfig } from "@/components/studio/StudioContext";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getPendingAssignmentCount } from "./actions";
@@ -48,26 +51,169 @@ import {
   type SchedulableClass,
 } from "@/lib/alarm";
 
-const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/dashboard/routine", label: "Class Routine", icon: Clock },
-  { href: "/dashboard/advising", label: "Advising Planner", icon: CalendarClock },
-  { href: "/dashboard/exams", label: "Exam Routine", icon: CalendarCheck },
-  { href: "/dashboard/question-bank", label: "Question Bank", icon: FolderArchive },
-  { href: "/dashboard/cgpa", label: "CGPA Calculator", icon: Calculator },
-  { href: "/dashboard/ai", label: "AI Study Studio", icon: Bot },
-  { href: "/dashboard/resume", label: "Resume Builder", icon: FileUser },
-  { href: "/tools", label: "Student Toolkit", icon: Wrench },
-  { href: "/dashboard/chat", label: "UniChat", icon: MessageSquareHeart },
-  { href: "/dashboard/mart", label: "Campus Mart", icon: ShoppingBag },
-  { href: "/dashboard/forum", label: "Forum", icon: MessageSquare },
-  { href: "/dashboard/resources", label: "Resources", icon: BookOpen },
-  { href: "/dashboard/events", label: "Events", icon: Calendar },
-  { href: "/dashboard/bus", label: "Bus Tracker", icon: Bus },
-  { href: "/dashboard/bus/driver", label: "Driver Portal", icon: Navigation },
-  { href: "/dashboard/assignments", label: "Assignments", icon: ClipboardList },
-  { href: "/dashboard/faculty", label: "Faculty Reviews", icon: Star },
-  { href: "/dashboard/admin", label: "Admin Panel", icon: ShieldAlert },
+type NavGroupId = "WORKSPACE" | "ACADEMICS" | "COMMUNITY" | "CAMPUS & TOOLS" | "ADMIN";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  group: NavGroupId;
+  accent: string;
+  adminOnly?: boolean;
+}
+
+const NAV_GROUP_ORDER: readonly NavGroupId[] = [
+  "WORKSPACE",
+  "ACADEMICS",
+  "COMMUNITY",
+  "CAMPUS & TOOLS",
+  "ADMIN",
+];
+
+const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
+  WORKSPACE: "Workspace",
+  ACADEMICS: "Academics",
+  COMMUNITY: "Community",
+  "CAMPUS & TOOLS": "Campus & Tools",
+  ADMIN: "Admin",
+};
+
+const navItems: readonly NavItem[] = [
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    group: "WORKSPACE",
+    accent: "from-amber-400 to-amber-500",
+  },
+  {
+    href: "/dashboard/routine",
+    label: "Class Routine",
+    icon: Clock,
+    group: "ACADEMICS",
+    accent: "from-sky-400 to-blue-500",
+  },
+  {
+    href: "/dashboard/advising",
+    label: "Advising Planner",
+    icon: CalendarClock,
+    group: "ACADEMICS",
+    accent: "from-indigo-400 to-violet-500",
+  },
+  {
+    href: "/dashboard/exams",
+    label: "Exam Routine",
+    icon: CalendarCheck,
+    group: "ACADEMICS",
+    accent: "from-rose-400 to-pink-500",
+  },
+  {
+    href: "/dashboard/question-bank",
+    label: "Question Bank",
+    icon: FolderArchive,
+    group: "ACADEMICS",
+    accent: "from-amber-400 to-orange-500",
+  },
+  {
+    href: "/dashboard/cgpa",
+    label: "CGPA Calculator",
+    icon: Calculator,
+    group: "ACADEMICS",
+    accent: "from-emerald-400 to-teal-500",
+  },
+  {
+    href: "/dashboard/ai",
+    label: "AI Study Studio",
+    icon: Bot,
+    group: "ACADEMICS",
+    accent: "from-violet-400 to-purple-500",
+  },
+  {
+    href: "/dashboard/resume",
+    label: "Resume Builder",
+    icon: FileUser,
+    group: "ACADEMICS",
+    accent: "from-cyan-400 to-sky-500",
+  },
+  {
+    href: "/dashboard/assignments",
+    label: "Assignments",
+    icon: ClipboardList,
+    group: "ACADEMICS",
+    accent: "from-amber-400 to-yellow-500",
+  },
+  {
+    href: "/dashboard/resources",
+    label: "Resources",
+    icon: BookOpen,
+    group: "ACADEMICS",
+    accent: "from-teal-400 to-emerald-500",
+  },
+  {
+    href: "/dashboard/chat",
+    label: "UniChat",
+    icon: MessageSquareHeart,
+    group: "COMMUNITY",
+    accent: "from-amber-400 to-amber-500",
+  },
+  {
+    href: "/dashboard/mart",
+    label: "Campus Mart",
+    icon: ShoppingBag,
+    group: "COMMUNITY",
+    accent: "from-orange-400 to-amber-500",
+  },
+  {
+    href: "/dashboard/forum",
+    label: "Forum",
+    icon: MessageSquare,
+    group: "COMMUNITY",
+    accent: "from-blue-400 to-indigo-500",
+  },
+  {
+    href: "/dashboard/faculty",
+    label: "Faculty Reviews",
+    icon: Star,
+    group: "COMMUNITY",
+    accent: "from-amber-400 to-amber-500",
+  },
+  {
+    href: "/dashboard/events",
+    label: "Events",
+    icon: Calendar,
+    group: "COMMUNITY",
+    accent: "from-pink-400 to-rose-500",
+  },
+  {
+    href: "/dashboard/bus",
+    label: "Bus Tracker",
+    icon: Bus,
+    group: "CAMPUS & TOOLS",
+    accent: "from-emerald-400 to-teal-500",
+  },
+  {
+    href: "/tools",
+    label: "Student Toolkit",
+    icon: Wrench,
+    group: "CAMPUS & TOOLS",
+    accent: "from-cyan-400 to-blue-500",
+  },
+  {
+    href: "/dashboard/admin",
+    label: "Admin Panel",
+    icon: ShieldAlert,
+    group: "ADMIN",
+    accent: "from-rose-400 to-orange-500",
+    adminOnly: true,
+  },
+  {
+    href: "/dashboard/bus/driver",
+    label: "Driver Portal",
+    icon: Navigation,
+    group: "ADMIN",
+    accent: "from-amber-400 to-orange-500",
+    adminOnly: true,
+  },
 ];
 
 const mobileQuickTabs = [
@@ -86,11 +232,13 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const router = useRouter();
   const { data: session, status } = useSession();
+  const ui = useUiConfig();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pendingTasks, setPendingTasks] = useState(0);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const isAdmin = userRole === "ADMIN";
   const hasActivePass =
     (session?.user as { hasActiveMembership?: boolean } | undefined)?.hasActiveMembership ?? true;
   const isDriverRole = userRole === "DRIVER";
@@ -227,14 +375,14 @@ export default function DashboardLayout({
   if (isDriverRole || (isDriverPortal && status === "loading")) {
     return (
       <div className="min-h-dvh flex flex-col bg-bg-dark">
-        <header className="no-print pt-safe px-safe border-b border-border bg-bg-dark/90 backdrop-blur-sm sticky top-0 z-30">
+        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/90 backdrop-blur-md sticky top-0 z-30">
           <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-amber-500 flex items-center justify-center flex-shrink-0">
-                <Bus className="w-4 h-4 text-white" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+                <Bus className="w-4 h-4" />
               </div>
-              <span className="text-sm font-bold text-text-primary truncate">
-                SEU <span className="gradient-text">Driver Portal</span>
+              <span className="text-sm font-bold tracking-tight text-text-primary truncate">
+                {ui.brand.siteNamePrefix} <span className="gradient-text">Driver Portal</span>
               </span>
             </div>
             <div className="flex items-center gap-2.5 flex-shrink-0">
@@ -251,7 +399,7 @@ export default function DashboardLayout({
                   router.replace("/login");
                   router.refresh();
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-danger hover:bg-danger/10 px-3 py-1.5 rounded-lg border border-border transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-secondary hover:text-danger hover:bg-danger/10 px-3 py-1.5 rounded-xl border border-border/80 transition-colors duration-150"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -266,20 +414,109 @@ export default function DashboardLayout({
     );
   }
 
-  const activeNavItem = navItems.find((item) =>
-    item.href === "/dashboard" || item.href === "/dashboard/bus"
-      ? pathname === item.href
-      : pathname === item.href || pathname.startsWith(item.href + "/")
+  const isItemActive = (href: string) =>
+    href === "/dashboard" || href === "/dashboard/bus"
+      ? pathname === href
+      : pathname === href || pathname.startsWith(href + "/");
+
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.adminOnly && !isAdmin) return false;
+    const isHiddenInNav = Boolean(ui.pageOverrides[item.href]?.isHiddenInNav);
+    if (isHiddenInNav && !isAdmin) return false;
+    return true;
+  });
+
+  const groupedNavSections = NAV_GROUP_ORDER.map((group) => ({
+    group,
+    items: visibleNavItems.filter((item) => item.group === group),
+  })).filter((section) => section.items.length > 0);
+
+  const visibleMobileTabs = mobileQuickTabs.filter(
+    (tab) => !(ui.pageOverrides[tab.href]?.isHiddenInNav && !isAdmin)
   );
 
+  const activeNavItem = navItems.find((item) => isItemActive(item.href));
+  const isProfilePage = pathname === "/dashboard/profile";
+  const ActiveWorkspaceIcon = isProfilePage
+    ? User
+    : activeNavItem?.icon ?? GraduationCap;
+  const activeWorkspaceAccent = isProfilePage
+    ? "from-amber-400 to-amber-500"
+    : activeNavItem?.accent ?? "from-amber-400 to-amber-500";
+  const activePageTitle = isProfilePage
+    ? ui.pageOverrides["/dashboard/profile"]?.customTitle?.trim() || "Profile"
+    : activeNavItem
+      ? ui.pageOverrides[activeNavItem.href]?.customTitle?.trim() || activeNavItem.label
+      : `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`;
+  const activeGroupLabel = isProfilePage
+    ? "Account"
+    : activeNavItem
+      ? NAV_GROUP_LABELS[activeNavItem.group]
+      : ui.brand.badgeText || "Workspace";
+
+  const renderNavItem = (item: NavItem) => {
+    const isActive = isItemActive(item.href);
+    const isHiddenInNav = Boolean(ui.pageOverrides[item.href]?.isHiddenInNav);
+    const tooltipTitle = collapsed
+      ? isHiddenInNav && isAdmin
+        ? `${item.label} (Hidden in nav)`
+        : item.label
+      : isHiddenInNav && isAdmin
+        ? "Hidden from students in nav"
+        : undefined;
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setSidebarOpen(false)}
+        title={tooltipTitle}
+        aria-current={isActive ? "page" : undefined}
+        className={`relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] border transition-colors duration-150 group ${
+          collapsed ? "lg:justify-center lg:px-0" : ""
+        } ${
+          isActive
+            ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+            : "border-transparent font-medium text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
+        }`}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full bg-accent"
+          />
+        )}
+        <item.icon
+          className={`w-[18px] h-[18px] flex-shrink-0 transition-colors duration-150 ${
+            isActive
+              ? "text-accent"
+              : "text-text-muted group-hover:text-text-secondary"
+          }`}
+        />
+        <span className={`truncate whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`}>
+          {item.label}
+        </span>
+        {isHiddenInNav && isAdmin && (
+          <EyeOff
+            className={`w-3.5 h-3.5 text-text-muted flex-shrink-0 ml-auto ${
+              collapsed ? "lg:hidden" : ""
+            }`}
+            aria-label="Hidden in navigation for students"
+          />
+        )}
+      </Link>
+    );
+  };
+
   return (
-    <div className="min-h-dvh flex max-w-full">
+    <div className="min-h-dvh flex max-w-full bg-bg-dark">
       <AnimatePresence>
         {sidebarOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
             onClick={() => setSidebarOpen(false)}
             className="no-print fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden"
           />
@@ -287,93 +524,100 @@ export default function DashboardLayout({
       </AnimatePresence>
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border transition-transform duration-300 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
-          collapsed ? "lg:w-[72px]" : "lg:w-56 xl:w-64"
+        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border/80 transition-transform duration-200 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
+          collapsed ? "lg:w-[72px]" : "lg:w-60 xl:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        <div className="h-14 sm:h-16 [@media(max-height:480px)]:h-12 flex items-center justify-between px-4 border-b border-border flex-shrink-0">
+        <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between px-3.5 border-b border-border/80 flex-shrink-0">
           <Link
             href="/dashboard"
             onClick={() => setSidebarOpen(false)}
-            className={`flex items-center gap-2 ${collapsed ? "lg:mx-auto" : ""}`}
+            className={`flex items-center gap-2.5 min-w-0 ${collapsed ? "lg:mx-auto" : ""}`}
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-light to-accent flex items-center justify-center flex-shrink-0 shadow-xs">
               <GraduationCap className="w-4.5 h-4.5 text-white" />
             </div>
-            <span
-              className={`text-sm font-bold text-text-primary whitespace-nowrap ${
-                collapsed ? "lg:hidden" : ""
-              }`}
-            >
-              SEU <span className="gradient-text">Companion</span>
-            </span>
+            <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
+              <span className="block text-sm font-bold tracking-tight text-text-primary leading-tight truncate whitespace-nowrap">
+                {ui.brand.siteNamePrefix}{" "}
+                <span className="gradient-text">{ui.brand.siteNameAccent}</span>
+              </span>
+              {ui.brand.badgeText && (
+                <span className="block text-[10px] font-medium text-text-muted leading-none mt-0.5 truncate">
+                  {ui.brand.badgeText}
+                </span>
+              )}
+            </div>
           </Link>
           <button
+            type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
-            className="lg:hidden p-2 -mr-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
+            className="lg:hidden p-2 -mr-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card/80 transition-colors duration-150"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 px-2 space-y-1">
-          {navItems
-            .filter((item) => {
-              if (item.href === "/dashboard/admin") {
-                return userRole === "ADMIN";
-              }
-              if (item.href === "/dashboard/bus/driver") {
-                return userRole === "ADMIN";
-              }
-              return true;
-            })
-            .map((item) => {
-              const isActive =
-                item.href === "/dashboard" || item.href === "/dashboard/bus"
-                  ? pathname === item.href
-                  : pathname === item.href || pathname.startsWith(item.href + "/");
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  title={collapsed ? item.label : undefined}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
-                    isActive
-                      ? "bg-primary/15 text-accent border border-primary/20"
-                      : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
-                  }`}
-                >
-                  <item.icon
-                    className={`w-5 h-5 flex-shrink-0 ${
-                      isActive
-                        ? "text-accent"
-                        : "text-text-muted group-hover:text-text-secondary"
+        <nav
+          aria-label="Dashboard navigation"
+          className="flex-1 overflow-y-auto overscroll-contain py-2.5 px-2"
+        >
+          {ui.dashboardHome.groupedSidebar ? (
+            <div className="space-y-3">
+              {groupedNavSections.map((section, idx) => (
+                <div key={section.group}>
+                  {idx > 0 && collapsed && (
+                    <div
+                      aria-hidden="true"
+                      className="hidden lg:block my-2 mx-2 border-t border-border/70"
+                    />
+                  )}
+                  <div
+                    className={`px-2.5 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-text-muted/85 ${
+                      collapsed ? "lg:hidden" : ""
                     }`}
-                  />
-                  <span className={`whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`}>
-                    {item.label}
-                  </span>
-                </Link>
-              );
-            })}
+                  >
+                    {section.group}
+                  </div>
+                  <div className="space-y-0.5">{section.items.map(renderNavItem)}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-0.5">{visibleNavItems.map(renderNavItem)}</div>
+          )}
         </nav>
 
-        <div className="border-t border-border p-2 space-y-1 flex-shrink-0">
+        <div className="border-t border-border/80 p-2 space-y-1 flex-shrink-0 bg-bg-sidebar/80">
           <Link
             href="/dashboard/profile"
             onClick={() => setSidebarOpen(false)}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all ${
-              pathname === "/dashboard/profile"
-                ? "bg-primary/15 text-accent border border-primary/20"
-                : "text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            title={collapsed ? "Profile" : undefined}
+            aria-current={isProfilePage ? "page" : undefined}
+            className={`relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] border transition-colors duration-150 ${
+              collapsed ? "lg:justify-center lg:px-0" : ""
+            } ${
+              isProfilePage
+                ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+                : "border-transparent font-medium text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
             }`}
           >
-            <User className="w-5 h-5 text-text-muted flex-shrink-0" />
+            {isProfilePage && (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full bg-accent"
+              />
+            )}
+            <User
+              className={`w-[18px] h-[18px] flex-shrink-0 ${
+                isProfilePage ? "text-accent" : "text-text-muted"
+              }`}
+            />
             <span className={collapsed ? "lg:hidden" : ""}>Profile</span>
           </Link>
           <button
+            type="button"
             onClick={async () => {
               setSidebarOpen(false);
               clearDriverSessionStorage();
@@ -381,9 +625,12 @@ export default function DashboardLayout({
               router.replace("/login");
               router.refresh();
             }}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-secondary hover:bg-danger/10 hover:text-danger transition-all"
+            title={collapsed ? "Sign Out" : undefined}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium border border-transparent text-text-secondary hover:bg-danger/10 hover:text-danger transition-colors duration-150 ${
+              collapsed ? "lg:justify-center lg:px-0" : ""
+            }`}
           >
-            <LogOut className="w-5 h-5 text-text-muted flex-shrink-0" />
+            <LogOut className="w-[18px] h-[18px] text-text-muted flex-shrink-0" />
             <span className={collapsed ? "lg:hidden" : ""}>Sign Out</span>
           </button>
 
@@ -391,87 +638,113 @@ export default function DashboardLayout({
             type="button"
             onClick={() => setCollapsed(!collapsed)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden lg:flex w-full items-center justify-center gap-3 px-3 py-2 rounded-xl text-text-muted hover:text-text-secondary hover:bg-bg-card-hover transition-all"
+            className="hidden lg:flex w-full items-center justify-center gap-2 px-2.5 py-1.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card/80 transition-colors duration-150"
           >
             <ChevronLeft
-              className={`w-4 h-4 transition-transform duration-300 ${
+              className={`w-4 h-4 transition-transform duration-200 ${
                 collapsed ? "rotate-180" : ""
               }`}
             />
-            {!collapsed && <span className="text-xs">Collapse</span>}
+            {!collapsed && <span className="text-xs font-medium">Collapse</span>}
           </button>
         </div>
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh print:block print:min-h-0">
-        <header className="no-print pt-safe px-safe border-b border-border bg-bg-dark/85 backdrop-blur-md sticky top-0 z-30">
-          <div className="h-14 sm:h-16 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-4 lg:px-6">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden text-text-muted hover:text-text-primary p-2 -ml-1 rounded-xl hover:bg-bg-card-hover transition-colors flex-shrink-0 min-w-10 min-h-10 inline-flex items-center justify-center"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/88 backdrop-blur-md sticky top-0 z-30">
+          <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-2 px-2.5 sm:px-4 lg:px-6">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation menu"
+                className="lg:hidden text-text-muted hover:text-text-primary p-2 -ml-1 rounded-xl hover:bg-bg-card/80 transition-colors duration-150 flex-shrink-0 min-w-10 min-h-10 inline-flex items-center justify-center"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
 
-            <span className="lg:hidden text-sm font-semibold text-text-primary truncate">
-              {pathname === "/dashboard/profile"
-                ? "Profile"
-                : activeNavItem?.label || "SEU Companion"}
-            </span>
-          </div>
+              {/* Mobile Active Title */}
+              <span className="lg:hidden text-sm font-bold tracking-tight text-text-primary truncate">
+                {activePageTitle}
+              </span>
 
-          <div className="flex items-center gap-1 sm:gap-2.5 flex-shrink-0">
-            <button
-              type="button"
-              onClick={openCommandPalette}
-              aria-label="Quick search tools and pages"
-              className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 sm:min-w-0 p-2 sm:px-2.5 sm:py-1.5 rounded-xl border border-border bg-bg-card/70 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors"
-            >
-              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline">Quick Jump</span>
-              <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] rounded bg-bg-dark border border-border font-mono">
-                Ctrl K
-              </kbd>
-            </button>
-
-            <ThemeToggle />
-
-            <Link
-              href="/dashboard/assignments"
-              aria-label="Assignments and deadlines"
-              title={
-                pendingTasks > 0
-                  ? `${pendingTasks} pending assignment${pendingTasks === 1 ? "" : "s"}`
-                  : "No pending assignments"
-              }
-              className="relative p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-all min-w-10 min-h-10 inline-flex items-center justify-center"
-            >
-              <Bell className="w-5 h-5" />
-              {pendingTasks > 0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 bg-accent rounded-full" />
-              )}
-            </Link>
-
-            <Link href="/dashboard/profile" aria-label="User profile" className="p-0.5">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:shadow-lg hover:shadow-accent/20 transition-all overflow-hidden">
-                {session?.user?.image && !avatarFailed ? (
-                  <Image
-                    src={session.user.image}
-                    alt="Avatar"
-                    width={32}
-                    height={32}
-                    unoptimized
-                    onError={() => setAvatarFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  session?.user?.name?.charAt(0)?.toUpperCase() || "U"
-                )}
+              {/* Desktop Active Workspace Indicator */}
+              <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-xl bg-gradient-to-br ${activeWorkspaceAccent} text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs`}
+                >
+                  <ActiveWorkspaceIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold tracking-tight text-text-primary leading-tight truncate">
+                    {activePageTitle}
+                  </p>
+                  <p className="text-[11px] text-text-muted leading-tight truncate">
+                    {activeGroupLabel}
+                    {ui.brand.badgeText ? ` · ${ui.brand.badgeText}` : ""}
+                  </p>
+                </div>
               </div>
-            </Link>
-          </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+              {ui.theme.showQuickJump && (
+                <button
+                  type="button"
+                  onClick={openCommandPalette}
+                  aria-label="Quick search tools and pages"
+                  className="inline-flex items-center justify-center gap-2 min-h-9 min-w-9 sm:min-w-0 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-border/80 bg-bg-card/80 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors duration-150"
+                >
+                  <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <span className="hidden sm:inline font-medium">Quick Jump</span>
+                  <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] rounded-md bg-bg-input border border-border/80 font-mono text-text-secondary">
+                    Ctrl K
+                  </kbd>
+                </button>
+              )}
+
+              <ThemeToggle />
+
+              <Link
+                href="/dashboard/assignments"
+                aria-label="Assignments and deadlines"
+                title={
+                  pendingTasks > 0
+                    ? `${pendingTasks} pending assignment${pendingTasks === 1 ? "" : "s"}`
+                    : "No pending assignments"
+                }
+                className="relative p-2 rounded-xl border border-transparent text-text-muted hover:text-text-primary hover:bg-bg-card/80 hover:border-border/80 transition-colors duration-150 min-w-9 min-h-9 inline-flex items-center justify-center"
+              >
+                <Bell className="w-[18px] h-[18px]" />
+                {pendingTasks > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-accent text-white dark:text-slate-950 text-[10px] font-bold font-mono tabular-nums flex items-center justify-center shadow-xs">
+                    {pendingTasks > 9 ? "9+" : pendingTasks}
+                  </span>
+                )}
+              </Link>
+
+              <Link
+                href="/dashboard/profile"
+                aria-label="User profile"
+                className="p-0.5 rounded-full focus-visible:outline-accent"
+              >
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center text-white text-xs font-bold ring-1 ring-border/80 hover:ring-accent/60 transition-colors duration-150 overflow-hidden">
+                  {session?.user?.image && !avatarFailed ? (
+                    <Image
+                      src={session.user.image}
+                      alt="Avatar"
+                      width={32}
+                      height={32}
+                      unoptimized
+                      onError={() => setAvatarFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    session?.user?.name?.charAt(0)?.toUpperCase() || "U"
+                  )}
+                </div>
+              </Link>
+            </div>
           </div>
         </header>
 
@@ -493,10 +766,10 @@ export default function DashboardLayout({
         {!isDriverPortal && (
           <nav
             aria-label="Mobile primary navigation"
-            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border pb-safe px-safe"
+            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-sidebar/95 backdrop-blur-md border-t border-border/80 pb-safe px-safe"
           >
-            <div className="max-w-lg mx-auto grid grid-cols-6 h-16 [@media(max-height:480px)]:h-12 px-1">
-              {mobileQuickTabs.map((tab) => {
+            <div className="max-w-lg mx-auto flex items-stretch h-16 [@media(max-height:480px)]:h-12 px-1">
+              {visibleMobileTabs.map((tab) => {
                 const isActive =
                   tab.href === "/dashboard"
                     ? pathname === "/dashboard"
@@ -505,10 +778,17 @@ export default function DashboardLayout({
                   <Link
                     key={tab.href}
                     href={tab.href}
-                    className={`min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                      isActive ? "text-accent" : "text-text-muted hover:text-text-secondary"
+                    aria-current={isActive ? "page" : undefined}
+                    className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 ${
+                      isActive ? "text-accent font-semibold" : "text-text-muted hover:text-text-secondary"
                     }`}
                   >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-b-full bg-accent"
+                      />
+                    )}
                     <tab.icon className="w-5 h-5 flex-shrink-0" />
                     <span className="text-[10px] font-medium leading-none whitespace-nowrap truncate max-w-full [@media(max-height:480px)]:hidden">
                       {tab.label}
@@ -519,10 +799,16 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className={`min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  sidebarOpen ? "text-accent" : "text-text-muted hover:text-text-secondary"
+                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 ${
+                  sidebarOpen ? "text-accent font-semibold" : "text-text-muted hover:text-text-secondary"
                 }`}
               >
+                {sidebarOpen && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-b-full bg-accent"
+                  />
+                )}
                 <Menu className="w-5 h-5 flex-shrink-0" />
                 <span className="text-[10px] font-medium leading-none whitespace-nowrap [@media(max-height:480px)]:hidden">
                   More

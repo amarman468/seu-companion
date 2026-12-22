@@ -5,12 +5,25 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { isFeatureEnabledForRole, getLiveUiConfig } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
 import { FORUM_TAGS } from "@/lib/constants";
 
 const cuidSchema = z.string().cuid();
 const ALLOWED_FORUM_TAGS = new Set<string>(FORUM_TAGS);
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      const cfg = await getLiveUiConfig();
+      if (cfg?.modules && cfg?.pageOverrides) return cfg;
+    }
+  } catch {
+    // Fallback gracefully if site-config is mocked or temporarily unavailable
+  }
+  return DEFAULT_UI_CONFIG;
+}
 
 export async function getPosts() {
   try {
@@ -59,7 +72,7 @@ export async function getPosts() {
 
 const createPostSchema = z.object({
   title: z.string().trim().min(5, "Title must be at least 5 characters").max(150),
-  content: z.string().trim().min(10, "Content must be at least 10 characters").max(5000),
+  content: z.string().trim().min(10, "Content must be at least 10 characters").max(10000),
   departmentCode: z.string().trim().max(20).optional(),
   tags: z
     .array(
@@ -78,12 +91,30 @@ export async function createPost(data: z.infer<typeof createPostSchema>) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
+
     if (!(await isFeatureEnabledForRole("forum", authRes.user.role))) {
       return { error: "Forum posting is temporarily paused by the administrator." };
     }
 
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/forum"]?.isReadOnly) {
+      return { error: "The Student Forum is currently set to read-only by Campus Admin." };
+    }
+
     const parsed = createPostSchema.safeParse(data);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Invalid post data" };
+
+    const maxPostLength = ui.modules.forum.maxPostLength;
+    if (!isAdmin && parsed.data.content.length > maxPostLength) {
+      return {
+        error: `Post content cannot exceed ${maxPostLength.toLocaleString()} characters.`,
+      };
+    }
+
+    if (!isAdmin && !ui.modules.forum.allowAnonymous && parsed.data.isAnonymous) {
+      return { error: "Anonymous posting is currently disabled by Campus Admin." };
+    }
 
     const rateLimit = await checkPersistentRateLimit(`forum-post:${authRes.user.id}`, {
       maxRequests: 5,
@@ -275,10 +306,20 @@ export async function addComment(postId: string, content: string, isAnonymous = 
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/forum"]?.isReadOnly) {
+      return { error: "The Student Forum is currently set to read-only by Campus Admin." };
+    }
+
     const parsedPostId = cuidSchema.safeParse(postId);
     const parsedAnonymous = z.boolean().safeParse(isAnonymous);
     if (!parsedPostId.success || !parsedAnonymous.success || typeof content !== "string") {
       return { error: "Invalid comment input" };
+    }
+
+    if (!isAdmin && !ui.modules.forum.allowAnonymous && parsedAnonymous.data) {
+      return { error: "Anonymous replies are currently disabled by Campus Admin." };
     }
 
     const trimmed = content.trim();

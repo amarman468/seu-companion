@@ -8,8 +8,14 @@ import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "@/components/ThemeProvider";
 import { SiteBanner, MaintenanceGate } from "@/components/SiteBanner";
+import { StudioProvider } from "@/components/studio/StudioContext";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
-import { DEFAULT_APP_SETTINGS, type AppSettings } from "@/lib/site-config-types";
+import {
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_UI_CONFIG,
+  type AppSettings,
+  type UiConfig,
+} from "@/lib/site-config-types";
 
 const LazyCommandPalette = dynamic(
   () => import("@/components/CommandPalette").then((m) => m.CommandPalette),
@@ -108,28 +114,32 @@ function ThemeAwareToaster() {
 export function Providers({
   children,
   siteSettings = DEFAULT_APP_SETTINGS,
+  uiConfig = DEFAULT_UI_CONFIG,
 }: {
   children: React.ReactNode;
   siteSettings?: AppSettings;
+  uiConfig?: UiConfig;
 }) {
   const floatingAiEnabled =
     siteSettings.features.floatingAiWidget && siteSettings.features.aiChat;
 
   return (
     <SessionProvider>
-      <MotionConfig reducedMotion="user">
-        <ThemeProvider>
-          <SiteBanner banner={siteSettings.banner} />
-          <MaintenanceGate
-            maintenanceMode={siteSettings.maintenanceMode}
-            maintenanceMessage={siteSettings.maintenanceMessage}
-          >
-            {children}
-            <DeferredGlobalWidgets floatingAiEnabled={floatingAiEnabled} />
-          </MaintenanceGate>
-          <ThemeAwareToaster />
-        </ThemeProvider>
-      </MotionConfig>
+      <StudioProvider uiConfig={uiConfig}>
+        <MotionConfig reducedMotion={uiConfig.theme.reducedMotion ? "always" : "user"}>
+          <ThemeProvider>
+            <SiteBanner banner={siteSettings.banner} />
+            <MaintenanceGate
+              maintenanceMode={siteSettings.maintenanceMode}
+              maintenanceMessage={siteSettings.maintenanceMessage}
+            >
+              {children}
+              <DeferredGlobalWidgets floatingAiEnabled={floatingAiEnabled} />
+            </MaintenanceGate>
+            <ThemeAwareToaster />
+          </ThemeProvider>
+        </MotionConfig>
+      </StudioProvider>
     </SessionProvider>
   );
 }

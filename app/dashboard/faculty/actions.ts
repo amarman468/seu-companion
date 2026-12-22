@@ -6,12 +6,26 @@ import { z } from "zod";
 import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { getLiveUiConfig } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
 import { isValidRealCourseCode } from "@/lib/course-faculty";
 import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
 import { recordMappingWithDedupe } from "@/lib/course-faculty";
 
 const cuidSchema = z.string().cuid();
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      const cfg = await getLiveUiConfig();
+      if (cfg?.modules && cfg?.pageOverrides) return cfg;
+    }
+  } catch {
+    // Fallback gracefully if site-config is mocked or temporarily unavailable
+  }
+  return DEFAULT_UI_CONFIG;
+}
 
 const getCachedFacultyDirectory = unstable_cache(
   async () => {
@@ -77,6 +91,7 @@ const reviewSchema = z.object({
   gradingFairness: z.number().int().min(1).max(5),
   helpfulness: z.number().int().min(1).max(5),
   reviewText: z.string().trim().min(20, "Review must be at least 20 characters").max(2000),
+  isAnonymous: z.boolean().optional(),
 });
 
 export async function submitReview(data: z.infer<typeof reviewSchema>) {
@@ -84,9 +99,26 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/faculty"]?.isReadOnly) {
+      return { error: "Faculty Reviews is currently set to read-only by Campus Admin." };
+    }
+
     const parsed = reviewSchema.safeParse(data);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message || "Invalid input" };
+    }
+
+    if (
+      !isAdmin &&
+      !ui.modules.faculty.allowAnonymousReviews &&
+      parsed.data.isAnonymous === true
+    ) {
+      return {
+        error:
+          "Anonymous faculty reviews are currently disabled by Campus Admin. Submit with your verified student identity instead.",
+      };
     }
 
     const { facultyId, courseCode, teachingQuality, gradingFairness, helpfulness, reviewText } =
@@ -227,6 +259,45 @@ export async function getFacultyReviews(facultyId: string) {
     const parsedId = cuidSchema.safeParse(facultyId);
     if (!parsedId.success) return { error: "Invalid faculty ID" };
 
+    const ui = await safeGetLiveUiConfig();
+    const allowAnonymous = ui.modules.faculty.allowAnonymousReviews;
+
+    if (allowAnonymous) {
+      const reviews = await prisma.facultyReview.findMany({
+        where: { facultyId: parsedId.data, isApproved: true },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          courseCode: true,
+          teachingQuality: true,
+          gradingFairness: true,
+          helpfulness: true,
+          reviewText: true,
+          createdAt: true,
+          flags: {
+            where: { userId: authRes.user.id },
+            select: { id: true },
+          },
+        },
+      });
+
+      return {
+        data: reviews.map((r) => ({
+          id: r.id,
+          courseCode: r.courseCode,
+          teachingQuality: r.teachingQuality,
+          gradingFairness: r.gradingFairness,
+          helpfulness: r.helpfulness,
+          reviewText: r.reviewText,
+          isFlagged: r.flags.length > 0,
+          authorName: null as string | null,
+          authorMeta: null as string | null,
+          createdAt: formatDhakaDate(r.createdAt),
+        })),
+      };
+    }
+
     const reviews = await prisma.facultyReview.findMany({
       where: { facultyId: parsedId.data, isApproved: true },
       orderBy: { createdAt: "desc" },
@@ -243,20 +314,35 @@ export async function getFacultyReviews(facultyId: string) {
           where: { userId: authRes.user.id },
           select: { id: true },
         },
+        user: {
+          select: {
+            name: true,
+            batch: true,
+            department: { select: { code: true } },
+          },
+        },
       },
     });
 
     return {
-      data: reviews.map((r) => ({
-        id: r.id,
-        courseCode: r.courseCode,
-        teachingQuality: r.teachingQuality,
-        gradingFairness: r.gradingFairness,
-        helpfulness: r.helpfulness,
-        reviewText: r.reviewText,
-        isFlagged: r.flags.length > 0,
-        createdAt: formatDhakaDate(r.createdAt),
-      })),
+      data: reviews.map((r) => {
+        const metaParts = [
+          r.user?.department?.code || null,
+          r.user?.batch ? `Batch ${r.user.batch}` : null,
+        ].filter(Boolean);
+        return {
+          id: r.id,
+          courseCode: r.courseCode,
+          teachingQuality: r.teachingQuality,
+          gradingFairness: r.gradingFairness,
+          helpfulness: r.helpfulness,
+          reviewText: r.reviewText,
+          isFlagged: r.flags.length > 0,
+          authorName: r.user?.name || "SEU Student",
+          authorMeta: metaParts.length > 0 ? metaParts.join(" · ") : null,
+          createdAt: formatDhakaDate(r.createdAt),
+        };
+      }),
     };
   } catch (err: unknown) {
     console.error("Failed to fetch reviews:", err);

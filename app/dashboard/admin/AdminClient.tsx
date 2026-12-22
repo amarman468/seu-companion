@@ -19,6 +19,7 @@ import {
   syncOfficialSeuDirectory,
 } from "./actions";
 import { deleteAccessCode } from "./actions/users-and-ops";
+import { DesignStudioTab } from "./_components/DesignStudioTab";
 import { SettingsTab } from "./_components/SettingsTab";
 import { PricingConfigPanel } from "./_components/PricingConfigPanel";
 import { SeuDataTab } from "./_components/SeuDataTab";
@@ -28,6 +29,7 @@ import { PublicToolsTab } from "./_components/PublicToolsTab";
 import { UserInspectorDrawer } from "./_components/UserInspectorDrawer";
 import { AnnouncementsManagerTab } from "./_components/AnnouncementsManagerTab";
 import { SystemOpsTab } from "./_components/SystemOpsTab";
+import { StudioPageHeader, StudioStatCard } from "@/components/studio/StudioUI";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { motion } from "framer-motion";
@@ -52,6 +54,7 @@ import {
   Crown,
   RefreshCw,
   Sliders,
+  Palette,
   Globe,
   BookOpen,
   Compass,
@@ -134,6 +137,7 @@ const BAR_COLORS = ["bg-blue-500", "bg-amber-500", "bg-emerald-500", "bg-purple-
 
 type AdminTabId =
   | "overview"
+  | "design-studio"
   | "settings"
   | "payments"
   | "seu-data"
@@ -692,25 +696,33 @@ export default function AdminDashboardPage() {
   const pendingPaymentsCount = payments.filter((p) => p.status === "PENDING").length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-primary/30 via-bg-card to-accent/10 border border-primary/30 backdrop-blur-md">
-        <div>
-          <div className="flex items-center gap-2 text-accent text-xs sm:text-sm font-semibold mb-1">
-            <ShieldAlert className="w-5 h-5 text-accent flex-shrink-0" />
-            <span>SEU System Administration</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-text-primary">
-            Super-Admin Control Plane
-          </h1>
-          <p className="text-xs sm:text-sm text-text-muted mt-1">
-            Control every setting, feature toggle, pass price, SEU notice/calendar/tuition record, directory entry, public tool, and live user content from one console.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start md:self-auto bg-bg-card/80 px-4 py-2 rounded-xl border border-border flex-shrink-0 whitespace-nowrap">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-medium text-text-secondary">System Online</span>
-        </div>
-      </div>
+    <div className="space-y-5 max-w-7xl mx-auto">
+      <StudioPageHeader
+        icon={<ShieldAlert className="w-5 h-5" />}
+        iconAccent="from-amber-400 to-amber-500"
+        title="Super-Admin Control Plane"
+        subtitle="Control theme, branding, all 31 page overrides, module policies, feature toggles, pass pricing, official SEU data, and live moderation from one console."
+        badge={<span className="studio-pill">SEU System Admin</span>}
+        statusPill={
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            System Online
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setActionError("");
+              setActiveTab("design-studio");
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors whitespace-nowrap"
+          >
+            <Palette className="w-3.5 h-3.5 text-accent" />
+            Design Studio
+          </button>
+        }
+      />
 
       {actionError && (
         <div
@@ -721,53 +733,64 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-2.5 -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6 xl:mx-0 xl:px-0 hide-scrollbar border-b border-border">
-        {(
-          [
-            { id: "overview", label: "Overview", icon: BarChart3 },
-            { id: "settings", label: "Settings & Flags", icon: Sliders },
-            {
-              id: "payments",
-              label: "Payments & Pricing",
-              icon: CreditCard,
-              badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : null,
-            },
-            { id: "seu-data", label: "SEU Data Studio", icon: Globe },
-            { id: "directory", label: "Directory", icon: BookOpen },
-            {
-              id: "moderation",
-              label: "Moderation & Content",
-              icon: AlertTriangle,
-              badge: pendingCount > 0 ? pendingCount : null,
-            },
-            { id: "public-tools", label: "Campus & Tools", icon: Compass },
-            { id: "users", label: "Users & Drivers", icon: Users },
-            { id: "announcements", label: "Announcements", icon: Megaphone },
-            { id: "bus", label: "Live Bus Fleet", icon: Bus },
-            { id: "ops", label: "System Ops & Audit", icon: Activity },
-          ] as Array<{ id: AdminTabId; label: string; icon: typeof BarChart3; badge?: number | null }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => {
-              setActionError("");
-              setActiveTab(tab.id);
-            }}
-            className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTab === tab.id
-                ? "bg-primary text-accent border border-primary-light shadow-lg shadow-primary/20"
-                : "text-text-secondary hover:bg-bg-card hover:text-text-primary"
-            }`}
-          >
-            <tab.icon className="w-3.5 h-3.5" />
-            <span>{tab.label}</span>
-            {tab.badge && (
-              <span className="ml-1 px-2 py-0.5 text-xs font-bold bg-danger text-white rounded-full">
-                {tab.badge}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="studio-surface p-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
+          {(
+            [
+              { id: "overview", label: "Overview", icon: BarChart3 },
+              { id: "design-studio", label: "Design & Pages", icon: Palette },
+              { id: "settings", label: "Settings & Flags", icon: Sliders },
+              {
+                id: "payments",
+                label: "Payments & Pricing",
+                icon: CreditCard,
+                badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : null,
+              },
+              { id: "seu-data", label: "SEU Data Studio", icon: Globe },
+              { id: "directory", label: "Directory", icon: BookOpen },
+              {
+                id: "moderation",
+                label: "Moderation & Content",
+                icon: AlertTriangle,
+                badge: pendingCount > 0 ? pendingCount : null,
+              },
+              { id: "public-tools", label: "Campus & Tools", icon: Compass },
+              { id: "users", label: "Users & Drivers", icon: Users },
+              { id: "announcements", label: "Announcements", icon: Megaphone },
+              { id: "bus", label: "Live Bus Fleet", icon: Bus },
+              { id: "ops", label: "System Ops & Audit", icon: Activity },
+            ] as Array<{ id: AdminTabId; label: string; icon: typeof BarChart3; badge?: number | null }>
+          ).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActionError("");
+                  setActiveTab(tab.id);
+                }}
+                className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  isActive
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold shadow-sm"
+                    : "text-text-secondary hover:bg-bg-card hover:text-text-primary"
+                }`}
+              >
+                <tab.icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`ml-0.5 px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-bold rounded-full ${
+                      isActive ? "bg-slate-950 text-amber-400" : "bg-danger text-white"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* TAB 1: OVERVIEW */}
@@ -775,13 +798,13 @@ export default function AdminDashboardPage() {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
+          className="space-y-5"
         >
           {isLoading ? (
             <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading admin overview">
               <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                 {Array.from({ length: 4 }).map((_, idx) => (
-                  <div key={idx} className="glass-card p-3.5 sm:p-5 space-y-3">
+                  <div key={idx} className="studio-card p-3.5 sm:p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="h-3.5 w-20 rounded bg-bg-card-hover" />
                       <div className="w-4 h-4 rounded bg-bg-card-hover" />
@@ -793,7 +816,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {Array.from({ length: 2 }).map((_, idx) => (
-                  <div key={idx} className="glass-card p-4 sm:p-5 space-y-3">
+                  <div key={idx} className="studio-card p-4 sm:p-5 space-y-3">
                     <div className="h-5 w-44 rounded bg-bg-card-hover" />
                     <div className="space-y-2.5">
                       {Array.from({ length: 3 }).map((__, rIdx) => (
@@ -806,7 +829,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <>
-              <div className="glass-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-emerald-500/25">
+              <div className="studio-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-emerald-500/25">
                 <div className="min-w-0 space-y-1">
                   <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
                     <RefreshCw className="w-4 h-4 text-emerald-500 flex-shrink-0" />
@@ -839,7 +862,7 @@ export default function AdminDashboardPage() {
                   type="button"
                   onClick={handleSyncOfficialSeu}
                   disabled={isSyncingSeu}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50 flex-shrink-0 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50 flex-shrink-0 whitespace-nowrap transition-colors"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSeu ? "animate-spin" : ""}`} />
                   {isSyncingSeu ? "Syncing seu.edu.bd..." : "Sync Official SEU Now"}
@@ -847,65 +870,55 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-              <div className="glass-card p-3.5 sm:p-5 space-y-2 min-w-0">
-                <div className="flex items-center justify-between gap-2 text-text-muted">
-                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider min-w-0 leading-tight">
-                    Total Users
-                  </span>
-                  <Users className="w-4 h-4 text-blue-400 flex-shrink-0" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.totalUsers}</div>
+                <StudioStatCard
+                  icon={<Users className="w-4 h-4" />}
+                  iconClassName="bg-blue-500/15 text-blue-500 dark:text-blue-400"
+                  label="Total Users"
+                  value={stats.totalUsers}
+                  hint="Registered SEU accounts"
+                />
+                <StudioStatCard
+                  icon={<CheckCircle2 className="w-4 h-4" />}
+                  iconClassName="bg-purple-500/15 text-purple-600 dark:text-purple-400"
+                  label="Active Posts"
+                  value={stats.activePosts}
+                  hint="Approved community posts"
+                />
+                <StudioStatCard
+                  icon={<AlertTriangle className="w-4 h-4" />}
+                  iconClassName="bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  label="Moderation"
+                  value={pendingCount}
+                  hint="Items awaiting review"
+                />
+                <StudioStatCard
+                  icon={<Bus className="w-4 h-4" />}
+                  iconClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  label="Active Drivers"
+                  value={stats.activeDrivers}
+                  hint="Live shuttle GPS feeds"
+                />
               </div>
-
-              <div className="glass-card p-3.5 sm:p-5 space-y-2 min-w-0">
-                <div className="flex items-center justify-between gap-2 text-text-muted">
-                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider min-w-0 leading-tight">
-                    Active Posts
-                  </span>
-                  <CheckCircle2 className="w-4 h-4 text-purple-400 flex-shrink-0" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.activePosts}</div>
-              </div>
-
-              <div className="glass-card p-3.5 sm:p-5 space-y-2 min-w-0">
-                <div className="flex items-center justify-between gap-2 text-text-muted">
-                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider min-w-0 leading-tight">
-                    Moderation
-                  </span>
-                  <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{pendingCount}</div>
-              </div>
-
-              <div className="glass-card p-3.5 sm:p-5 space-y-2 min-w-0">
-                <div className="flex items-center justify-between gap-2 text-text-muted">
-                  <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider min-w-0 leading-tight">
-                    Active Drivers
-                  </span>
-                  <Bus className="w-4 h-4 text-green-400 flex-shrink-0" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-bold text-text-primary">{stats.activeDrivers}</div>
-              </div>
-            </div>
             </>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold text-text-primary flex items-center gap-2 min-w-0">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="studio-card p-4 sm:p-5 space-y-4 min-w-0">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/70">
+                <h3 className="text-sm font-bold text-text-primary flex items-center gap-2 min-w-0">
                   <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
                   <span className="truncate">Immediate Action Items</span>
                 </h3>
                 <button
+                  type="button"
                   onClick={() => setActiveTab("moderation")}
-                  className="text-xs text-accent hover:underline flex-shrink-0 whitespace-nowrap"
+                  className="text-xs font-semibold text-accent hover:underline flex-shrink-0 whitespace-nowrap font-mono tabular-nums"
                 >
                   View All ({pendingCount})
                 </button>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {moderationItems.filter((i) => i.status === "pending").length === 0 ? (
                   <p className="text-xs text-text-muted py-4 text-center">
                     No pending items in the moderation queue.
@@ -917,7 +930,7 @@ export default function AdminDashboardPage() {
                     .map((item) => (
                       <div
                         key={item.id}
-                        className="p-3.5 rounded-xl bg-bg-card-hover/50 border border-border/70 flex items-start justify-between gap-3"
+                        className="p-3.5 rounded-xl bg-bg-input/60 border border-border/80 flex items-start justify-between gap-3"
                       >
                         <div className="space-y-1 min-w-0">
                           <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded bg-amber-500/20 text-amber-700 dark:text-amber-300">
@@ -930,20 +943,22 @@ export default function AdminDashboardPage() {
                         </div>
                         <div className="flex items-center gap-1 flex-shrink-0">
                           <button
+                            type="button"
                             disabled={busyModerationIds.has(item.id)}
                             onClick={() => handleModerationAction(item.id, "approved")}
                             aria-label={`Approve ${item.title}`}
                             title="Approve"
-                            className="p-2 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 transition-all disabled:opacity-40"
+                            className="p-2 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-40"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             disabled={busyModerationIds.has(item.id)}
                             onClick={() => handleModerationAction(item.id, "rejected")}
                             aria-label={`Reject ${item.title}`}
                             title="Reject"
-                            className="p-2 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-all disabled:opacity-40"
+                            className="p-2 rounded-lg bg-danger/20 text-danger hover:bg-danger/30 transition-colors disabled:opacity-40"
                           >
                             <XCircle className="w-4 h-4" />
                           </button>
@@ -954,11 +969,13 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
-              <h3 className="font-semibold text-text-primary flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-accent flex-shrink-0" />
-                <span>Registered Students by Department</span>
-              </h3>
+            <div className="studio-card p-4 sm:p-5 space-y-4 min-w-0">
+              <div className="pb-2.5 border-b border-border/70">
+                <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-accent flex-shrink-0" />
+                  <span>Registered Students by Department</span>
+                </h3>
+              </div>
 
               {deptShares.length === 0 || deptShares.every((d) => d.count === 0) ? (
                 <p className="text-xs text-text-muted py-4 text-center">
@@ -970,11 +987,11 @@ export default function AdminDashboardPage() {
                     <div key={d.code} className="space-y-1">
                       <div className="flex items-baseline justify-between gap-3 text-xs">
                         <span className="text-text-secondary min-w-0 break-words">{d.name}</span>
-                        <span className="font-bold text-text-primary flex-shrink-0 whitespace-nowrap tabular-nums">
+                        <span className="font-mono font-bold text-text-primary flex-shrink-0 whitespace-nowrap tabular-nums">
                           {d.count} ({d.percent}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-bg-dark rounded-full overflow-hidden">
+                      <div className="h-2 w-full bg-bg-input rounded-full overflow-hidden">
                         <div
                           className={`h-full w-full origin-left ${BAR_COLORS[idx % BAR_COLORS.length]} rounded-full transition-transform duration-500 ease-[var(--ease-out)]`}
                           style={{ transform: `scaleX(${Math.max(0, Math.min(1, d.percent / 100))})` }}
@@ -986,6 +1003,13 @@ export default function AdminDashboardPage() {
               )}
             </div>
           </div>
+        </motion.div>
+      )}
+
+      {/* TAB: ADMIN DESIGN & PAGES STUDIO */}
+      {activeTab === "design-studio" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <DesignStudioTab />
         </motion.div>
       )}
 

@@ -14,11 +14,18 @@ import {
   Trash2,
   Loader2,
   Copy,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getDhakaIsoDate } from "@/lib/timezone";
+import {
+  StudioEmptyState,
+  StudioPageHeader,
+  StudioToolbar,
+} from "@/components/studio/StudioUI";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import {
   getBloodDonors,
   getMyDonorProfile,
@@ -49,6 +56,9 @@ export function BloodDonorsClient({
   initialError?: string | null;
 }) {
   const { status } = useSession();
+  const page = usePageOverride("/tools/blood-donors");
+  const isLocked = page.isReadOnlyForUser;
+
   const [donors, setDonors] = useState<PublicBloodDonor[]>(initialDonors);
   const [loadError, setLoadError] = useState<string | null>(initialError);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
@@ -142,6 +152,11 @@ export function BloodDonorsClient({
   const toggleGroup = (g: string) => {
     setSelectedGroups((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
   };
+
+  const readyCount = useMemo(
+    () => donors.filter((d) => d.isAvailable && d.isEligibleByDate).length,
+    [donors]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -246,6 +261,10 @@ export function BloodDonorsClient({
 
   const handleSaveDonor = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked) {
+      toast.error("Donor registrations are currently read-only.");
+      return;
+    }
     setSaving(true);
     setFormStatus("");
     try {
@@ -278,6 +297,10 @@ export function BloodDonorsClient({
   };
 
   const handleDeleteProfile = async () => {
+    if (isLocked) {
+      toast.error("Donor profile updates are currently read-only.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await removeMyDonorProfile();
@@ -309,52 +332,72 @@ export function BloodDonorsClient({
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-danger mb-2">
-            <Droplets className="w-3.5 h-3.5" /> SEU Community Emergency Network
+    <div className="space-y-5 max-w-6xl mx-auto">
+      <StudioPageHeader
+        routePath="/tools/blood-donors"
+        icon={<Droplets className="w-5 h-5" />}
+        iconAccent="from-rose-400 to-red-500"
+        title="SEU Blood Donor Directory"
+        subtitle="Find eligible Southeast University donors by blood group. Phone numbers stay masked server-side until verified to block scraper harvesting."
+        badge={
+          <span className="studio-pill font-mono tabular-nums">
+            {readyCount} Ready · {donors.length} Total
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold">SEU Blood Donor Directory</h1>
-          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
-            Find eligible Southeast University donors by blood group. Phone numbers stay masked
-            server-side until verified to block scraper harvesting.
-          </p>
-        </div>
-
-        {status === "authenticated" ? (
-          <button
-            type="button"
-            onClick={() => setFormOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
-          >
-            <HeartHandshake className="w-4 h-4 flex-shrink-0" />
-            {hasProfile ? "Update My Donor Profile" : "Register as a Donor"}
-          </button>
-        ) : (
-          <Link
-            href="/login?callbackUrl=%2Ftools%2Fblood-donors"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
-          >
-            <HeartHandshake className="w-4 h-4 flex-shrink-0" /> Sign in to Volunteer as Donor
-          </Link>
-        )}
-      </div>
+        }
+        actions={
+          isLocked ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-bg-card text-text-muted text-xs font-semibold opacity-60 cursor-not-allowed whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              Registration Locked
+            </button>
+          ) : status === "authenticated" ? (
+            <button
+              type="button"
+              onClick={() => setFormOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 text-white text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
+            >
+              <HeartHandshake className="w-4 h-4 flex-shrink-0" />
+              {hasProfile ? "Update Donor Profile" : "Register as a Donor"}
+            </button>
+          ) : (
+            <Link
+              href="/login?callbackUrl=%2Ftools%2Fblood-donors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-danger/15 border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/20 transition-colors whitespace-nowrap"
+            >
+              <HeartHandshake className="w-4 h-4 flex-shrink-0" /> Sign in to Volunteer
+            </Link>
+          )
+        }
+      />
 
       {/* Filters + Group Chips */}
-      <div className="glass-card p-4 sm:p-5 space-y-4">
+      <StudioToolbar className="flex-col sm:flex-col items-stretch sm:items-stretch gap-3.5 p-3.5 sm:p-4">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by donor name, department, or batch..."
-              className="w-full rounded-xl bg-bg-dark/60 border border-border pl-9 pr-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+              className="studio-input w-full pl-9 pr-9 py-2 text-base sm:text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear donor search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-text-muted hover:text-text-primary transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer sm:flex-shrink-0">
+          <label className="inline-flex items-center gap-2 text-xs text-text-secondary cursor-pointer sm:flex-shrink-0 select-none">
             <input
               type="checkbox"
               checked={onlyAvailable}
@@ -365,7 +408,7 @@ export function BloodDonorsClient({
           </label>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
           {BLOOD_GROUPS.map((g) => {
             const active = selectedGroups.includes(g);
             return (
@@ -373,13 +416,13 @@ export function BloodDonorsClient({
                 key={g}
                 type="button"
                 onClick={() => toggleGroup(g)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
                   active
                     ? `${groupBadgeClass(g)} ring-2 ring-accent/40`
-                    : "border-border bg-bg-dark/40 text-text-secondary hover:text-text-primary"
+                    : "border-border/80 bg-bg-sidebar/40 text-text-secondary hover:text-text-primary hover:border-border-hover"
                 }`}
               >
-                {g}
+                <span className="font-mono">{g}</span>
                 <span className="text-[10px] font-mono tabular-nums opacity-75">
                   ({groupCounts[g] || 0})
                 </span>
@@ -390,19 +433,19 @@ export function BloodDonorsClient({
             <button
               type="button"
               onClick={() => setSelectedGroups([])}
-              className="text-xs text-text-muted hover:text-text-primary px-2"
+              className="text-xs font-semibold text-accent hover:underline px-2"
             >
               Clear filters
             </button>
           )}
         </div>
-      </div>
+      </StudioToolbar>
 
       {/* DB Load Error Banner */}
       {loadError && (
         <div
           role="alert"
-          className="glass-card p-4 border-danger/30 bg-danger/10 flex flex-wrap items-center justify-between gap-3 text-xs text-danger"
+          className="studio-card p-4 border-danger/30 bg-danger/10 flex flex-wrap items-center justify-between gap-3 text-xs text-danger"
         >
           <span className="inline-flex items-center gap-2 font-medium">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
@@ -428,7 +471,7 @@ export function BloodDonorsClient({
                 setRetrying(false);
               }
             }}
-            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-bg-card border border-border text-text-primary font-semibold hover:border-accent disabled:opacity-50 transition-colors"
           >
             {retrying ? "Retrying..." : "Retry"}
           </button>
@@ -437,15 +480,31 @@ export function BloodDonorsClient({
 
       {/* Donor Cards */}
       {filtered.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-2">
-          <Droplets className="w-10 h-10 text-danger/60 mx-auto" />
-          <h2 className="text-base font-semibold text-text-primary">No matching donors found</h2>
-          <p className="text-xs text-text-secondary max-w-md mx-auto">
-            {donors.length === 0
+        <StudioEmptyState
+          icon={<Droplets className="w-6 h-6" />}
+          iconAccent="from-rose-400 to-red-500"
+          title="No matching donors found"
+          description={
+            donors.length === 0
               ? "Be the first SEU student to volunteer in the SEU Companion Blood Bank!"
-              : "Try clearing a blood group filter or unchecking available-only."}
-          </p>
-        </div>
+              : "Try clearing a blood group filter or unchecking available-only."
+          }
+          action={
+            selectedGroups.length > 0 || search.trim() || onlyAvailable ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedGroups([]);
+                  setSearch("");
+                  setOnlyAvailable(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity"
+              >
+                Show All Donors
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -453,7 +512,7 @@ export function BloodDonorsClient({
               const revealedPhone = revealedPhones[d.id];
               const ready = d.isAvailable && d.isEligibleByDate;
               return (
-                <div key={d.id} className="glass-card p-5 space-y-3">
+                <div key={d.id} className="studio-card p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h3 className="text-sm font-bold text-text-primary truncate">{d.name}</h3>
@@ -464,7 +523,7 @@ export function BloodDonorsClient({
                       </p>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-lg border text-xs font-extrabold font-mono ${groupBadgeClass(
+                      className={`px-2.5 py-1 rounded-xl border text-xs font-extrabold font-mono ${groupBadgeClass(
                         d.bloodGroup
                       )}`}
                     >
@@ -474,19 +533,19 @@ export function BloodDonorsClient({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
                     <span
-                      className={`px-2 py-0.5 rounded-full font-medium ${
+                      className={`px-2 py-0.5 rounded-full font-semibold ${
                         ready ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
                       }`}
                     >
                       {ready ? "Ready to donate" : "Resting / Unavailable"}
                     </span>
-                    <span className="text-text-muted">
+                    <span className="text-text-muted font-mono tabular-nums">
                       Last: {d.lastDonateDate || "Never recorded"}
                     </span>
                   </div>
 
                   {!d.isAvailable || !d.isEligibleByDate ? (
-                    <div className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/40 text-xs font-medium text-text-muted cursor-not-allowed">
+                    <div className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border/80 bg-bg-sidebar/40 text-xs font-medium text-text-muted cursor-not-allowed">
                       <ShieldCheck className="w-3.5 h-3.5 opacity-60 flex-shrink-0" />
                       {!d.isAvailable
                         ? "Contact hidden (Unavailable)"
@@ -496,7 +555,7 @@ export function BloodDonorsClient({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <a
                         href={`tel:${revealedPhone.replace(/\s+/g, "")}`}
-                        className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 px-2.5 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20 truncate"
+                        className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 px-2.5 py-2 rounded-xl bg-success/15 border border-success/30 text-success text-xs font-mono font-bold hover:bg-success/20 transition-colors truncate"
                       >
                         <Phone className="w-3.5 h-3.5 flex-shrink-0" />
                         <span className="truncate">{revealedPhone}</span>
@@ -505,7 +564,7 @@ export function BloodDonorsClient({
                         type="button"
                         onClick={() => copyPhone(revealedPhone)}
                         aria-label={`Copy ${d.name}'s phone number`}
-                        className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-xl border border-border bg-bg-dark/60 text-text-muted hover:text-accent flex-shrink-0"
+                        className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-xl border border-border/80 bg-bg-sidebar/50 text-text-muted hover:text-accent hover:border-accent transition-colors flex-shrink-0"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -514,7 +573,7 @@ export function BloodDonorsClient({
                     <button
                       type="button"
                       onClick={() => openCaptcha(d)}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border bg-bg-dark/60 text-xs font-medium text-text-primary hover:border-accent hover:text-accent transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-border/80 bg-bg-sidebar/50 text-xs font-semibold text-text-primary hover:border-accent hover:text-accent transition-colors font-mono tabular-nums"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" /> Reveal {d.maskedPhone}
                     </button>
@@ -529,7 +588,7 @@ export function BloodDonorsClient({
               <button
                 type="button"
                 onClick={() => setVisibleCount((n) => n + 9)}
-                className="px-5 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
+                className="px-5 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-border-hover transition-colors font-mono tabular-nums"
               >
                 Load More Donors ({filtered.length - visibleCount} more)
               </button>
@@ -544,7 +603,8 @@ export function BloodDonorsClient({
         <p>
           <strong className="text-text-primary">Emergency Notice:</strong> Always verify blood
           cross-matching at a licensed hospital or blood bank. Never pay brokers for voluntary
-          student blood donations. National Emergency Hotline: <strong>999</strong>.
+          student blood donations. National Emergency Hotline:{" "}
+          <strong className="font-mono">999</strong>.
         </p>
       </div>
 
@@ -554,7 +614,7 @@ export function BloodDonorsClient({
           role="dialog"
           aria-modal="true"
           aria-label="Quick Human Verification"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => {
             if (!verifying) closeCaptcha();
           }}
@@ -562,17 +622,17 @@ export function BloodDonorsClient({
           <form
             onSubmit={submitCaptcha}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="modal-surface w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-border/80 pb-3">
               <h3 className="text-sm font-bold text-text-primary">Quick Human Verification</h3>
               <button
                 type="button"
                 aria-label="Close verification modal"
                 onClick={() => {
-            if (!verifying) closeCaptcha();
-          }}
-                className="p-1 text-text-muted hover:text-text-primary"
+                  if (!verifying) closeCaptcha();
+                }}
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-subtle transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -581,7 +641,7 @@ export function BloodDonorsClient({
               Solve this server-signed math check to unlock <strong>{captchaDonor.name}</strong>
               &apos;s phone number:
             </p>
-            <div className="p-3 rounded-xl bg-bg-dark/60 border border-border text-center font-mono text-lg font-bold text-accent">
+            <div className="p-3 rounded-xl bg-bg-sidebar/60 border border-border/80 text-center font-mono tabular-nums text-lg font-bold text-accent">
               {challengeLoading ? (
                 <Loader2 className="w-5 h-5 animate-spin mx-auto" />
               ) : (
@@ -595,13 +655,13 @@ export function BloodDonorsClient({
               value={captchaInput}
               onChange={(e) => setCaptchaInput(e.target.value)}
               placeholder="Enter result"
-              className="w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary text-center font-mono"
+              className="studio-input w-full px-3 py-2 text-base sm:text-sm text-center font-mono tabular-nums"
             />
             {captchaErr && <p className="text-xs text-danger text-center">{captchaErr}</p>}
             <button
               type="submit"
               disabled={verifying || challengeLoading || !challengeToken}
-              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50"
             >
               {verifying ? "Verifying..." : "Verify & Show Number"}
             </button>
@@ -615,7 +675,7 @@ export function BloodDonorsClient({
           role="dialog"
           aria-modal="true"
           aria-label={hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => {
             if (!saving) closeFormModal();
           }}
@@ -623,9 +683,9 @@ export function BloodDonorsClient({
           <form
             onSubmit={handleSaveDonor}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-3.5 shadow-2xl"
+            className="modal-surface w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 space-y-3.5"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-border/80 pb-3">
               <h3 className="text-base font-bold text-text-primary">
                 {hasProfile ? "Update Donor Profile" : "Volunteer as SEU Blood Donor"}
               </h3>
@@ -633,9 +693,9 @@ export function BloodDonorsClient({
                 type="button"
                 aria-label="Close donor form"
                 onClick={() => {
-            if (!saving) closeFormModal();
-          }}
-                className="p-1 text-text-muted hover:text-text-primary"
+                  if (!saving) closeFormModal();
+                }}
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-subtle transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -643,21 +703,27 @@ export function BloodDonorsClient({
 
             <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2.5 items-end">
               <label className="min-[400px]:col-span-2 block min-w-0">
-                <span className="text-xs text-text-muted">Full Name</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Full Name
+                </span>
                 <input
                   type="text"
                   required
+                  disabled={isLocked}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="studio-input mt-1 w-full min-w-0 px-3 py-2 text-base sm:text-xs"
                 />
               </label>
               <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Blood Group</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Blood Group
+                </span>
                 <select
                   value={bloodGroup}
+                  disabled={isLocked}
                   onChange={(e) => setBloodGroup(e.target.value as (typeof BLOOD_GROUPS)[number])}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs"
                 >
                   {BLOOD_GROUPS.map((g) => (
                     <option key={g} value={g}>
@@ -669,24 +735,30 @@ export function BloodDonorsClient({
             </div>
 
             <label className="block">
-              <span className="text-xs text-text-muted">Phone Number</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Phone Number
+              </span>
               <input
                 type="tel"
                 required
+                disabled={isLocked}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+8801XXXXXXXXX"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs font-mono"
               />
             </label>
 
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
               <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Department</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Department
+                </span>
                 <select
                   value={department}
+                  disabled={isLocked}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+                  className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs"
                 >
                   {SEU_DEPARTMENTS.map((d) => (
                     <option key={d.code} value={d.code}>
@@ -696,31 +768,38 @@ export function BloodDonorsClient({
                 </select>
               </label>
               <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Batch (Optional)</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Batch (Optional)
+                </span>
                 <input
                   type="text"
+                  disabled={isLocked}
                   value={batch}
                   onChange={(e) => setBatch(e.target.value)}
                   placeholder="e.g. 64"
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                  className="studio-input mt-1 w-full min-w-0 px-3 py-2 text-base sm:text-xs"
                 />
               </label>
             </div>
 
             <label className="block">
-              <span className="text-xs text-text-muted">Last Donated Date (Optional)</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Last Donated Date (Optional)
+              </span>
               <input
                 type="date"
                 max={maxDateIso}
+                disabled={isLocked}
                 value={lastDonateDate}
                 onChange={(e) => setLastDonateDate(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
+                className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs font-mono"
               />
             </label>
 
-            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer select-none">
               <input
                 type="checkbox"
+                disabled={isLocked}
                 checked={isAvailable}
                 onChange={(e) => setIsAvailable(e.target.checked)}
                 className="accent-amber-500"
@@ -730,15 +809,15 @@ export function BloodDonorsClient({
 
             {formStatus && <p className="text-xs text-danger">{formStatus}</p>}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/80">
               {hasProfile ? (
                 confirmOptOut ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={saving || isLocked}
                       onClick={handleDeleteProfile}
-                      className="px-2.5 py-1.5 rounded-lg bg-danger text-white text-xs font-bold"
+                      className="px-2.5 py-1.5 rounded-lg bg-danger text-white text-xs font-bold disabled:opacity-50"
                     >
                       Confirm Opt Out
                     </button>
@@ -754,9 +833,9 @@ export function BloodDonorsClient({
                 ) : (
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || isLocked}
                     onClick={() => setConfirmOptOut(true)}
-                    className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
+                    className="inline-flex items-center gap-1 text-xs text-danger hover:underline disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Opt out
                   </button>
@@ -766,10 +845,18 @@ export function BloodDonorsClient({
               )}
               <button
                 type="submit"
-                disabled={saving}
-                className="px-5 py-2 rounded-xl bg-danger text-white text-xs font-semibold disabled:opacity-50"
+                disabled={saving || isLocked}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 text-white text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {saving ? "Saving..." : "Save Profile"}
+                {isLocked ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" /> Read-Only
+                  </>
+                ) : saving ? (
+                  "Saving..."
+                ) : (
+                  "Save Profile"
+                )}
               </button>
             </div>
           </form>

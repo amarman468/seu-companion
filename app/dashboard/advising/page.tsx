@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   AlertCircle,
   Bookmark,
+  CalendarClock,
   CalendarDays,
   Folder,
   GitCompareArrows,
@@ -13,6 +14,8 @@ import {
   Save,
   Sparkles,
 } from "lucide-react";
+import { usePageOverride } from "@/components/studio/StudioContext";
+import { StudioPageHeader } from "@/components/studio/StudioUI";
 import {
   parseSEUData,
   checkSectionsConflict,
@@ -119,6 +122,7 @@ function defaultSelectionFor(courses: ParsedCourse[], prev: ParsedSection[]): Pa
 }
 
 export default function AdvisingPlannerPage() {
+  const { isReadOnlyForUser: isReadOnly } = usePageOverride("/dashboard/advising");
   const [rawText, setRawText] = useState("");
   const [courses, setCourses] = useState<ParsedCourse[]>([]);
   const [includedCodes, setIncludedCodes] = useState<Set<string>>(new Set());
@@ -287,6 +291,7 @@ export default function AdvisingPlannerPage() {
   }, [displayedSections]);
 
   const applyParsedText = (text: string, mode: "replace" | "merge"): boolean => {
+    if (isReadOnly) return false;
     setError("");
     if (!text.trim()) {
       if (mode === "replace") {
@@ -361,6 +366,7 @@ export default function AdvisingPlannerPage() {
   };
 
   const handleLoadSample = () => {
+    if (isReadOnly) return;
     setRawText(SAMPLE_UMS_DATA);
     const parsed = parseSEUData(SAMPLE_UMS_DATA);
     coursesRef.current = parsed;
@@ -397,7 +403,7 @@ export default function AdvisingPlannerPage() {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (selectedFiles.length === 0) return;
+    if (isReadOnly || selectedFiles.length === 0) return;
 
     const MAX_BATCH = 10;
     const filesToProcess = selectedFiles.slice(0, MAX_BATCH);
@@ -555,6 +561,7 @@ export default function AdvisingPlannerPage() {
 
   // Manual section editor handlers
   const handleSaveEditedSection = (section: ParsedSection, previousId?: string) => {
+    if (isReadOnly) return;
     const cleaned = courses
       .map((c) => ({
         ...c,
@@ -616,6 +623,7 @@ export default function AdvisingPlannerPage() {
   };
 
   const handleDeleteSection = (sectionId: string) => {
+    if (isReadOnly) return;
     const nextCourses = courses
       .map((c) => ({ ...c, sections: c.sections.filter((s) => s.id !== sectionId) }))
       .filter((c) => c.sections.length > 0);
@@ -717,7 +725,7 @@ export default function AdvisingPlannerPage() {
 
   // Save to database Class Routine (existing server action)
   const saveToRoutine = async () => {
-    if (conflicts.length > 0 || displayedSections.length === 0) return;
+    if (isReadOnly || conflicts.length > 0 || displayedSections.length === 0) return;
     setIsSaving(true);
     setError("");
     const formattedData = displayedSections.flatMap((section, index) => {
@@ -777,34 +785,43 @@ export default function AdvisingPlannerPage() {
     c.sections.some((s) => s.slots.some((sl) => sl.day === "FRI"))
   );
 
+  const totalSelectedCredits = useMemo(
+    () =>
+      Number(
+        displayedSections.reduce((sum, s) => sum + (s.credits ?? 0), 0).toFixed(1)
+      ),
+    [displayedSections]
+  );
+
   const displayedError = rankResult?.unsolvable || error;
 
   return (
-    <div className="bg-[#0a0f1c] text-gray-300 font-mono p-3 sm:p-4 xl:p-6 rounded-2xl border border-gray-800/70 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none">
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
-
-      <div className="max-w-[1440px] mx-auto relative z-10 space-y-5">
-        {/* Top bar: View switch + Saved drawer button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800/80 pb-4 no-print">
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-amber-400 tracking-wider uppercase">
-              Advising Routine Planner
-            </h1>
-            <p className="text-[11px] text-gray-500 mt-0.5">
-              Paste UMS advising tables, rank by time/gap/faculty preferences, compare options, and
-              save to Class Routine.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex border border-gray-800 rounded-sm overflow-hidden bg-[#0d1323]">
+    <div className="max-w-[1440px] mx-auto space-y-5 print:space-y-0">
+      {/* UniChat Studio Page Header */}
+      <StudioPageHeader
+        routePath="/dashboard/advising"
+        icon={<CalendarClock className="w-5 h-5" />}
+        iconAccent="from-cyan-400 to-sky-500"
+        title="Advising Routine Planner"
+        subtitle="Paste UMS advising tables, rank by time, gap & faculty preferences, compare options, and save to Class Routine."
+        className="no-print"
+        statusPill={
+          <span className="studio-pill font-mono tabular-nums">
+            {activeCourses.length} {activeCourses.length === 1 ? "course" : "courses"}
+            {totalSelectedCredits > 0 ? ` · ${totalSelectedCredits} cr` : ""}
+            {rankedRoutines.length > 0 ? ` · ${rankedRoutines.length} ranked` : ""}
+          </span>
+        }
+        actions={
+          <>
+            <div className="inline-flex items-center border border-border/80 rounded-xl p-0.5 bg-bg-card">
               <button
                 type="button"
                 onClick={() => setViewMode("planner")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   viewMode === "planner"
-                    ? "bg-amber-500 text-black"
-                    : "text-gray-400 hover:text-gray-200"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm"
+                    : "text-text-secondary hover:text-text-primary"
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" /> Planner
@@ -812,15 +829,21 @@ export default function AdvisingPlannerPage() {
               <button
                 type="button"
                 onClick={() => setViewMode("compare")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   viewMode === "compare"
-                    ? "bg-amber-500 text-black"
-                    : "text-gray-400 hover:text-gray-200"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm"
+                    : "text-text-secondary hover:text-text-primary"
                 }`}
               >
                 <GitCompareArrows className="w-3.5 h-3.5" /> Compare
                 {(compareSlotA || compareSlotB) && (
-                  <span className="text-[10px] px-1 rounded-sm bg-black/25">
+                  <span
+                    className={`font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md ${
+                      viewMode === "compare"
+                        ? "bg-slate-950/15 text-slate-950"
+                        : "bg-bg-sidebar text-text-muted"
+                    }`}
+                  >
                     {(compareSlotA ? 1 : 0) + (compareSlotB ? 1 : 0)}/2
                   </span>
                 )}
@@ -830,349 +853,381 @@ export default function AdvisingPlannerPage() {
             <button
               type="button"
               onClick={() => setSavedDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-gray-700 bg-[#0d1323] text-gray-300 hover:border-amber-500/60 hover:text-amber-400 rounded-sm transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-border/80 bg-bg-card text-text-secondary hover:border-border-hover hover:text-text-primary rounded-xl transition-colors"
             >
-              <Bookmark className="w-3.5 h-3.5" /> Saved ({savedRoutines.length})
+              <Bookmark className="w-3.5 h-3.5 text-accent" />
+              <span>Saved</span>
+              <span className="font-mono tabular-nums text-[11px] text-text-muted">
+                ({savedRoutines.length})
+              </span>
             </button>
-          </div>
-        </div>
-
-        {/* Alerts */}
-        {conflicts.length > 0 && (
-          <div className="border border-red-500/50 bg-red-950/40 text-red-400 p-4 rounded-md shadow-[0_0_15px_rgba(239,68,68,0.2)] no-print">
-            <div className="font-bold flex items-center gap-2 text-xs sm:text-sm">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" /> TIME CONFLICT DETECTED (
-              {conflicts.length} overlapping pair{conflicts.length === 1 ? "" : "s"})
-            </div>
-            <ul className="mt-2 text-xs ml-6 list-disc space-y-0.5">
-              {conflicts.map((c, i) => (
-                <li key={i}>
-                  {c.secA.courseCode} (Sec {c.secA.section}) &amp; {c.secB.courseCode} (Sec{" "}
-                  {c.secB.section}) overlap on{" "}
-                  {c.slotA.day} {c.slotA.startTime}–{c.slotA.endTime} overlaps {c.slotB.startTime}–{c.slotB.endTime}.
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {displayedError && (
-          <div
-            role="alert"
-            className="border border-red-500/50 bg-red-950/40 text-red-400 p-3.5 rounded-md no-print"
-          >
-            <div className="font-bold flex items-center gap-2 text-xs">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" /> {displayedError}
-            </div>
-          </div>
-        )}
-
-        {viewMode === "compare" ? (
-          <CompareView
-            slotA={compareSlotA}
-            slotB={compareSlotB}
-            rankedRoutines={rankedRoutines}
-            savedRoutines={savedRoutines}
-            courseOrder={courseOrder}
-            favouriteFaculty={preferences.favouriteFaculty}
-            onSelectSlot={(slot, opt) => {
-              if (slot === "A") setCompareSlotA(opt);
-              else setCompareSlotB(opt);
-            }}
-            onApply={handleLoadSections}
-            onBack={() => setViewMode("planner")}
-          />
-        ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-12 print:block gap-5 xl:gap-6 items-start">
-            {/* Left column: Import + Preferences + Courses */}
-            <div className="xl:col-span-4 2xl:col-span-3 min-w-0 space-y-5 no-print">
-              {/* 1. Paste UMS Data or AI Image */}
-              <div className="border border-gray-800 bg-[#0d1323] p-4 sm:p-5 rounded-md shadow-lg">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-amber-500 font-bold flex items-center gap-2 tracking-wider text-sm">
-                    <Folder className="w-4 h-4" /> 1. IMPORT UMS DATA
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={handleLoadSample}
-                    className="text-[10px] text-gray-400 hover:text-amber-400 transition-colors uppercase tracking-widest"
-                  >
-                    Load Sample
-                  </button>
-                </div>
-                <textarea
-                  value={rawText}
-                  onChange={(e) => setRawText(e.target.value)}
-                  placeholder="Paste the UMS advising table (Code, Title, Credits, Faculty, Day # Time ~ Time @ Room) or compact lines..."
-                  className="w-full h-32 bg-[#0a0f1c] border border-amber-500/30 rounded-sm p-2.5 text-xs text-amber-400 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition-colors resize-y"
-                  spellCheck={false}
-                />
-                <div className="flex flex-wrap gap-1.5 mt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => applyParsedText(rawText, "replace")}
-                    className="flex-1 border border-amber-500/50 text-amber-400 hover:bg-amber-500/10 font-bold py-2 rounded-sm text-[11px] transition-colors uppercase tracking-wider"
-                  >
-                    Parse
-                  </button>
-                  {courses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => applyParsedText(rawText, "merge")}
-                      className="border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 font-bold px-3 py-2 rounded-sm text-[11px] transition-colors uppercase tracking-wider"
-                      title="Add pasted sections without removing existing courses"
-                    >
-                      Merge
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setRawText("")}
-                    className="border border-gray-700 text-gray-400 hover:text-gray-200 hover:border-gray-500 px-3 py-2 rounded-sm text-[11px] transition-colors"
-                  >
-                    Clear
-                  </button>
-                </div>
-
-                <div className="mt-3 pt-3 border-t border-gray-800">
-                  <label
-                    className={`w-full flex items-center justify-center gap-2 border border-blue-500/30 text-blue-400 hover:bg-blue-500/10 font-bold py-2 rounded-sm text-xs transition-colors cursor-pointer uppercase tracking-widest ${
-                      isExtracting ? "opacity-50 pointer-events-none" : ""
-                    }`}
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    {isExtracting
-                      ? extractProgress && extractProgress.total > 1
-                        ? `EXTRACTING ${extractProgress.done}/${extractProgress.total}...`
-                        : "EXTRACTING..."
-                      : "AI EXTRACT IMAGES"}
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="hidden"
-                      onChange={handleImageUpload}
-                      disabled={isExtracting}
-                    />
-                  </label>
-                  <p className="mt-1.5 text-center text-[10px] text-gray-500">
-                    Select 1 or multiple screenshots (up to 10, max 3MB each)
-                  </p>
-                </div>
-              </div>
-
-              {/* 2. Preferences & Ranking */}
-              <PreferencesPanel
-                preferences={preferences}
-                onChange={(updater) => {
-                  setPreferences(updater);
-                  setActiveIndex(0);
-                }}
-                onReset={handleResetFilters}
-                lockedCount={lockedSectionIds.size}
-              />
-
-              {/* 3. Courses & Favourite Faculty */}
-              <CourseList
-                courses={courses}
-                allowedDays={preferences.allowedDays}
-                includedCourseCodes={includedCodes}
-                selectedSections={displayedSections}
-                lockedSectionIds={lockedSectionIds}
-                favouriteFaculty={preferences.favouriteFaculty}
-                onToggleCourseIncluded={handleToggleCourseIncluded}
-                onSelectSection={handleSectionSelect}
-                onToggleLock={handleToggleLock}
-                onToggleFavouriteFaculty={handleToggleFavouriteFaculty}
-                onAddSection={() => {
-                  setEditingSection(null);
-                  setEditorOpen(true);
-                }}
-                onEditSection={(sec) => {
-                  setEditingSection(sec);
-                  setEditorOpen(true);
-                }}
-                onDeleteSection={handleDeleteSection}
-              />
-            </div>
-
-            {/* Right column: Stats + Timetable Matrix + Actions + Legend */}
-            <div className="xl:col-span-8 2xl:col-span-9 print:col-span-12 print:w-full min-w-0 flex flex-col space-y-4 advising-print-area">
-              <RoutineStats
-                activeRoutine={activeRankedRoutine}
-                currentSections={displayedSections}
-                rankedCount={rankedRoutines.length}
-                totalFound={rankResult?.totalFound ?? 0}
-                activeIndex={safeIndex}
-                sortMode={preferences.sortMode}
-                notices={rankResult?.notices ?? []}
-                onPrev={() =>
-                  setActiveIndex((prev) =>
-                    rankedRoutines.length > 0
-                      ? (prev - 1 + rankedRoutines.length) % rankedRoutines.length
-                      : 0
-                  )
-                }
-                onNext={() =>
-                  setActiveIndex((prev) =>
-                    rankedRoutines.length > 0 ? (prev + 1) % rankedRoutines.length : 0
-                  )
-                }
-                isBookmarked={isCurrentBookmarked}
-                onToggleBookmark={handleToggleBookmark}
-                onExportPng={() => exportRoutinePng(displayedSections, courseOrder)}
-                onPrint={() => window.print()}
-                compareSlotAId={compareSlotA?.id ?? null}
-                compareSlotBId={compareSlotB?.id ?? null}
-                onAssignCompare={handleAssignCompareCurrent}
-              />
-
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 className="text-gray-300 font-bold flex items-center gap-2 text-xs sm:text-sm tracking-wider min-w-0">
-                    <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 flex-shrink-0" />
-                    <span className="truncate">
-                      TIMETABLE MATRIX (
-                      {String(
-                        Math.min(
-                          8,
-                          ...displayedSections.flatMap((s) =>
-                            s.slots.map((sl) => (Number.isFinite(sl.startMin) ? Math.floor(sl.startMin / 60) : 8))
-                          )
-                        )
-                      ).padStart(2, "0")}
-                      :00 ~{" "}
-                      {String(
-                        Math.max(
-                          20,
-                          ...displayedSections.flatMap((s) =>
-                            s.slots.map((sl) => (Number.isFinite(sl.endMin) ? Math.ceil(sl.endMin / 60) : 20))
-                          )
-                        )
-                      ).padStart(2, "0")}
-                      :00)
-                    </span>
-                  </h2>
-                  <span className="text-[11px] text-amber-500/80 2xl:hidden flex-shrink-0 no-print">
-                    Swipe &rarr;
-                  </span>
-                </div>
-
-                <TimetableMatrix
-                  sections={displayedSections}
-                  courseOrder={courseOrder}
-                  hasConflicts={conflicts.length > 0}
-                  showFriday={hasFridaySlots}
-                />
-              </div>
-
-              {/* Primary CTA row */}
-              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 no-print">
-                <button
-                  type="button"
-                  onClick={handleBuildAndRank}
-                  className="flex-1 bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 px-4 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm shadow-[0_0_15px_rgba(245,158,11,0.3)]"
-                >
-                  <RefreshCw className="w-4 h-4 flex-shrink-0" /> BUILD &amp; RANK ROUTINES
-                </button>
-                <button
-                  type="button"
-                  onClick={saveToRoutine}
-                  disabled={isSaving || displayedSections.length === 0 || conflicts.length > 0}
-                  className="bg-green-600 hover:bg-green-500 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold px-4 sm:px-7 py-3 rounded-sm flex justify-center items-center gap-2 transition-colors uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm"
-                >
-                  <Save className="w-4 h-4 flex-shrink-0" />
-                  {isSaving ? "SAVING..." : "SAVE TO CLASS ROUTINE"}
-                </button>
-              </div>
-
-              {/* Legend */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs bg-[#0d1323] p-3 border border-gray-800 rounded-sm">
-                <span className="font-bold text-gray-500 tracking-widest">LEGEND:</span>
-                <div className="flex flex-wrap gap-3 sm:gap-4">
-                  {displayedSections.length === 0 ? (
-                    <span className="text-gray-600">No sections selected.</span>
-                  ) : (
-                    displayedSections.map((sec) => {
-                      const idx = Math.max(0, courseOrder.indexOf(sec.courseCode));
-                      const scheme = MATRIX_PALETTE[idx % MATRIX_PALETTE.length];
-                      return (
-                        <div key={sec.id} className="flex items-center gap-2">
-                          <div
-                            className="w-3 h-3 border flex-shrink-0"
-                            style={{ backgroundColor: scheme.bg, borderColor: scheme.border }}
-                          />
-                          <span className="text-gray-300 font-bold">
-                            {sec.courseCode}
-                            <span className="text-gray-500 font-normal">
-                              .{sec.section} [{sec.facultyInitials}]
-                            </span>
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Credits Footer */}
-        <footer className="mt-10 pt-6 border-t border-gray-800/50 text-center text-[10px] text-gray-500 font-mono pb-6 uppercase tracking-widest space-y-1.5 no-print">
-          <p>
-            Inspired by the{" "}
-            <a
-              href="https://seuroutineplan.netlify.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-amber-500/70 hover:text-amber-400 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
-            >
-              SEU Course Routine Generator
-            </a>{" "}
-            created by Imtiaj Ahmed
-          </p>
-          <p>
-            Preference ranking, routine comparison &amp; UMS table import inspired by{" "}
-            <a
-              href="https://seu-routine-builder.ai.studio/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-amber-500/70 hover:text-amber-400 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
-            >
-              SEU Routine Builder
-            </a>
-          </p>
-        </footer>
-      </div>
-
-      {/* Saved routines drawer */}
-      <SavedRoutines
-        open={savedDrawerOpen}
-        onClose={() => setSavedDrawerOpen(false)}
-        savedRoutines={savedRoutines}
-        compareSlotAId={compareSlotA?.id ?? null}
-        compareSlotBId={compareSlotB?.id ?? null}
-        onLoad={(rec) => handleLoadSections(rec.sections)}
-        onDelete={(id) => {
-          setSavedRoutines((prev) => prev.filter((r) => r.id !== id));
-          if (compareSlotA?.id === id) setCompareSlotA(null);
-          if (compareSlotB?.id === id) setCompareSlotB(null);
-        }}
-        onAssignCompare={handleAssignCompareSaved}
+          </>
+        }
       />
 
-      {/* Manual section add/edit modal */}
-      {editorOpen && (
-        <SectionEditor
-          initialSection={editingSection}
-          onSave={handleSaveEditedSection}
-          onClose={() => {
-            setEditorOpen(false);
-            setEditingSection(null);
+      {/* Advising Matrix Workspace */}
+      <div className="bg-[#0b1220] text-slate-200 font-mono p-3 sm:p-4 xl:p-5 rounded-2xl border border-border/80 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none shadow-sm">
+        <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
+
+        <div className="relative z-10 space-y-5">
+          {/* Alerts */}
+          {conflicts.length > 0 && (
+            <div className="border border-red-500/45 bg-red-950/45 text-red-300 p-4 rounded-xl no-print">
+              <div className="font-bold flex items-center gap-2 text-xs sm:text-sm text-red-300">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-400" /> TIME CONFLICT
+                DETECTED ({conflicts.length} overlapping pair{conflicts.length === 1 ? "" : "s"})
+              </div>
+              <ul className="mt-2 text-xs ml-6 list-disc space-y-0.5 tabular-nums">
+                {conflicts.map((c, i) => (
+                  <li key={i}>
+                    {c.secA.courseCode} (Sec {c.secA.section}) &amp; {c.secB.courseCode} (Sec{" "}
+                    {c.secB.section}) overlap on{" "}
+                    {c.slotA.day} {c.slotA.startTime}–{c.slotA.endTime} overlaps{" "}
+                    {c.slotB.startTime}–{c.slotB.endTime}.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {displayedError && (
+            <div
+              role="alert"
+              className="border border-red-500/45 bg-red-950/45 text-red-300 p-3.5 rounded-xl no-print"
+            >
+              <div className="font-bold flex items-center gap-2 text-xs">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-400" /> {displayedError}
+              </div>
+            </div>
+          )}
+
+          {viewMode === "compare" ? (
+            <CompareView
+              slotA={compareSlotA}
+              slotB={compareSlotB}
+              rankedRoutines={rankedRoutines}
+              savedRoutines={savedRoutines}
+              courseOrder={courseOrder}
+              favouriteFaculty={preferences.favouriteFaculty}
+              onSelectSlot={(slot, opt) => {
+                if (slot === "A") setCompareSlotA(opt);
+                else setCompareSlotB(opt);
+              }}
+              onApply={handleLoadSections}
+              onBack={() => setViewMode("planner")}
+            />
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-12 print:block gap-5 xl:gap-6 items-start">
+              {/* Left column: Import + Preferences + Courses */}
+              <div className="xl:col-span-4 2xl:col-span-3 min-w-0 space-y-5 no-print">
+                {/* 1. Paste UMS Data or AI Image */}
+                <div className="border border-slate-800/90 bg-[#0f1726] p-4 sm:p-5 rounded-xl shadow-sm">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-amber-400 font-bold flex items-center gap-2 tracking-wider text-xs sm:text-sm">
+                      <Folder className="w-4 h-4" /> 1. IMPORT UMS DATA
+                    </h2>
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={handleLoadSample}
+                      className="text-[10px] font-semibold text-slate-400 hover:text-amber-400 transition-colors uppercase tracking-widest disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Load Sample
+                    </button>
+                  </div>
+                  <textarea
+                    value={rawText}
+                    disabled={isReadOnly}
+                    onChange={(e) => setRawText(e.target.value)}
+                    placeholder="Paste the UMS advising table (Code, Title, Credits, Faculty, Day # Time ~ Time @ Room) or compact lines..."
+                    className="w-full h-32 bg-[#0b1220] border border-slate-700/80 rounded-xl p-3 text-base sm:text-xs text-amber-300 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors resize-y disabled:opacity-50 disabled:cursor-not-allowed"
+                    spellCheck={false}
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2.5">
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => applyParsedText(rawText, "replace")}
+                      className="flex-1 border border-amber-500/45 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 font-bold py-2 rounded-xl text-[11px] transition-colors uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Parse
+                    </button>
+                    {courses.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isReadOnly}
+                        onClick={() => applyParsedText(rawText, "merge")}
+                        className="border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 font-bold px-3 py-2 rounded-xl text-[11px] transition-colors uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed"
+                        title="Add pasted sections without removing existing courses"
+                      >
+                        Merge
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => setRawText("")}
+                      className="border border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-500 px-3 py-2 rounded-xl text-[11px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Clear
+                    </button>
+                  </div>
+
+                  <div className="mt-3 pt-3 border-t border-slate-800/90">
+                    <label
+                      className={`w-full flex items-center justify-center gap-2 border border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 font-bold py-2.5 rounded-xl text-xs transition-colors uppercase tracking-wider ${
+                        isExtracting || isReadOnly
+                          ? "opacity-45 pointer-events-none cursor-not-allowed"
+                          : "cursor-pointer"
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {isExtracting
+                        ? extractProgress && extractProgress.total > 1
+                          ? `EXTRACTING ${extractProgress.done}/${extractProgress.total}...`
+                          : "EXTRACTING..."
+                        : "AI EXTRACT IMAGES"}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={handleImageUpload}
+                        disabled={isExtracting || isReadOnly}
+                      />
+                    </label>
+                    <p className="mt-1.5 text-center text-[10px] text-slate-500 font-mono tabular-nums">
+                      Select 1–10 UMS screenshots (max 3MB each)
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2. Preferences & Ranking */}
+                <PreferencesPanel
+                  preferences={preferences}
+                  onChange={(updater) => {
+                    setPreferences(updater);
+                    setActiveIndex(0);
+                  }}
+                  onReset={handleResetFilters}
+                  lockedCount={lockedSectionIds.size}
+                />
+
+                {/* 3. Courses & Favourite Faculty */}
+                <CourseList
+                  courses={courses}
+                  allowedDays={preferences.allowedDays}
+                  includedCourseCodes={includedCodes}
+                  selectedSections={displayedSections}
+                  lockedSectionIds={lockedSectionIds}
+                  favouriteFaculty={preferences.favouriteFaculty}
+                  onToggleCourseIncluded={handleToggleCourseIncluded}
+                  onSelectSection={handleSectionSelect}
+                  onToggleLock={handleToggleLock}
+                  onToggleFavouriteFaculty={handleToggleFavouriteFaculty}
+                  onAddSection={() => {
+                    if (isReadOnly) return;
+                    setEditingSection(null);
+                    setEditorOpen(true);
+                  }}
+                  onEditSection={(sec) => {
+                    if (isReadOnly) return;
+                    setEditingSection(sec);
+                    setEditorOpen(true);
+                  }}
+                  onDeleteSection={handleDeleteSection}
+                />
+              </div>
+
+              {/* Right column: Stats + Timetable Matrix + Actions + Legend */}
+              <div className="xl:col-span-8 2xl:col-span-9 print:col-span-12 print:w-full min-w-0 flex flex-col space-y-4 advising-print-area">
+                <RoutineStats
+                  activeRoutine={activeRankedRoutine}
+                  currentSections={displayedSections}
+                  rankedCount={rankedRoutines.length}
+                  totalFound={rankResult?.totalFound ?? 0}
+                  activeIndex={safeIndex}
+                  sortMode={preferences.sortMode}
+                  notices={rankResult?.notices ?? []}
+                  onPrev={() =>
+                    setActiveIndex((prev) =>
+                      rankedRoutines.length > 0
+                        ? (prev - 1 + rankedRoutines.length) % rankedRoutines.length
+                        : 0
+                    )
+                  }
+                  onNext={() =>
+                    setActiveIndex((prev) =>
+                      rankedRoutines.length > 0 ? (prev + 1) % rankedRoutines.length : 0
+                    )
+                  }
+                  isBookmarked={isCurrentBookmarked}
+                  onToggleBookmark={handleToggleBookmark}
+                  onExportPng={() => exportRoutinePng(displayedSections, courseOrder)}
+                  onPrint={() => window.print()}
+                  compareSlotAId={compareSlotA?.id ?? null}
+                  compareSlotBId={compareSlotB?.id ?? null}
+                  onAssignCompare={handleAssignCompareCurrent}
+                />
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h2 className="text-slate-200 font-bold flex items-center gap-2 text-xs sm:text-sm tracking-wider min-w-0 tabular-nums">
+                      <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 flex-shrink-0" />
+                      <span className="truncate">
+                        TIMETABLE MATRIX (
+                        {String(
+                          Math.min(
+                            8,
+                            ...displayedSections.flatMap((s) =>
+                              s.slots.map((sl) =>
+                                Number.isFinite(sl.startMin) ? Math.floor(sl.startMin / 60) : 8
+                              )
+                            )
+                          )
+                        ).padStart(2, "0")}
+                        :00 ~{" "}
+                        {String(
+                          Math.max(
+                            20,
+                            ...displayedSections.flatMap((s) =>
+                              s.slots.map((sl) =>
+                                Number.isFinite(sl.endMin) ? Math.ceil(sl.endMin / 60) : 20
+                              )
+                            )
+                          )
+                        ).padStart(2, "0")}
+                        :00)
+                      </span>
+                    </h2>
+                    <span className="text-[11px] text-amber-400/80 2xl:hidden flex-shrink-0 no-print">
+                      Swipe &rarr;
+                    </span>
+                  </div>
+
+                  <TimetableMatrix
+                    sections={displayedSections}
+                    courseOrder={courseOrder}
+                    hasConflicts={conflicts.length > 0}
+                    showFriday={hasFridaySlots}
+                  />
+                </div>
+
+                {/* Primary CTA row */}
+                <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 no-print">
+                  <button
+                    type="button"
+                    onClick={handleBuildAndRank}
+                    className="flex-1 bg-gradient-to-r from-amber-400 to-amber-500 hover:opacity-95 text-slate-950 font-bold py-3 px-4 rounded-xl flex justify-center items-center gap-2 transition-opacity uppercase tracking-wider text-xs sm:text-sm shadow-sm"
+                  >
+                    <RefreshCw className="w-4 h-4 flex-shrink-0" /> BUILD &amp; RANK ROUTINES
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveToRoutine}
+                    disabled={
+                      isReadOnly || isSaving || displayedSections.length === 0 || conflicts.length > 0
+                    }
+                    title={
+                      isReadOnly
+                        ? "Workspace is read-only"
+                        : "Save this schedule into your Class Routine"
+                    }
+                    className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-bold px-4 sm:px-7 py-3 rounded-xl flex justify-center items-center gap-2 transition-opacity uppercase tracking-wider text-xs sm:text-sm"
+                  >
+                    <Save className="w-4 h-4 flex-shrink-0" />
+                    {isSaving ? "SAVING..." : "SAVE TO CLASS ROUTINE"}
+                  </button>
+                </div>
+
+                {/* Legend */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs bg-[#0f1726] p-3.5 border border-slate-800/90 rounded-xl">
+                  <span className="font-bold text-slate-500 tracking-widest">LEGEND:</span>
+                  <div className="flex flex-wrap gap-3 sm:gap-4">
+                    {displayedSections.length === 0 ? (
+                      <span className="text-slate-500">No sections selected.</span>
+                    ) : (
+                      displayedSections.map((sec) => {
+                        const idx = Math.max(0, courseOrder.indexOf(sec.courseCode));
+                        const scheme = MATRIX_PALETTE[idx % MATRIX_PALETTE.length];
+                        return (
+                          <div key={sec.id} className="flex items-center gap-2">
+                            <div
+                              className="w-3 h-3 rounded-sm border flex-shrink-0"
+                              style={{ backgroundColor: scheme.bg, borderColor: scheme.border }}
+                            />
+                            <span className="text-slate-200 font-bold tabular-nums">
+                              {sec.courseCode}
+                              <span className="text-slate-400 font-normal">
+                                .{sec.section} [{sec.facultyInitials}]
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Credits Footer */}
+          <footer className="mt-8 pt-5 border-t border-slate-800/70 text-center text-[10px] text-slate-500 font-mono pb-4 uppercase tracking-widest space-y-1.5 no-print">
+            <p>
+              Inspired by the{" "}
+              <a
+                href="https://seuroutineplan.netlify.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-400/80 hover:text-amber-300 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
+              >
+                SEU Course Routine Generator
+              </a>{" "}
+              created by Imtiaj Ahmed
+            </p>
+            <p>
+              Preference ranking, routine comparison &amp; UMS table import inspired by{" "}
+              <a
+                href="https://seu-routine-builder.ai.studio/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-400/80 hover:text-amber-300 transition-colors underline decoration-amber-500/30 underline-offset-4 font-bold"
+              >
+                SEU Routine Builder
+              </a>
+            </p>
+          </footer>
+        </div>
+
+        {/* Saved routines drawer */}
+        <SavedRoutines
+          open={savedDrawerOpen}
+          onClose={() => setSavedDrawerOpen(false)}
+          savedRoutines={savedRoutines}
+          compareSlotAId={compareSlotA?.id ?? null}
+          compareSlotBId={compareSlotB?.id ?? null}
+          onLoad={(rec) => handleLoadSections(rec.sections)}
+          onDelete={(id) => {
+            setSavedRoutines((prev) => prev.filter((r) => r.id !== id));
+            if (compareSlotA?.id === id) setCompareSlotA(null);
+            if (compareSlotB?.id === id) setCompareSlotB(null);
           }}
+          onAssignCompare={handleAssignCompareSaved}
         />
-      )}
+
+        {/* Manual section add/edit modal */}
+        {editorOpen && !isReadOnly && (
+          <SectionEditor
+            initialSection={editingSection}
+            onSave={handleSaveEditedSection}
+            onClose={() => {
+              setEditorOpen(false);
+              setEditingSection(null);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

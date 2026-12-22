@@ -3,7 +3,8 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { getLiveUiConfig, isFeatureEnabledForRole } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { stripImageMetadata } from "@/lib/image";
 import { deleteStoredFile, isPrivateStorageReady, putPrivateFile } from "@/lib/storage";
@@ -17,8 +18,18 @@ import {
 
 export const maxDuration = 60;
 
-const MAX_FILES = 6;
 const MAX_SINGLE_FILE_BYTES = 2_500_000; // 2.5 MB per file
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      return await getLiveUiConfig();
+    }
+  } catch {
+    // Fallback cleanly outside request/cache context
+  }
+  return DEFAULT_UI_CONFIG;
+}
 const MAX_TOTAL_BYTES = 4_000_000; // 4 MB total per upload
 const MAX_MULTIPART_BODY_BYTES = 5_000_000; // Hard cap before req.formData()
 const EXAM_TYPES = new Set(["Midterm", "Final", "Quiz", "Lab Exam"]);
@@ -81,6 +92,18 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
+
+    const uiConfig = await safeGetLiveUiConfig();
+    if (
+      guard.user.role !== "ADMIN" &&
+      uiConfig.pageOverrides["/dashboard/question-bank"]?.isReadOnly
+    ) {
+      return NextResponse.json(
+        { error: "Question Bank is currently set to read-only by Campus Admin." },
+        { status: 403 }
+      );
+    }
+    const maxFiles = Math.min(10, Math.max(1, uiConfig.modules.questionBank.maxFilesPerSubmission));
 
     const rl = await checkPersistentRateLimit(`qbank-upload:${guard.user.id}`, {
       maxRequests: 12,
@@ -146,9 +169,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (rawFiles.length > MAX_FILES) {
+    if (rawFiles.length > maxFiles) {
       return NextResponse.json(
-        { error: `You can upload up to ${MAX_FILES} files per question paper.` },
+        { error: `You can upload up to ${maxFiles} file${maxFiles === 1 ? "" : "s"} per question paper.` },
         { status: 400 }
       );
     }

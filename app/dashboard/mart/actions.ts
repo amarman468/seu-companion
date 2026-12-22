@@ -3,11 +3,24 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { isFeatureEnabledForRole, getLiveUiConfig } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      const cfg = await getLiveUiConfig();
+      if (cfg?.modules && cfg?.pageOverrides) return cfg;
+    }
+  } catch {
+    // Fallback gracefully if site-config is mocked or temporarily unavailable
+  }
+  return DEFAULT_UI_CONFIG;
+}
 
 const CATEGORIES = [
   "Books & Notes",
@@ -130,13 +143,32 @@ export async function createMarketplaceItem(raw: unknown) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
+
     if (!(await isFeatureEnabledForRole("campusMart", authRes.user.role))) {
       return { error: "Campus Mart listings are temporarily paused by the administrator." };
+    }
+
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/mart"]?.isReadOnly) {
+      return { error: "Campus Mart is currently set to read-only by Campus Admin." };
     }
 
     const parsed = createItemSchema.safeParse(raw);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message || "Invalid listing details." };
+    }
+
+    if (!isAdmin && typeof prisma.marketplaceItem.count === "function") {
+      const maxActive = ui.modules.mart.maxActiveListingsPerUser;
+      const activeCount = await prisma.marketplaceItem.count({
+        where: { sellerId: authRes.user.id, isSold: false },
+      });
+      if (activeCount >= maxActive) {
+        return {
+          error: `You can have up to ${maxActive} active listings at a time. Mark older listings as sold or delete them first.`,
+        };
+      }
     }
 
     const rl = await checkPersistentRateLimit(`mart-post:${authRes.user.id}`, {

@@ -2,7 +2,18 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Calculator, Plus, Trash2, RotateCcw, Sparkles, ArrowRight } from "lucide-react";
+import {
+  Calculator,
+  Plus,
+  Trash2,
+  RotateCcw,
+  Sparkles,
+  ArrowRight,
+  Award,
+  TrendingUp,
+  BookOpen,
+  BarChart3,
+} from "lucide-react";
 import { toast } from "sonner";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
@@ -14,6 +25,12 @@ import {
   isNonGpaGrade,
 } from "@/lib/constants";
 import { getCgpaRemark } from "@/lib/academic-tools";
+import { usePageOverride } from "@/components/studio/StudioContext";
+import {
+  StudioPageHeader,
+  StudioStatCard,
+  StudioSection,
+} from "@/components/studio/StudioUI";
 
 interface QuickCourseRow {
   id: string;
@@ -32,6 +49,9 @@ const INITIAL_ROWS: QuickCourseRow[] = [
 ];
 
 export function QuickCgpaClient() {
+  const page = usePageOverride("/tools/cgpa");
+  const isReadOnly = page.isReadOnlyForUser;
+
   const [rows, setRows] = useState<QuickCourseRow[]>(INITIAL_ROWS);
   const [prevCgpa, setPrevCgpa] = useState("");
   const [prevCredits, setPrevCredits] = useState("");
@@ -124,6 +144,7 @@ export function QuickCgpaClient() {
   const remarkInfo = getCgpaRemark(cumulativeCgpa);
 
   const addRow = () => {
+    if (isReadOnly) return;
     setRows((prev) => [
       ...prev,
       { id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: "", credits: 3, grade: "A" },
@@ -131,14 +152,17 @@ export function QuickCgpaClient() {
   };
 
   const updateRow = (id: string, patch: Partial<QuickCourseRow>) => {
+    if (isReadOnly) return;
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
   const removeRow = (id: string) => {
+    if (isReadOnly) return;
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
   };
 
   const resetAll = () => {
+    if (isReadOnly) return;
     setRows([{ id: `c-${Date.now()}`, name: "", credits: 3, grade: "A" }]);
     setPrevCgpa("");
     setPrevCredits("");
@@ -147,136 +171,155 @@ export function QuickCgpaClient() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-2">
-            <Calculator className="w-3.5 h-3.5" /> Official SEU UGC 4.00 Scale · No Sign-In Required
+    <div className="space-y-5 max-w-5xl mx-auto">
+      <StudioPageHeader
+        routePath="/tools/cgpa"
+        icon={<Calculator className="w-5 h-5" />}
+        iconAccent="from-amber-400 to-orange-500"
+        title="SEU CGPA Calculator"
+        subtitle="Calculate semester GPA & cumulative CGPA instantly using the official Bangladesh UGC 4.00 scale. Saved automatically on this device."
+        badge={
+          <span className="studio-pill text-accent border-accent/25 bg-accent/10">
+            UGC 4.00 Scale
           </span>
-          <h1 className="text-2xl sm:text-4xl font-bold">SEU CGPA Calculator</h1>
-          <p className="text-sm text-text-secondary mt-1 max-w-xl">
-            Calculate semester GPA &amp; cumulative CGPA instantly. Saved automatically on this device.
-          </p>
-        </div>
-        <Link
-          href="/dashboard/cgpa"
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent/15 border border-accent/30 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors self-start sm:self-auto flex-shrink-0 whitespace-nowrap"
-        >
-          <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
-          UMS Screenshot OCR &amp; Cloud Sync
-          <ArrowRight className="w-3.5 h-3.5 flex-shrink-0" />
-        </Link>
-      </div>
+        }
+        actions={
+          <Link
+            href="/dashboard/cgpa"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150 whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-accent flex-shrink-0" />
+            UMS OCR &amp; Cloud Sync
+            <ArrowRight className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
+          </Link>
+        }
+      />
 
-      {/* Live Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <div className="glass-card p-3 sm:p-5 min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-            Cumulative CGPA
-          </p>
-          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums gradient-text mt-1">
-            {totalCredits > 0 ? cumulativeCgpa.toFixed(2) : "—"}
-          </p>
-          <p className="text-xs text-text-secondary mt-1">
-            {totalCredits > 0 ? `${remarkInfo.letter} · ${remarkInfo.remark}` : "No GPA credits yet"}
-          </p>
-        </div>
-        <div className="glass-card p-3 sm:p-5 min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-            This Semester GPA
-          </p>
-          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
-            {semesterCredits > 0 ? semesterGpa.toFixed(2) : "—"}
-          </p>
-          <p className="text-xs text-text-secondary mt-1">
-            {Number(semesterCredits.toFixed(2))} GPA credits
-          </p>
-        </div>
-        <div className="glass-card p-3 sm:p-5 min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-            Total Credits
-          </p>
-          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
-            {totalCredits}
-          </p>
-          <p className="text-xs text-text-secondary mt-1">
-            {pCreds > 0
+      {/* Live Summary Stat Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <StudioStatCard
+          icon={<Award className="w-5 h-5" />}
+          iconClassName="bg-amber-500/15 text-amber-600 dark:text-amber-400"
+          label="Cumulative CGPA"
+          value={
+            <span className="gradient-text">
+              {totalCredits > 0 ? cumulativeCgpa.toFixed(2) : "—"}
+            </span>
+          }
+          hint={
+            totalCredits > 0 ? `${remarkInfo.letter} · ${remarkInfo.remark}` : "No GPA credits yet"
+          }
+        />
+        <StudioStatCard
+          icon={<TrendingUp className="w-5 h-5" />}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+          label="This Semester GPA"
+          value={semesterCredits > 0 ? semesterGpa.toFixed(2) : "—"}
+          hint={`${Number(semesterCredits.toFixed(2))} GPA credits`}
+        />
+        <StudioStatCard
+          icon={<BookOpen className="w-5 h-5" />}
+          iconClassName="bg-sky-500/15 text-sky-700 dark:text-sky-400"
+          label="Total Credits"
+          value={totalCredits}
+          hint={
+            pCreds > 0
               ? `${Number(pCreds.toFixed(2))} prior + ${Number(semesterCredits.toFixed(2))} new`
-              : "Current semester"}
-          </p>
-        </div>
-        <div className="glass-card p-3 sm:p-5 min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-            Semester Quality Points
-          </p>
-          <p className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold font-mono tabular-nums text-text-primary mt-1">
-            {semesterPoints.toFixed(2)}
-          </p>
-          <p className="text-xs text-text-secondary mt-1">This semester (Cr × GP)</p>
-        </div>
+              : "Current semester"
+          }
+        />
+        <StudioStatCard
+          icon={<BarChart3 className="w-5 h-5" />}
+          iconClassName="bg-violet-500/15 text-violet-700 dark:text-violet-400"
+          label="Quality Points"
+          value={semesterPoints.toFixed(2)}
+          hint="This semester (Cr × GP)"
+        />
       </div>
 
       {/* Prior CGPA (Optional) */}
-      <div className="glass-card p-4 sm:p-5">
-        <h2 className="text-sm font-semibold text-text-primary mb-3">
-          Previous Academic Record (Optional — for Cumulative CGPA)
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <StudioSection
+        title="Previous Academic Record"
+        subtitle="Optional — combine completed credits with this semester for cumulative CGPA"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <label className="block">
-            <span className="text-xs text-text-muted">Previous CGPA (0.00 – 4.00)</span>
+            <span className="text-xs font-medium text-text-secondary">
+              Previous CGPA (0.00 – 4.00)
+            </span>
             <input
               type="number"
               step="0.01"
               min="0"
               max="4"
+              disabled={isReadOnly}
               value={prevCgpa}
               onChange={(e) => setPrevCgpa(e.target.value)}
               placeholder="e.g. 3.45"
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+              className="studio-input mt-1.5 w-full px-3.5 py-2.5 text-base sm:text-sm font-mono tabular-nums disabled:opacity-55"
             />
           </label>
           <label className="block">
-            <span className="text-xs text-text-muted">Completed Credits Before This Semester</span>
+            <span className="text-xs font-medium text-text-secondary">
+              Completed Credits Before This Semester
+            </span>
             <input
               type="number"
               step="0.5"
               min="0"
               max="200"
+              disabled={isReadOnly}
               value={prevCredits}
               onChange={(e) => setPrevCredits(e.target.value)}
               placeholder="e.g. 60"
-              className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+              className="studio-input mt-1.5 w-full px-3.5 py-2.5 text-base sm:text-sm font-mono tabular-nums disabled:opacity-55"
             />
           </label>
         </div>
         {hasPriorPartial && (
-          <p className="text-[11px] text-warning mt-2">
+          <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3.5 py-2 mt-3">
             Enter both Previous CGPA and Completed Credits to include your prior academic record.
           </p>
         )}
-      </div>
+      </StudioSection>
 
       {/* Courses Table */}
-      <div className="glass-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-text-primary">Current Semester Courses</h2>
-          <div className="flex items-center gap-2 flex-shrink-0">
+      <StudioSection
+        title="Current Semester Courses"
+        subtitle="Non-GPA grades (W, I, P, S, U, R) are automatically excluded from GPA credits"
+        badge={
+          <span className="studio-pill font-mono tabular-nums">
+            {rows.length} {rows.length === 1 ? "course" : "courses"}
+          </span>
+        }
+        actions={
+          <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={() => setConfirmClearOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-text-muted hover:text-danger hover:border-danger/40 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-danger/40 hover:text-danger text-xs font-semibold text-text-secondary transition-colors duration-150 disabled:opacity-45 whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Clear All
             </button>
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={addRow}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Add Course
             </button>
           </div>
+        }
+        bodyClassName="p-4 sm:p-5 space-y-2.5"
+      >
+        <div className="hidden md:grid md:grid-cols-12 gap-2 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+          <span className="col-span-5">Course Code / Name</span>
+          <span className="col-span-2">Credits</span>
+          <span className="col-span-2">Grade</span>
+          <span className="col-span-2 text-right">Points</span>
+          <span className="col-span-1 text-right">Action</span>
         </div>
 
         <div className="space-y-2.5">
@@ -286,20 +329,22 @@ export function QuickCgpaClient() {
             return (
               <div
                 key={row.id}
-                className="grid grid-cols-2 md:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-bg-dark/45 border border-border"
+                className="grid grid-cols-2 md:grid-cols-12 gap-2.5 items-center p-2.5 sm:p-3 rounded-xl bg-bg-sidebar/50 border border-border/80"
               >
                 <input
                   type="text"
+                  disabled={isReadOnly}
                   value={row.name}
                   onChange={(e) => updateRow(row.id, { name: e.target.value })}
                   placeholder={`Course ${idx + 1} (optional)`}
-                  className="col-span-2 md:col-span-5 w-full min-w-0 rounded-lg bg-bg-card border border-border px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  className="studio-input col-span-2 md:col-span-5 w-full min-w-0 px-3 py-2 text-base sm:text-sm disabled:opacity-55"
                 />
                 <select
                   aria-label="Course credits"
+                  disabled={isReadOnly}
                   value={row.credits}
                   onChange={(e) => updateRow(row.id, { credits: parseFloat(e.target.value) })}
-                  className="col-span-1 md:col-span-2 w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="studio-input col-span-1 md:col-span-2 w-full min-w-0 px-2.5 py-2 text-base sm:text-sm font-mono tabular-nums disabled:opacity-55"
                 >
                   {CREDIT_OPTIONS.map((c) => (
                     <option key={c} value={c}>
@@ -309,9 +354,10 @@ export function QuickCgpaClient() {
                 </select>
                 <select
                   aria-label="Course grade"
+                  disabled={isReadOnly}
                   value={row.grade}
                   onChange={(e) => updateRow(row.id, { grade: e.target.value })}
-                  className="col-span-1 md:col-span-2 w-full min-w-0 rounded-lg bg-bg-card border border-border px-2.5 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="studio-input col-span-1 md:col-span-2 w-full min-w-0 px-2.5 py-2 text-base sm:text-sm font-mono tabular-nums disabled:opacity-55"
                 >
                   {VALID_TRANSCRIPT_GRADES.map((g) => (
                     <option key={g} value={g}>
@@ -320,10 +366,10 @@ export function QuickCgpaClient() {
                   ))}
                 </select>
                 <div className="col-span-1 md:col-span-2 md:text-right pr-1 min-w-0">
-                  <p className="text-xs font-mono font-semibold text-accent">
+                  <p className="text-xs font-mono font-bold tabular-nums text-accent">
                     {isNonGpaGrade(row.grade) ? "Non-GPA" : `${contrib.toFixed(2)} pts`}
                   </p>
-                  <p className="text-[10px] text-text-muted">
+                  <p className="text-[11px] text-text-muted font-mono tabular-nums">
                     {isNonGpaGrade(row.grade) ? "Excluded" : `GP ${gp.toFixed(2)}`}
                   </p>
                 </div>
@@ -331,9 +377,9 @@ export function QuickCgpaClient() {
                   <button
                     type="button"
                     onClick={() => removeRow(row.id)}
-                    disabled={rows.length <= 1}
+                    disabled={isReadOnly || rows.length <= 1}
                     aria-label="Remove course"
-                    className="p-1.5 rounded-lg text-text-muted hover:text-danger disabled:opacity-30 transition-colors"
+                    className="p-2 rounded-xl text-text-muted hover:text-danger hover:bg-danger/10 disabled:opacity-30 transition-colors duration-150"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -342,28 +388,31 @@ export function QuickCgpaClient() {
             );
           })}
         </div>
-      </div>
+      </StudioSection>
 
       {/* Reference UGC Scale */}
-      <div className="glass-card p-4 sm:p-5">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted mb-3">
-          Official SEU / Bangladesh UGC Grading Scale
-        </h3>
-        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-5 gap-2">
+      <StudioSection
+        title="Official SEU / Bangladesh UGC Grading Scale"
+        subtitle="Standard 4.00 grade point thresholds used across Southeast University"
+      >
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-5 gap-2.5">
           {GRADING_SCALE.map((g) => (
             <div
               key={g.grade}
-              className="flex items-center justify-between gap-1 px-2.5 sm:px-3 py-2 rounded-lg bg-bg-dark/45 border border-border text-xs"
+              className="flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-xl bg-bg-sidebar/50 border border-border/80 text-xs"
             >
               <span className="font-bold text-text-primary">{g.grade}</span>
-              <span className="font-mono text-accent">{g.point.toFixed(2)}</span>
-              <span className="text-[10px] text-text-muted">
+              <span className="font-mono font-semibold tabular-nums text-accent">
+                {g.point.toFixed(2)}
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-text-muted">
                 {g.minMarks}-{g.maxMarks}%
               </span>
             </div>
           ))}
         </div>
-      </div>
+      </StudioSection>
+
       {/* Clear Confirmation Modal */}
       {confirmClearOpen && (
         <div
@@ -375,24 +424,26 @@ export function QuickCgpaClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-5 space-y-4 shadow-2xl"
+            className="modal-surface w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 space-y-4"
           >
-            <h3 className="text-base font-bold text-text-primary">Clear All Courses?</h3>
-            <p className="text-xs text-text-secondary">
-              This resets all courses and your previous CGPA entry on this device.
-            </p>
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-text-primary">Clear All Courses?</h3>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                This resets all courses and your previous CGPA entry on this device.
+              </p>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(false)}
-                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary"
+                className="px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary transition-colors duration-150"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={resetAll}
-                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold"
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-90 transition-opacity duration-150"
               >
                 Clear All
               </button>

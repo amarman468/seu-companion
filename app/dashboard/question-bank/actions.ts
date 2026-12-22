@@ -6,7 +6,20 @@ import { revalidatePath } from "next/cache";
 import { formatDhakaDate } from "@/lib/timezone";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { deleteStoredFile } from "@/lib/storage";
+import { getLiveUiConfig } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { z } from "zod";
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      return await getLiveUiConfig();
+    }
+  } catch {
+    // Fallback cleanly outside request/cache context
+  }
+  return DEFAULT_UI_CONFIG;
+}
 
 const cuidSchema = z.string().cuid();
 
@@ -88,6 +101,13 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { ok: false, error: guard.error };
   if (!cuidSchema.safeParse(id).success) return { ok: false, error: "Invalid question ID" };
+
+  if (guard.user.role !== "ADMIN") {
+    const uiConfig = await safeGetLiveUiConfig();
+    if (uiConfig.pageOverrides["/dashboard/question-bank"]?.isReadOnly) {
+      return { ok: false, error: "Question Bank is currently set to read-only by Campus Admin." };
+    }
+  }
 
   const rl = await checkPersistentRateLimit(`qbank-delete:${guard.user.id}`, {
     maxRequests: 30,

@@ -25,6 +25,7 @@ export const SITE_CONFIG_KEYS = {
   hackathons: "hackathons",
   campusGuide: "campus_guide",
   unichatConfig: "unichat_config",
+  uiConfig: "ui_config",
 } as const;
 
 export type SiteConfigKey = (typeof SITE_CONFIG_KEYS)[keyof typeof SITE_CONFIG_KEYS];
@@ -438,4 +439,345 @@ export function mergeUniChatConfig(raw: unknown): UniChatConfig {
   };
   const parsed = uniChatConfigSchema.safeParse(candidate);
   return parsed.success ? parsed.data : DEFAULT_UNICHAT_CONFIG;
+}
+
+// ─── 5. Global Studio Design, Branding, Page Overrides & Module Policies ───
+
+export const UI_ACCENT_IDS = ["amber", "emerald", "indigo", "cyan", "rose", "violet"] as const;
+export type UiAccentId = (typeof UI_ACCENT_IDS)[number];
+
+export interface UiAccentPresetMeta {
+  id: UiAccentId;
+  label: string;
+  description: string;
+  swatch: string;
+  darkAccent: string;
+  lightAccent: string;
+}
+
+export const UI_ACCENT_PRESETS: readonly UiAccentPresetMeta[] = [
+  {
+    id: "amber",
+    label: "SEU Gold",
+    description: "Classic Southeast University navy & warm amber",
+    swatch: "from-amber-400 to-amber-500",
+    darkAccent: "#f59e0b",
+    lightAccent: "#b45309",
+  },
+  {
+    id: "emerald",
+    label: "Emerald Studio",
+    description: "Crisp academic emerald & slate workspace",
+    swatch: "from-emerald-400 to-teal-500",
+    darkAccent: "#10b981",
+    lightAccent: "#047857",
+  },
+  {
+    id: "indigo",
+    label: "Royal Indigo",
+    description: "Executive midnight slate & electric indigo",
+    swatch: "from-indigo-400 to-blue-500",
+    darkAccent: "#818cf8",
+    lightAccent: "#4338ca",
+  },
+  {
+    id: "cyan",
+    label: "Ocean Cyan",
+    description: "High-clarity teal-cyan technical studio",
+    swatch: "from-cyan-400 to-sky-500",
+    darkAccent: "#22d3ee",
+    lightAccent: "#0369a1",
+  },
+  {
+    id: "rose",
+    label: "Crimson Rose",
+    description: "Editorial coral-rose accent with crisp dark ink",
+    swatch: "from-rose-400 to-pink-500",
+    darkAccent: "#fb7185",
+    lightAccent: "#be123c",
+  },
+  {
+    id: "violet",
+    label: "Violet Pro",
+    description: "Modern AI studio violet highlight",
+    swatch: "from-violet-400 to-purple-500",
+    darkAccent: "#a78bfa",
+    lightAccent: "#6d28d9",
+  },
+] as const;
+
+export const UI_SURFACE_STYLES = ["studio", "glass", "contrast"] as const;
+export type UiSurfaceStyle = (typeof UI_SURFACE_STYLES)[number];
+
+export const UI_RADIUS_SCALES = ["compact", "studio", "plush"] as const;
+export type UiRadiusScale = (typeof UI_RADIUS_SCALES)[number];
+
+export const UI_DENSITIES = ["compact", "comfortable", "spacious"] as const;
+export type UiDensity = (typeof UI_DENSITIES)[number];
+
+export const UI_DEFAULT_MODES = ["dark", "light", "system"] as const;
+export type UiDefaultMode = (typeof UI_DEFAULT_MODES)[number];
+
+export interface ManagedPageCatalogEntry {
+  path: string;
+  group: "Dashboard" | "Academics" | "Community" | "Public Tools";
+  defaultTitle: string;
+  defaultSubtitle: string;
+}
+
+export const MANAGED_PAGES_CATALOG: readonly ManagedPageCatalogEntry[] = [
+  { path: "/dashboard", group: "Dashboard", defaultTitle: "Student Dashboard", defaultSubtitle: "Daily classes, deadlines, CGPA snapshot, and live campus updates." },
+  { path: "/dashboard/profile", group: "Dashboard", defaultTitle: "Student Profile", defaultSubtitle: "Identity, department settings, avatar, and Student Pass status." },
+  { path: "/dashboard/routine", group: "Academics", defaultTitle: "Class Routine", defaultSubtitle: "Weekly timetable, room alerts, and live class reminders." },
+  { path: "/dashboard/advising", group: "Academics", defaultTitle: "Advising Planner", defaultSubtitle: "Zero-clash section builder and schedule comparison studio." },
+  { path: "/dashboard/exams", group: "Academics", defaultTitle: "Exam Routine Studio", defaultSubtitle: "AI screenshot parser, clash checker, and seat-plan timeline." },
+  { path: "/dashboard/question-bank", group: "Academics", defaultTitle: "Question Bank", defaultSubtitle: "Past midterm and final exam papers contributed by SEU students." },
+  { path: "/dashboard/cgpa", group: "Academics", defaultTitle: "CGPA Tracker", defaultSubtitle: "Cloud-synced semester records, UMS OCR import, and target forecasting." },
+  { path: "/dashboard/assignments", group: "Academics", defaultTitle: "Assignments & Deadlines", defaultSubtitle: "Track coursework, lab reports, and due dates across courses." },
+  { path: "/dashboard/ai", group: "Academics", defaultTitle: "AI Study Studio", defaultSubtitle: "Instant course tutoring, note summaries, and smart practice quizzes." },
+  { path: "/dashboard/resume", group: "Academics", defaultTitle: "ATS Resume Studio", defaultSubtitle: "Live editor, AI bullet polishing, and vector PDF export." },
+  { path: "/dashboard/resources", group: "Academics", defaultTitle: "Study Resources", defaultSubtitle: "Curated slides, lab manuals, books, and lecture sheets." },
+  { path: "/dashboard/chat", group: "Community", defaultTitle: "UniChat", defaultSubtitle: "Real-time SEU campus channels and department rooms." },
+  { path: "/dashboard/mart", group: "Community", defaultTitle: "Campus Mart", defaultSubtitle: "Buy, sell, and discover student-run campus shops safely." },
+  { path: "/dashboard/forum", group: "Community", defaultTitle: "Student Forum", defaultSubtitle: "Department discussions, advising Q&A, and peer help." },
+  { path: "/dashboard/faculty", group: "Community", defaultTitle: "Faculty Reviews", defaultSubtitle: "Student ratings, grading insights, and teaching style reviews." },
+  { path: "/dashboard/events", group: "Community", defaultTitle: "Campus Events", defaultSubtitle: "Workshops, club fests, seminars, and SEU calendar events." },
+  { path: "/dashboard/bus", group: "Community", defaultTitle: "Live Bus Tracker", defaultSubtitle: "Real-time SEU shuttle telemetry, stops, and route alerts." },
+  { path: "/tools", group: "Public Tools", defaultTitle: "SEU Student Toolkit", defaultSubtitle: "Free instant calculators, academic references, and campus utilities." },
+  { path: "/tools/cgpa", group: "Public Tools", defaultTitle: "Quick CGPA Calculator", defaultSubtitle: "Instant semester GPA and cumulative CGPA projection." },
+  { path: "/tools/attendance", group: "Public Tools", defaultTitle: "75% Attendance Tracker", defaultSubtitle: "Know exactly how many classes you can skip or must attend." },
+  { path: "/tools/tuition", group: "Public Tools", defaultTitle: "Tuition & Waiver Calculator", defaultSubtitle: "Official SEU per-credit tuition and merit waiver estimator." },
+  { path: "/tools/marks", group: "Public Tools", defaultTitle: "Marks Target Tracker", defaultSubtitle: "Calculate the final exam score needed for your target grade." },
+  { path: "/tools/cover-page", group: "Public Tools", defaultTitle: "Cover Page PDF Generator", defaultSubtitle: "Print-ready SEU assignment and lab report cover sheets." },
+  { path: "/tools/codeshare", group: "Public Tools", defaultTitle: "CodeShare", defaultSubtitle: "Instant shareable links for lab assignments and snippets." },
+  { path: "/tools/course-catalog", group: "Public Tools", defaultTitle: "Course Catalog", defaultSubtitle: "Search official SEU courses, credits, and faculty history." },
+  { path: "/tools/curriculum", group: "Public Tools", defaultTitle: "Department Curricula", defaultSubtitle: "Interactive degree progress roadmap across 20 SEU programs." },
+  { path: "/tools/hackathons", group: "Public Tools", defaultTitle: "Hackathons Bangladesh", defaultSubtitle: "Upcoming national hackathons, ICPC contests, and AI datathons." },
+  { path: "/tools/bus", group: "Public Tools", defaultTitle: "SEU Bus Routes & Map", defaultSubtitle: "Interactive 8-route campus shuttle map and stop timings." },
+  { path: "/tools/seu-hub", group: "Public Tools", defaultTitle: "SEU Hub & Campus Guide", defaultSubtitle: "Official notices, campus floors, clubs, policies, and prayer times." },
+  { path: "/tools/blood-donors", group: "Public Tools", defaultTitle: "SEU Blood Donors", defaultSubtitle: "Verified student blood donor directory for emergencies." },
+  { path: "/tools/cp-leaderboard", group: "Public Tools", defaultTitle: "CP Leaderboard", defaultSubtitle: "Codeforces standings for Southeast University competitive programmers." },
+] as const;
+
+export const pageOverrideConfigSchema = z.object({
+  customTitle: z.string().trim().max(80).default(""),
+  customSubtitle: z.string().trim().max(180).default(""),
+  noticeBanner: z.string().trim().max(240).default(""),
+  noticeVariant: z.enum(["info", "warning", "accent"]).default("info"),
+  isHiddenInNav: z.boolean().default(false),
+  isReadOnly: z.boolean().default(false),
+});
+
+export type PageOverrideConfig = z.infer<typeof pageOverrideConfigSchema>;
+
+export const uiConfigSchema = z.object({
+  brand: z.object({
+    siteNamePrefix: z.string().trim().min(1).max(24),
+    siteNameAccent: z.string().trim().min(1).max(24),
+    tagline: z.string().trim().max(140),
+    badgeText: z.string().trim().max(32),
+    footerNote: z.string().trim().max(220),
+    landingHeadline: z.string().trim().min(4).max(140),
+    landingSubheadline: z.string().trim().max(320),
+    landingPrimaryCta: z.string().trim().min(2).max(40),
+    landingSecondaryCta: z.string().trim().min(2).max(40),
+  }),
+  theme: z.object({
+    accentPreset: z.enum(UI_ACCENT_IDS),
+    surfaceStyle: z.enum(UI_SURFACE_STYLES),
+    radiusScale: z.enum(UI_RADIUS_SCALES),
+    density: z.enum(UI_DENSITIES),
+    defaultMode: z.enum(UI_DEFAULT_MODES),
+    reducedMotion: z.boolean(),
+    showQuickJump: z.boolean(),
+  }),
+  dashboardHome: z.object({
+    welcomeSubtitle: z.string().trim().max(160),
+    showPrayerTimes: z.boolean(),
+    showOfficialNotices: z.boolean(),
+    showQuickActions: z.boolean(),
+    groupedSidebar: z.boolean(),
+    defaultQuickActionIds: z.array(z.string().trim().min(1).max(40)).max(12),
+  }),
+  modules: z.object({
+    forum: z.object({
+      allowAnonymous: z.boolean(),
+      maxPostLength: z.number().int().min(200).max(10000),
+      welcomeNotice: z.string().trim().max(240),
+    }),
+    mart: z.object({
+      maxActiveListingsPerUser: z.number().int().min(1).max(50),
+      disclaimerNotice: z.string().trim().max(240),
+    }),
+    questionBank: z.object({
+      maxFilesPerSubmission: z.number().int().min(1).max(10),
+      uploadNotice: z.string().trim().max(240),
+    }),
+    faculty: z.object({
+      allowAnonymousReviews: z.boolean(),
+      reviewGuideline: z.string().trim().max(240),
+    }),
+    toolsHub: z.object({
+      title: z.string().trim().max(80),
+      subtitle: z.string().trim().max(240),
+      hiddenToolSlugs: z.array(z.string().trim().min(1).max(40)).max(20),
+    }),
+  }),
+  pageOverrides: z.record(z.string().max(80), pageOverrideConfigSchema).default({}),
+});
+
+export type UiConfig = z.infer<typeof uiConfigSchema>;
+
+export const DEFAULT_UI_CONFIG: UiConfig = {
+  brand: {
+    siteNamePrefix: "SEU",
+    siteNameAccent: "Companion",
+    tagline: "All-in-One Student Workspace for Southeast University",
+    badgeText: "SEU Studio",
+    footerNote:
+      "Independent student-built academic workspace for Southeast University (Permanent Campus, Tejgaon, Dhaka).",
+    landingHeadline: "Your entire SEU semester, unified in one fast workspace.",
+    landingSubheadline:
+      "13 free zero-login calculators & campus tools, plus the SEU Student Pass for cloud routine sync, Question Bank, UniChat, Exam OCR, ATS Resume Studio & Live Bus GPS.",
+    landingPrimaryCta: "Open Free Toolkit",
+    landingSecondaryCta: "Activate Student Pass",
+  },
+  theme: {
+    accentPreset: "amber",
+    surfaceStyle: "studio",
+    radiusScale: "studio",
+    density: "comfortable",
+    defaultMode: "dark",
+    reducedMotion: false,
+    showQuickJump: true,
+  },
+  dashboardHome: {
+    welcomeSubtitle: "",
+    showPrayerTimes: true,
+    showOfficialNotices: true,
+    showQuickActions: true,
+    groupedSidebar: true,
+    defaultQuickActionIds: [
+      "question-bank",
+      "chat",
+      "mart",
+      "ai",
+      "exams",
+      "faculty",
+      "advising",
+      "bus",
+    ],
+  },
+  modules: {
+    forum: {
+      allowAnonymous: true,
+      maxPostLength: 4000,
+      welcomeNotice: "",
+    },
+    mart: {
+      maxActiveListingsPerUser: 12,
+      disclaimerNotice: "",
+    },
+    questionBank: {
+      maxFilesPerSubmission: 5,
+      uploadNotice: "",
+    },
+    faculty: {
+      allowAnonymousReviews: true,
+      reviewGuideline: "",
+    },
+    toolsHub: {
+      title: "",
+      subtitle: "",
+      hiddenToolSlugs: [],
+    },
+  },
+  pageOverrides: {},
+};
+
+export function mergeUiConfig(raw: unknown): UiConfig {
+  if (!raw || typeof raw !== "object") return DEFAULT_UI_CONFIG;
+  const obj = raw as Record<string, unknown>;
+  const rawModules =
+    obj.modules && typeof obj.modules === "object"
+      ? (obj.modules as Record<string, unknown>)
+      : {};
+
+  const rawOverrides =
+    obj.pageOverrides && typeof obj.pageOverrides === "object"
+      ? (obj.pageOverrides as Record<string, unknown>)
+      : {};
+  const cleanOverrides: Record<string, PageOverrideConfig> = {};
+  for (const [k, v] of Object.entries(rawOverrides)) {
+    const parsedOverride = pageOverrideConfigSchema.safeParse(v);
+    if (parsedOverride.success) {
+      const o = parsedOverride.data;
+      if (
+        o.customTitle ||
+        o.customSubtitle ||
+        o.noticeBanner ||
+        o.isHiddenInNav ||
+        o.isReadOnly
+      ) {
+        cleanOverrides[k] = o;
+      }
+    }
+  }
+
+  const candidate = {
+    brand: {
+      ...DEFAULT_UI_CONFIG.brand,
+      ...(obj.brand && typeof obj.brand === "object"
+        ? (obj.brand as Record<string, unknown>)
+        : {}),
+    },
+    theme: {
+      ...DEFAULT_UI_CONFIG.theme,
+      ...(obj.theme && typeof obj.theme === "object"
+        ? (obj.theme as Record<string, unknown>)
+        : {}),
+    },
+    dashboardHome: {
+      ...DEFAULT_UI_CONFIG.dashboardHome,
+      ...(obj.dashboardHome && typeof obj.dashboardHome === "object"
+        ? (obj.dashboardHome as Record<string, unknown>)
+        : {}),
+    },
+    modules: {
+      forum: {
+        ...DEFAULT_UI_CONFIG.modules.forum,
+        ...(rawModules.forum && typeof rawModules.forum === "object"
+          ? (rawModules.forum as Record<string, unknown>)
+          : {}),
+      },
+      mart: {
+        ...DEFAULT_UI_CONFIG.modules.mart,
+        ...(rawModules.mart && typeof rawModules.mart === "object"
+          ? (rawModules.mart as Record<string, unknown>)
+          : {}),
+      },
+      questionBank: {
+        ...DEFAULT_UI_CONFIG.modules.questionBank,
+        ...(rawModules.questionBank && typeof rawModules.questionBank === "object"
+          ? (rawModules.questionBank as Record<string, unknown>)
+          : {}),
+      },
+      faculty: {
+        ...DEFAULT_UI_CONFIG.modules.faculty,
+        ...(rawModules.faculty && typeof rawModules.faculty === "object"
+          ? (rawModules.faculty as Record<string, unknown>)
+          : {}),
+      },
+      toolsHub: {
+        ...DEFAULT_UI_CONFIG.modules.toolsHub,
+        ...(rawModules.toolsHub && typeof rawModules.toolsHub === "object"
+          ? (rawModules.toolsHub as Record<string, unknown>)
+          : {}),
+      },
+    },
+    pageOverrides: cleanOverrides,
+  };
+
+  const parsed = uiConfigSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : DEFAULT_UI_CONFIG;
 }

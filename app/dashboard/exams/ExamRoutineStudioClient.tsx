@@ -27,8 +27,17 @@ import {
   Filter,
   Armchair,
   RotateCcw,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePageOverride } from "@/components/studio/StudioContext";
+import {
+  StudioEmptyState,
+  StudioPageHeader,
+  StudioSection,
+  StudioStatCard,
+  StudioToolbar,
+} from "@/components/studio/StudioUI";
 import {
   buildExamIcs,
   detectExamConflicts,
@@ -143,6 +152,7 @@ export function ExamRoutineStudioClient({
   initialExams: ExamItem[];
   initialError?: string | null;
 }) {
+  const { isReadOnlyForUser: isReadOnly } = usePageOverride("/dashboard/exams");
   const [exams, setExams] = useState<ExamItem[]>(initialExams);
   const [loadError] = useState<string | null>(initialError);
   const [filterInput, setFilterInput] = useState("");
@@ -249,6 +259,17 @@ export function ExamRoutineStudioClient({
     return sorted[0] ?? null;
   }, [exams, mounted]);
 
+  const { upcomingCount, completedCount } = useMemo(() => {
+    if (!mounted) return { upcomingCount: exams.length, completedCount: 0 };
+    let upcoming = 0;
+    let done = 0;
+    for (const ex of exams) {
+      if (getCountdown(ex.date).state === "done") done++;
+      else upcoming++;
+    }
+    return { upcomingCount: upcoming, completedCount: done };
+  }, [exams, mounted]);
+
   const filteredFlat = useMemo(() => {
     const q = filterInput.trim().toLowerCase();
     return exams
@@ -312,12 +333,14 @@ export function ExamRoutineStudioClient({
   };
 
   const openAddModal = () => {
+    if (isReadOnly) return;
     setEditingId(null);
     setForm(EMPTY_FORM);
     setModalOpen(true);
   };
 
   const openEditModal = (ex: ExamItem) => {
+    if (isReadOnly) return;
     setEditingId(ex.id);
     setForm({
       courseCode: ex.courseCode,
@@ -336,6 +359,7 @@ export function ExamRoutineStudioClient({
 
   const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setSaving(true);
     try {
       const res = editingId
@@ -364,6 +388,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleDelete = async (ex: ExamItem) => {
+    if (isReadOnly) return;
     setExams((list) => list.filter((x) => x.id !== ex.id));
     try {
       const res = await deleteExamSchedule(ex.id);
@@ -386,7 +411,7 @@ export function ExamRoutineStudioClient({
   /* ─── AI Multi-Screenshot Exam Parser (Like Advising Routine!) ─── */
   const handleScreenshotUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
+    if (isReadOnly || !fileList || fileList.length === 0) return;
 
     const files = Array.from(fileList);
     e.target.value = "";
@@ -506,6 +531,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleCommitStaged = async () => {
+    if (isReadOnly) return;
     const picked = stagedExams
       .filter((s) => s.selected)
       .map((s) => ({
@@ -593,6 +619,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleBulkParseToStaging = () => {
+    if (isReadOnly) return;
     const parsed = parseBulkExamText(bulkText, bulkType);
     if (parsed.length === 0) {
       toast.error(
@@ -612,6 +639,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleImportFromRoutine = async () => {
+    if (isReadOnly) return;
     setImportingRoutine(true);
     try {
       const res = await getClasses();
@@ -669,7 +697,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleMigrateLegacyLocal = async () => {
-    if (migratingLegacy) return;
+    if (isReadOnly || migratingLegacy) return;
     setMigratingLegacy(true);
     try {
       const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -766,7 +794,7 @@ export function ExamRoutineStudioClient({
   };
 
   const handleConfirmClearAll = async () => {
-    if (clearingAll) return;
+    if (isReadOnly || clearingAll) return;
     setClearingAll(true);
     try {
       const res = await clearAllExamSchedules();
@@ -785,11 +813,11 @@ export function ExamRoutineStudioClient({
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-5 max-w-6xl mx-auto">
       {/* Print-only title */}
       <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
         <h1 className="text-2xl font-bold text-slate-900">Southeast University — Exam Routine</h1>
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-600 font-mono tabular-nums">
           {filteredFlat.length} scheduled exam{filteredFlat.length === 1 ? "" : "s"} · Synced via
           SEU Companion
         </p>
@@ -799,80 +827,143 @@ export function ExamRoutineStudioClient({
       {loadError && (
         <div
           role="alert"
-          className="no-print glass-card p-3.5 border-danger/35 bg-danger/10 text-xs text-danger flex items-center gap-2"
+          className="no-print studio-card p-3.5 border-danger/35 bg-danger/10 text-xs text-danger flex items-center gap-2"
         >
           <AlertTriangle className="w-4 h-4 flex-shrink-0" />
           <span>{loadError} Refresh the page to reload your saved cloud exams.</span>
         </div>
       )}
 
-      {/* Header */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent mb-1.5">
-            <CloudCheck className="w-3.5 h-3.5" /> Cloud Synced · Multi-Screenshot AI OCR · Free
-            PNG/PDF/ICS
+      {/* UniChat Studio Page Header */}
+      <StudioPageHeader
+        routePath="/dashboard/exams"
+        icon={<CalendarCheck className="w-5 h-5" />}
+        iconAccent="from-amber-400 to-amber-500"
+        title="Exam Routine Studio"
+        subtitle="Upload SEU exam routine screenshots for instant AI extraction, detect time clashes, and export your synced exam slip to Calendar, PNG, or PDF."
+        className="no-print"
+        badge={
+          <span className="studio-pill text-accent border-accent/30 bg-accent/10">
+            <CloudCheck className="w-3 h-3" /> Cloud Synced
           </span>
-          <h1 className="text-2xl sm:text-3xl font-bold">Exam Routine Studio</h1>
-          <p className="text-sm text-text-secondary mt-1">
-            Upload SEU exam routine screenshots for instant AI extraction, detect time clashes, and
-            export your synced exam slip to Calendar, PNG, or PDF.
-          </p>
-        </div>
+        }
+        statusPill={
+          <div className="inline-flex items-center gap-1.5 flex-wrap">
+            <span className="studio-pill font-mono tabular-nums">
+              {exams.length} {exams.length === 1 ? "exam" : "exams"}
+              {mounted && exams.length > 0 ? ` · ${upcomingCount} upcoming` : ""}
+            </span>
+            {overlaps.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-danger/15 border border-danger/35 text-danger text-[11px] font-bold font-mono tabular-nums">
+                <AlertTriangle className="w-3 h-3" />
+                {overlaps.length} {overlaps.length === 1 ? "clash" : "clashes"}
+              </span>
+            )}
+          </div>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={isReadOnly}
+              onClick={openAddModal}
+              title={isReadOnly ? "Workspace is read-only" : "Add a new exam slot"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <Plus className="w-4 h-4" /> Add Exam
+            </button>
+            {filteredFlat.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportIcs}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-primary hover:border-border-hover transition-colors"
+                >
+                  <CalendarPlus className="w-3.5 h-3.5 text-accent" /> .ICS
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPng}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-primary hover:border-border-hover transition-colors"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-accent" /> PNG
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingPdf}
+                  onClick={handleExportPdf}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-primary hover:border-border-hover transition-colors disabled:opacity-50"
+                >
+                  {exportingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-accent" />
+                  )}
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  aria-label="Print exam routine"
+                  className="p-2 rounded-xl border border-border/80 bg-bg-card text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors"
+                >
+                  <Printer className="w-4 h-4" />
+                </button>
+              </>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95"
-          >
-            <Plus className="w-4 h-4" /> Add Exam
-          </button>
-          {filteredFlat.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={handleExportIcs}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
-              >
-                <CalendarPlus className="w-3.5 h-3.5 text-accent" /> .ICS
-              </button>
-              <button
-                type="button"
-                onClick={handleExportPng}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent"
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-accent" /> PNG
-              </button>
-              <button
-                type="button"
-                disabled={exportingPdf}
-                onClick={handleExportPdf}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-primary hover:border-accent disabled:opacity-50"
-              >
-                {exportingPdf ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-accent" />
-                )}
-                PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                aria-label="Print exam routine"
-                className="p-2.5 rounded-xl border border-border bg-bg-card text-text-secondary hover:text-text-primary hover:border-accent"
-              >
-                <Printer className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
+      {/* Quick Exam Metrics */}
+      {exams.length > 0 && (
+        <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StudioStatCard
+            icon={<CalendarCheck className="w-5 h-5" />}
+            iconClassName="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+            label="Scheduled Exams"
+            value={exams.length}
+            hint={`${groupedByDate.length} exam ${groupedByDate.length === 1 ? "date" : "dates"}`}
+          />
+          <StudioStatCard
+            icon={<Clock className="w-5 h-5" />}
+            iconClassName="bg-sky-500/12 text-sky-600 dark:text-sky-400"
+            label="Upcoming"
+            value={upcomingCount}
+            hint={nextUpcomingExam && mounted ? getCountdown(nextUpcomingExam.date).label : "All caught up"}
+          />
+          <StudioStatCard
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            iconClassName="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+            label="Completed"
+            value={completedCount}
+            hint={
+              <span className="font-mono tabular-nums">
+                {exams.length > 0 ? Math.round((completedCount / exams.length) * 100) : 0}% finished
+              </span>
+            }
+          />
+          <StudioStatCard
+            icon={<AlertTriangle className="w-5 h-5" />}
+            iconClassName={
+              overlaps.length > 0
+                ? "bg-danger/15 text-danger"
+                : "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+            }
+            label="Clash Status"
+            value={overlaps.length === 0 ? "Clear" : `${overlaps.length} Clash`}
+            hint={
+              sameDayClusters.length > 0
+                ? `${sameDayClusters.length} heavy day${sameDayClusters.length === 1 ? "" : "s"}`
+                : "No time overlaps"
+            }
+          />
         </div>
-      </div>
+      )}
 
       {/* Legacy localStorage migration banner */}
       {legacyCount > 0 && (
-        <div className="no-print glass-card p-4 border-accent/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="no-print studio-card p-4 border-accent/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-text-secondary">
             <strong className="text-text-primary">
               Found {legacyCount} exam{legacyCount === 1 ? "" : "s"} saved locally on this browser.
@@ -882,10 +973,11 @@ export function ExamRoutineStudioClient({
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               type="button"
+              disabled={isReadOnly || migratingLegacy}
               onClick={handleMigrateLegacyLocal}
-              className="px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Sync to Cloud
+              {migratingLegacy ? "Syncing..." : "Sync to Cloud"}
             </button>
             <button
               type="button"
@@ -893,7 +985,7 @@ export function ExamRoutineStudioClient({
                 localStorage.removeItem(LEGACY_STORAGE_KEY);
                 setLegacyCount(0);
               }}
-              className="text-xs text-text-muted hover:text-text-primary"
+              className="text-xs text-text-muted hover:text-text-primary transition-colors"
             >
               Dismiss
             </button>
@@ -903,10 +995,10 @@ export function ExamRoutineStudioClient({
 
       {/* Next Exam Countdown Hero */}
       {nextUpcomingExam && mounted && (
-        <div className="no-print glass-card p-5 border-accent/35 bg-gradient-to-r from-primary/15 via-bg-card to-accent/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="no-print studio-card p-4 sm:p-5 border-accent/35 bg-gradient-to-r from-primary/12 via-bg-card to-amber-500/8 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-mono tabular-nums">
                 Next Up · {getCountdown(nextUpcomingExam.date).label}
               </span>
               <span
@@ -917,11 +1009,11 @@ export function ExamRoutineStudioClient({
                 {nextUpcomingExam.examType}
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-text-primary line-clamp-2 sm:truncate">
+            <h2 className="text-base sm:text-xl font-bold text-text-primary line-clamp-2 sm:truncate">
               <span className="font-mono text-accent mr-2">{nextUpcomingExam.courseCode}</span>
               {nextUpcomingExam.courseTitle}
             </h2>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary font-mono tabular-nums">
               <span className="inline-flex items-center gap-1">
                 <CalendarCheck className="w-3.5 h-3.5 text-accent" /> {nextUpcomingExam.date}
               </span>
@@ -942,7 +1034,7 @@ export function ExamRoutineStudioClient({
           </div>
           <Link
             href={`/dashboard/ai?tab=quiz&code=${encodeURIComponent(nextUpcomingExam.courseCode)}&topic=${encodeURIComponent(nextUpcomingExam.courseTitle)}`}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 flex-shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity flex-shrink-0"
           >
             <Sparkles className="w-4 h-4" /> Practice AI Smart Quiz
           </Link>
@@ -951,18 +1043,19 @@ export function ExamRoutineStudioClient({
 
       {/* Clash & Heavy-Day Alerts */}
       {overlaps.length > 0 && (
-        <div className="no-print p-4 rounded-2xl bg-danger/15 border border-danger/40 text-danger space-y-1.5 text-xs">
+        <div className="no-print p-4 rounded-2xl bg-danger/12 border border-danger/35 text-danger space-y-1.5 text-xs">
           <div className="font-bold flex items-center gap-2 text-sm">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             EXAM TIME CLASH DETECTED ({overlaps.length} overlap{overlaps.length === 1 ? "" : "s"})
           </div>
-          <ul className="list-disc pl-5 space-y-0.5">
+          <ul className="list-disc pl-5 space-y-0.5 tabular-nums">
             {overlaps.map((o, i) => (
               <li key={i}>
-                <strong>{o.examA.courseCode}</strong> ({o.examA.startTime}–{o.examA.endTime})
-                overlaps with <strong>{o.examB.courseCode}</strong> ({o.examB.startTime}–
-                {o.examB.endTime}) on <strong>{o.date}</strong>. Notify Controller of Examinations
-                for a clash exam application!
+                <strong className="font-mono">{o.examA.courseCode}</strong> ({o.examA.startTime}–
+                {o.examA.endTime}) overlaps with{" "}
+                <strong className="font-mono">{o.examB.courseCode}</strong> ({o.examB.startTime}–
+                {o.examB.endTime}) on <strong className="font-mono">{o.date}</strong>. Notify
+                Controller of Examinations for a clash exam application!
               </li>
             ))}
           </ul>
@@ -970,30 +1063,29 @@ export function ExamRoutineStudioClient({
       )}
 
       {overlaps.length === 0 && sameDayClusters.length > 0 && (
-        <div className="no-print p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
+        <div className="no-print p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <div>
             <strong>Back-to-Back Exam Day Notice:</strong> You have multiple exams on{" "}
-            {sameDayClusters.map((c) => `${c.date} (${c.exams.length} exams)`).join(", ")}. Plan
-            your revision early!
+            <span className="font-mono tabular-nums">
+              {sameDayClusters.map((c) => `${c.date} (${c.exams.length} exams)`).join(", ")}
+            </span>
+            . Plan your revision early!
           </div>
         </div>
       )}
 
       {/* AI Multi-Screenshot OCR & Smart Import Toolbar */}
-      <div className="no-print glass-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
-              <Camera className="w-4 h-4 text-accent" />
-              AI Exam Screenshot Parser &amp; Smart Import
-            </h2>
-            <p className="text-xs text-text-secondary mt-0.5">
-              Upload 1–10 screenshots of SEU&apos;s exam routine, UMS schedule, or seat plan. AI
-              extracts every course, date, time, and room so you can filter to your courses in 1
-              click.
-            </p>
-          </div>
+      <StudioSection
+        className="no-print"
+        title="AI Exam Screenshot Parser & Smart Import"
+        subtitle="Upload 1–10 screenshots of SEU's exam routine, UMS schedule, or seat plan for instant extraction."
+        badge={
+          <span className="studio-pill">
+            <Camera className="w-3 h-3 text-accent" /> Vision OCR
+          </span>
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileInputRef}
@@ -1001,18 +1093,20 @@ export function ExamRoutineStudioClient({
               multiple
               accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={handleScreenshotUpload}
+              disabled={isExtracting || isReadOnly}
               className="hidden"
             />
             <button
               type="button"
-              disabled={isExtracting}
+              disabled={isExtracting || isReadOnly}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary-light to-primary text-white text-xs font-bold hover:opacity-95 disabled:opacity-50"
+              title={isReadOnly ? "Workspace is read-only" : "Upload 1–10 exam screenshots"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {isExtracting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Sparkles className="w-4 h-4 text-amber-300" />
+                <Sparkles className="w-4 h-4" />
               )}
               {isExtracting && extractProgress
                 ? `AI Extracting ${extractProgress.done}/${extractProgress.total}...`
@@ -1020,40 +1114,43 @@ export function ExamRoutineStudioClient({
             </button>
             <button
               type="button"
-              disabled={importingRoutine}
+              disabled={importingRoutine || isReadOnly}
               onClick={handleImportFromRoutine}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-accent/40 bg-accent/10 text-accent text-xs font-semibold hover:bg-accent/15 disabled:opacity-50"
+              title={isReadOnly ? "Workspace is read-only" : "Import courses from Class Routine"}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-accent/35 bg-accent/10 text-accent text-xs font-semibold hover:bg-accent/15 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <CalendarCheck className="w-3.5 h-3.5" />
               {importingRoutine ? "Loading..." : "From Class Routine"}
             </button>
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={() => setShowBulkPaste((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-bg-dark/60 text-xs font-medium text-text-secondary hover:text-text-primary"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <ClipboardPaste className="w-3.5 h-3.5" /> Bulk Paste
             </button>
           </div>
-        </div>
-
+        }
+        bodyClassName={showBulkPaste || stagedExams.length > 0 ? "p-4 sm:p-5 space-y-4" : "hidden"}
+      >
         {/* Bulk Paste Drawer */}
-        {showBulkPaste && (
-          <div className="p-3.5 rounded-xl bg-bg-dark/60 border border-border space-y-2.5">
+        {showBulkPaste && !isReadOnly && (
+          <div className="p-3.5 sm:p-4 rounded-xl bg-bg-sidebar/50 border border-border/80 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-text-secondary">
+              <p className="text-xs text-text-secondary leading-relaxed">
                 Paste exam rows directly from SEU UMS (supports{" "}
-                <code className="font-mono">14.12.2026</code>,{" "}
-                <code className="font-mono">YYYY-MM-DD</code>,{" "}
-                <code className="font-mono">18 Dec 2026</code>, and{" "}
-                <code className="font-mono">[INITIALS] Faculty Name</code> — auto-synced to SEU
-                Faculty Directory):
+                <code className="font-mono text-text-primary">14.12.2026</code>,{" "}
+                <code className="font-mono text-text-primary">YYYY-MM-DD</code>,{" "}
+                <code className="font-mono text-text-primary">18 Dec 2026</code>, and{" "}
+                <code className="font-mono text-text-primary">[INITIALS] Faculty Name</code> —
+                auto-synced to SEU Faculty Directory):
               </p>
               <select
                 aria-label="Default exam type for pasted rows"
                 value={bulkType}
                 onChange={(e) => setBulkType(e.target.value as ExamType)}
-                className="rounded-lg bg-bg-card border border-border px-2.5 py-1 text-xs text-text-primary"
+                className="studio-input px-2.5 py-1.5 text-base sm:text-xs"
               >
                 <option value="Final">Default: Final</option>
                 <option value="Midterm">Default: Midterm</option>
@@ -1068,20 +1165,20 @@ export function ExamRoutineStudioClient({
               placeholder={
                 "Slot-15 14.12.2026   14:30  16:00   CSE443.2   Computer Graphics & Animation   [GMRN] Gazi Maliha Raisa Noor\nCSE261.2 | Numerical Methods | 18 Dec 2026 | 9:30 AM - 11:30 AM | SEU502"
               }
-              className="w-full rounded-xl bg-bg-card border border-border p-2.5 text-xs font-mono text-text-primary"
+              className="studio-input w-full p-3 text-base sm:text-xs font-mono"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowBulkPaste(false)}
-                className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-primary"
+                className="px-3.5 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleBulkParseToStaging}
-                className="px-4 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity"
               >
                 Parse to Review Queue
               </button>
@@ -1091,14 +1188,14 @@ export function ExamRoutineStudioClient({
 
         {/* AI / Bulk Staging Review Table */}
         {stagedExams.length > 0 && (
-          <div className="rounded-xl border border-accent/40 bg-accent/5 p-4 space-y-3">
+          <div className="rounded-xl border border-accent/35 bg-accent/5 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-text-primary flex items-center gap-1.5">
+                <h3 className="text-sm font-bold text-text-primary flex items-center gap-1.5 font-mono tabular-nums">
                   <Sparkles className="w-4 h-4 text-accent" />
                   Review Extracted Exams ({selectedStagedCount} / {stagedExams.length} selected)
                 </h3>
-                <p className="text-[11px] text-text-secondary">
+                <p className="text-[11px] text-text-secondary mt-0.5">
                   Uncheck courses you aren&apos;t taking, or filter directly to your Class Routine
                   courses.
                 </p>
@@ -1108,7 +1205,7 @@ export function ExamRoutineStudioClient({
                   <button
                     type="button"
                     onClick={selectRoutineMatchesInStaging}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-accent/40 bg-bg-card text-[11px] font-semibold text-accent hover:bg-accent/10"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-accent/40 bg-bg-card text-[11px] font-semibold text-accent hover:bg-accent/10 transition-colors"
                   >
                     <Filter className="w-3 h-3" /> Match My Routine ({routineCourseRoots.length})
                   </button>
@@ -1123,14 +1220,14 @@ export function ExamRoutineStudioClient({
                       }))
                     )
                   }
-                  className="px-2.5 py-1.5 rounded-lg border border-border bg-bg-card text-[11px] font-medium text-text-secondary hover:text-text-primary"
+                  className="px-2.5 py-1.5 rounded-xl border border-border/80 bg-bg-card text-[11px] font-semibold text-text-secondary hover:text-text-primary transition-colors"
                 >
                   {selectedStagedCount < stagedExams.length ? "Select All" : "Unselect All"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setStagedExams([])}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] text-danger hover:underline"
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-danger hover:underline"
                 >
                   Discard
                 </button>
@@ -1139,13 +1236,13 @@ export function ExamRoutineStudioClient({
 
             {stagedExams.length > 5 && (
               <div className="relative max-w-sm">
-                <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={stagedFilter}
                   onChange={(e) => setStagedFilter(e.target.value)}
                   placeholder="Search extracted rows by code, room, date..."
-                  className="w-full rounded-lg bg-bg-card border border-border pl-8 pr-3 py-1.5 text-xs text-text-primary"
+                  className="studio-input w-full pl-8 pr-3 py-1.5 text-base sm:text-xs"
                 />
               </div>
             )}
@@ -1164,8 +1261,8 @@ export function ExamRoutineStudioClient({
                   }
                   className={`w-full max-w-full min-w-0 text-left p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-colors ${
                     s.selected
-                      ? "bg-bg-card border-accent/50"
-                      : "bg-bg-dark/40 border-border opacity-60"
+                      ? "bg-bg-card border-accent/45"
+                      : "bg-bg-sidebar/50 border-border/80 opacity-60"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1181,7 +1278,7 @@ export function ExamRoutineStudioClient({
                           {s.courseTitle}
                         </span>
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${examTypeBadgeClass(
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${examTypeBadgeClass(
                             s.examType
                           )}`}
                         >
@@ -1202,9 +1299,9 @@ export function ExamRoutineStudioClient({
             <div className="flex justify-end pt-1">
               <button
                 type="button"
-                disabled={importingStaged || selectedStagedCount === 0}
+                disabled={isReadOnly || importingStaged || selectedStagedCount === 0}
                 onClick={handleCommitStaged}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 {importingStaged ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1216,12 +1313,12 @@ export function ExamRoutineStudioClient({
             </div>
           </div>
         )}
-      </div>
+      </StudioSection>
 
       {/* Filters & Multi-Course Chips */}
       {exams.length > 0 && (
-        <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap rounded-xl border border-border bg-bg-card p-1 gap-1 self-start">
+        <StudioToolbar className="no-print justify-between">
+          <div className="inline-flex flex-wrap rounded-xl border border-border/80 bg-bg-sidebar/50 p-1 gap-1 self-start">
             {(
               [
                 { key: "all", label: `All (${exams.length})` },
@@ -1237,7 +1334,7 @@ export function ExamRoutineStudioClient({
                 onClick={() => setStatusTab(t.key)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   statusTab === t.key
-                    ? "bg-amber-400 text-slate-950"
+                    ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
               >
@@ -1246,8 +1343,8 @@ export function ExamRoutineStudioClient({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 flex-1 min-w-0 md:max-w-md">
-            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 rounded-xl bg-bg-card border border-border px-3 py-1.5">
+          <div className="flex items-center gap-2 flex-1 min-w-0 md:max-w-md w-full">
+            <div className="studio-input flex-1 min-w-0 flex flex-wrap items-center gap-1.5 px-3 py-1.5">
               <Search className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
               {courseChips.map((chip) => (
                 <span
@@ -1277,36 +1374,51 @@ export function ExamRoutineStudioClient({
                   }
                 }}
                 placeholder="Filter code/room or Enter for chips..."
-                className="flex-1 min-w-[90px] bg-transparent text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
+                className="flex-1 min-w-[90px] bg-transparent text-base sm:text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
               />
             </div>
 
             <button
               type="button"
+              disabled={isReadOnly}
               onClick={() => setConfirmClearOpen(true)}
-              title="Clear all exams"
+              title={isReadOnly ? "Workspace is read-only" : "Clear all exams"}
               aria-label="Clear all exams"
-              className="p-2 rounded-xl border border-border text-text-muted hover:text-danger hover:border-danger/40 flex-shrink-0"
+              className="p-2.5 rounded-xl border border-border/80 bg-bg-card text-text-muted hover:text-danger hover:border-danger/40 transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
           </div>
-        </div>
+        </StudioToolbar>
       )}
 
       {/* Chronological Exam Timeline */}
       {groupedByDate.length === 0 ? (
-        <div className="glass-card p-10 text-center space-y-3">
-          <CalendarCheck className="w-10 h-10 text-text-muted mx-auto" />
-          <h3 className="text-base font-semibold text-text-primary">
-            {exams.length === 0 ? "Your Cloud Exam Schedule is Empty" : "No exams match this filter"}
-          </h3>
-          <p className="text-xs text-text-secondary max-w-md mx-auto">
-            {exams.length === 0
+        <StudioEmptyState
+          icon={<CalendarCheck className="w-6 h-6" />}
+          iconAccent="from-amber-400 to-amber-500"
+          title={
+            exams.length === 0
+              ? "Your Cloud Exam Schedule is Empty"
+              : "No exams match this filter"
+          }
+          description={
+            exams.length === 0
               ? "Upload a screenshot of SEU's exam routine with AI Extract, import your Class Routine courses, or add an exam manually."
-              : "Switch tabs or clear your search chips to view all exams."}
-          </p>
-        </div>
+              : "Switch tabs or clear your search chips to view all exams."
+          }
+          action={
+            exams.length === 0 && !isReadOnly ? (
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity"
+              >
+                <Plus className="w-4 h-4" /> Add Your First Exam
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="space-y-5">
           {groupedByDate.map(([examDate, list]) => {
@@ -1314,12 +1426,12 @@ export function ExamRoutineStudioClient({
             const cd = mounted ? getCountdown(examDate) : { label: examDate, state: "future" as const };
             const pillClass =
               cd.state === "today"
-                ? "bg-amber-400 text-slate-950 font-bold"
+                ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold"
                 : cd.state === "soon"
                   ? "bg-danger/15 text-danger border border-danger/30 font-semibold"
                   : cd.state === "done"
-                    ? "bg-bg-dark text-text-muted border border-border"
-                    : "bg-primary/15 text-accent border border-primary/25 font-medium";
+                    ? "bg-bg-sidebar/70 text-text-muted border border-border/80"
+                    : "bg-primary/15 text-accent border border-primary/25 font-semibold";
 
             return (
               <div
@@ -1327,7 +1439,7 @@ export function ExamRoutineStudioClient({
                 className={`flex flex-col sm:flex-row gap-2 sm:gap-4 items-start ${cd.state === "done" ? "opacity-65" : ""}`}
               >
                 {/* Date Rail */}
-                <div className="flex sm:block items-baseline gap-2 sm:w-16 flex-shrink-0 sm:text-center sm:pt-1 tabular-nums">
+                <div className="flex sm:block items-baseline gap-2 sm:w-16 flex-shrink-0 sm:text-center sm:pt-1 font-mono tabular-nums">
                   <div className="text-xl sm:text-2xl font-extrabold text-text-primary leading-none">
                     {parts.day}
                   </div>
@@ -1338,9 +1450,9 @@ export function ExamRoutineStudioClient({
                 </div>
 
                 {/* Cards */}
-                <div className="w-full flex-1 min-w-0 sm:border-l-2 sm:border-border sm:pl-4 space-y-3 pb-2">
+                <div className="w-full flex-1 min-w-0 sm:border-l sm:border-border/80 sm:pl-4 space-y-3 pb-2">
                   <span
-                    className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full ${pillClass}`}
+                    className={`inline-block text-[11px] px-2.5 py-0.5 rounded-full font-mono tabular-nums ${pillClass}`}
                   >
                     {cd.label}
                   </span>
@@ -1351,14 +1463,14 @@ export function ExamRoutineStudioClient({
                       return (
                         <div
                           key={ex.id}
-                          className={`glass-card p-4 space-y-2.5 min-w-0 ${
+                          className={`studio-card p-4 space-y-2.5 min-w-0 ${
                             hasClash ? "border-danger/60 ring-1 ring-danger/30" : ""
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-primary/15 text-accent">
+                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-primary/15 text-accent">
                                   {ex.courseCode}
                                 </span>
                                 <span
@@ -1369,7 +1481,7 @@ export function ExamRoutineStudioClient({
                                   {ex.examType}
                                 </span>
                                 {hasClash && (
-                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-danger text-white">
                                     CLASH
                                   </span>
                                 )}
@@ -1378,27 +1490,29 @@ export function ExamRoutineStudioClient({
                                 {ex.courseTitle}
                               </h3>
                             </div>
-                            <div className="no-print flex items-center gap-1 flex-shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(ex)}
-                                aria-label={`Edit ${ex.courseCode}`}
-                                className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(ex)}
-                                aria-label={`Delete ${ex.courseCode}`}
-                                className="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            {!isReadOnly && (
+                              <div className="no-print flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(ex)}
+                                  aria-label={`Edit ${ex.courseCode}`}
+                                  className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-bg-card-hover transition-colors"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(ex)}
+                                  aria-label={`Delete ${ex.courseCode}`}
+                                  className="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary tabular-nums">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary font-mono tabular-nums">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5 text-accent" />
                               {ex.startTime} – {ex.endTime}
@@ -1408,13 +1522,13 @@ export function ExamRoutineStudioClient({
                               {formatRoomLabel(ex.room)}
                             </span>
                             {ex.seatNumber && (
-                              <span className="inline-flex items-center gap-1 font-mono">
+                              <span className="inline-flex items-center gap-1">
                                 <Armchair className="w-3.5 h-3.5 text-accent" />
                                 Seat {ex.seatNumber}
                               </span>
                             )}
                             {ex.faculty !== "TBA" && (
-                              <span className="inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1 font-sans">
                                 <User className="w-3.5 h-3.5 text-text-muted" />
                                 {ex.faculty}
                               </span>
@@ -1422,7 +1536,7 @@ export function ExamRoutineStudioClient({
                           </div>
 
                           {ex.notes && (
-                            <p className="text-[11px] text-text-muted bg-bg-dark/45 rounded-lg px-2.5 py-1.5 border border-border/60">
+                            <p className="text-[11px] text-text-muted bg-bg-sidebar/50 rounded-xl px-2.5 py-1.5 border border-border/70">
                               {ex.notes}
                             </p>
                           )}
@@ -1447,7 +1561,7 @@ export function ExamRoutineStudioClient({
       )}
 
       {/* Add / Edit Exam Modal */}
-      {modalOpen && (
+      {modalOpen && !isReadOnly && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1458,159 +1572,168 @@ export function ExamRoutineStudioClient({
           <form
             onSubmit={handleSaveForm}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
+            className="modal-surface w-full max-w-lg max-h-[90dvh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-text-primary">
-                {editingId ? "Edit Exam Slot" : "Add Exam Slot"}
-              </h2>
+            <div className="px-4 py-3.5 sm:px-5 border-b border-border/80 bg-bg-sidebar/40 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-text-primary">
+                  {editingId ? "Edit Exam Slot" : "Add Exam Slot"}
+                </h2>
+                <p className="text-[11px] text-text-muted">
+                  Synced directly to your cloud exam timetable
+                </p>
+              </div>
               <button
                 type="button"
                 aria-label="Close exam modal"
                 onClick={() => setModalOpen(false)}
-                className="p-2 text-text-muted hover:text-text-primary"
+                className="p-2 rounded-xl hover:bg-bg-card-hover text-text-muted hover:text-text-primary transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-3">
-              <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Course Code *</span>
+            <div className="p-4 sm:p-5 space-y-4">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-3">
+                <label className="block min-w-0">
+                  <span className="text-xs font-semibold text-text-secondary">Course Code *</span>
+                  <input
+                    type="text"
+                    required
+                    value={form.courseCode}
+                    onChange={(e) => setForm((p) => ({ ...p, courseCode: e.target.value }))}
+                    placeholder="CSE261"
+                    className="studio-input mt-1 w-full min-w-0 px-3 py-2 text-base sm:text-xs font-mono uppercase"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="text-xs font-semibold text-text-secondary">Exam Type</span>
+                  <select
+                    value={form.examType}
+                    onChange={(e) => setForm((p) => ({ ...p, examType: e.target.value as ExamType }))}
+                    className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs"
+                  >
+                    <option value="Final">Final</option>
+                    <option value="Midterm">Midterm</option>
+                    <option value="Lab Exam">Lab Exam</option>
+                    <option value="Quiz">Quiz</option>
+                  </select>
+                </label>
+                <label className="min-[380px]:col-span-2 sm:col-span-1 block min-w-0">
+                  <span className="text-xs font-semibold text-text-secondary">Exam Date *</span>
+                  <input
+                    type="date"
+                    required
+                    value={form.date}
+                    onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
+                    className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-semibold text-text-secondary">Course Title</span>
                 <input
                   type="text"
-                  required
-                  value={form.courseCode}
-                  onChange={(e) => setForm((p) => ({ ...p, courseCode: e.target.value }))}
-                  placeholder="CSE261"
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs font-mono uppercase text-text-primary"
+                  value={form.courseTitle}
+                  onChange={(e) => setForm((p) => ({ ...p, courseTitle: e.target.value }))}
+                  placeholder="e.g. Data Structures & Algorithms"
+                  className="studio-input mt-1 w-full min-w-0 px-3 py-2 text-base sm:text-xs"
                 />
               </label>
-              <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Exam Type</span>
-                <select
-                  value={form.examType}
-                  onChange={(e) => setForm((p) => ({ ...p, examType: e.target.value as ExamType }))}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
+
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
+                <label className="block min-w-0">
+                  <span className="text-xs font-semibold text-text-secondary">Start Time *</span>
+                  <input
+                    type="time"
+                    required
+                    value={form.startTime}
+                    onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
+                    className="studio-input mt-1 w-full min-w-0 px-2.5 sm:px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                </label>
+                <label className="block min-w-0">
+                  <span className="text-xs font-semibold text-text-secondary">End Time *</span>
+                  <input
+                    type="time"
+                    required
+                    value={form.endTime}
+                    onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
+                    className="studio-input mt-1 w-full min-w-0 px-2.5 sm:px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <label className="block">
+                  <span className="text-xs font-semibold text-text-secondary">Room</span>
+                  <input
+                    type="text"
+                    value={form.room}
+                    onChange={(e) => setForm((p) => ({ ...p, room: e.target.value }))}
+                    placeholder="SEU502"
+                    className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs font-mono"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-text-secondary">Seat No.</span>
+                  <input
+                    type="text"
+                    value={form.seatNumber}
+                    onChange={(e) => setForm((p) => ({ ...p, seatNumber: e.target.value }))}
+                    placeholder="Row 2 / B-14"
+                    className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs font-mono"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-text-secondary">Faculty</span>
+                  <input
+                    type="text"
+                    value={form.faculty}
+                    onChange={(e) => setForm((p) => ({ ...p, faculty: e.target.value }))}
+                    placeholder="[GMRN] Full Name"
+                    className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-semibold text-text-secondary">
+                  Syllabus / Exam Notes (Optional)
+                </span>
+                <textarea
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="e.g. Bring scientific calculator, Chapters 4–8, open-book formula sheet"
+                  className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border/80">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors"
                 >
-                  <option value="Final">Final</option>
-                  <option value="Midterm">Midterm</option>
-                  <option value="Lab Exam">Lab Exam</option>
-                  <option value="Quiz">Quiz</option>
-                </select>
-              </label>
-              <label className="min-[380px]:col-span-2 sm:col-span-1 block min-w-0">
-                <span className="text-xs text-text-muted">Exam Date *</span>
-                <input
-                  type="date"
-                  required
-                  value={form.date}
-                  onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 py-2 text-xs text-text-primary"
-                />
-              </label>
-            </div>
-
-            <label className="block">
-              <span className="text-xs text-text-muted">Course Title</span>
-              <input
-                type="text"
-                value={form.courseTitle}
-                onChange={(e) => setForm((p) => ({ ...p, courseTitle: e.target.value }))}
-                placeholder="e.g. Data Structures & Algorithms"
-                className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-              />
-            </label>
-
-            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
-              <label className="block min-w-0">
-                <span className="text-xs text-text-muted">Start Time *</span>
-                <input
-                  type="time"
-                  required
-                  value={form.startTime}
-                  onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 sm:px-3 py-2 text-xs text-text-primary"
-                />
-              </label>
-              <label className="block min-w-0">
-                <span className="text-xs text-text-muted">End Time *</span>
-                <input
-                  type="time"
-                  required
-                  value={form.endTime}
-                  onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
-                  className="mt-1 w-full min-w-0 rounded-xl bg-bg-dark/60 border border-border px-2.5 sm:px-3 py-2 text-xs text-text-primary"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <label className="block">
-                <span className="text-xs text-text-muted">Room</span>
-                <input
-                  type="text"
-                  value={form.room}
-                  onChange={(e) => setForm((p) => ({ ...p, room: e.target.value }))}
-                  placeholder="SEU502"
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-text-muted">Seat No.</span>
-                <input
-                  type="text"
-                  value={form.seatNumber}
-                  onChange={(e) => setForm((p) => ({ ...p, seatNumber: e.target.value }))}
-                  placeholder="Row 2 / B-14"
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-text-muted">Faculty</span>
-                <input
-                  type="text"
-                  value={form.faculty}
-                  onChange={(e) => setForm((p) => ({ ...p, faculty: e.target.value }))}
-                  placeholder="[GMRN] Full Name"
-                  className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-                />
-              </label>
-            </div>
-
-            <label className="block">
-              <span className="text-xs text-text-muted">Syllabus / Exam Notes (Optional)</span>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                placeholder="e.g. Bring scientific calculator, Chapters 4–8, open-book formula sheet"
-                className="mt-1 w-full rounded-xl bg-bg-dark/60 border border-border px-3 py-2 text-xs text-text-primary"
-              />
-            </label>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors disabled:opacity-50"
-              >
-                {saving ? "Saving..." : editingId ? "Save Changes" : "Add to Schedule"}
-              </button>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-opacity disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : editingId ? "Save Changes" : "Add to Schedule"}
+                </button>
+              </div>
             </div>
           </form>
         </div>
       )}
 
       {/* Clear All Confirmation Modal */}
-      {confirmClearOpen && (
+      {confirmClearOpen && !isReadOnly && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1620,18 +1743,22 @@ export function ExamRoutineStudioClient({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-bg-card border border-border p-4 sm:p-5 space-y-4 shadow-2xl"
+            className="modal-surface w-full max-w-sm max-h-[90dvh] overflow-y-auto p-4 sm:p-5 space-y-4"
           >
             <h3 className="text-base font-bold text-text-primary">Clear All Saved Exams?</h3>
-            <p className="text-xs text-text-secondary">
-              This will permanently remove all {exams.length} exam slots from your cloud schedule.
+            <p className="text-xs text-text-secondary leading-relaxed">
+              This will permanently remove all{" "}
+              <span className="font-mono font-bold text-text-primary tabular-nums">
+                {exams.length}
+              </span>{" "}
+              exam slots from your cloud schedule.
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-2 border-t border-border/80">
               <button
                 type="button"
                 disabled={clearingAll}
                 onClick={() => setConfirmClearOpen(false)}
-                className="px-4 py-2 rounded-xl border border-border text-xs text-text-secondary disabled:opacity-50"
+                className="px-4 py-2 rounded-xl border border-border/80 bg-bg-card text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -1639,7 +1766,7 @@ export function ExamRoutineStudioClient({
                 type="button"
                 disabled={clearingAll}
                 onClick={handleConfirmClearAll}
-                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50"
               >
                 {clearingAll ? "Clearing..." : "Clear All"}
               </button>

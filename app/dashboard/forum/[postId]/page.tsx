@@ -16,7 +16,11 @@ import {
   Bookmark,
   Check,
   ShieldCheck,
+  Lock,
+  Info,
 } from "lucide-react";
+import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
+import { StudioEmptyState } from "@/components/studio/StudioUI";
 import { getPost, getMorePostComments, addComment, upvotePost, downvotePost } from "../actions";
 
 interface CommentItem {
@@ -53,6 +57,10 @@ export default function PostDetailPage({
 }) {
   const resolvedParams = use(params);
   const postId = resolvedParams.postId;
+
+  const ui = useUiConfig();
+  const page = usePageOverride("/dashboard/forum");
+  const allowAnonymous = ui.modules.forum.allowAnonymous || page.isAdmin;
 
   const [post, setPost] = useState<PostDetail | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -202,12 +210,13 @@ export default function PostDetailPage({
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim() || isSubmitting) return;
+    if (!newComment.trim() || isSubmitting || page.isReadOnlyForUser) return;
 
     setCommentError("");
     setIsSubmitting(true);
     try {
-      const res = await addComment(postId, newComment, isAnonymous);
+      const effectiveAnon = allowAnonymous ? isAnonymous : false;
+      const res = await addComment(postId, newComment, effectiveAnon);
       if (res.success && res.data) {
         setComments((prev) => [...prev, res.data as CommentItem]);
         setTotalComments((prev) => prev + 1);
@@ -236,105 +245,154 @@ export default function PostDetailPage({
 
   if (isLoading) {
     return (
-      <div className="max-w-4xl mx-auto py-20 text-center">
-        <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-text-muted text-sm">Loading discussion thread...</p>
+      <div className="max-w-4xl mx-auto space-y-5 animate-pulse" aria-busy="true">
+        <div className="studio-surface h-14" />
+        <div className="studio-card p-6 sm:p-8 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-bg-card-hover" />
+            <div className="space-y-1.5 flex-1">
+              <div className="h-4 w-44 rounded bg-bg-card-hover" />
+              <div className="h-3 w-32 rounded bg-bg-card-hover/70" />
+            </div>
+          </div>
+          <div className="h-6 w-3/4 rounded bg-bg-card-hover" />
+          <div className="space-y-2">
+            <div className="h-4 w-full rounded bg-bg-card-hover/70" />
+            <div className="h-4 w-5/6 rounded bg-bg-card-hover/60" />
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error || !post) {
     return (
-      <div className="max-w-4xl mx-auto py-20 text-center space-y-4">
-        <h2 className="text-xl font-bold text-danger">{error || "Post not found"}</h2>
-        <Link
-          href="/dashboard/forum"
-          className="inline-flex items-center gap-2 text-sm text-accent hover:underline"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Discussions
-        </Link>
+      <div className="max-w-4xl mx-auto py-8">
+        <StudioEmptyState
+          icon={<MessageSquare className="w-6 h-6" />}
+          iconAccent="from-blue-400 to-indigo-500"
+          title={error || "Discussion not found"}
+          description="This thread may have been removed or is no longer available."
+          action={
+            <Link
+              href="/dashboard/forum"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Student Forum
+            </Link>
+          }
+        />
       </div>
     );
   }
 
+  const combinedNotice = page.noticeBanner || ui.modules.forum.welcomeNotice?.trim() || "";
+  const replyTotal = Math.max(totalComments, comments.length);
+  const netScore = votes.upvotes - votes.downvotes;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/dashboard/forum"
-          className="inline-flex items-center gap-2 text-sm text-text-muted hover:text-accent transition-colors min-w-0"
-        >
-          <ArrowLeft className="w-4 h-4 flex-shrink-0" />
-          <span className="sm:hidden">Back</span>
-          <span className="hidden sm:inline truncate">Back to All Discussions</span>
-        </Link>
-
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            onClick={toggleBookmark}
-            className={`p-2 rounded-xl border text-sm flex items-center gap-1.5 transition-all ${
-              isBookmarked
-                ? "bg-accent/20 border-accent text-accent"
-                : "bg-bg-card border-border text-text-muted hover:text-text-primary"
-            }`}
-            title="Save Thread"
+    <div className="max-w-4xl mx-auto space-y-5">
+      {/* Studio Thread Utility Header */}
+      <div className="studio-surface overflow-hidden">
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <Link
+            href="/dashboard/forum"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-text-secondary hover:text-text-primary transition-colors min-w-0"
           >
-            <Bookmark className="w-4 h-4" />
-            <span className="hidden sm:inline text-xs">
-              {isBookmarked ? "Saved" : "Save"}
+            <span className="w-8 h-8 rounded-xl bg-bg-card border border-border flex items-center justify-center flex-shrink-0">
+              <ArrowLeft className="w-4 h-4" />
             </span>
-          </button>
+            <span className="sm:hidden">Forum</span>
+            <span className="hidden sm:inline truncate">Back to All Discussions</span>
+          </Link>
 
-          <button
-            onClick={handleShare}
-            className="p-2 rounded-xl bg-bg-card border border-border text-text-muted hover:text-text-primary text-sm flex items-center gap-1.5 transition-all"
-            title="Copy Link"
-          >
-            {copiedLink ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-xs text-emerald-600 dark:text-emerald-400">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-4 h-4" />
-                <span className="hidden sm:inline text-xs">Share</span>
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                isBookmarked
+                  ? "bg-accent/15 border-accent/40 text-accent"
+                  : "bg-bg-card border-border hover:border-border-hover text-text-secondary hover:text-text-primary"
+              }`}
+              title="Save Thread"
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isBookmarked ? "Saved" : "Save"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              className="px-3 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-secondary hover:text-text-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              title="Copy Link"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-success" />
+                  <span className="text-success">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Share</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
+
+        {combinedNotice && (
+          <div className="px-4 py-2 border-t border-border/70 bg-bg-card/70 text-xs text-text-secondary flex items-center gap-2">
+            <Info className="w-3.5 h-3.5 flex-shrink-0 text-accent" />
+            <span className="leading-snug">{combinedNotice}</span>
+          </div>
+        )}
+
+        {page.isReadOnlyForUser && (
+          <div className="px-4 py-2 border-t border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Student Forum is currently read-only. New replies are paused.</span>
+          </div>
+        )}
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
+      {/* Main Post Card */}
+      <motion.article
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6"
+        transition={{ duration: 0.18 }}
+        className="studio-card p-5 sm:p-6 lg:p-7 space-y-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white font-bold flex-shrink-0">
-              {post.isAnonymous ? "A" : post.author[0] || "S"}
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center text-slate-950 font-bold text-sm flex-shrink-0 shadow-sm">
+              {post.isAnonymous ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                (post.author[0] || "S").toUpperCase()
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="font-semibold text-text-primary text-sm break-words">
+                <span className="font-bold text-text-primary text-sm break-words">
                   {post.author}
                 </span>
                 {post.authorRole && (
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-bg-card text-accent font-medium border border-border">
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-bg-sidebar/80 text-accent font-semibold border border-border/80">
                     {post.authorRole}
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded bg-primary/20 text-accent text-[11px] font-medium">
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/12 border border-blue-500/25 text-blue-700 dark:text-sky-300 text-[11px] font-semibold">
                   {post.department}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted mt-0.5">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{post.createdAt}</span>
-                <span>•</span>
-                <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <Clock className="w-3 h-3" />
+                <span className="font-mono tabular-nums">{post.createdAt}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-success font-medium">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   {post.authorRole === "Admin" ? "SEU Admin" : "SEU Member"}
                 </span>
@@ -343,21 +401,21 @@ export default function PostDetailPage({
           </div>
         </div>
 
-        <div className="space-y-4">
-          <h1 className="text-lg sm:text-xl lg:text-2xl font-bold text-text-primary leading-snug break-words">
+        <div className="space-y-3.5">
+          <h1 className="text-lg sm:text-xl lg:text-2xl font-bold text-text-primary leading-snug tracking-tight break-words">
             {post.title}
           </h1>
-          <p className="text-text-secondary text-sm lg:text-base leading-relaxed whitespace-pre-line break-words">
+          <p className="text-text-secondary text-sm lg:text-[15px] leading-relaxed whitespace-pre-line break-words">
             {post.content}
           </p>
         </div>
 
         {post.tags && post.tags.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="flex flex-wrap gap-1.5 pt-1">
             {post.tags.map((tag) => (
               <span
                 key={tag}
-                className="px-2.5 py-1 rounded-lg bg-bg-card border border-border text-xs text-text-muted"
+                className="px-2.5 py-0.5 rounded-full bg-bg-sidebar/70 border border-border/80 text-xs text-text-muted font-medium"
               >
                 #{tag}
               </span>
@@ -365,155 +423,193 @@ export default function PostDetailPage({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-border/60">
-          <div className="flex items-center gap-1 bg-bg-card border border-border rounded-xl p-1">
+        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-border/80">
+          <div className="inline-flex items-center gap-0.5 bg-bg-sidebar/70 border border-border/80 rounded-xl p-1">
             <button
+              type="button"
               onClick={() => handleVote("up")}
               aria-label="Upvote post"
-              className={`p-2 rounded-lg transition-all ${
+              className={`p-2 rounded-lg transition-colors ${
                 votes.userVote === "up"
-                  ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
-                  : "text-text-muted hover:text-emerald-600 dark:hover:text-emerald-400"
+                  ? "bg-success/20 text-success"
+                  : "text-text-muted hover:text-success hover:bg-success/10"
               }`}
             >
               <ThumbsUp className="w-4 h-4" />
             </button>
-            <span className="text-sm font-bold text-text-primary px-2">
-              {votes.upvotes - votes.downvotes}
+            <span
+              className={`text-sm font-bold font-mono tabular-nums px-2 min-w-[28px] text-center ${
+                votes.userVote === "up"
+                  ? "text-success"
+                  : votes.userVote === "down"
+                    ? "text-danger"
+                    : "text-text-primary"
+              }`}
+            >
+              {netScore}
             </span>
             <button
+              type="button"
               onClick={() => handleVote("down")}
               aria-label="Downvote post"
-              className={`p-2 rounded-lg transition-all ${
+              className={`p-2 rounded-lg transition-colors ${
                 votes.userVote === "down"
                   ? "bg-danger/20 text-danger"
-                  : "text-text-muted hover:text-danger"
+                  : "text-text-muted hover:text-danger hover:bg-danger/10"
               }`}
             >
               <ThumbsDown className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="text-xs text-text-muted flex items-center gap-1.5">
-            <MessageSquare className="w-4 h-4 text-accent flex-shrink-0" />
-            <span>{Math.max(totalComments, comments.length)} student replies</span>
+          <div className="studio-pill">
+            <MessageSquare className="w-3.5 h-3.5 text-accent" />
+            <span className="font-mono tabular-nums">{replyTotal}</span>
+            <span>{replyTotal === 1 ? "reply" : "replies"}</span>
           </div>
 
-          <div className="text-xs text-text-muted flex items-center gap-1.5">
-            <Eye className="w-4 h-4 text-text-muted flex-shrink-0" />
-            <span className="tabular-nums">{post.views ?? 1} views</span>
+          <div className="studio-pill">
+            <Eye className="w-3.5 h-3.5 text-text-muted" />
+            <span className="font-mono tabular-nums">{post.views ?? 1}</span>
+            <span>views</span>
           </div>
         </div>
-      </motion.div>
+      </motion.article>
 
+      {/* Replies Section */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-accent flex-shrink-0" />
-            Discussion Thread ({Math.max(totalComments, comments.length)})
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <h2 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-accent flex-shrink-0" />
+            <span>Discussion Thread</span>
+            <span className="studio-pill font-mono tabular-nums">{replyTotal}</span>
           </h2>
           {totalComments > comments.length && (
-            <span className="text-xs text-text-muted">
-              Showing {comments.length} of {totalComments} replies
+            <span className="text-xs text-text-muted font-mono tabular-nums">
+              Showing {comments.length} of {totalComments}
             </span>
           )}
         </div>
 
-        <form
-          onSubmit={handleAddComment}
-          className="glass-card p-4 sm:p-5 space-y-3 border border-border"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Add Your Perspective
-            </label>
+        {page.isReadOnlyForUser ? (
+          <div className="studio-card p-4 sm:p-5 flex items-center gap-3 text-xs sm:text-sm text-amber-700 dark:text-amber-300 bg-amber-500/5 border-amber-500/25">
+            <Lock className="w-4 h-4 flex-shrink-0" />
+            <span>Replies are disabled while the Student Forum is in read-only mode.</span>
+          </div>
+        ) : (
+          <form onSubmit={handleAddComment} className="studio-card p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                Add Your Reply
+              </label>
 
-            <button
-              type="button"
-              onClick={() => setIsAnonymous(!isAnonymous)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                isAnonymous
-                  ? "bg-purple-500/20 border-purple-500/40 text-purple-700 dark:text-purple-300"
-                  : "bg-bg-card border-border text-text-muted hover:text-text-primary"
-              }`}
-            >
-              {isAnonymous ? (
-                <>
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>Posting Anonymously</span>
-                </>
+              {allowAnonymous ? (
+                <button
+                  type="button"
+                  onClick={() => setIsAnonymous(!isAnonymous)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    isAnonymous
+                      ? "bg-accent/15 border-accent/40 text-accent"
+                      : "bg-bg-sidebar/60 border-border/80 text-text-muted hover:text-text-primary hover:border-border-hover"
+                  }`}
+                >
+                  {isAnonymous ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Posting Anonymously</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Posting Publicly</span>
+                    </>
+                  )}
+                </button>
               ) : (
-                <>
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Posting Publicly</span>
-                </>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg-sidebar/60 border border-border/80 text-[11px] text-text-muted">
+                  <Eye className="w-3 h-3" />
+                  Public identity required
+                </span>
               )}
-            </button>
-          </div>
-
-          {commentError && (
-            <div
-              role="alert"
-              className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs"
-            >
-              {commentError}
             </div>
-          )}
 
-          <textarea
-            required
-            maxLength={2000}
-            rows={3}
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            placeholder="Share syllabus insights, exam tips, or respectful feedback..."
-            className="w-full px-4 py-3 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none transition-all"
-          />
+            {commentError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs font-medium"
+              >
+                {commentError}
+              </div>
+            )}
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={isSubmitting || !newComment.trim()}
-              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-95 text-white font-semibold text-sm flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
-            >
-              <Send className="w-4 h-4" />
-              {isSubmitting ? "Posting..." : "Post Reply"}
-            </button>
-          </div>
-        </form>
+            <textarea
+              required
+              maxLength={2000}
+              rows={3}
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              placeholder="Share syllabus insights, exam tips, or respectful feedback..."
+              className="studio-input w-full px-3.5 py-3 text-base sm:text-sm resize-none leading-relaxed"
+            />
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] font-mono tabular-nums text-text-muted">
+                {newComment.length.toLocaleString()} / 2,000
+              </span>
+              <button
+                type="submit"
+                disabled={isSubmitting || !newComment.trim()}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-xs sm:text-sm hover:brightness-105 transition-colors disabled:opacity-50 shadow-sm"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {isSubmitting ? "Posting..." : "Post Reply"}
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="space-y-3">
-          {comments.map((comment) => (
-            <div
-              key={comment.id}
-              className="glass-card p-4 lg:p-5 space-y-2.5 border border-border/70 hover:border-border transition-all"
-            >
-              <div className="flex items-center justify-between">
+          {comments.length === 0 ? (
+            <StudioEmptyState
+              icon={<MessageSquare className="w-6 h-6" />}
+              iconAccent="from-blue-400 to-indigo-500"
+              title="No replies yet"
+              description="Be the first student to share an answer, insight, or helpful perspective on this thread."
+            />
+          ) : (
+            comments.map((comment) => (
+              <div key={comment.id} className="studio-card p-4 sm:p-5 space-y-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-primary/70 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
-                    {comment.isAnonymous ? "A" : comment.author[0] || "S"}
+                  <div className="w-8 h-8 rounded-xl bg-bg-sidebar border border-border/80 flex items-center justify-center text-xs font-bold text-text-primary flex-shrink-0">
+                    {comment.isAnonymous ? (
+                      <EyeOff className="w-3.5 h-3.5 text-text-muted" />
+                    ) : (
+                      (comment.author[0] || "S").toUpperCase()
+                    )}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-bold text-text-primary break-words">
                         {comment.author}
                       </span>
                       {comment.authorRole && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-card text-accent font-medium border border-border">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-bg-sidebar/80 text-accent font-semibold border border-border/80">
                           {comment.authorRole}
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] text-text-muted">{comment.createdAt}</div>
+                    <div className="text-[11px] text-text-muted font-mono tabular-nums">
+                      {comment.createdAt}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <p className="text-sm text-text-secondary sm:pl-9 leading-relaxed break-words">
-                {comment.content}
-              </p>
-            </div>
-          ))}
+                <p className="text-sm text-text-secondary sm:pl-10 leading-relaxed whitespace-pre-line break-words">
+                  {comment.content}
+                </p>
+              </div>
+            ))
+          )}
 
           {comments.length < totalComments && (
             <div className="pt-2 text-center">
@@ -521,7 +617,7 @@ export default function PostDetailPage({
                 type="button"
                 disabled={loadingMoreComments}
                 onClick={() => void handleLoadMoreComments()}
-                className="px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-accent text-xs font-semibold text-text-primary transition-colors disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors disabled:opacity-50"
               >
                 {loadingMoreComments
                   ? "Loading more replies..."

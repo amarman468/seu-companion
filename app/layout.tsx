@@ -3,7 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { SITE_URL } from "@/lib/constants";
-import { getLiveAppSettings } from "@/lib/site-config";
+import { getLiveAppSettings, getLiveUiConfig } from "@/lib/site-config";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -129,25 +129,36 @@ const structuredData = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const siteSettings = await getLiveAppSettings();
+  const [siteSettings, uiConfig] = await Promise.all([
+    getLiveAppSettings(),
+    getLiveUiConfig(),
+  ]);
+  const defaultThemeMode = uiConfig.theme.defaultMode;
   return (
     <html
       lang="en"
       suppressHydrationWarning
       data-scroll-behavior="smooth"
+      data-accent={uiConfig.theme.accentPreset}
+      data-surface={uiConfig.theme.surfaceStyle}
+      data-radius={uiConfig.theme.radiusScale}
+      data-density={uiConfig.theme.density}
+      data-reduced-motion={uiConfig.theme.reducedMotion ? "true" : undefined}
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-svh flex flex-col font-sans overflow-x-clip">
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem("seu_theme")==="light"){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f8fafc");});}}catch(e){}`,
+            __html: `try{var s=localStorage.getItem("seu_theme");var d=${JSON.stringify(defaultThemeMode)};var useLight=s==="light"||(!s&&(d==="light"||(d==="system"&&window.matchMedia("(prefers-color-scheme: light)").matches)));if(useLight){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f4f6fa");});}}catch(e){}`,
           }}
         />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
-        <Providers siteSettings={siteSettings}>{children}</Providers>
+        <Providers siteSettings={siteSettings} uiConfig={uiConfig}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

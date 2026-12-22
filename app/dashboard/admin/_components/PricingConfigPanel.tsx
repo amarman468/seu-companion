@@ -104,26 +104,34 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
   };
 
   return (
-    <div className="glass-card p-4 space-y-4">
+    <section className="studio-card overflow-hidden">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 text-left"
+        className="w-full px-4 py-3.5 sm:px-5 bg-bg-sidebar/40 hover:bg-bg-sidebar/70 transition-colors flex items-center justify-between gap-3 text-left"
       >
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
             <Wallet className="w-4 h-4" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
-              Live Plan Pricing, bKash / Nagad Numbers & Bulk Pass Extension
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-text-primary leading-tight">
+                Live Plan Pricing, bKash / Nagad Numbers & Bulk Pass Extension
+              </h3>
               {hasCustom && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
                   Live Override
                 </span>
               )}
-            </h3>
-            <p className="text-xs text-text-secondary">
+              {loaded && (
+                <span className="studio-pill font-mono tabular-nums">
+                  ৳{config.semesterPriceBdt.toLocaleString()} / ৳{config.lifetimePriceBdt.toLocaleString()}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-muted mt-0.5">
               Edit Semester & Lifetime prices, durations, payment numbers, support contacts, or extend active passes.
             </p>
           </div>
@@ -136,244 +144,292 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
       </button>
 
       {open && (
-        loading ? (
-          <div className="py-6 flex items-center justify-center gap-2 text-xs text-text-secondary">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading pricing config...
-          </div>
-        ) : (
-          <div className="space-y-5 pt-2 border-t border-border">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Semester Plan */}
-              <div className="rounded-xl border border-border bg-bg-input/40 p-3.5 space-y-3">
-                <div className="text-xs font-bold text-text-primary">Semester Pass</div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Price (BDT)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={config.semesterPriceBdt}
-                      onChange={(e) =>
-                        setConfig((p) => ({
-                          ...p,
-                          semesterPriceBdt: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
-                        }))
-                      }
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Duration (Days)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={1095}
-                      value={config.semesterDurationDays}
-                      onChange={(e) =>
-                        setConfig((p) => ({
-                          ...p,
-                          semesterDurationDays: Math.max(1, Number.parseInt(e.target.value, 10) || 120),
-                        }))
-                      }
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Plan Title</label>
-                    <input
-                      type="text"
-                      value={config.semesterName}
-                      onChange={(e) => setConfig((p) => ({ ...p, semesterName: e.target.value }))}
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Badge</label>
-                    <input
-                      type="text"
-                      value={config.semesterBadge}
-                      onChange={(e) => setConfig((p) => ({ ...p, semesterBadge: e.target.value }))}
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] text-text-secondary mb-1">Description</label>
-                  <input
-                    type="text"
-                    value={config.semesterDescription}
-                    onChange={(e) =>
-                      setConfig((p) => ({ ...p, semesterDescription: e.target.value }))
-                    }
-                    className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Lifetime Plan */}
-              <div className="rounded-xl border border-border bg-bg-input/40 p-3.5 space-y-3">
-                <div className="text-xs font-bold text-text-primary">Lifetime Pass</div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Price (BDT)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={config.lifetimePriceBdt}
-                      onChange={(e) =>
-                        setConfig((p) => ({
-                          ...p,
-                          lifetimePriceBdt: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
-                        }))
-                      }
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-text-secondary mb-1">Badge</label>
-                    <input
-                      type="text"
-                      value={config.lifetimeBadge}
-                      onChange={(e) => setConfig((p) => ({ ...p, lifetimeBadge: e.target.value }))}
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="block text-[11px] text-text-secondary mb-1">Plan Title</label>
-                    <input
-                      type="text"
-                      value={config.lifetimeName}
-                      onChange={(e) => setConfig((p) => ({ ...p, lifetimeName: e.target.value }))}
-                      className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] text-text-secondary mb-1">Description</label>
-                  <input
-                    type="text"
-                    value={config.lifetimeDescription}
-                    onChange={(e) =>
-                      setConfig((p) => ({ ...p, lifetimeDescription: e.target.value }))
-                    }
-                    className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              </div>
+        <div className="p-4 sm:p-5 border-t border-border/80">
+          {loading ? (
+            <div className="py-6 flex items-center justify-center gap-2 text-xs text-text-secondary">
+              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+              <span>Loading pricing config...</span>
             </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Semester Plan */}
+                <div className="rounded-2xl border border-border/80 bg-bg-sidebar/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-text-primary">Semester Pass</span>
+                    <span className="studio-pill font-mono tabular-nums">
+                      ৳{config.semesterPriceBdt.toLocaleString()} · {config.semesterDurationDays}d
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Price (BDT)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={config.semesterPriceBdt}
+                        onChange={(e) =>
+                          setConfig((p) => ({
+                            ...p,
+                            semesterPriceBdt: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
+                          }))
+                        }
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Duration (Days)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={1095}
+                        value={config.semesterDurationDays}
+                        onChange={(e) =>
+                          setConfig((p) => ({
+                            ...p,
+                            semesterDurationDays: Math.max(1, Number.parseInt(e.target.value, 10) || 120),
+                          }))
+                        }
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Plan Title
+                      </label>
+                      <input
+                        type="text"
+                        value={config.semesterName}
+                        onChange={(e) => setConfig((p) => ({ ...p, semesterName: e.target.value }))}
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Badge
+                      </label>
+                      <input
+                        type="text"
+                        value={config.semesterBadge}
+                        onChange={(e) => setConfig((p) => ({ ...p, semesterBadge: e.target.value }))}
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={config.semesterDescription}
+                      onChange={(e) =>
+                        setConfig((p) => ({ ...p, semesterDescription: e.target.value }))
+                      }
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                    />
+                  </div>
+                </div>
 
-            {/* Payment Channels */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">bKash Number</label>
-                <input
-                  type="text"
-                  value={config.bkashNumber}
-                  placeholder="01XXXXXXXXX (blank disables bKash)"
-                  onChange={(e) => setConfig((p) => ({ ...p, bkashNumber: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">bKash Account Type</label>
-                <input
-                  type="text"
-                  value={config.bkashType}
-                  placeholder="Personal / Merchant"
-                  onChange={(e) => setConfig((p) => ({ ...p, bkashType: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">Nagad Number</label>
-                <input
-                  type="text"
-                  value={config.nagadNumber}
-                  placeholder="01XXXXXXXXX (blank disables Nagad)"
-                  onChange={(e) => setConfig((p) => ({ ...p, nagadNumber: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">Nagad Account Type</label>
-                <input
-                  type="text"
-                  value={config.nagadType}
-                  placeholder="Personal / Merchant"
-                  onChange={(e) => setConfig((p) => ({ ...p, nagadType: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">Support WhatsApp</label>
-                <input
-                  type="text"
-                  value={config.supportWhatsapp}
-                  placeholder="+8801XXXXXXXXX"
-                  onChange={(e) => setConfig((p) => ({ ...p, supportWhatsapp: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-text-secondary mb-1">Support Email</label>
-                <input
-                  type="email"
-                  value={config.supportEmail}
-                  placeholder="support@example.com"
-                  onChange={(e) => setConfig((p) => ({ ...p, supportEmail: e.target.value }))}
-                  className="w-full rounded-lg bg-bg-input border border-border px-2.5 py-1.5 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-text-secondary flex items-center gap-1">
-                  <CalendarPlus className="w-3.5 h-3.5 text-accent" /> Bulk-extend active Semester Passes:
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={extendDays}
-                  onChange={(e) => setExtendDays(Math.max(1, Number.parseInt(e.target.value, 10) || 1))}
-                  className="w-20 rounded-lg bg-bg-input border border-border px-2 py-1 text-xs"
-                />
-                <button
-                  type="button"
-                  disabled={extending}
-                  onClick={handleBulkExtend}
-                  className="px-3 py-1.5 rounded-lg border border-border bg-bg-card text-xs font-semibold hover:border-accent disabled:opacity-50"
-                >
-                  {extending ? "Extending..." : `+${extendDays}d to All`}
-                </button>
+                {/* Lifetime Plan */}
+                <div className="rounded-2xl border border-border/80 bg-bg-sidebar/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-text-primary">Lifetime Pass</span>
+                    <span className="studio-pill font-mono tabular-nums">
+                      ৳{config.lifetimePriceBdt.toLocaleString()} · Forever
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Price (BDT)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={config.lifetimePriceBdt}
+                        onChange={(e) =>
+                          setConfig((p) => ({
+                            ...p,
+                            lifetimePriceBdt: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
+                          }))
+                        }
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Badge
+                      </label>
+                      <input
+                        type="text"
+                        value={config.lifetimeBadge}
+                        onChange={(e) => setConfig((p) => ({ ...p, lifetimeBadge: e.target.value }))}
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                        Plan Title
+                      </label>
+                      <input
+                        type="text"
+                        value={config.lifetimeName}
+                        onChange={(e) => setConfig((p) => ({ ...p, lifetimeName: e.target.value }))}
+                        className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={config.lifetimeDescription}
+                      onChange={(e) =>
+                        setConfig((p) => ({ ...p, lifetimeDescription: e.target.value }))
+                      }
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {hasCustom && (
+              {/* Payment Channels */}
+              <div className="rounded-2xl border border-border/80 bg-bg-sidebar/30 p-4 space-y-3">
+                <div className="text-xs font-bold text-text-primary">
+                  Payment Channels & Support Contacts
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      bKash Number
+                    </label>
+                    <input
+                      type="text"
+                      value={config.bkashNumber}
+                      placeholder="01XXXXXXXXX (blank disables bKash)"
+                      onChange={(e) => setConfig((p) => ({ ...p, bkashNumber: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      bKash Account Type
+                    </label>
+                    <input
+                      type="text"
+                      value={config.bkashType}
+                      placeholder="Personal / Merchant"
+                      onChange={(e) => setConfig((p) => ({ ...p, bkashType: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Nagad Number
+                    </label>
+                    <input
+                      type="text"
+                      value={config.nagadNumber}
+                      placeholder="01XXXXXXXXX (blank disables Nagad)"
+                      onChange={(e) => setConfig((p) => ({ ...p, nagadNumber: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Nagad Account Type
+                    </label>
+                    <input
+                      type="text"
+                      value={config.nagadType}
+                      placeholder="Personal / Merchant"
+                      onChange={(e) => setConfig((p) => ({ ...p, nagadType: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Support WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={config.supportWhatsapp}
+                      placeholder="+8801XXXXXXXXX"
+                      onChange={(e) => setConfig((p) => ({ ...p, supportWhatsapp: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Support Email
+                    </label>
+                    <input
+                      type="email"
+                      value={config.supportEmail}
+                      placeholder="support@example.com"
+                      onChange={(e) => setConfig((p) => ({ ...p, supportEmail: e.target.value }))}
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/80">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
+                    <CalendarPlus className="w-3.5 h-3.5 text-accent" /> Bulk-extend active Semester Passes:
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={extendDays}
+                    onChange={(e) => setExtendDays(Math.max(1, Number.parseInt(e.target.value, 10) || 1))}
+                    className="studio-input w-20 px-2.5 py-1.5 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    disabled={extending}
+                    onClick={handleBulkExtend}
+                    className="px-3 py-1.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary font-mono tabular-nums transition-colors disabled:opacity-50"
+                  >
+                    {extending ? "Extending..." : `+${extendDays}d to All`}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {hasCustom && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleReset}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Reset
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={handleReset}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-bg-card text-xs font-semibold text-text-secondary"
+                    onClick={handleSave}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors disabled:opacity-50"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" /> Reset
+                    {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    Save Pricing & Channels
                   </button>
-                )}
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSave}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95 disabled:opacity-50"
-                >
-                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  Save Pricing & Channels
-                </button>
+                </div>
               </div>
             </div>
-          </div>
-        )
+          )}
+        </div>
       )}
-    </div>
+    </section>
   );
 }

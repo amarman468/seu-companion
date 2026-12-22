@@ -126,200 +126,224 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       role="dialog"
       aria-modal="true"
       aria-label={initialSection ? `Edit ${initialSection.id}` : "Add Course Section"}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 modal-safe backdrop-blur-xs no-print"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 modal-safe backdrop-blur-sm no-print"
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[90dvh] overflow-y-auto bg-[#0d1323] border border-gray-700 rounded-md shadow-2xl p-4 sm:p-5 space-y-4 text-xs"
+        className="modal-surface w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden font-sans text-text-primary text-xs"
       >
-        <div className="flex items-center justify-between border-b border-gray-800 pb-3">
-          <h3 className="text-sm font-bold text-amber-400 tracking-wider uppercase">
-            {initialSection ? `Edit ${initialSection.id}` : "Add Course Section"}
-          </h3>
+        <div className="px-4 py-3.5 sm:px-5 border-b border-border/80 bg-bg-sidebar/80 flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-text-primary tracking-tight truncate">
+              {initialSection ? `Edit ${initialSection.id}` : "Add Course Section"}
+            </h3>
+            <p className="text-[11px] text-text-muted mt-0.5">
+              Configure course metadata, faculty, and weekly timetable slots
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close section editor"
-            className="p-1 text-gray-400 hover:text-white"
+            className="p-2 -mr-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150 flex-shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {formError && (
-          <div className="border border-red-500/50 bg-red-950/40 text-red-400 px-3 py-2 rounded-sm">
-            {formError}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="col-span-2 min-w-0">
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Course Code *</label>
-            <input
-              type="text"
-              value={courseCode}
-              onChange={(e) => setCourseCode(e.target.value)}
-              placeholder="CSE261"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Section *</label>
-            <input
-              type="text"
-              value={sectionNum}
-              onChange={(e) => setSectionNum(e.target.value)}
-              placeholder="1"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Credits</label>
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              max="6"
-              value={credits}
-              onChange={(e) => setCredits(e.target.value)}
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2 min-w-0">
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Course Title</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Numerical Methods"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Seats</label>
-            <input
-              type="number"
-              min="0"
-              value={seats}
-              onChange={(e) => setSeats(e.target.value)}
-              placeholder="Optional"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">
-              Faculty Initials
-            </label>
-            <input
-              type="text"
-              value={facultyInitials}
-              onChange={(e) => setFacultyInitials(e.target.value)}
-              placeholder="FUZ"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-          <div className="sm:col-span-2 min-w-0">
-            <label className="block text-[10px] uppercase text-gray-400 mb-1">Faculty Name</label>
-            <input
-              type="text"
-              value={facultyName}
-              onChange={(e) => setFacultyName(e.target.value)}
-              placeholder="Farhad Uz Zaman"
-              className="w-full bg-[#0a0f1c] border border-gray-700 rounded-sm px-2.5 py-2 text-gray-200 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-        </div>
-
-        {/* Slots */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-[10px] uppercase text-gray-400">Class Schedule Slots *</label>
-            <button
-              type="button"
-              onClick={addSlot}
-              className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 hover:text-amber-300"
-            >
-              <Plus className="w-3 h-3" /> Add Slot
-            </button>
-          </div>
-          {slots.map((sl, idx) => (
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
+          {formError && (
             <div
-              key={idx}
-              className="bg-[#0a0f1c] p-2.5 border border-gray-800 rounded-sm space-y-2"
+              role="alert"
+              className="border border-danger/35 bg-danger/10 text-danger px-3.5 py-2.5 rounded-xl font-medium"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-wider text-gray-500 font-bold">
-                  Slot #{idx + 1}
-                </span>
-                <button
-                  type="button"
-                  disabled={slots.length === 1}
-                  onClick={() => removeSlot(idx)}
-                  aria-label={`Remove slot ${idx + 1}`}
-                  className="inline-flex items-center gap-1 px-1.5 py-1 text-[10px] text-gray-500 hover:text-red-400 disabled:opacity-30"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Remove
-                </button>
-              </div>
-              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-2">
-                <select
-                  value={sl.day}
-                  aria-label={`Slot ${idx + 1} day`}
-                  onChange={(e) => updateSlot(idx, { day: e.target.value })}
-                  className="w-full min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-2 py-1.5 text-gray-200"
-                >
-                  {WEEK_DAYS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="time"
-                  value={sl.startTime}
-                  aria-label={`Slot ${idx + 1} start time`}
-                  onChange={(e) => updateSlot(idx, { startTime: e.target.value })}
-                  className="w-full min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-2 py-1.5 text-gray-200"
-                />
-                <input
-                  type="time"
-                  value={sl.endTime}
-                  aria-label={`Slot ${idx + 1} end time`}
-                  onChange={(e) => updateSlot(idx, { endTime: e.target.value })}
-                  className="w-full min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-2 py-1.5 text-gray-200"
-                />
-                <input
-                  type="text"
-                  value={sl.room}
-                  aria-label={`Slot ${idx + 1} room`}
-                  onChange={(e) => updateSlot(idx, { room: e.target.value })}
-                  placeholder="Room"
-                  className="w-full min-w-0 bg-[#0d1323] border border-gray-700 rounded-sm px-2 py-1.5 text-gray-200"
-                />
-              </div>
+              {formError}
             </div>
-          ))}
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="col-span-2 min-w-0">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Course Code *
+              </label>
+              <input
+                type="text"
+                value={courseCode}
+                onChange={(e) => setCourseCode(e.target.value)}
+                placeholder="CSE261"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Section *
+              </label>
+              <input
+                type="text"
+                value={sectionNum}
+                onChange={(e) => setSectionNum(e.target.value)}
+                placeholder="1"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Credits
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="6"
+                value={credits}
+                onChange={(e) => setCredits(e.target.value)}
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2 min-w-0">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Course Title
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Numerical Methods"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Seats
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={seats}
+                onChange={(e) => setSeats(e.target.value)}
+                placeholder="Optional"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Faculty Initials
+              </label>
+              <input
+                type="text"
+                value={facultyInitials}
+                onChange={(e) => setFacultyInitials(e.target.value)}
+                placeholder="FUZ"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono uppercase"
+              />
+            </div>
+            <div className="sm:col-span-2 min-w-0">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                Faculty Name
+              </label>
+              <input
+                type="text"
+                value={facultyName}
+                onChange={(e) => setFacultyName(e.target.value)}
+                placeholder="Farhad Uz Zaman"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Slots */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Class Schedule Slots *
+              </label>
+              <button
+                type="button"
+                onClick={addSlot}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/12 border border-accent/25 text-[11px] font-bold text-accent hover:bg-accent/20 transition-colors duration-150"
+              >
+                <Plus className="w-3 h-3" /> Add Slot
+              </button>
+            </div>
+            {slots.map((sl, idx) => (
+              <div
+                key={idx}
+                className="bg-bg-sidebar/50 p-3 border border-border/80 rounded-xl space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono tabular-nums uppercase tracking-wider text-text-muted font-bold">
+                    Slot #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={slots.length === 1}
+                    onClick={() => removeSlot(idx)}
+                    aria-label={`Remove slot ${idx + 1}`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-danger hover:bg-danger/10 transition-colors duration-150 disabled:opacity-30 disabled:pointer-events-none"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-2">
+                  <select
+                    value={sl.day}
+                    aria-label={`Slot ${idx + 1} day`}
+                    onChange={(e) => updateSlot(idx, { day: e.target.value })}
+                    className="studio-input w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono"
+                  >
+                    {WEEK_DAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="time"
+                    value={sl.startTime}
+                    aria-label={`Slot ${idx + 1} start time`}
+                    onChange={(e) => updateSlot(idx, { startTime: e.target.value })}
+                    className="studio-input w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                  <input
+                    type="time"
+                    value={sl.endTime}
+                    aria-label={`Slot ${idx + 1} end time`}
+                    onChange={(e) => updateSlot(idx, { endTime: e.target.value })}
+                    className="studio-input w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono tabular-nums"
+                  />
+                  <input
+                    type="text"
+                    value={sl.room}
+                    aria-label={`Slot ${idx + 1} room`}
+                    onChange={(e) => updateSlot(idx, { room: e.target.value })}
+                    placeholder="Room"
+                    className="studio-input w-full min-w-0 px-2.5 py-1.5 text-base sm:text-xs font-mono"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-gray-800">
+        <div className="px-4 py-3.5 sm:px-5 border-t border-border/80 bg-bg-sidebar/70 flex justify-end gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 border border-gray-700 text-gray-300 hover:text-white rounded-sm font-bold"
+            className="px-4 py-2 border border-border/80 bg-bg-card text-text-secondary hover:text-text-primary hover:border-border-hover rounded-xl font-semibold transition-colors duration-150"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-black rounded-sm font-bold uppercase tracking-wider"
+            className="px-5 py-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:opacity-95 text-slate-950 rounded-xl font-bold transition-opacity duration-150 shadow-xs"
           >
             Save Section
           </button>

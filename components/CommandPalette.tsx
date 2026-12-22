@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { isDriverPortalPath } from "@/lib/role-access";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
+import { useUiConfig } from "@/components/studio/StudioContext";
 import {
   Search,
   Calculator,
@@ -407,8 +408,10 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   const router = useRouter();
   const pathname = usePathname();
   const { data: session } = useSession();
+  const ui = useUiConfig();
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const isAdmin = userRole === "ADMIN";
   const isDisabled = userRole === "DRIVER" || isDriverPortalPath(pathname);
   const [open, setOpen] = useState(() => initialOpen && !isDisabled);
 
@@ -457,17 +460,44 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
     };
   }, [open, isDisabled]);
 
+  const visibleItems = useMemo(() => {
+    const hiddenToolSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs ?? []);
+    return COMMAND_ITEMS.filter((item) => {
+      if (!isAdmin) {
+        if (ui.pageOverrides[item.href]?.isHiddenInNav) {
+          return false;
+        }
+        if (item.href.startsWith("/tools/")) {
+          const slug = item.href.slice("/tools/".length);
+          if (hiddenToolSlugs.has(slug)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }).map((item) => {
+      const override = ui.pageOverrides[item.href];
+      return {
+        ...item,
+        resolvedLabel: override?.customTitle?.trim() || item.label,
+        resolvedDescription: override?.customSubtitle?.trim() || item.description,
+      };
+    });
+  }, [isAdmin, ui.pageOverrides, ui.modules.toolsHub.hiddenToolSlugs]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return COMMAND_ITEMS;
-    return COMMAND_ITEMS.filter(
+    if (!q) return visibleItems;
+    return visibleItems.filter(
       (item) =>
+        item.resolvedLabel.toLowerCase().includes(q) ||
         item.label.toLowerCase().includes(q) ||
+        item.resolvedDescription.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         item.keywords.some((kw) => kw.includes(q))
     );
-  }, [query]);
+  }, [query, visibleItems]);
 
   const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
 
@@ -486,18 +516,21 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-[10dvh] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] px-3 sm:px-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-start justify-center pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-[10dvh] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] px-3 sm:px-4 bg-black/65 backdrop-blur-sm"
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
       aria-label="Quick command search"
     >
       <div
-        className="w-full max-w-xl max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[80dvh] flex flex-col rounded-2xl bg-bg-card border border-border shadow-2xl overflow-hidden"
+        className="modal-surface w-full max-w-xl max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[80dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex-shrink-0 flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2.5 sm:py-3.5 border-b border-border">
-          <Search className="w-4.5 h-4.5 text-text-muted flex-shrink-0" />
+        {/* Search Header */}
+        <div className="flex-shrink-0 flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-border/80 bg-bg-sidebar/75">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+            <Search className="w-4 h-4" />
+          </div>
           <input
             ref={inputRef}
             type="search"
@@ -525,22 +558,34 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
               }
             }}
             placeholder="Search SEU tools, calculators, curriculum, AI quizzes..."
-            className="flex-1 min-w-0 bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
           />
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border border-border/80 bg-bg-card text-[10px] font-mono font-semibold text-text-muted flex-shrink-0">
+            ESC
+          </kbd>
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close search"
-            className="inline-flex items-center justify-center min-w-10 min-h-10 p-2 -mr-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover flex-shrink-0"
+            className="inline-flex items-center justify-center min-w-9 min-h-9 p-2 -mr-1 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors duration-150 flex-shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1">
+        {/* Results Feed */}
+        <div
+          ref={listRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1"
+        >
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-sm text-text-muted">
-              No matching tools found for &ldquo;{query}&rdquo;
+            <div className="py-12 px-4 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-text-primary">
+                No matching destinations
+              </p>
+              <p className="text-xs text-text-muted">
+                Nothing matched &ldquo;{query}&rdquo;. Try searching CGPA, advising, bus, or quiz.
+              </p>
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -553,32 +598,38 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
                   data-active={isSelected ? "true" : undefined}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(item.href)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors ${
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left border transition-colors duration-100 ${
                     isSelected
-                      ? "bg-primary/15 text-text-primary border border-primary/25"
-                      : "text-text-secondary hover:bg-bg-card-hover border border-transparent"
+                      ? "bg-accent/12 text-text-primary border-accent/35"
+                      : "text-text-secondary hover:bg-bg-sidebar/60 border-transparent"
                   }`}
                 >
                   <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                      isSelected ? "bg-accent/15 text-accent" : "bg-bg-dark/60 text-text-muted"
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 border ${
+                      isSelected
+                        ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 border-amber-400/50 shadow-xs"
+                        : "bg-bg-sidebar/70 text-text-muted border-border/70"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-text-primary truncate">
-                        {item.label}
+                      <span className="text-sm font-semibold text-text-primary truncate">
+                        {item.resolvedLabel}
                       </span>
-                      <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded-md bg-bg-dark/70 text-text-muted flex-shrink-0">
+                      <span className="hidden sm:inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-bg-sidebar border border-border/80 text-text-muted flex-shrink-0">
                         {item.category}
                       </span>
                     </div>
-                    <p className="text-xs text-text-muted truncate">{item.description}</p>
+                    <p className="text-xs text-text-muted truncate mt-0.5">
+                      {item.resolvedDescription}
+                    </p>
                   </div>
                   {isSelected && (
-                    <CornerDownLeft className="hidden sm:block w-3.5 h-3.5 text-accent flex-shrink-0" />
+                    <kbd className="hidden sm:inline-flex items-center justify-center px-1.5 py-1 rounded-md bg-bg-card border border-border/80 text-accent flex-shrink-0">
+                      <CornerDownLeft className="w-3 h-3" />
+                    </kbd>
                   )}
                 </button>
               );
@@ -586,15 +637,37 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
           )}
         </div>
 
-        <div className="hidden sm:flex flex-shrink-0 px-4 py-2 border-t border-border bg-bg-dark/40 items-center justify-between text-[11px] text-text-muted">
+        {/* Footer Hints */}
+        <div className="hidden sm:flex flex-shrink-0 px-4 py-2.5 border-t border-border/80 bg-bg-sidebar/75 items-center justify-between text-[11px] text-text-muted">
           <div className="flex items-center gap-3">
-            <span>↑↓ Navigate</span>
-            <span>↵ Open</span>
-            <span>Esc Close</span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded-md border border-border/80 bg-bg-card font-mono text-[10px] text-text-secondary">
+                ↑↓
+              </kbd>
+              Navigate
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded-md border border-border/80 bg-bg-card font-mono text-[10px] text-text-secondary">
+                ↵
+              </kbd>
+              Open
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded-md border border-border/80 bg-bg-card font-mono text-[10px] text-text-secondary">
+                Esc
+              </kbd>
+              Close
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1">
-            <Bot className="w-3 h-3 text-accent" /> SEU Companion
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono tabular-nums text-[10px] text-text-muted">
+              {filtered.length} {filtered.length === 1 ? "result" : "results"}
+            </span>
+            <span className="inline-flex items-center gap-1 font-semibold text-text-secondary">
+              <Bot className="w-3.5 h-3.5 text-accent" />
+              {ui.brand.siteNamePrefix} {ui.brand.siteNameAccent}
+            </span>
+          </div>
         </div>
       </div>
     </div>
