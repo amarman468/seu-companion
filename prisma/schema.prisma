@@ -749,7 +749,7 @@ model SiteConfig {
   key         String   @id
   value       Json
   updatedById String?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime @default(now()) @updatedAt
 
   updatedBy User? @relation("SiteConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 }
