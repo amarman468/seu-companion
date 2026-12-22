@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send, Smile, X, Reply, Pencil, AtSign } from "lucide-react";
+import { Send, Smile, X, Reply, Pencil, AtSign, Lock, Timer } from "lucide-react";
 import { COMPOSER_QUICK_EMOJIS } from "@/lib/unichat-utils";
 import type { ActiveMemberDto } from "../actions";
 import type { RenderChatMessage } from "./MessageBubble";
 
 export function MessageComposer({
   roomLabel,
+  maxLength = 800,
+  slowModeSeconds = 0,
+  isReadOnlyForUser = false,
   draft,
   onDraftChange,
   replyingTo,
@@ -19,6 +22,9 @@ export function MessageComposer({
   textareaRef,
 }: {
   roomLabel: string;
+  maxLength?: number;
+  slowModeSeconds?: number;
+  isReadOnlyForUser?: boolean;
   draft: string;
   onDraftChange: (val: string) => void;
   replyingTo: RenderChatMessage | null;
@@ -85,6 +91,17 @@ export function MessageComposer({
   };
 
   const hasText = draft.trim().length > 0;
+
+  if (isReadOnlyForUser) {
+    return (
+      <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md px-4 py-3 flex items-center justify-center gap-2 text-xs text-text-muted flex-shrink-0">
+        <Lock className="w-3.5 h-3.5 text-amber-500" />
+        <span>
+          <strong>#{roomLabel}</strong> is set to read-only (Admin announcements only).
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="relative border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md flex-shrink-0">
@@ -184,7 +201,7 @@ export function MessageComposer({
           <textarea
             ref={textareaRef}
             rows={1}
-            maxLength={800}
+            maxLength={maxLength}
             enterKeyHint="send"
             value={draft}
             onChange={(e) => {
@@ -222,15 +239,21 @@ export function MessageComposer({
                 ? "Edit your message..."
                 : `Message #${roomLabel}...`
             }
-            className="w-full bg-transparent px-3.5 py-2.5 pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none resize-none max-h-32 leading-snug"
+            className="w-full bg-transparent px-3.5 py-2.5 pr-16 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none resize-none max-h-32 leading-snug"
           />
-          {draft.length > 550 && (
+          {slowModeSeconds > 0 && draft.length <= maxLength - 200 && (
+            <span className="absolute right-3 bottom-2.5 text-[10px] font-mono text-amber-500 inline-flex items-center gap-0.5 pointer-events-none">
+              <Timer className="w-2.5 h-2.5" />
+              {slowModeSeconds}s
+            </span>
+          )}
+          {draft.length > Math.max(60, maxLength - 200) && (
             <span
               className={`absolute right-3 bottom-2 text-[10px] font-mono tabular-nums ${
-                draft.length >= 760 ? "text-danger font-bold" : "text-text-muted"
+                draft.length >= maxLength - 40 ? "text-danger font-bold" : "text-text-muted"
               }`}
             >
-              {800 - draft.length}
+              {maxLength - draft.length}
             </span>
           )}
         </div>

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockRequireStudentOrAdmin = vi.fn();
 const mockRateLimit = vi.fn();
 const mockIsFeatureEnabled = vi.fn();
+const mockGetLiveUniChatConfig = vi.fn();
 const mockMsgFindUnique = vi.fn();
 const mockMsgCreate = vi.fn();
 const mockMsgUpdate = vi.fn();
@@ -20,6 +21,7 @@ vi.mock("@/lib/rate-limit", () => ({
 
 vi.mock("@/lib/site-config", () => ({
   isFeatureEnabledForRole: (...args: unknown[]) => mockIsFeatureEnabled(...args),
+  getLiveUniChatConfig: (...args: unknown[]) => mockGetLiveUniChatConfig(...args),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -43,6 +45,7 @@ import {
   tokenizeChatContent,
   MESSAGE_EDIT_WINDOW_MS,
 } from "@/lib/unichat-utils";
+import { DEFAULT_UNICHAT_CONFIG, mergeUniChatConfig } from "@/lib/site-config-types";
 import {
   editChatMessage,
   sendChatMessage,
@@ -121,6 +124,7 @@ describe("UniChat Messenger Server Actions", () => {
     });
     mockRateLimit.mockResolvedValue({ success: true, remaining: 20, resetInSeconds: 60 });
     mockIsFeatureEnabled.mockResolvedValue(true);
+    mockGetLiveUniChatConfig.mockResolvedValue(DEFAULT_UNICHAT_CONFIG);
     mockStateUpsert.mockResolvedValue({});
   });
 
@@ -173,5 +177,52 @@ describe("UniChat Messenger Server Actions", () => {
     const res = await togglePinChatMessage(MSG_ID);
     expect(res.error).toMatch(/Only administrators/i);
     expect(mockMsgFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("enforces Admin UniChat overrides: read-only rooms, Slow Mode, and blocked words", async () => {
+    const customCfg = mergeUniChatConfig({
+      rooms: [
+        {
+          id: "notices-only",
+          label: "Notices Only",
+          shortDesc: "Admin only",
+          desc: "Official notices",
+          accent: "from-amber-400 to-amber-500",
+          isReadOnly: true,
+          isHidden: false,
+        },
+        {
+          id: "freshers",
+          label: "Freshers",
+          shortDesc: "Welcome",
+          desc: "New students",
+          accent: "from-emerald-400 to-teal-500",
+          isReadOnly: false,
+          isHidden: false,
+        },
+      ],
+      slowModeSeconds: 15,
+      blockedWords: ["scamlink"],
+      maxMessageLength: 500,
+      editWindowMinutes: 0,
+    });
+    expect(customCfg.rooms).toHaveLength(2);
+    expect(customCfg.slowModeSeconds).toBe(15);
+
+    mockGetLiveUniChatConfig.mockResolvedValue(customCfg);
+
+    // 1. Non-admin blocked from posting in read-only room
+    const roRes = await sendChatMessage({ room: "notices-only", content: "Hello" });
+    expect(roRes.error).toMatch(/read-only/i);
+
+    // 2. Non-admin blocked by word filter
+    const bwRes = await sendChatMessage({ room: "freshers", content: "Visit scamlink now" });
+    expect(bwRes.error).toMatch(/restricted/i);
+
+    // 3. Slow mode enforced via rate limiter
+    mockRateLimit.mockResolvedValueOnce({ success: false, remaining: 0, resetInSeconds: 12 });
+    const slowRes = await sendChatMessage({ room: "freshers", content: "Hi everyone!" });
+    expect(slowRes.error).toMatch(/Slow mode/i);
+    expect(mockMsgCreate).not.toHaveBeenCalled();
   });
 });

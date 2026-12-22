@@ -3,46 +3,22 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { getLiveUniChatConfig, isFeatureEnabledForRole } from "@/lib/site-config";
+import type { UniChatConfig, UniChatRoomConfig } from "@/lib/site-config-types";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
-import {
-  ALLOWED_CHAT_REACTIONS,
-  MESSAGE_EDIT_WINDOW_MS,
-  UNICHAT_ROOMS,
-  isValidChatReaction,
-  type AllowedChatReaction,
-  type UniChatRoomId,
-} from "@/lib/unichat-utils";
 import { z } from "zod";
 
-const ALLOWED_ROOM_IDS = UNICHAT_ROOMS.map((r) => r.id) as [
-  UniChatRoomId,
-  ...UniChatRoomId[],
-];
-
 const cuidSchema = z.string().cuid();
-
-const sendSchema = z.object({
-  room: z.enum(ALLOWED_ROOM_IDS).default("general"),
-  content: z
-    .string()
-    .trim()
-    .min(1, "Message cannot be empty.")
-    .max(800, "Message must be 800 characters or fewer."),
-  replyToId: z.string().cuid().optional().nullable(),
-});
-
-const editSchema = z.object({
-  messageId: z.string().cuid(),
-  content: z
-    .string()
-    .trim()
-    .min(1, "Message cannot be empty.")
-    .max(800, "Message must be 800 characters or fewer."),
-});
+const roomIdSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2)
+  .max(24)
+  .regex(/^[a-z0-9-]+$/);
 
 export interface ChatReactionSummary {
-  emoji: AllowedChatReaction;
+  emoji: string;
   count: number;
   reactedByMe: boolean;
 }
@@ -56,7 +32,7 @@ export interface ChatReplyPreview {
 
 export interface ChatMessageDto {
   id: string;
-  room: UniChatRoomId;
+  room: string;
   content: string;
   likes: number;
   likedByMe: boolean;
@@ -80,7 +56,7 @@ export interface ChatMessageDto {
 }
 
 export interface RoomSummaryDto {
-  id: UniChatRoomId;
+  id: string;
   messageCount: number;
   unreadCount: number;
   lastMessageText: string | null;
@@ -98,11 +74,42 @@ export interface ActiveMemberDto {
   isOnline: boolean;
 }
 
-function normalizeRoom(room?: string): UniChatRoomId {
-  if (room && (ALLOWED_ROOM_IDS as readonly string[]).includes(room)) {
-    return room as UniChatRoomId;
+export interface PublicUniChatClientConfig {
+  rooms: UniChatRoomConfig[];
+  maxMessageLength: number;
+  slowModeSeconds: number;
+  editWindowMinutes: number;
+  pollIntervalSeconds: number;
+  allowedReactions: string[];
+  welcomeNotice: string;
+}
+
+function getVisibleRooms(cfg: UniChatConfig, isAdmin: boolean): UniChatRoomConfig[] {
+  const rooms = isAdmin ? cfg.rooms : cfg.rooms.filter((r) => !r.isHidden);
+  return rooms.length > 0 ? rooms : cfg.rooms;
+}
+
+function resolveRoomConfig(
+  cfg: UniChatConfig,
+  roomInput: string | undefined,
+  isAdmin: boolean
+): UniChatRoomConfig {
+  const visible = getVisibleRooms(cfg, isAdmin);
+  const candidate = roomInput?.trim().toLowerCase();
+  if (candidate) {
+    const found = visible.find((r) => r.id === candidate);
+    if (found) return found;
   }
-  return "general";
+  return visible[0];
+}
+
+function containsBlockedWord(content: string, blockedWords: string[]): boolean {
+  if (blockedWords.length === 0) return false;
+  const lower = content.toLowerCase();
+  return blockedWords.some((word) => {
+    const clean = word.trim().toLowerCase();
+    return clean.length >= 2 && lower.includes(clean);
+  });
 }
 
 function resolveAvatarUrl(userId: string, image?: string | null): string | null {
@@ -112,17 +119,22 @@ function resolveAvatarUrl(userId: string, image?: string | null): string | null 
 
 function buildReactionsSummary(
   rows: Array<{ userId: string; emoji: string }>,
-  viewerId: string
+  viewerId: string,
+  allowedReactions: string[]
 ): ChatReactionSummary[] {
-  const map = new Map<AllowedChatReaction, { count: number; reactedByMe: boolean }>();
+  const map = new Map<string, { count: number; reactedByMe: boolean }>();
   for (const r of rows) {
-    const emoji: AllowedChatReaction = isValidChatReaction(r.emoji) ? r.emoji : "❤️";
+    const emoji = r.emoji || "❤️";
     const cur = map.get(emoji) ?? { count: 0, reactedByMe: false };
     cur.count += 1;
     if (r.userId === viewerId) cur.reactedByMe = true;
     map.set(emoji, cur);
   }
-  return ALLOWED_CHAT_REACTIONS.filter((e) => map.has(e)).map((emoji) => ({
+  const orderedKeys = [
+    ...allowedReactions.filter((e) => map.has(e)),
+    ...Array.from(map.keys()).filter((e) => !allowedReactions.includes(e)),
+  ];
+  return orderedKeys.map((emoji) => ({
     emoji,
     count: map.get(emoji)!.count,
     reactedByMe: map.get(emoji)!.reactedByMe,
@@ -159,17 +171,19 @@ function toMessageDto(
   m: RawMessageWithRelations,
   viewerId: string,
   viewerIsAdmin: boolean,
+  cfg: UniChatConfig,
   nowMs: number = Date.now()
 ): ChatMessageDto {
-  const reactions = buildReactionsSummary(m.likedBy, viewerId);
+  const reactions = buildReactionsSummary(m.likedBy, viewerId, cfg.allowedReactions);
   const totalReactions = reactions.reduce((sum, r) => sum + r.count, 0);
   const heart = reactions.find((r) => r.emoji === "❤️");
   const isMine = m.userId === viewerId;
-  const withinEditWindow = nowMs - m.createdAt.getTime() <= MESSAGE_EDIT_WINDOW_MS;
+  const editWindowMs = cfg.editWindowMinutes * 60 * 1000;
+  const withinEditWindow = editWindowMs > 0 && nowMs - m.createdAt.getTime() <= editWindowMs;
 
   return {
     id: m.id,
-    room: normalizeRoom(m.room),
+    room: m.room,
     content: m.content,
     likes: totalReactions,
     likedByMe: Boolean(heart?.reactedByMe),
@@ -228,16 +242,18 @@ const MESSAGE_INCLUDE = {
 
 async function computeRoomSummaries(
   viewerId: string,
-  activeRoom: UniChatRoomId
+  activeRoomId: string,
+  rooms: UniChatRoomConfig[]
 ): Promise<RoomSummaryDto[]> {
+  const roomIds = rooms.map((r) => r.id);
   const [countsRaw, latestPerRoom, userStates] = await Promise.all([
     prisma.campusChatMessage.groupBy({
       by: ["room"],
-      where: { isDeleted: false, room: { in: ALLOWED_ROOM_IDS } },
+      where: { isDeleted: false, room: { in: roomIds } },
       _count: { _all: true },
     }),
     Promise.all(
-      ALLOWED_ROOM_IDS.map((roomId) =>
+      roomIds.map((roomId) =>
         prisma.campusChatMessage.findFirst({
           where: { room: roomId, isDeleted: false },
           orderBy: { createdAt: "desc" },
@@ -251,7 +267,7 @@ async function computeRoomSummaries(
       )
     ),
     prisma.campusChatState.findMany({
-      where: { userId: viewerId, room: { in: ALLOWED_ROOM_IDS } },
+      where: { userId: viewerId, room: { in: roomIds } },
       select: { room: true, lastReadAt: true },
     }),
   ]);
@@ -265,10 +281,9 @@ async function computeRoomSummaries(
     readMap.set(s.room, s.lastReadAt);
   }
 
-  // Only count unreads for non-active rooms where the user has visited before
   const unreadCounts = await Promise.all(
-    ALLOWED_ROOM_IDS.map(async (roomId) => {
-      if (roomId === activeRoom) return 0;
+    roomIds.map(async (roomId) => {
+      if (roomId === activeRoomId) return 0;
       const lastRead = readMap.get(roomId);
       if (!lastRead) return 0;
       return prisma.campusChatMessage.count({
@@ -282,7 +297,7 @@ async function computeRoomSummaries(
     })
   );
 
-  return ALLOWED_ROOM_IDS.map((roomId, idx) => {
+  return roomIds.map((roomId, idx) => {
     const latest = latestPerRoom[idx];
     return {
       id: roomId,
@@ -305,14 +320,17 @@ export async function getChatMessages(
 
     const userId = authRes.user.id;
     const isAdmin = authRes.user.role === "ADMIN";
-    const room = normalizeRoom(roomInput);
+    const chatConfig = await getLiveUniChatConfig();
+    const visibleRooms = getVisibleRooms(chatConfig, isAdmin);
+    const activeRoomCfg = resolveRoomConfig(chatConfig, roomInput, isAdmin);
+    const room = activeRoomCfg.id;
+
     const now = new Date();
     const nowMs = now.getTime();
     const onlineCutoff = new Date(nowMs - 5 * 60 * 1000);
     const recentActiveCutoff = new Date(nowMs - 20 * 60 * 1000);
     const shouldMarkRead = options?.markRead !== false;
 
-    // Update caller presence & read cursor in this room
     await prisma.campusChatState
       .upsert({
         where: { userId_room: { userId, room } },
@@ -392,7 +410,7 @@ export async function getChatMessages(
         },
         take: 30,
       }),
-      computeRoomSummaries(userId, room),
+      computeRoomSummaries(userId, room, visibleRooms),
     ]);
 
     const hasMoreOlder = messagesDesc.length > PAGE_SIZE;
@@ -431,28 +449,32 @@ export async function getChatMessages(
       return a.name.localeCompare(b.name);
     });
 
-    const roomCounts: Record<UniChatRoomId, number> = {
-      general: 0,
-      academics: 0,
-      exams: 0,
-      tech: 0,
-      business: 0,
-    };
+    const roomCounts: Record<string, number> = {};
     for (const summary of roomSummaries) {
       roomCounts[summary.id] = summary.messageCount;
     }
 
     const messages = pageRows
       .reverse()
-      .map((m) => toMessageDto(m as RawMessageWithRelations, userId, isAdmin, nowMs));
+      .map((m) => toMessageDto(m as RawMessageWithRelations, userId, isAdmin, chatConfig, nowMs));
 
     const pinnedMessage = pinnedRaw
-      ? toMessageDto(pinnedRaw as RawMessageWithRelations, userId, isAdmin, nowMs)
+      ? toMessageDto(pinnedRaw as RawMessageWithRelations, userId, isAdmin, chatConfig, nowMs)
       : null;
 
     const typingUsers = typingStates
       .map((t) => (t.user?.name || "Someone").split(" ")[0])
       .filter(Boolean);
+
+    const clientConfig: PublicUniChatClientConfig = {
+      rooms: visibleRooms,
+      maxMessageLength: chatConfig.maxMessageLength,
+      slowModeSeconds: chatConfig.slowModeSeconds,
+      editWindowMinutes: chatConfig.editWindowMinutes,
+      pollIntervalSeconds: chatConfig.pollIntervalSeconds,
+      allowedReactions: chatConfig.allowedReactions,
+      welcomeNotice: chatConfig.welcomeNotice,
+    };
 
     return {
       data: {
@@ -465,6 +487,7 @@ export async function getChatMessages(
         activeCount: Math.max(1, activeMembers.filter((m) => m.isOnline).length),
         roomCounts,
         roomSummaries,
+        config: clientConfig,
         currentUser: {
           id: userId,
           name: authRes.user.name || "You",
@@ -488,7 +511,9 @@ export async function loadOlderChatMessages(roomInput: string, beforeIso: string
       return { error: "Invalid pagination cursor." };
     }
 
-    const room = normalizeRoom(roomInput);
+    const isAdmin = authRes.user.role === "ADMIN";
+    const chatConfig = await getLiveUniChatConfig();
+    const room = resolveRoomConfig(chatConfig, roomInput, isAdmin).id;
     const BATCH = 40;
     const rows = await prisma.campusChatMessage.findMany({
       where: {
@@ -503,14 +528,15 @@ export async function loadOlderChatMessages(roomInput: string, beforeIso: string
 
     const hasMoreOlder = rows.length > BATCH;
     const slice = hasMoreOlder ? rows.slice(0, BATCH) : rows;
-    const isAdmin = authRes.user.role === "ADMIN";
     const nowMs = Date.now();
 
     return {
       data: {
         messages: slice
           .reverse()
-          .map((m) => toMessageDto(m as RawMessageWithRelations, authRes.user.id, isAdmin, nowMs)),
+          .map((m) =>
+            toMessageDto(m as RawMessageWithRelations, authRes.user.id, isAdmin, chatConfig, nowMs)
+          ),
         hasMoreOlder,
       },
     };
@@ -529,13 +555,50 @@ export async function sendChatMessage(raw: {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
     if (!(await isFeatureEnabledForRole("uniChat", authRes.user.role))) {
       return { error: "UniChat posting is temporarily paused by the administrator." };
     }
 
-    const parsed = sendSchema.safeParse(raw);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message || "Invalid message." };
+    const chatConfig = await getLiveUniChatConfig();
+    const parsedRoom = roomIdSchema.safeParse(raw.room);
+    if (!parsedRoom.success) return { error: "Invalid room." };
+
+    const targetRoom = chatConfig.rooms.find((r) => r.id === parsedRoom.data);
+    if (!targetRoom || (targetRoom.isHidden && !isAdmin)) {
+      return { error: "This chat room is unavailable." };
+    }
+    if (targetRoom.isReadOnly && !isAdmin) {
+      return { error: `#${targetRoom.label} is currently read-only (Admin announcements only).` };
+    }
+
+    const content = String(raw.content || "").trim();
+    if (!content) return { error: "Message cannot be empty." };
+    if (content.length > chatConfig.maxMessageLength) {
+      return {
+        error: `Message must be ${chatConfig.maxMessageLength} characters or fewer.`,
+      };
+    }
+
+    if (!isAdmin && containsBlockedWord(content, chatConfig.blockedWords)) {
+      return { error: "Your message contains a word restricted by campus chat rules." };
+    }
+
+    if (raw.replyToId && !cuidSchema.safeParse(raw.replyToId).success) {
+      return { error: "Invalid reply target." };
+    }
+
+    // Per-room Slow Mode (Admin bypasses)
+    if (!isAdmin && chatConfig.slowModeSeconds > 0) {
+      const slow = await checkPersistentRateLimit(
+        `chat-slow:${authRes.user.id}:${targetRoom.id}`,
+        { maxRequests: 1, windowSeconds: chatConfig.slowModeSeconds }
+      );
+      if (!slow.success) {
+        return {
+          error: `Slow mode is active — wait ${Math.max(1, Math.ceil(slow.resetInSeconds))}s before sending again.`,
+        };
+      }
     }
 
     const rl = await checkPersistentRateLimit(`chat-send:${authRes.user.id}`, {
@@ -548,14 +611,13 @@ export async function sendChatMessage(raw: {
       };
     }
 
-    // Verify reply target exists and lives in the exact same room
     let verifiedReplyId: string | null = null;
-    if (parsed.data.replyToId) {
+    if (raw.replyToId) {
       const target = await prisma.campusChatMessage.findUnique({
-        where: { id: parsed.data.replyToId },
+        where: { id: raw.replyToId },
         select: { id: true, room: true, isDeleted: true },
       });
-      if (!target || target.isDeleted || target.room !== parsed.data.room) {
+      if (!target || target.isDeleted || target.room !== targetRoom.id) {
         return { error: "The message you are replying to is unavailable in this room." };
       }
       verifiedReplyId = target.id;
@@ -565,26 +627,31 @@ export async function sendChatMessage(raw: {
     const created = await prisma.campusChatMessage.create({
       data: {
         userId: authRes.user.id,
-        room: parsed.data.room,
-        content: parsed.data.content,
+        room: targetRoom.id,
+        content,
         replyToId: verifiedReplyId,
       },
       include: MESSAGE_INCLUDE,
     });
 
-    // Clear typing indicator and advance read cursor
     await prisma.campusChatState
       .upsert({
-        where: { userId_room: { userId: authRes.user.id, room: parsed.data.room } },
+        where: { userId_room: { userId: authRes.user.id, room: targetRoom.id } },
         update: { typingUntil: null, lastReadAt: now, lastSeenAt: now },
-        create: { userId: authRes.user.id, room: parsed.data.room, lastReadAt: now, lastSeenAt: now },
+        create: {
+          userId: authRes.user.id,
+          room: targetRoom.id,
+          lastReadAt: now,
+          lastSeenAt: now,
+        },
       })
       .catch(() => {});
 
     const dto = toMessageDto(
       created as RawMessageWithRelations,
       authRes.user.id,
-      authRes.user.role === "ADMIN",
+      isAdmin,
+      chatConfig,
       now.getTime()
     );
 
@@ -600,13 +667,23 @@ export async function editChatMessage(raw: { messageId: string; content: string 
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
     if (!(await isFeatureEnabledForRole("uniChat", authRes.user.role))) {
       return { error: "UniChat editing is temporarily paused." };
     }
 
-    const parsed = editSchema.safeParse(raw);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message || "Invalid edit." };
+    if (!cuidSchema.safeParse(raw.messageId).success) {
+      return { error: "Invalid message ID." };
+    }
+
+    const chatConfig = await getLiveUniChatConfig();
+    const content = String(raw.content || "").trim();
+    if (!content) return { error: "Message cannot be empty." };
+    if (content.length > chatConfig.maxMessageLength) {
+      return { error: `Message must be ${chatConfig.maxMessageLength} characters or fewer.` };
+    }
+    if (!isAdmin && containsBlockedWord(content, chatConfig.blockedWords)) {
+      return { error: "Your edited message contains a restricted word." };
     }
 
     const rl = await checkPersistentRateLimit(`chat-edit:${authRes.user.id}`, {
@@ -616,26 +693,31 @@ export async function editChatMessage(raw: { messageId: string; content: string 
     if (!rl.success) return { error: "Too many edits. Try again shortly." };
 
     const existing = await prisma.campusChatMessage.findUnique({
-      where: { id: parsed.data.messageId },
+      where: { id: raw.messageId },
       select: { id: true, userId: true, isDeleted: true, createdAt: true },
     });
     if (!existing || existing.isDeleted) {
       return { error: "Message not found." };
     }
 
-    const isAdmin = authRes.user.role === "ADMIN";
     const isMine = existing.userId === authRes.user.id;
     if (!isAdmin && !isMine) {
       return { error: "You can only edit your own messages." };
     }
-    if (!isAdmin && Date.now() - existing.createdAt.getTime() > MESSAGE_EDIT_WINDOW_MS) {
-      return { error: "Messages can only be edited within 15 minutes of sending." };
+    const editWindowMs = chatConfig.editWindowMinutes * 60 * 1000;
+    if (!isAdmin && editWindowMs <= 0) {
+      return { error: "Message editing is currently disabled by the administrator." };
+    }
+    if (!isAdmin && Date.now() - existing.createdAt.getTime() > editWindowMs) {
+      return {
+        error: `Messages can only be edited within ${chatConfig.editWindowMinutes} minutes of sending.`,
+      };
     }
 
     const updated = await prisma.campusChatMessage.update({
       where: { id: existing.id },
       data: {
-        content: parsed.data.content,
+        content,
         editedAt: new Date(),
       },
       include: MESSAGE_INCLUDE,
@@ -643,11 +725,7 @@ export async function editChatMessage(raw: { messageId: string; content: string 
 
     return {
       success: true,
-      data: toMessageDto(
-        updated as RawMessageWithRelations,
-        authRes.user.id,
-        isAdmin
-      ),
+      data: toMessageDto(updated as RawMessageWithRelations, authRes.user.id, isAdmin, chatConfig),
     };
   } catch (err) {
     console.error("Failed to edit UniChat message:", err);
@@ -662,7 +740,9 @@ export async function toggleChatReaction(messageId: string, rawEmoji: string) {
 
     const parsedId = cuidSchema.safeParse(messageId);
     if (!parsedId.success) return { error: "Invalid message ID." };
-    if (!isValidChatReaction(rawEmoji)) {
+
+    const chatConfig = await getLiveUniChatConfig();
+    if (!chatConfig.allowedReactions.includes(rawEmoji)) {
       return { error: "Unsupported reaction emoji." };
     }
 
@@ -710,7 +790,7 @@ export async function toggleChatReaction(messageId: string, rawEmoji: string) {
         data: { likes: count },
       });
 
-      const reactions = buildReactionsSummary(allReactions, userId);
+      const reactions = buildReactionsSummary(allReactions, userId, chatConfig.allowedReactions);
       const heart = reactions.find((r) => r.emoji === "❤️");
       return { likes: count, likedByMe: Boolean(heart?.reactedByMe), reactions };
     });
@@ -774,7 +854,8 @@ export async function setChatTyping(roomInput: string, isTyping: boolean) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { ok: false };
 
-    const room = normalizeRoom(roomInput);
+    const chatConfig = await getLiveUniChatConfig();
+    const room = resolveRoomConfig(chatConfig, roomInput, authRes.user.role === "ADMIN").id;
     const now = new Date();
     const typingUntil = isTyping ? new Date(now.getTime() + 5_500) : null;
 
@@ -803,7 +884,9 @@ export async function searchChatMessages(roomInput: string, rawQuery: string) {
     const query = rawQuery.trim().slice(0, 100);
     if (query.length < 2) return { data: [] as ChatMessageDto[] };
 
-    const room = normalizeRoom(roomInput);
+    const isAdmin = authRes.user.role === "ADMIN";
+    const chatConfig = await getLiveUniChatConfig();
+    const room = resolveRoomConfig(chatConfig, roomInput, isAdmin).id;
     const rows = await prisma.campusChatMessage.findMany({
       where: {
         room,
@@ -818,11 +901,10 @@ export async function searchChatMessages(roomInput: string, rawQuery: string) {
       include: MESSAGE_INCLUDE,
     });
 
-    const isAdmin = authRes.user.role === "ADMIN";
     const nowMs = Date.now();
     return {
       data: rows.map((m) =>
-        toMessageDto(m as RawMessageWithRelations, authRes.user.id, isAdmin, nowMs)
+        toMessageDto(m as RawMessageWithRelations, authRes.user.id, isAdmin, chatConfig, nowMs)
       ),
     };
   } catch (err) {

@@ -29,14 +29,11 @@ import {
   deleteChatMessage,
   type ActiveMemberDto,
   type ChatMessageDto,
+  type PublicUniChatClientConfig,
   type RoomSummaryDto,
 } from "./actions";
-import {
-  UNICHAT_ROOMS,
-  computeMessageGroupFlags,
-  type AllowedChatReaction,
-  type UniChatRoomId,
-} from "@/lib/unichat-utils";
+import { computeMessageGroupFlags } from "@/lib/unichat-utils";
+import { DEFAULT_UNICHAT_CONFIG } from "@/lib/site-config-types";
 import { ChatSidebar } from "./_components/ChatSidebar";
 import { MessageBubble, type RenderChatMessage } from "./_components/MessageBubble";
 import { MessageComposer } from "./_components/MessageComposer";
@@ -70,10 +67,19 @@ function playIncomingPop() {
 }
 
 export default function UniChatPage() {
-  const [activeRoom, setActiveRoom] = useState<UniChatRoomId>("general");
+  const [activeRoom, setActiveRoom] = useState<string>("general");
   const [mobileView, setMobileView] = useState<"chat" | "list">("chat");
   const [rightPanel, setRightPanel] = useState<"none" | "members" | "search">("none");
 
+  const [chatConfig, setChatConfig] = useState<PublicUniChatClientConfig>({
+    rooms: DEFAULT_UNICHAT_CONFIG.rooms,
+    maxMessageLength: DEFAULT_UNICHAT_CONFIG.maxMessageLength,
+    slowModeSeconds: DEFAULT_UNICHAT_CONFIG.slowModeSeconds,
+    editWindowMinutes: DEFAULT_UNICHAT_CONFIG.editWindowMinutes,
+    pollIntervalSeconds: DEFAULT_UNICHAT_CONFIG.pollIntervalSeconds,
+    allowedReactions: DEFAULT_UNICHAT_CONFIG.allowedReactions,
+    welcomeNotice: DEFAULT_UNICHAT_CONFIG.welcomeNotice,
+  });
   const [messages, setMessages] = useState<RenderChatMessage[]>([]);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -109,7 +115,7 @@ export default function UniChatPage() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const shouldScrollBottomRef = useRef(true);
   const roomReqIdRef = useRef(0);
-  const activeRoomRef = useRef<UniChatRoomId>(activeRoom);
+  const activeRoomRef = useRef<string>(activeRoom);
   const pendingMutationsRef = useRef(0);
   const reactingKeysRef = useRef<Set<string>>(new Set());
   const lastNewestIdRef = useRef<string | null>(null);
@@ -163,13 +169,19 @@ export default function UniChatPage() {
   }, []);
 
   const loadRoom = useCallback(
-    async (room: UniChatRoomId, opts?: { silent?: boolean; forceScroll?: boolean }) => {
+    async (room: string, opts?: { silent?: boolean; forceScroll?: boolean }) => {
       if (opts?.silent && pendingMutationsRef.current > 0) return;
       const reqId = ++roomReqIdRef.current;
       try {
         const res = await getChatMessages(room, { markRead: true });
         if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return;
         if (res.data) {
+          if (res.data.config) {
+            setChatConfig(res.data.config);
+            if (res.data.room && res.data.room !== room) {
+              setActiveRoom(res.data.room);
+            }
+          }
           const container = scrollContainerRef.current;
           const nearBottom = container
             ? container.scrollHeight - container.scrollTop - container.clientHeight < 110
@@ -246,7 +258,7 @@ export default function UniChatPage() {
     []
   );
 
-  // Room initialization + fast 3-second active-tab sync
+  // Room initialization + Admin-configurable active-tab sync interval
   useEffect(() => {
     lastNewestIdRef.current = null;
     shouldScrollBottomRef.current = true;
@@ -254,17 +266,18 @@ export default function UniChatPage() {
       void loadRoom(activeRoom, { forceScroll: true });
     }, 0);
 
+    const pollMs = Math.max(2, Math.min(30, chatConfig.pollIntervalSeconds || 3)) * 1000;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void loadRoom(activeRoom, { silent: true });
       }
-    }, 3_000);
+    }, pollMs);
 
     return () => {
       window.clearTimeout(init);
       window.clearInterval(interval);
     };
-  }, [activeRoom, loadRoom]);
+  }, [activeRoom, chatConfig.pollIntervalSeconds, loadRoom]);
 
   useEffect(() => {
     if (shouldScrollBottomRef.current) {
@@ -485,7 +498,7 @@ export default function UniChatPage() {
     textareaRef.current?.focus();
   };
 
-  const handleReact = async (messageId: string, emoji: AllowedChatReaction) => {
+  const handleReact = async (messageId: string, emoji: string) => {
     const lockKey = `${messageId}:${emoji}`;
     if (reactingKeysRef.current.has(lockKey)) return;
     reactingKeysRef.current.add(lockKey);
@@ -602,7 +615,7 @@ export default function UniChatPage() {
     }, 1800);
   };
 
-  const handleSelectRoom = (room: UniChatRoomId) => {
+  const handleSelectRoom = (room: string) => {
     if (room !== activeRoom) {
       setIsLoading(true);
       setMessages([]);
@@ -625,7 +638,11 @@ export default function UniChatPage() {
     window.setTimeout(() => textareaRef.current?.focus(), 40);
   };
 
-  const currentRoomMeta = UNICHAT_ROOMS.find((r) => r.id === activeRoom) || UNICHAT_ROOMS[0];
+  const currentRoomMeta =
+    chatConfig.rooms.find((r) => r.id === activeRoom) ||
+    chatConfig.rooms[0] ||
+    DEFAULT_UNICHAT_CONFIG.rooms[0];
+  const isReadOnlyForUser = Boolean(currentRoomMeta.isReadOnly && !currentUser.isAdmin);
   const otherRoomsUnread = roomSummaries
     .filter((s) => s.id !== activeRoom)
     .reduce((sum, s) => sum + s.unreadCount, 0);
@@ -639,6 +656,7 @@ export default function UniChatPage() {
         } lg:flex lg:w-auto h-full min-h-0`}
       >
         <ChatSidebar
+          rooms={chatConfig.rooms}
           activeRoom={activeRoom}
           roomSummaries={roomSummaries}
           activeMembers={activeMembers}
@@ -736,6 +754,13 @@ export default function UniChatPage() {
             </button>
           </div>
         </header>
+
+        {/* Optional Admin Global Welcome / Rules Strip */}
+        {chatConfig.welcomeNotice.trim() && (
+          <div className="px-3.5 py-1.5 border-b border-border/60 bg-bg-card/60 text-[11px] text-text-secondary flex-shrink-0 truncate">
+            {chatConfig.welcomeNotice}
+          </div>
+        )}
 
         {/* Pinned Message Banner */}
         {pinnedMessage && (
@@ -856,6 +881,7 @@ export default function UniChatPage() {
                     <MessageBubble
                       msg={msg}
                       flags={flags}
+                      allowedReactions={chatConfig.allowedReactions}
                       isHighlighted={highlightedId === msg.id}
                       isActionsOpen={openActionsId === msg.id}
                       onToggleActions={(id) =>
@@ -927,6 +953,9 @@ export default function UniChatPage() {
         {/* Sticky Messenger Composer */}
         <MessageComposer
           roomLabel={currentRoomMeta.label}
+          maxLength={chatConfig.maxMessageLength}
+          slowModeSeconds={currentUser.isAdmin ? 0 : chatConfig.slowModeSeconds}
+          isReadOnlyForUser={isReadOnlyForUser}
           draft={draft}
           onDraftChange={setDraft}
           replyingTo={replyingTo}

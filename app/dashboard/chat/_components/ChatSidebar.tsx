@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Hash, Search, Users, MessageSquareHeart, ShieldCheck } from "lucide-react";
-import {
-  UNICHAT_ROOMS,
-  formatRelativePreviewTime,
-  type UniChatRoomId,
-} from "@/lib/unichat-utils";
+import { Hash, Search, Users, MessageSquareHeart, ShieldCheck, Lock, EyeOff } from "lucide-react";
+import { formatRelativePreviewTime } from "@/lib/unichat-utils";
+import type { UniChatRoomConfig } from "@/lib/site-config-types";
 import type { ActiveMemberDto, RoomSummaryDto } from "../actions";
 
 export function ChatSidebar({
+  rooms,
   activeRoom,
   roomSummaries,
   activeMembers,
@@ -17,18 +15,19 @@ export function ChatSidebar({
   onSelectRoom,
   onMentionMember,
 }: {
-  activeRoom: UniChatRoomId;
+  rooms: UniChatRoomConfig[];
+  activeRoom: string;
   roomSummaries: RoomSummaryDto[];
   activeMembers: ActiveMemberDto[];
   activeCount: number;
-  onSelectRoom: (room: UniChatRoomId) => void;
+  onSelectRoom: (room: string) => void;
   onMentionMember: (name: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const q = filter.trim().toLowerCase();
 
   const summaryMap = new Map(roomSummaries.map((s) => [s.id, s]));
-  const filteredRooms = UNICHAT_ROOMS.filter(
+  const filteredRooms = rooms.filter(
     (r) =>
       !q ||
       r.label.toLowerCase().includes(q) ||
@@ -110,11 +109,17 @@ export function ChatSidebar({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`text-xs font-bold truncate ${
+                    className={`text-xs font-bold truncate flex items-center gap-1 ${
                       isActive ? "text-primary dark:text-accent" : "text-text-primary"
                     }`}
                   >
-                    {room.label}
+                    <span className="truncate">{room.label}</span>
+                    {room.isReadOnly && (
+                      <Lock className="w-3 h-3 text-amber-500 flex-shrink-0" aria-label="Read-only" />
+                    )}
+                    {room.isHidden && (
+                      <EyeOff className="w-3 h-3 text-text-muted flex-shrink-0" aria-label="Hidden from students" />
+                    )}
                   </span>
                   {timeAgo ? (
                     <span className="text-[10px] text-text-muted font-mono flex-shrink-0">

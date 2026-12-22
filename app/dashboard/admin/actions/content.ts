@@ -269,6 +269,8 @@ export async function getAdminCommunityContent(
           content: c.content,
           author: c.user.name || "Student",
           likes: c.likes,
+          isPinned: c.isPinned,
+          isEdited: Boolean(c.editedAt),
           isDeleted: c.isDeleted,
           createdAt: `${formatDhakaDate(c.createdAt)} ${formatDhakaTime(c.createdAt)}`,
         })),
@@ -619,7 +621,10 @@ export async function toggleDeleteChatMessage(id: string, isDeleted: boolean) {
   if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid message ID" };
 
   try {
-    await prisma.campusChatMessage.update({ where: { id }, data: { isDeleted } });
+    await prisma.campusChatMessage.update({
+      where: { id },
+      data: { isDeleted, ...(isDeleted ? { isPinned: false } : {}) },
+    });
     revalidatePath("/dashboard/chat");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -631,6 +636,75 @@ export async function toggleDeleteChatMessage(id: string, isDeleted: boolean) {
     return { success: true };
   } catch {
     return { success: false, error: "Failed to update UniChat message." };
+  }
+}
+
+export async function togglePinAdminChatMessage(id: string) {
+  const authCheck = await requireAdmin();
+  if (!authCheck.ok) return { success: false, error: authCheck.error };
+  if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid message ID" };
+
+  try {
+    const existing = await prisma.campusChatMessage.findUnique({
+      where: { id },
+      select: { id: true, room: true, isPinned: true, isDeleted: true },
+    });
+    if (!existing || existing.isDeleted) {
+      return { success: false, error: "Message not found or deleted" };
+    }
+    const nextPinned = !existing.isPinned;
+    await prisma.$transaction(async (tx) => {
+      if (nextPinned) {
+        await tx.campusChatMessage.updateMany({
+          where: { room: existing.room, isPinned: true },
+          data: { isPinned: false },
+        });
+      }
+      await tx.campusChatMessage.update({
+        where: { id: existing.id },
+        data: { isPinned: nextPinned },
+      });
+    });
+    revalidatePath("/dashboard/chat");
+    await recordAdminAudit({
+      adminId: authCheck.user.id,
+      action: nextPinned ? "content.chat.pin" : "content.chat.unpin",
+      targetType: "CampusChatMessage",
+      targetId: id,
+      summary: `${nextPinned ? "Pinned" : "Unpinned"} UniChat message in #${existing.room}`,
+    });
+    return { success: true, isPinned: nextPinned };
+  } catch {
+    return { success: false, error: "Failed to update pin." };
+  }
+}
+
+export async function editAdminChatMessage(id: string, rawContent: string) {
+  const authCheck = await requireAdmin();
+  if (!authCheck.ok) return { success: false, error: authCheck.error };
+  if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid message ID" };
+
+  const content = rawContent.trim();
+  if (!content || content.length > 2000) {
+    return { success: false, error: "Content must be 1–2000 characters." };
+  }
+
+  try {
+    await prisma.campusChatMessage.update({
+      where: { id },
+      data: { content, editedAt: new Date() },
+    });
+    revalidatePath("/dashboard/chat");
+    await recordAdminAudit({
+      adminId: authCheck.user.id,
+      action: "content.chat.edit",
+      targetType: "CampusChatMessage",
+      targetId: id,
+      summary: `Edited UniChat message ${id}`,
+    });
+    return { success: true };
+  } catch {
+    return { success: false, error: "Failed to edit UniChat message." };
   }
 }
 

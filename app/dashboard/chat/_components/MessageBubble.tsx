@@ -18,7 +18,6 @@ import {
 import {
   ALLOWED_CHAT_REACTIONS,
   tokenizeChatContent,
-  type AllowedChatReaction,
   type MessageGroupFlags,
 } from "@/lib/unichat-utils";
 import type { ChatMessageDto } from "../actions";
@@ -45,6 +44,7 @@ function getBubbleRadius(isMine: boolean, flags: MessageGroupFlags): string {
 export function MessageBubble({
   msg,
   flags,
+  allowedReactions = ALLOWED_CHAT_REACTIONS,
   isHighlighted,
   isActionsOpen,
   onToggleActions,
@@ -58,12 +58,13 @@ export function MessageBubble({
 }: {
   msg: RenderChatMessage;
   flags: MessageGroupFlags;
+  allowedReactions?: readonly string[];
   isHighlighted: boolean;
   isActionsOpen: boolean;
   onToggleActions: (id: string) => void;
   onReply: (msg: RenderChatMessage) => void;
   onEdit: (msg: RenderChatMessage) => void;
-  onReact: (messageId: string, emoji: AllowedChatReaction) => void;
+  onReact: (messageId: string, emoji: string) => void;
   onPin: (messageId: string) => void;
   onDelete: (messageId: string) => void;
   onRetry: (msg: RenderChatMessage) => void;
@@ -351,7 +352,7 @@ export function MessageBubble({
               }`}
             >
               <div className="flex items-center gap-0.5 pr-1.5 border-r border-border/70">
-                {ALLOWED_CHAT_REACTIONS.map((emoji) => (
+                {allowedReactions.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"

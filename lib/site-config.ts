@@ -7,6 +7,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_CAMPUS_GUIDE,
+  DEFAULT_UNICHAT_CONFIG,
   SITE_CONFIG_KEYS,
   buildChannelsFromConfig,
   buildPlansFromConfig,
@@ -16,11 +17,13 @@ import {
   mergeCampusGuide,
   mergeHackathons,
   mergeMembershipConfig,
+  mergeUniChatConfig,
   type AppSettings,
   type CampusGuideConfig,
   type FeatureFlagKey,
   type MembershipConfig,
   type SiteConfigKey,
+  type UniChatConfig,
 } from "@/lib/site-config-types";
 import type { BusRoute } from "@/lib/bus-schedules";
 import type { HackathonEvent } from "@/lib/hackathons-data";
@@ -97,6 +100,15 @@ export const getLiveCampusGuide = unstable_cache(
   { revalidate: 300, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.campusGuide] }
 );
 
+export const getLiveUniChatConfig = unstable_cache(
+  async (): Promise<UniChatConfig> => {
+    const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.unichatConfig);
+    return mergeUniChatConfig(raw);
+  },
+  ["site-config-unichat-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.unichat] }
+);
+
 export async function isFeatureEnabledForRole(
   feature: FeatureFlagKey,
   role?: string | null
@@ -136,6 +148,7 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
   if (key === SITE_CONFIG_KEYS.busRoutes) tags.push(CACHE_TAGS.busSchedules);
   if (key === SITE_CONFIG_KEYS.hackathons) tags.push(CACHE_TAGS.hackathons);
   if (key === SITE_CONFIG_KEYS.campusGuide) tags.push(CACHE_TAGS.campusGuide);
+  if (key === SITE_CONFIG_KEYS.unichatConfig) tags.push(CACHE_TAGS.unichat);
 
   for (const tag of tags) {
     try {
@@ -159,10 +172,17 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
       revalidatePath("/tools/hackathons");
     } else if (key === SITE_CONFIG_KEYS.campusGuide) {
       revalidatePath("/tools/seu-hub");
+    } else if (key === SITE_CONFIG_KEYS.unichatConfig) {
+      revalidatePath("/dashboard/chat");
     }
   } catch {
     // Ignore outside request context
   }
 }
 
-export { DEFAULT_APP_SETTINGS, DEFAULT_CAMPUS_GUIDE, getDefaultMembershipConfig };
+export {
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_CAMPUS_GUIDE,
+  DEFAULT_UNICHAT_CONFIG,
+  getDefaultMembershipConfig,
+};

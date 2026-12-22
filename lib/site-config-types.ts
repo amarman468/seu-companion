@@ -16,6 +16,7 @@ import {
   type SeuClubInfo,
   type SeuPolicyFaqItem,
 } from "@/lib/campus-guide-data";
+import { ALLOWED_CHAT_REACTIONS, UNICHAT_ROOMS } from "@/lib/unichat-utils";
 
 export const SITE_CONFIG_KEYS = {
   appSettings: "app_settings",
@@ -23,6 +24,7 @@ export const SITE_CONFIG_KEYS = {
   busRoutes: "bus_routes",
   hackathons: "hackathons",
   campusGuide: "campus_guide",
+  unichatConfig: "unichat_config",
 } as const;
 
 export type SiteConfigKey = (typeof SITE_CONFIG_KEYS)[keyof typeof SITE_CONFIG_KEYS];
@@ -351,4 +353,89 @@ export function mergeHackathons(raw: unknown): HackathonEvent[] {
 export function mergeCampusGuide(raw: unknown): CampusGuideConfig {
   const parsed = campusGuideDataSchema.safeParse(raw);
   return parsed.success ? parsed.data : DEFAULT_CAMPUS_GUIDE;
+}
+
+// ─── 4. UniChat Live Messenger Configuration ────────────────────────────────
+
+export const UNICHAT_ACCENT_PRESETS = [
+  "from-amber-400 to-amber-500",
+  "from-blue-400 to-indigo-500",
+  "from-rose-400 to-pink-500",
+  "from-emerald-400 to-teal-500",
+  "from-violet-400 to-purple-500",
+  "from-cyan-400 to-sky-500",
+  "from-orange-400 to-red-500",
+] as const;
+
+export type UniChatAccentPreset = (typeof UNICHAT_ACCENT_PRESETS)[number];
+
+export const uniChatRoomConfigSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, "Room ID must be at least 2 characters")
+    .max(24, "Room ID must be 24 characters or fewer")
+    .regex(/^[a-z0-9-]+$/, "Room ID must use lowercase letters, numbers, or hyphens"),
+  label: z.string().trim().min(2).max(32),
+  shortDesc: z.string().trim().min(2).max(80),
+  desc: z.string().trim().min(2).max(180),
+  accent: z.enum(UNICHAT_ACCENT_PRESETS).default("from-amber-400 to-amber-500"),
+  isReadOnly: z.boolean().default(false),
+  isHidden: z.boolean().default(false),
+});
+
+export type UniChatRoomConfig = z.infer<typeof uniChatRoomConfigSchema>;
+
+export const uniChatConfigSchema = z.object({
+  rooms: z
+    .array(uniChatRoomConfigSchema)
+    .min(1, "Keep at least one UniChat channel")
+    .max(20, "Maximum 20 UniChat channels")
+    .refine(
+      (rooms) => new Set(rooms.map((r) => r.id)).size === rooms.length,
+      "Room IDs must be unique"
+    )
+    .refine(
+      (rooms) => rooms.some((r) => !r.isHidden),
+      "At least one room must remain visible"
+    ),
+  maxMessageLength: z.number().int().min(100).max(2000),
+  slowModeSeconds: z.number().int().min(0).max(300),
+  editWindowMinutes: z.number().int().min(0).max(1440),
+  pollIntervalSeconds: z.number().int().min(2).max(30),
+  allowedReactions: z.array(z.string().trim().min(1).max(8)).min(1).max(10),
+  blockedWords: z.array(z.string().trim().toLowerCase().min(2).max(40)).max(100),
+  welcomeNotice: z.string().trim().max(240),
+});
+
+export type UniChatConfig = z.infer<typeof uniChatConfigSchema>;
+
+export const DEFAULT_UNICHAT_CONFIG: UniChatConfig = {
+  rooms: UNICHAT_ROOMS.map((r) => ({
+    id: r.id,
+    label: r.label,
+    shortDesc: r.shortDesc,
+    desc: r.desc,
+    accent: r.accent,
+    isReadOnly: false,
+    isHidden: false,
+  })),
+  maxMessageLength: 800,
+  slowModeSeconds: 0,
+  editWindowMinutes: 15,
+  pollIntervalSeconds: 3,
+  allowedReactions: [...ALLOWED_CHAT_REACTIONS],
+  blockedWords: [],
+  welcomeNotice: "",
+};
+
+export function mergeUniChatConfig(raw: unknown): UniChatConfig {
+  if (!raw || typeof raw !== "object") return DEFAULT_UNICHAT_CONFIG;
+  const candidate = {
+    ...DEFAULT_UNICHAT_CONFIG,
+    ...(raw as Record<string, unknown>),
+  };
+  const parsed = uniChatConfigSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : DEFAULT_UNICHAT_CONFIG;
 }

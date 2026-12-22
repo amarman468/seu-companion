@@ -25,6 +25,7 @@ const siteConfigKeySchema = z.enum([
   SITE_CONFIG_KEYS.busRoutes,
   SITE_CONFIG_KEYS.hackathons,
   SITE_CONFIG_KEYS.campusGuide,
+  SITE_CONFIG_KEYS.unichatConfig,
 ]);
 
 export async function getAdminSiteConfig(): Promise<{

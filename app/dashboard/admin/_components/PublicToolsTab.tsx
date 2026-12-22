@@ -8,6 +8,7 @@ import {
   Compass,
   Droplets,
   Trophy,
+  MessageSquareHeart,
   Plus,
   Trash2,
   Save,
@@ -27,17 +28,24 @@ import {
   updateAdminBloodDonor,
 } from "../actions/public-tools";
 import { resetSiteConfigKey } from "../actions/settings";
-import { SITE_CONFIG_KEYS, type CampusGuideConfig } from "@/lib/site-config-types";
+import {
+  DEFAULT_UNICHAT_CONFIG,
+  SITE_CONFIG_KEYS,
+  type CampusGuideConfig,
+  type UniChatConfig,
+} from "@/lib/site-config-types";
+import { UniChatAdminPanel } from "./UniChatAdminPanel";
 import type { BusRoute } from "@/lib/bus-schedules";
 import type { HackathonCategory, HackathonEvent, HackathonMode } from "@/lib/hackathons-data";
 
-type PublicSub = "bus" | "hackathons" | "campus" | "blood" | "cp";
+type PublicSub = "unichat" | "bus" | "hackathons" | "campus" | "blood" | "cp";
 
 export function PublicToolsTab() {
-  const [sub, setSub] = useState<PublicSub>("hackathons");
+  const [sub, setSub] = useState<PublicSub>("unichat");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  const [unichatConfig, setUnichatConfig] = useState<UniChatConfig>(DEFAULT_UNICHAT_CONFIG);
   const [busRoutes, setBusRoutes] = useState<BusRoute[]>([]);
   const [busJsonDraft, setBusJsonDraft] = useState("");
   const [busUpdates, setBusUpdates] = useState<
@@ -75,6 +83,7 @@ export function PublicToolsTab() {
     busRoutes: false,
     hackathons: false,
     campusGuide: false,
+    unichatConfig: false,
   });
 
   // Hackathon modal
@@ -88,6 +97,7 @@ export function PublicToolsTab() {
     setLoading(true);
     const res = await getAdminPublicToolsData();
     if (res.success && res.data) {
+      setUnichatConfig(res.data.unichatConfig);
       setBusRoutes(res.data.busRoutes);
       setBusJsonDraft(JSON.stringify(res.data.busRoutes, null, 2));
       setBusUpdates(res.data.busUpdates);
@@ -220,12 +230,13 @@ export function PublicToolsTab() {
         <div>
           <h2 className="text-lg font-bold">Public Tools & Campus Datasets</h2>
           <p className="text-xs text-text-secondary mt-0.5">
-            Edit Hackathons BD, Bus Routes & Stops, Campus Guide (Rooms/Clubs/FAQs), Blood Donors, and CP Leaderboard.
+            Tweak UniChat rooms & rules, Hackathons BD, Bus Routes & Stops, Campus Guide (Rooms/Clubs/FAQs), Blood Donors, and CP Leaderboard.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 p-1 rounded-xl border border-border bg-bg-card">
           {(
             [
+              { id: "unichat", label: `UniChat (${unichatConfig.rooms.length})`, icon: MessageSquareHeart },
               { id: "hackathons", label: `Hackathons (${hackathons.length})`, icon: Rocket },
               { id: "bus", label: `Bus Routes (${busRoutes.length})`, icon: Bus },
               { id: "campus", label: `Campus Guide (${campusGuide.places.length + campusGuide.clubs.length + campusGuide.faqs.length})`, icon: Compass },
@@ -247,6 +258,16 @@ export function PublicToolsTab() {
           ))}
         </div>
       </div>
+
+      {/* UniChat Channels, Slow Mode, Word Filter & Broadcast */}
+      {sub === "unichat" && (
+        <UniChatAdminPanel
+          key={JSON.stringify(unichatConfig)}
+          initialConfig={unichatConfig}
+          hasCustom={customFlags.unichatConfig}
+          onReload={load}
+        />
+      )}
 
       {/* Hackathons CRUD */}
       {sub === "hackathons" && (

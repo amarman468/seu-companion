@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Loader2,
   Sparkles,
+  Pin,
+  Pencil,
 } from "lucide-react";
 import {
   deleteAdminCodeSnippet,
@@ -25,10 +27,12 @@ import {
   deleteAdminQuestionPaper,
   deleteAdminResource,
   deleteAdminReview,
+  editAdminChatMessage,
   getAdminCommunityContent,
   purgeDeletedChatMessages,
   purgeExpiredCodeSnippets,
   toggleDeleteChatMessage,
+  togglePinAdminChatMessage,
   updateAdminMartItem,
   updateAdminPost,
   updateAdminQuestionPaper,
@@ -271,17 +275,23 @@ export function ContentBrowserTab() {
 
                   {kind === "chat" && (
                     <>
-                      <div className="text-xs font-semibold text-text-primary flex items-center gap-2">
+                      <div className="text-xs font-semibold text-text-primary flex flex-wrap items-center gap-2">
                         <span className="px-1.5 py-0.5 rounded bg-bg-input border border-border text-[10px] uppercase">
                           #{String(row.room)}
                         </span>
                         <span>{String(row.author)}</span>
+                        {Boolean(row.isPinned) && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">PINNED</span>
+                        )}
+                        {Boolean(row.isEdited) && (
+                          <span className="text-[10px] italic text-text-muted">edited</span>
+                        )}
                         {Boolean(row.isDeleted) && (
                           <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-bold">DELETED</span>
                         )}
                       </div>
                       <div className="text-xs text-text-secondary">{String(row.content)}</div>
-                      <div className="text-[11px] text-text-muted">{String(row.createdAt)} · {String(row.likes)} likes</div>
+                      <div className="text-[11px] text-text-muted">{String(row.createdAt)} · {String(row.likes)} reactions</div>
                     </>
                   )}
 
@@ -493,20 +503,62 @@ export function ContentBrowserTab() {
                   )}
 
                   {kind === "chat" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runAction(
-                          id,
-                          () => toggleDeleteChatMessage(id, !Boolean(row.isDeleted)),
-                          row.isDeleted ? "Message restored." : "Message hidden."
-                        )
-                      }
-                      className="px-2.5 py-1 rounded-lg border border-border text-xs font-semibold"
-                    >
-                      {row.isDeleted ? "Restore" : "Hide"}
-                    </button>
+                    <>
+                      {!Boolean(row.isDeleted) && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                id,
+                                () => togglePinAdminChatMessage(id),
+                                row.isPinned ? "Message unpinned." : "Message pinned in channel."
+                              )
+                            }
+                            className="px-2 py-1 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Pin className="w-3 h-3" />
+                            {row.isPinned ? "Unpin" : "Pin"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              const nextText = window.prompt(
+                                "Edit UniChat message content:",
+                                String(row.content)
+                              );
+                              if (nextText !== null && nextText.trim()) {
+                                void runAction(
+                                  id,
+                                  () => editAdminChatMessage(id, nextText),
+                                  "Message edited."
+                                );
+                              }
+                            }}
+                            className="p-1.5 rounded-lg border border-border text-text-secondary hover:border-accent"
+                            title="Edit message"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction(
+                            id,
+                            () => toggleDeleteChatMessage(id, !Boolean(row.isDeleted)),
+                            row.isDeleted ? "Message restored." : "Message hidden."
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-border text-xs font-semibold"
+                      >
+                        {row.isDeleted ? "Restore" : "Hide"}
+                      </button>
+                    </>
                   )}
 
                   {kind === "codeshare" && (

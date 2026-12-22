@@ -14,4 +14,5 @@ export const CACHE_TAGS = {
   busSchedules: "bus-schedules",
   hackathons: "hackathons",
   campusGuide: "campus-guide",
+  unichat: "unichat",
 } as const;
