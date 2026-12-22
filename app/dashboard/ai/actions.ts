@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { assertPageWritable, isFeatureEnabledForRole } from "@/lib/site-config";
 import { formatDhakaDate } from "@/lib/timezone";
 import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 import { z } from "zod";
@@ -53,6 +54,22 @@ export async function getQuizHistory(): Promise<{ data: QuizHistoryItem[] }> {
 export async function saveQuizAttempt(raw: unknown) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("aiChat", guard.user.role))
+  ) {
+    return { error: "AI Study Studio is temporarily disabled by Campus Admin." };
+  }
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/dashboard/ai",
+      guard.user.role,
+      "AI Study Studio"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`quiz-save:${guard.user.id}`, {
     maxRequests: 30,

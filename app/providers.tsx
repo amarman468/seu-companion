@@ -34,12 +34,19 @@ function isFloatingAiHiddenRoute(pathname: string | null): boolean {
     pathname === "/register" ||
     pathname.startsWith("/activate") ||
     pathname.startsWith("/dashboard/ai") ||
+    pathname.startsWith("/dashboard/chat") ||
     pathname.startsWith("/dashboard/admin") ||
     pathname.startsWith("/dashboard/bus/driver")
   );
 }
 
-function DeferredGlobalWidgets({ floatingAiEnabled }: { floatingAiEnabled: boolean }) {
+function DeferredGlobalWidgets({
+  floatingAiEnabled,
+  showQuickJump,
+}: {
+  floatingAiEnabled: boolean;
+  showQuickJump: boolean;
+}) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const isAdmin = (session?.user as { role?: string } | undefined)?.role === "ADMIN";
@@ -47,9 +54,9 @@ function DeferredGlobalWidgets({ floatingAiEnabled }: { floatingAiEnabled: boole
   const [aiReady, setAiReady] = useState(false);
   const hideAiWidget = isFloatingAiHiddenRoute(pathname) || (!floatingAiEnabled && !isAdmin);
 
-  // Only download & mount the 30-icon CommandPalette chunk on first Ctrl+K / Search click
+  // Only download & mount the CommandPalette chunk on first Ctrl+K / Search click
   useEffect(() => {
-    if (paletteMounted) return;
+    if (!showQuickJump || paletteMounted) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -64,7 +71,7 @@ function DeferredGlobalWidgets({ floatingAiEnabled }: { floatingAiEnabled: boole
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(COMMAND_PALETTE_OPEN_EVENT, onOpen);
     };
-  }, [paletteMounted]);
+  }, [showQuickJump, paletteMounted]);
 
   // Defer FloatingAIWidget hydration until the browser is idle so initial paint stays fast
   // and skip loading the markdown/AI widget chunk entirely on hidden routes
@@ -84,7 +91,7 @@ function DeferredGlobalWidgets({ floatingAiEnabled }: { floatingAiEnabled: boole
 
   return (
     <>
-      {paletteMounted && <LazyCommandPalette initialOpen />}
+      {showQuickJump && paletteMounted && <LazyCommandPalette initialOpen />}
       {aiReady && !hideAiWidget && <LazyFloatingAIWidget />}
     </>
   );
@@ -125,7 +132,7 @@ export function Providers({
 
   return (
     <SessionProvider>
-      <StudioProvider uiConfig={uiConfig}>
+      <StudioProvider uiConfig={uiConfig} features={siteSettings.features}>
         <MotionConfig reducedMotion={uiConfig.theme.reducedMotion ? "always" : "user"}>
           <ThemeProvider>
             <SiteBanner banner={siteSettings.banner} />
@@ -134,7 +141,10 @@ export function Providers({
               maintenanceMessage={siteSettings.maintenanceMessage}
             >
               {children}
-              <DeferredGlobalWidgets floatingAiEnabled={floatingAiEnabled} />
+              <DeferredGlobalWidgets
+                floatingAiEnabled={floatingAiEnabled}
+                showQuickJump={uiConfig.theme.showQuickJump}
+              />
             </MaintenanceGate>
             <ThemeAwareToaster />
           </ThemeProvider>

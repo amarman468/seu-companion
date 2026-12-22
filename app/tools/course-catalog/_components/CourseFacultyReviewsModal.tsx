@@ -22,10 +22,9 @@ import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { getMembershipPlans } from "@/lib/membership";
 import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { usePageOverride, useUiConfig } from "@/components/studio/StudioContext";
 import type { FlattenedCatalogCourse } from "@/lib/curriculum-data";
 import type {
-  CourseFacultyReviewDetail,
   PublicCourseFacultyEntry,
   PublicFacultyOption,
   ViewerAccessLevel,
@@ -36,6 +35,7 @@ import {
   getPublicFacultyOptionsAction,
   reportCourseFacultyAction,
   submitCourseFacultyReviewAction,
+  type CourseFacultyReviewDetailWithAuthor,
 } from "@/app/tools/curriculum/actions";
 
 function StarRow({
@@ -61,7 +61,9 @@ function StarRow({
           >
             <Star
               className={`w-4 h-4 ${
-                n <= value ? "fill-amber-400 text-amber-400" : "text-text-muted/40"
+                n <= value
+                  ? "fill-amber-500 text-amber-600 dark:fill-amber-400 dark:text-amber-400"
+                  : "text-text-muted/40"
               }`}
             />
           </button>
@@ -77,6 +79,7 @@ export function CourseFacultyReviewsModal({
   initialFacultyId,
   initialShowAdd = false,
   viewerAccess,
+  semesterPriceBdt: semesterPriceBdtProp,
   onReviewSubmitted,
   onFacultyAdded,
   onClose,
@@ -86,15 +89,22 @@ export function CourseFacultyReviewsModal({
   initialFacultyId?: string | null;
   initialShowAdd?: boolean;
   viewerAccess: ViewerAccessLevel;
+  semesterPriceBdt?: number;
   onReviewSubmitted: () => void;
   onFacultyAdded: (fac: PublicFacultyOption) => void;
   onClose: () => void;
 }) {
   const ui = useUiConfig();
+  const catalogPage = usePageOverride("/tools/course-catalog");
+  const facultyPage = usePageOverride("/dashboard/faculty");
+  const isCatalogReadOnly = catalogPage.isReadOnlyForUser;
+  const isFacultyWriteReadOnly = catalogPage.isReadOnlyForUser || facultyPage.isReadOnlyForUser;
+  const allowAnonymousReviews = ui.modules.faculty.allowAnonymousReviews;
   const reviewGuideline = ui.modules.faculty.reviewGuideline.trim();
-  const semesterPriceBdt = useMemo(() => getMembershipPlans().SEMESTER.priceBdt, []);
+  const fallbackSemesterPriceBdt = useMemo(() => getMembershipPlans().SEMESTER.priceBdt, []);
+  const semesterPriceBdt = semesterPriceBdtProp ?? fallbackSemesterPriceBdt;
   const [loading, setLoading] = useState(viewerAccess === "active");
-  const [details, setDetails] = useState<CourseFacultyReviewDetail[]>([]);
+  const [details, setDetails] = useState<CourseFacultyReviewDetailWithAuthor[]>([]);
   const [activeFacultyId, setActiveFacultyId] = useState<string>(
     initialFacultyId || publicEntries[0]?.facultyId || ""
   );
@@ -106,12 +116,15 @@ export function CourseFacultyReviewsModal({
   const [gradingFairness, setGradingFairness] = useState(4);
   const [helpfulness, setHelpfulness] = useState(4);
   const [reviewText, setReviewText] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(allowAnonymousReviews);
   const [submitting, setSubmitting] = useState(false);
 
   // Add existing or visiting faculty for this course (Active Pass)
   const cleanDept = resolveProgramDepartmentCode(course.programCode);
   const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
-  const [showAddPanel, setShowAddPanel] = useState(initialShowAdd && viewerAccess === "active");
+  const [showAddPanel, setShowAddPanel] = useState(
+    initialShowAdd && viewerAccess === "active" && !isCatalogReadOnly
+  );
   const [addMode, setAddMode] = useState<"existing" | "visiting">("existing");
   const [allFacultyOptions, setAllFacultyOptions] = useState<PublicFacultyOption[]>([]);
   const [facultyListLoaded, setFacultyListLoaded] = useState(false);
@@ -248,10 +261,16 @@ export function CourseFacultyReviewsModal({
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeDetail) return;
+    if (isFacultyWriteReadOnly) {
+      toast.error("Faculty Reviews is currently set to read-only by Campus Admin.");
+      return;
+    }
     if (reviewText.trim().length < 20) {
       toast.error("Please write at least 20 characters.");
       return;
     }
+    const effectiveIsAnonymous =
+      allowAnonymousReviews || facultyPage.isAdmin ? isAnonymous : false;
     setSubmitting(true);
     try {
       const res = await submitCourseFacultyReviewAction({
@@ -262,6 +281,7 @@ export function CourseFacultyReviewsModal({
         gradingFairness,
         helpfulness,
         reviewText: reviewText.trim(),
+        isAnonymous: effectiveIsAnonymous,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -280,6 +300,10 @@ export function CourseFacultyReviewsModal({
   };
 
   const handleLinkExistingFaculty = async () => {
+    if (isCatalogReadOnly) {
+      toast.error("Course Catalog is currently set to read-only by Campus Admin.");
+      return;
+    }
     const fac = allFacultyOptions.find((f) => f.id === selectedExistingId);
     if (!fac) {
       toast.error("Select a faculty member first.");
@@ -311,6 +335,10 @@ export function CourseFacultyReviewsModal({
 
   const handleAddVisiting = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFacultyWriteReadOnly) {
+      toast.error("Faculty directory additions are currently set to read-only by Campus Admin.");
+      return;
+    }
     if (vName.trim().length < 3) {
       toast.error("Enter the faculty's full name (at least 3 characters).");
       return;
@@ -516,7 +544,7 @@ export function CourseFacultyReviewsModal({
                         </span>
                         <span
                           className={`inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums ${
-                            isActive ? "text-slate-950/85" : "text-amber-500"
+                            isActive ? "text-slate-950/85" : "text-amber-600 dark:text-amber-400"
                           }`}
                         >
                           <Star className="w-3 h-3 fill-current" />
@@ -529,16 +557,28 @@ export function CourseFacultyReviewsModal({
 
                 <button
                   type="button"
-                  onClick={() => setShowAddPanel((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-accent/12 border border-accent/25 text-accent hover:bg-accent/20 transition-colors duration-150"
+                  disabled={isCatalogReadOnly}
+                  onClick={() => {
+                    if (isCatalogReadOnly) return;
+                    setShowAddPanel((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-accent/12 border border-accent/25 text-accent hover:bg-accent/20 transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  {showAddPanel ? "Cancel" : "+ Add / Link Faculty"}
+                  {isCatalogReadOnly ? (
+                    <Lock className="w-3.5 h-3.5" />
+                  ) : (
+                    <UserPlus className="w-3.5 h-3.5" />
+                  )}
+                  {isCatalogReadOnly
+                    ? "Read-Only"
+                    : showAddPanel
+                      ? "Cancel"
+                      : "+ Add / Link Faculty"}
                 </button>
               </div>
 
               {/* Add Existing or Visiting Faculty Inline Panel */}
-              {showAddPanel && (
+              {showAddPanel && !isCatalogReadOnly && (
                 <div className="studio-card p-3.5 sm:p-4 bg-accent/5 border-accent/30 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-bold text-text-primary">
@@ -558,8 +598,9 @@ export function CourseFacultyReviewsModal({
                       </button>
                       <button
                         type="button"
+                        disabled={isFacultyWriteReadOnly}
                         onClick={() => setAddMode("visiting")}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition-colors duration-150 ${
+                        className={`px-2.5 py-1 rounded-lg font-semibold transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed ${
                           addMode === "visiting"
                             ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold shadow-xs"
                             : "text-text-secondary hover:text-text-primary"
@@ -737,8 +778,8 @@ export function CourseFacultyReviewsModal({
                         </p>
                       </div>
                       <div className="text-right">
-                        <div className="inline-flex items-center gap-1 text-xl font-extrabold text-amber-500 font-mono tabular-nums">
-                          <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                        <div className="inline-flex items-center gap-1 text-xl font-extrabold text-amber-600 dark:text-amber-400 font-mono tabular-nums">
+                          <Star className="w-5 h-5 fill-amber-500 text-amber-600 dark:fill-amber-400 dark:text-amber-400" />
                           {activeDetail.totalReviews > 0
                             ? activeDetail.overallRating.toFixed(1)
                             : "—"}
@@ -792,15 +833,28 @@ export function CourseFacultyReviewsModal({
                       </Link>
                       <button
                         type="button"
-                        onClick={() => setShowReviewForm((v) => !v)}
-                        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 shadow-xs"
+                        disabled={isFacultyWriteReadOnly}
+                        onClick={() => {
+                          if (isFacultyWriteReadOnly) return;
+                          setShowReviewForm((v) => !v);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 shadow-xs disabled:opacity-45 disabled:cursor-not-allowed"
                       >
-                        {showReviewForm ? "Close Review Form" : "Write / Update Review"}
+                        {isFacultyWriteReadOnly ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5" />
+                            Reviews Read-Only
+                          </>
+                        ) : showReviewForm ? (
+                          "Close Review Form"
+                        ) : (
+                          "Write / Update Review"
+                        )}
                       </button>
                     </div>
                   </div>
 
-                  {showReviewForm && (
+                  {showReviewForm && !isFacultyWriteReadOnly && (
                     <form
                       onSubmit={handleSubmitReview}
                       className="studio-card p-4 border-accent/35 space-y-3"
@@ -849,6 +903,22 @@ export function CourseFacultyReviewsModal({
                           {reviewText.trim().length} / 20 min chars
                         </p>
                       </div>
+                      {allowAnonymousReviews || facultyPage.isAdmin ? (
+                        <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={isAnonymous}
+                            onChange={(e) => setIsAnonymous(e.target.checked)}
+                            className="accent-amber-500"
+                          />
+                          Post anonymously (hide my name from other students)
+                        </label>
+                      ) : (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                          Anonymous reviews are currently disabled by Campus Admin — your verified
+                          student identity will appear on this review.
+                        </p>
+                      )}
                       <button
                         type="submit"
                         disabled={submitting}
@@ -881,6 +951,16 @@ export function CourseFacultyReviewsModal({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <div className="flex flex-wrap items-center gap-1.5">
+                              {rev.authorName && (
+                                <span className="inline-flex items-center gap-1 text-text-primary font-semibold">
+                                  {rev.authorName}
+                                  {rev.authorMeta && (
+                                    <span className="text-text-muted font-normal">
+                                      ({rev.authorMeta})
+                                    </span>
+                                  )}
+                                </span>
+                              )}
                               {rev.courseCode && (
                                 <span className="px-2 py-0.5 rounded-full bg-accent/12 border border-accent/25 text-accent font-mono font-bold text-[10px]">
                                   Took {rev.courseCode}

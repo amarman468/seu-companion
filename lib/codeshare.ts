@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import prisma from "@/lib/prisma";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 
@@ -24,7 +25,20 @@ export async function getCodeSnippetBySlug(slug: string): Promise<PublicCodeSnip
     const snippet = await prisma.codeSnippet.findUnique({ where: { slug: clean } });
     if (!snippet) return null;
     if (snippet.expiresAt.getTime() < Date.now()) {
-      void prisma.codeSnippet.delete({ where: { id: snippet.id } }).catch(() => {});
+      const snippetId = snippet.id;
+      const deleteExpired = async () => {
+        try {
+          await prisma.codeSnippet.delete({ where: { id: snippetId } });
+        } catch {
+          // Ignore already-deleted or transient DB errors during expired cleanup
+        }
+      };
+      try {
+        after(deleteExpired);
+      } catch {
+        // Fallback outside Next.js request scope (e.g. unit tests)
+        void deleteExpired();
+      }
       return null;
     }
 

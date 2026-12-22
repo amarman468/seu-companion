@@ -69,11 +69,13 @@ try {
         exit 0
     }
 
-    # Safety guard: only auto-commit/push if on master/main and nothing else is staged
+    # Safety guard: only auto-commit/push if on master/main with no other staged or unstaged tracked edits
     $rawBranch = & git rev-parse --abbrev-ref HEAD 2>$null
     $branch = if ($rawBranch) { ([string]$rawBranch).Trim() } else { "" }
     & git diff --cached --quiet
     $hasStagedChanges = ($LASTEXITCODE -ne 0)
+    & git diff --quiet -- ':!records/seu-live-snapshot.json'
+    $hasOtherUnstagedChanges = ($LASTEXITCODE -ne 0)
 
     if ($branch -ne "master" -and $branch -ne "main") {
         Write-Log "Snapshot updated locally, skipping git push (current branch is '$branch')."
@@ -81,6 +83,10 @@ try {
     }
     if ($hasStagedChanges) {
         Write-Log "Snapshot updated locally, skipping git push (other files are already staged)."
+        exit 0
+    }
+    if ($hasOtherUnstagedChanges) {
+        Write-Log "Snapshot updated locally, skipping git push (other tracked files have unstaged changes)."
         exit 0
     }
 

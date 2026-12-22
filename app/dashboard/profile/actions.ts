@@ -6,12 +6,17 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { parseDataUriImage, stripImageMetadata, MAX_AVATAR_BYTES } from "@/lib/image";
 import { putPrivateImage, deleteStoredFile } from "@/lib/storage";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { assertPageWritable } from "@/lib/site-config";
 
 export async function updateProfileImage(base64Image: string) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) {
       return { error: authRes.error };
+    }
+    if (typeof assertPageWritable === "function") {
+      const readOnlyErr = await assertPageWritable("/dashboard/profile", authRes.user.role, "Student Profile");
+      if (readOnlyErr) return { error: readOnlyErr };
     }
 
     const parsed = parseDataUriImage(base64Image, MAX_AVATAR_BYTES);

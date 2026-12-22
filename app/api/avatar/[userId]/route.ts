@@ -32,6 +32,23 @@ export async function GET(
       return new NextResponse(guard.error, { status: guard.status });
     }
 
+    const { userId } = await params;
+    const parsedId = userIdSchema.safeParse(userId);
+    if (!parsedId.success) {
+      return new NextResponse("Invalid user ID", { status: 400 });
+    }
+
+    const isSelf = guard.user.id === parsedId.data;
+    const canViewCampusAvatars =
+      guard.user.role === "ADMIN" ||
+      (guard.user.role === "STUDENT" && guard.user.hasActiveMembership);
+
+    // Enforce authorization BEFORE rate-limiting so unauthorized requests cannot burn self rate limits.
+    // DRIVER and unpaid STUDENT accounts are strictly self-only.
+    if (!isSelf && !canViewCampusAvatars) {
+      return new NextResponse("Forbidden", { status: 403 });
+    }
+
     const rateLimit = await checkPersistentRateLimit(`avatar:${guard.user.id}`, {
       maxRequests: 120,
       windowSeconds: 60,
@@ -40,24 +57,22 @@ export async function GET(
       return new NextResponse("Too Many Requests", { status: 429 });
     }
 
-    const { userId } = await params;
-    const parsedId = userIdSchema.safeParse(userId);
-    if (!parsedId.success) {
-      return new NextResponse("Invalid user ID", { status: 400 });
-    }
-
-    // Enforce strict object-level ownership: users (including DRIVER) may only read their own avatar unless ADMIN
-    if (guard.user.id !== parsedId.data && guard.user.role !== "ADMIN") {
-      return new NextResponse("Forbidden", { status: 403 });
-    }
-
     const user = await prisma.user.findUnique({
       where: { id: parsedId.data },
-      select: { image: true },
+      select: { image: true, role: true, isBanned: true },
     });
 
     if (!user || !user.image) {
       return new NextResponse("Not Found", { status: 404 });
+    }
+
+    // Active students may view non-banned STUDENT/ADMIN avatars, never DRIVER or banned accounts.
+    if (
+      !isSelf &&
+      guard.user.role !== "ADMIN" &&
+      (user.isBanned || (user.role !== "STUDENT" && user.role !== "ADMIN"))
+    ) {
+      return new NextResponse("Forbidden", { status: 403 });
     }
 
     if (PRIVATE_AVATAR_KEY_RE.test(user.image) && !user.image.includes("..")) {

@@ -177,18 +177,46 @@ export default function AdvisingPlannerPage() {
 
       if (savedCatalog) {
         try {
-          const parsedCatalog = JSON.parse(savedCatalog) as ParsedCourse[];
-          if (Array.isArray(parsedCatalog) && parsedCatalog.length > 0) {
+          const parsedCatalog = JSON.parse(savedCatalog) as unknown;
+          const validCatalog = Array.isArray(parsedCatalog)
+            ? (parsedCatalog as ParsedCourse[]).filter(
+                (c) =>
+                  Boolean(c) &&
+                  typeof c === "object" &&
+                  typeof c.courseCode === "string" &&
+                  Array.isArray(c.sections) &&
+                  c.sections.every(
+                    (s) =>
+                      Boolean(s) &&
+                      typeof s.id === "string" &&
+                      typeof s.courseCode === "string" &&
+                      Array.isArray(s.slots) &&
+                      s.slots.every(
+                        (sl) =>
+                          Boolean(sl) &&
+                          Number.isFinite(sl.startMin) &&
+                          Number.isFinite(sl.endMin)
+                      )
+                  )
+              )
+            : [];
+          if (validCatalog.length > 0) {
             // eslint-disable-next-line react-hooks/set-state-in-effect
-            setCourses(parsedCatalog);
-            setManualSections(defaultSelectionFor(parsedCatalog, []));
+            setCourses(validCatalog);
+            setManualSections(defaultSelectionFor(validCatalog, []));
             let included: string[] | null = null;
             try {
               included = savedIncluded ? JSON.parse(savedIncluded) : null;
             } catch {
               included = null;
             }
-            setIncludedCodes(new Set(Array.isArray(included) ? included : parsedCatalog.map((c) => c.courseCode)));
+            setIncludedCodes(
+              new Set(
+                Array.isArray(included)
+                  ? included.filter((item): item is string => typeof item === "string")
+                  : validCatalog.map((c) => c.courseCode)
+              )
+            );
           }
         } catch {
           // Discard a corrupt catalog without losing other saved preferences.
@@ -717,6 +745,7 @@ export default function AdvisingPlannerPage() {
     coursesRef.current = nextCatalog;
     setCourses(nextCatalog);
     setManualSections(sections);
+    setLockedSectionIds(new Set());
     setHasBuilt(false);
     setError("");
     setIncludedCodes(new Set(sections.map((s) => s.courseCode)));
@@ -866,7 +895,7 @@ export default function AdvisingPlannerPage() {
       />
 
       {/* Advising Matrix Workspace */}
-      <div className="bg-[#0b1220] text-slate-200 font-mono p-3 sm:p-4 xl:p-5 rounded-2xl border border-border/80 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none shadow-sm">
+      <div className="bg-[#0b1220] [color-scheme:dark] text-slate-200 font-mono p-3 sm:p-4 xl:p-5 rounded-2xl border border-border/80 relative overflow-hidden print:overflow-visible print:bg-white print:text-slate-900 print:border-0 print:p-0 print:rounded-none shadow-sm">
         <div className="absolute inset-0 z-0 pointer-events-none opacity-20 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] no-print" />
 
         <div className="relative z-10 space-y-5">
@@ -1016,6 +1045,7 @@ export default function AdvisingPlannerPage() {
                 {/* 3. Courses & Favourite Faculty */}
                 <CourseList
                   courses={courses}
+                  isReadOnly={isReadOnly}
                   allowedDays={preferences.allowedDays}
                   includedCourseCodes={includedCodes}
                   selectedSections={displayedSections}
@@ -1153,7 +1183,7 @@ export default function AdvisingPlannerPage() {
                         return (
                           <div key={sec.id} className="flex items-center gap-2">
                             <div
-                              className="w-3 h-3 rounded-sm border flex-shrink-0"
+                              className="advising-legend-swatch w-3 h-3 rounded-sm border flex-shrink-0"
                               style={{ backgroundColor: scheme.bg, borderColor: scheme.border }}
                             />
                             <span className="text-slate-200 font-bold tabular-nums">

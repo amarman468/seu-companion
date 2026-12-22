@@ -93,7 +93,10 @@ export async function createPost(data: z.infer<typeof createPostSchema>) {
 
     const isAdmin = authRes.user.role === "ADMIN";
 
-    if (!(await isFeatureEnabledForRole("forum", authRes.user.role))) {
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("forum", authRes.user.role))
+    ) {
       return { error: "Forum posting is temporarily paused by the administrator." };
     }
 
@@ -307,6 +310,12 @@ export async function addComment(postId: string, content: string, isAnonymous = 
     if (!authRes.ok) return { error: authRes.error };
 
     const isAdmin = authRes.user.role === "ADMIN";
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("forum", authRes.user.role))
+    ) {
+      return { error: "Forum replies are temporarily paused by the administrator." };
+    }
     const ui = await safeGetLiveUiConfig();
     if (!isAdmin && ui.pageOverrides["/dashboard/forum"]?.isReadOnly) {
       return { error: "The Student Forum is currently set to read-only by Campus Admin." };
@@ -382,6 +391,18 @@ export async function addComment(postId: string, content: string, isAnonymous = 
 async function applyVote(postId: string, targetType: "UP" | "DOWN") {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+
+  const isAdmin = authRes.user.role === "ADMIN";
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("forum", authRes.user.role))
+  ) {
+    return { error: "Forum voting is temporarily paused by the administrator." };
+  }
+  const ui = await safeGetLiveUiConfig();
+  if (!isAdmin && ui.pageOverrides["/dashboard/forum"]?.isReadOnly) {
+    return { error: "The Student Forum is currently set to read-only by Campus Admin." };
+  }
 
   const parsedId = cuidSchema.safeParse(postId);
   if (!parsedId.success) return { error: "Invalid post ID" };

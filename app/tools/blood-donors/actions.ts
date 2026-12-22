@@ -3,7 +3,7 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { assertPageWritable, isFeatureEnabledForRole } from "@/lib/site-config";
 import {
   generatePhoneChallenge,
   maskPhoneNumber,
@@ -262,8 +262,20 @@ export async function upsertBloodDonor(raw: unknown) {
     };
   }
 
-  if (!(await isFeatureEnabledForRole("bloodDonors", guard.user.role))) {
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("bloodDonors", guard.user.role))
+  ) {
     return { error: "Blood Donor registrations are temporarily paused by the administrator." };
+  }
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/tools/blood-donors",
+      guard.user.role,
+      "SEU Blood Donors"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
   }
 
   const rl = await checkPersistentRateLimit(`blood-donor:${guard.user.id}`, {

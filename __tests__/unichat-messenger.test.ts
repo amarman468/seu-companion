@@ -22,6 +22,7 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/site-config", () => ({
   isFeatureEnabledForRole: (...args: unknown[]) => mockIsFeatureEnabled(...args),
   getLiveUniChatConfig: (...args: unknown[]) => mockGetLiveUniChatConfig(...args),
+  assertPageWritable: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -150,6 +151,7 @@ describe("UniChat Messenger Server Actions", () => {
     mockMsgFindUnique.mockResolvedValueOnce({
       id: MSG_ID,
       userId: OTHER_USER_ID,
+      room: "general",
       isDeleted: false,
       createdAt: new Date(),
     });
@@ -160,6 +162,7 @@ describe("UniChat Messenger Server Actions", () => {
     mockMsgFindUnique.mockResolvedValueOnce({
       id: MSG_ID,
       userId: USER_ID,
+      room: "general",
       isDeleted: false,
       createdAt: new Date(Date.now() - MESSAGE_EDIT_WINDOW_MS - 60_000),
     });

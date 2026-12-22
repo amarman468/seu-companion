@@ -78,7 +78,7 @@ export async function getEvents() {
         // Use NEWS for official articles so press releases don't show a misleading local RSVP button
         type: item.category === "Notice" ? (isUrgent ? "URGENT" : "GENERAL") : "NEWS",
         source: "OFFICIAL_SEU",
-        externalUrl: item.url,
+        externalUrl: /^https:\/\//i.test(item.url) ? item.url : undefined,
         sortTs: validDt.getTime(),
       };
     });

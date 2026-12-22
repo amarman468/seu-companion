@@ -62,6 +62,9 @@ jobs:
       - name: Apply Prisma Migrations
         run: npx prisma migrate deploy
 
+      - name: Verify Zero Prisma Schema Drift
+        run: npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+
       - name: Seed Database (Idempotency Check)
         run: |
           npm run db:seed
@@ -70,8 +73,10 @@ jobs:
       - name: ESLint Check
         run: npm run lint
 
-      - name: TypeScript Typecheck
-        run: npx tsc --noEmit
+      - name: Generate Next.js Route Types & Typecheck
+        run: |
+          npx next typegen
+          npx tsc --noEmit
 
       - name: Vitest Suite
         run: npm run test

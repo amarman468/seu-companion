@@ -39,7 +39,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import { getPendingAssignmentCount } from "./actions";
@@ -60,6 +61,7 @@ interface NavItem {
   group: NavGroupId;
   accent: string;
   adminOnly?: boolean;
+  feature?: FeatureFlagKey;
 }
 
 const NAV_GROUP_ORDER: readonly NavGroupId[] = [
@@ -113,6 +115,7 @@ const navItems: readonly NavItem[] = [
     icon: FolderArchive,
     group: "ACADEMICS",
     accent: "from-amber-400 to-orange-500",
+    feature: "questionBank",
   },
   {
     href: "/dashboard/cgpa",
@@ -127,6 +130,7 @@ const navItems: readonly NavItem[] = [
     icon: Bot,
     group: "ACADEMICS",
     accent: "from-violet-400 to-purple-500",
+    feature: "aiChat",
   },
   {
     href: "/dashboard/resume",
@@ -148,6 +152,7 @@ const navItems: readonly NavItem[] = [
     icon: BookOpen,
     group: "ACADEMICS",
     accent: "from-teal-400 to-emerald-500",
+    feature: "resources",
   },
   {
     href: "/dashboard/chat",
@@ -155,6 +160,7 @@ const navItems: readonly NavItem[] = [
     icon: MessageSquareHeart,
     group: "COMMUNITY",
     accent: "from-amber-400 to-amber-500",
+    feature: "uniChat",
   },
   {
     href: "/dashboard/mart",
@@ -162,6 +168,7 @@ const navItems: readonly NavItem[] = [
     icon: ShoppingBag,
     group: "COMMUNITY",
     accent: "from-orange-400 to-amber-500",
+    feature: "campusMart",
   },
   {
     href: "/dashboard/forum",
@@ -169,6 +176,7 @@ const navItems: readonly NavItem[] = [
     icon: MessageSquare,
     group: "COMMUNITY",
     accent: "from-blue-400 to-indigo-500",
+    feature: "forum",
   },
   {
     href: "/dashboard/faculty",
@@ -190,6 +198,7 @@ const navItems: readonly NavItem[] = [
     icon: Bus,
     group: "CAMPUS & TOOLS",
     accent: "from-emerald-400 to-teal-500",
+    feature: "busLiveTracking",
   },
   {
     href: "/tools",
@@ -216,12 +225,17 @@ const navItems: readonly NavItem[] = [
   },
 ];
 
-const mobileQuickTabs = [
+const mobileQuickTabs: readonly {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  feature?: FeatureFlagKey;
+}[] = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/dashboard/routine", label: "Routine", icon: Clock },
-  { href: "/dashboard/question-bank", label: "Q-Bank", icon: FolderArchive },
-  { href: "/dashboard/chat", label: "Chat", icon: MessageSquareHeart },
-  { href: "/dashboard/ai", label: "AI", icon: Bot },
+  { href: "/dashboard/question-bank", label: "Q-Bank", icon: FolderArchive, feature: "questionBank" },
+  { href: "/dashboard/chat", label: "Chat", icon: MessageSquareHeart, feature: "uniChat" },
+  { href: "/dashboard/ai", label: "AI", icon: Bot, feature: "aiChat" },
 ];
 
 export default function DashboardLayout({
@@ -233,6 +247,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const { data: session, status } = useSession();
   const ui = useUiConfig();
+  const features = useSiteFeatures();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [pendingTasks, setPendingTasks] = useState(0);
@@ -423,6 +438,7 @@ export default function DashboardLayout({
     if (item.adminOnly && !isAdmin) return false;
     const isHiddenInNav = Boolean(ui.pageOverrides[item.href]?.isHiddenInNav);
     if (isHiddenInNav && !isAdmin) return false;
+    if (item.feature && features[item.feature] === false && !isAdmin) return false;
     return true;
   });
 
@@ -431,12 +447,15 @@ export default function DashboardLayout({
     items: visibleNavItems.filter((item) => item.group === group),
   })).filter((section) => section.items.length > 0);
 
-  const visibleMobileTabs = mobileQuickTabs.filter(
-    (tab) => !(ui.pageOverrides[tab.href]?.isHiddenInNav && !isAdmin)
-  );
+  const visibleMobileTabs = mobileQuickTabs.filter((tab) => {
+    if (ui.pageOverrides[tab.href]?.isHiddenInNav && !isAdmin) return false;
+    if (tab.feature && features[tab.feature] === false && !isAdmin) return false;
+    return true;
+  });
 
   const activeNavItem = navItems.find((item) => isItemActive(item.href));
   const isProfilePage = pathname === "/dashboard/profile";
+  const profileLabel = ui.pageOverrides["/dashboard/profile"]?.customTitle?.trim() || "Profile";
   const ActiveWorkspaceIcon = isProfilePage
     ? User
     : activeNavItem?.icon ?? GraduationCap;
@@ -444,7 +463,7 @@ export default function DashboardLayout({
     ? "from-amber-400 to-amber-500"
     : activeNavItem?.accent ?? "from-amber-400 to-amber-500";
   const activePageTitle = isProfilePage
-    ? ui.pageOverrides["/dashboard/profile"]?.customTitle?.trim() || "Profile"
+    ? profileLabel
     : activeNavItem
       ? ui.pageOverrides[activeNavItem.href]?.customTitle?.trim() || activeNavItem.label
       : `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`;
@@ -456,13 +475,20 @@ export default function DashboardLayout({
 
   const renderNavItem = (item: NavItem) => {
     const isActive = isItemActive(item.href);
+    const resolvedLabel = ui.pageOverrides[item.href]?.customTitle?.trim() || item.label;
     const isHiddenInNav = Boolean(ui.pageOverrides[item.href]?.isHiddenInNav);
-    const tooltipTitle = collapsed
-      ? isHiddenInNav && isAdmin
-        ? `${item.label} (Hidden in nav)`
-        : item.label
-      : isHiddenInNav && isAdmin
+    const isFeaturePaused = Boolean(item.feature && features[item.feature] === false);
+    const adminStatusHint = isFeaturePaused
+      ? "Paused via feature flag (Admin bypass)"
+      : isHiddenInNav
         ? "Hidden from students in nav"
+        : undefined;
+    const tooltipTitle = collapsed
+      ? adminStatusHint && isAdmin
+        ? `${resolvedLabel} (${adminStatusHint})`
+        : resolvedLabel
+      : isAdmin
+        ? adminStatusHint
         : undefined;
 
     return (
@@ -476,7 +502,7 @@ export default function DashboardLayout({
           collapsed ? "lg:justify-center lg:px-0" : ""
         } ${
           isActive
-            ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+            ? "bg-accent/12 border-accent/30 text-[var(--gradient-text-start)] dark:text-accent shadow-xs font-semibold"
             : "border-transparent font-medium text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
         }`}
       >
@@ -489,20 +515,33 @@ export default function DashboardLayout({
         <item.icon
           className={`w-[18px] h-[18px] flex-shrink-0 transition-colors duration-150 ${
             isActive
-              ? "text-accent"
+              ? "text-[var(--gradient-text-start)] dark:text-accent"
               : "text-text-muted group-hover:text-text-secondary"
           }`}
         />
         <span className={`truncate whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`}>
-          {item.label}
+          {resolvedLabel}
         </span>
-        {isHiddenInNav && isAdmin && (
-          <EyeOff
-            className={`w-3.5 h-3.5 text-text-muted flex-shrink-0 ml-auto ${
+        {isFeaturePaused && isAdmin ? (
+          <span
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[10px] font-semibold flex-shrink-0 ml-auto ${
               collapsed ? "lg:hidden" : ""
             }`}
-            aria-label="Hidden in navigation for students"
-          />
+            aria-label="Paused for students"
+          >
+            <EyeOff className="w-3 h-3" />
+            Paused
+          </span>
+        ) : (
+          isHiddenInNav &&
+          isAdmin && (
+            <EyeOff
+              className={`w-3.5 h-3.5 text-text-muted flex-shrink-0 ml-auto ${
+                collapsed ? "lg:hidden" : ""
+              }`}
+              aria-label="Hidden in navigation for students"
+            />
+          )
         )}
       </Link>
     );
@@ -518,13 +557,13 @@ export default function DashboardLayout({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={() => setSidebarOpen(false)}
-            className="no-print fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden"
+            className="no-print fixed inset-0 bg-black/60 backdrop-blur-[2px] z-[60] lg:hidden"
           />
         )}
       </AnimatePresence>
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-50 flex flex-col bg-bg-sidebar border-r border-border/80 transition-transform duration-200 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
+        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-[65] flex flex-col bg-bg-sidebar border-r border-border/80 transition-transform duration-200 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
           collapsed ? "lg:w-[72px]" : "lg:w-60 xl:w-64"
         } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -593,13 +632,13 @@ export default function DashboardLayout({
           <Link
             href="/dashboard/profile"
             onClick={() => setSidebarOpen(false)}
-            title={collapsed ? "Profile" : undefined}
+            title={collapsed ? profileLabel : undefined}
             aria-current={isProfilePage ? "page" : undefined}
             className={`relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] border transition-colors duration-150 ${
               collapsed ? "lg:justify-center lg:px-0" : ""
             } ${
               isProfilePage
-                ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+                ? "bg-accent/12 border-accent/30 text-[var(--gradient-text-start)] dark:text-accent shadow-xs font-semibold"
                 : "border-transparent font-medium text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
             }`}
           >
@@ -611,10 +650,10 @@ export default function DashboardLayout({
             )}
             <User
               className={`w-[18px] h-[18px] flex-shrink-0 ${
-                isProfilePage ? "text-accent" : "text-text-muted"
+                isProfilePage ? "text-[var(--gradient-text-start)] dark:text-accent" : "text-text-muted"
               }`}
             />
-            <span className={collapsed ? "lg:hidden" : ""}>Profile</span>
+            <span className={collapsed ? "lg:hidden" : ""}>{profileLabel}</span>
           </Link>
           <button
             type="button"
@@ -693,7 +732,7 @@ export default function DashboardLayout({
                   type="button"
                   onClick={openCommandPalette}
                   aria-label="Quick search tools and pages"
-                  className="inline-flex items-center justify-center gap-2 min-h-9 min-w-9 sm:min-w-0 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-border/80 bg-bg-card/80 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors duration-150"
+                  className="inline-flex items-center justify-center gap-2 min-h-10 min-w-10 sm:min-w-0 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-border/80 bg-bg-card/80 text-xs text-text-muted hover:text-text-primary hover:border-border-hover transition-colors duration-150"
                 >
                   <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="hidden sm:inline font-medium">Quick Jump</span>
@@ -713,7 +752,7 @@ export default function DashboardLayout({
                     ? `${pendingTasks} pending assignment${pendingTasks === 1 ? "" : "s"}`
                     : "No pending assignments"
                 }
-                className="relative p-2 rounded-xl border border-transparent text-text-muted hover:text-text-primary hover:bg-bg-card/80 hover:border-border/80 transition-colors duration-150 min-w-9 min-h-9 inline-flex items-center justify-center"
+                className="relative p-2 rounded-xl border border-transparent text-text-muted hover:text-text-primary hover:bg-bg-card/80 hover:border-border/80 transition-colors duration-150 min-w-10 min-h-10 inline-flex items-center justify-center"
               >
                 <Bell className="w-[18px] h-[18px]" />
                 {pendingTasks > 0 && (
@@ -726,7 +765,7 @@ export default function DashboardLayout({
               <Link
                 href="/dashboard/profile"
                 aria-label="User profile"
-                className="p-0.5 rounded-full focus-visible:outline-accent"
+                className="inline-flex items-center justify-center min-w-10 min-h-10 rounded-full focus-visible:outline-accent"
               >
                 <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-light to-accent flex items-center justify-center text-white text-xs font-bold ring-1 ring-border/80 hover:ring-accent/60 transition-colors duration-150 overflow-hidden">
                   {session?.user?.image && !avatarFailed ? (
@@ -774,13 +813,18 @@ export default function DashboardLayout({
                   tab.href === "/dashboard"
                     ? pathname === "/dashboard"
                     : pathname === tab.href || pathname.startsWith(tab.href + "/");
+                const tabAriaLabel =
+                  ui.pageOverrides[tab.href]?.customTitle?.trim() || tab.label;
                 return (
                   <Link
                     key={tab.href}
                     href={tab.href}
+                    aria-label={tabAriaLabel}
                     aria-current={isActive ? "page" : undefined}
                     className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 ${
-                      isActive ? "text-accent font-semibold" : "text-text-muted hover:text-text-secondary"
+                      isActive
+                        ? "text-[var(--gradient-text-start)] dark:text-accent font-semibold"
+                        : "text-text-muted hover:text-text-secondary"
                     }`}
                   >
                     {isActive && (
@@ -798,9 +842,12 @@ export default function DashboardLayout({
               })}
               <button
                 type="button"
+                aria-label="Open full navigation menu"
                 onClick={() => setSidebarOpen(true)}
                 className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 ${
-                  sidebarOpen ? "text-accent font-semibold" : "text-text-muted hover:text-text-secondary"
+                  sidebarOpen
+                    ? "text-[var(--gradient-text-start)] dark:text-accent font-semibold"
+                    : "text-text-muted hover:text-text-secondary"
                 }`}
               >
                 {sidebarOpen && (

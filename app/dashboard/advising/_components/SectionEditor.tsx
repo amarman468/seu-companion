@@ -101,6 +101,9 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
     const initials = (facultyInitials.trim() || "TBA").toUpperCase();
     const name = facultyName.trim() || initials;
     const parsedCredits = parseFloat(credits);
+    const clampedCredits = Number.isFinite(parsedCredits)
+      ? Math.max(0, Math.min(12, parsedCredits))
+      : 3;
     const parsedSeats = seats.trim() === "" ? undefined : Math.max(0, parseInt(seats, 10));
 
     const nextSection: ParsedSection = {
@@ -113,7 +116,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
       slots: parsedSlots,
       isLocked: initialSection?.isLocked ?? false,
       title: title.trim() || undefined,
-      credits: Number.isFinite(parsedCredits) ? parsedCredits : 3,
+      credits: clampedCredits,
       availableSeats: parsedSeats !== undefined && Number.isFinite(parsedSeats) ? parsedSeats : undefined,
       advisingType: initialSection?.advisingType,
     };
@@ -196,7 +199,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
                 type="number"
                 step="0.5"
                 min="0"
-                max="6"
+                max="12"
                 value={credits}
                 onChange={(e) => setCredits(e.target.value)}
                 className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"

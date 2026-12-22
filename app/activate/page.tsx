@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
-import { getLiveMembershipPlansAndChannels } from "@/lib/site-config";
+import { getLiveAppSettings, getLiveMembershipPlansAndChannels } from "@/lib/site-config";
 import { DRIVER_PORTAL_PATH, getSafeCallbackUrl } from "@/lib/role-access";
 import { getMyMembershipStatus } from "./actions";
 import { ActivateClient } from "./ActivateClient";
@@ -55,24 +55,28 @@ export default async function ActivatePage({
   if (safeCallbackUrl) retryParams.set("callbackUrl", safeCallbackUrl);
   const retryHref = retryParams.toString() ? `/activate?${retryParams.toString()}` : "/activate";
 
-  const [statusRes, { plans, channels }] = await Promise.all([
+  const [statusRes, { plans, channels }, appSettings] = await Promise.all([
     getMyMembershipStatus(),
     getLiveMembershipPlansAndChannels(),
+    getLiveAppSettings(),
   ]);
+  const paymentSubmissionsEnabled =
+    appSettings.features.paymentSubmissions || guard.user.role === "ADMIN";
+
   if (!statusRes.ok) {
     // Render a safe retry state instead of redirecting to /login (which proxy.ts bounces back to /activate)
     return (
       <div className="min-h-dvh flex flex-col bg-bg-dark text-text-primary">
         <PublicNavbar />
         <main id="main-content" className="flex-1 flex items-center justify-center px-4 py-24">
-          <div className="glass-card max-w-md w-full p-6 text-center space-y-3">
+          <div className="studio-card max-w-md w-full p-6 text-center space-y-3">
             <h1 className="text-lg font-bold">Could not load your pass status</h1>
             <p className="text-xs text-text-secondary">
               {statusRes.error || "A temporary database issue occurred. Please refresh this page."}
             </p>
             <a
               href={retryHref}
-              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold hover:opacity-95"
+              className="studio-cta inline-flex items-center justify-center px-4 py-2 text-xs font-bold"
             >
               Retry
             </a>
@@ -92,6 +96,7 @@ export default async function ActivatePage({
           plans={plans}
           channels={channels}
           callbackUrl={safeCallbackUrl}
+          paymentSubmissionsEnabled={paymentSubmissionsEnabled}
         />
       </main>
       <SiteFooter />

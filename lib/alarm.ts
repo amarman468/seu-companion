@@ -128,7 +128,9 @@ async function showClassAlarmNotification(
   if (Notification.permission !== "granted") return;
 
   const title = `Class Starting Soon: ${courseName}`;
-  const body = `Room: ${room || "TBA"} • Starts in ${minutesRemaining} min.`;
+  const timingText =
+    minutesRemaining <= 0 ? "Starting now." : `Starts in ${minutesRemaining} min.`;
+  const body = `Room: ${room || "TBA"} • ${timingText}`;
 
   try {
     if ("serviceWorker" in navigator) {
@@ -182,7 +184,7 @@ export function evaluateDueClassAlarms(classes: SchedulableClass[]) {
 
     const diffMin = startTotalMin - nowTotalMin;
     if (diffMin >= 0 && diffMin <= cls.alarmMinutesBefore) {
-      const storageKey = `seu_alarm_fired:${cls.id}:${dateKey}:${cls.startTime}`;
+      const storageKey = `seu_alarm_fired:${cls.id}:${dateKey}:${cls.startTime}:${cls.alarmMinutesBefore}`;
       if (firedAlarmKeysInMemory.has(storageKey)) continue;
 
       let alreadyFiredInStorage = false;

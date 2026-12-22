@@ -6,7 +6,8 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { GraduationCap, Search, Menu, X, LayoutDashboard, Crown } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 import { openCommandPalette } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 
@@ -14,6 +15,7 @@ interface PublicNavLink {
   href: string;
   label: string;
   slug?: string;
+  feature?: FeatureFlagKey;
 }
 
 const TOP_LINKS: readonly PublicNavLink[] = [
@@ -22,8 +24,8 @@ const TOP_LINKS: readonly PublicNavLink[] = [
   { href: "/tools/course-catalog", label: "Catalog", slug: "course-catalog" },
   { href: "/tools/curriculum", label: "Curriculum", slug: "curriculum" },
   { href: "/tools/seu-hub", label: "SEU Hub", slug: "seu-hub" },
-  { href: "/tools/cp-leaderboard", label: "CP Rank", slug: "cp-leaderboard" },
-  { href: "/tools/blood-donors", label: "Blood Bank", slug: "blood-donors" },
+  { href: "/tools/cp-leaderboard", label: "CP Rank", slug: "cp-leaderboard", feature: "cpLeaderboard" },
+  { href: "/tools/blood-donors", label: "Blood Bank", slug: "blood-donors", feature: "bloodDonors" },
 ];
 
 const MOBILE_DAILY_TOOLS: readonly PublicNavLink[] = [
@@ -32,7 +34,7 @@ const MOBILE_DAILY_TOOLS: readonly PublicNavLink[] = [
   { href: "/tools/tuition", label: "Tuition & Waiver", slug: "tuition" },
   { href: "/tools/marks", label: "Marks Tracker", slug: "marks" },
   { href: "/tools/cover-page", label: "Cover Page PDF", slug: "cover-page" },
-  { href: "/tools/codeshare", label: "CodeShare", slug: "codeshare" },
+  { href: "/tools/codeshare", label: "CodeShare", slug: "codeshare", feature: "codeShare" },
   { href: "/tools/hackathons", label: "Hackathons BD", slug: "hackathons" },
 ];
 
@@ -40,12 +42,14 @@ export function PublicNavbar() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const ui = useUiConfig();
+  const features = useSiteFeatures();
   const hasActivePass = session?.user?.hasActiveMembership ?? false;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const hiddenToolSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
   const isLinkVisible = (link: PublicNavLink) => {
+    if (link.feature && features[link.feature] === false) return false;
     if (ui.pageOverrides[link.href]?.isHiddenInNav) return false;
     if (link.slug && hiddenToolSlugs.has(link.slug)) return false;
     return true;
@@ -88,7 +92,7 @@ export function PublicNavbar() {
 
   return (
     <header
-      className={`no-print fixed top-0 left-0 right-0 z-50 pt-safe px-safe transition-colors duration-150 ${
+      className={`no-print fixed top-[var(--site-banner-h,0px)] left-0 right-0 z-50 pt-safe px-safe transition-colors duration-150 ${
         scrolled || mobileOpen
           ? "bg-bg-dark/92 backdrop-blur-md border-b border-border/80 shadow-xs"
           : "bg-bg-dark/70 backdrop-blur-sm border-b border-border/40"
@@ -141,7 +145,7 @@ export function PublicNavbar() {
                   aria-current={active ? "page" : undefined}
                   className={`px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-[13px] font-medium whitespace-nowrap border transition-colors duration-150 ${
                     active
-                      ? "bg-primary/15 border-primary/30 text-accent shadow-xs font-semibold"
+                      ? "bg-accent/12 border-accent/30 text-[var(--gradient-text-start)] dark:text-accent shadow-xs font-semibold"
                       : "border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-card/80"
                   }`}
                 >
@@ -187,7 +191,7 @@ export function PublicNavbar() {
                 <Link
                   href="/activate"
                   aria-label="Activate Student Pass"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-xs sm:text-sm font-semibold text-slate-950 whitespace-nowrap hover:opacity-95 transition-opacity duration-150 shadow-xs"
+                  className="studio-cta inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shadow-xs"
                 >
                   <Crown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="sr-only sm:not-sr-only">Activate Pass</span>
@@ -203,7 +207,7 @@ export function PublicNavbar() {
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs sm:text-sm font-semibold whitespace-nowrap hover:opacity-95 transition-opacity duration-150 shadow-xs"
+                  className="studio-cta inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shadow-xs"
                 >
                   Get Pass
                 </Link>
@@ -229,9 +233,9 @@ export function PublicNavbar() {
           <div
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden fixed inset-0 top-14 sm:top-16 bg-black/50 backdrop-blur-[2px] -z-10"
+            className="lg:hidden fixed inset-0 top-[calc(3.5rem+var(--site-banner-h,0px)+env(safe-area-inset-top,0px))] sm:top-[calc(4rem+var(--site-banner-h,0px)+env(safe-area-inset-top,0px))] bg-black/50 backdrop-blur-[2px] -z-10"
           />
-          <div className="lg:hidden border-t border-border/80 bg-bg-sidebar/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
+          <div className="lg:hidden border-t border-border/80 bg-bg-sidebar/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
             {visibleTopLinks.map((link) => {
               const active =
                 link.href === "/tools"
@@ -245,7 +249,7 @@ export function PublicNavbar() {
                   onClick={() => setMobileOpen(false)}
                   className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 ${
                     active
-                      ? "bg-primary/15 border-primary/30 text-accent font-semibold"
+                      ? "bg-accent/12 border-accent/30 text-[var(--gradient-text-start)] dark:text-accent font-semibold"
                       : "border-transparent text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
                   }`}
                 >
@@ -270,7 +274,7 @@ export function PublicNavbar() {
                         onClick={() => setMobileOpen(false)}
                         className={`px-3 py-2 rounded-xl text-xs font-medium border transition-colors duration-150 ${
                           active
-                            ? "bg-primary/15 text-accent border-primary/30 font-semibold"
+                            ? "bg-accent/12 text-[var(--gradient-text-start)] dark:text-accent border-accent/30 font-semibold"
                             : "bg-bg-card/80 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
                         }`}
                       >
@@ -289,7 +293,7 @@ export function PublicNavbar() {
                 onClick={() => setMobileOpen(false)}
                 className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 ${
                   pathname === "/about"
-                    ? "bg-primary/15 border-primary/30 text-accent font-semibold"
+                    ? "bg-accent/12 border-accent/30 text-[var(--gradient-text-start)] dark:text-accent font-semibold"
                     : "border-transparent text-text-secondary hover:bg-bg-card/80 hover:text-text-primary"
                 }`}
               >
@@ -299,7 +303,7 @@ export function PublicNavbar() {
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="block sm:hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-accent hover:bg-bg-card/80 transition-colors duration-150"
+                  className="block sm:hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[var(--gradient-text-start)] dark:text-accent hover:bg-bg-card/80 transition-colors duration-150"
                 >
                   Login to Cloud Dashboard
                 </Link>

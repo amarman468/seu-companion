@@ -7,6 +7,8 @@ import type { UniChatRoomConfig } from "@/lib/site-config-types";
 import type { ActiveMemberDto, RoomSummaryDto } from "../actions";
 
 export function ChatSidebar({
+  title = "UniChat",
+  subtitle = "SEU Campus Channels",
   rooms,
   activeRoom,
   roomSummaries,
@@ -15,6 +17,8 @@ export function ChatSidebar({
   onSelectRoom,
   onMentionMember,
 }: {
+  title?: string;
+  subtitle?: string;
   rooms: UniChatRoomConfig[];
   activeRoom: string;
   roomSummaries: RoomSummaryDto[];
@@ -24,6 +28,7 @@ export function ChatSidebar({
   onMentionMember: (name: string) => void;
 }) {
   const [filter, setFilter] = useState("");
+  const [failedAvatars, setFailedAvatars] = useState<Set<string>>(() => new Set());
   const q = filter.trim().toLowerCase();
 
   const summaryMap = new Map(roomSummaries.map((s) => [s.id, s]));
@@ -46,8 +51,8 @@ export function ChatSidebar({
               <MessageSquareHeart className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-text-primary leading-tight">UniChat</h1>
-              <p className="text-[11px] text-text-muted truncate">SEU Campus Channels</p>
+              <h1 className="text-sm font-bold text-text-primary leading-tight truncate">{title}</h1>
+              <p className="text-[11px] text-text-muted truncate">{subtitle}</p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex-shrink-0">
@@ -164,9 +169,20 @@ export function ChatSidebar({
               className="flex-shrink-0 flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-bg-card border border-border hover:border-accent/50 transition-colors"
             >
               <div className="relative w-5 h-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center overflow-hidden flex-shrink-0">
-                {m.avatarUrl ? (
+                {m.avatarUrl && !failedAvatars.has(m.id) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={m.avatarUrl}
+                    alt=""
+                    onError={() =>
+                      setFailedAvatars((prev) => {
+                        const next = new Set(prev);
+                        next.add(m.id);
+                        return next;
+                      })
+                    }
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   m.name[0]?.toUpperCase() || "S"
                 )}

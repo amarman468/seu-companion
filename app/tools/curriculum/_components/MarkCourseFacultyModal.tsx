@@ -20,7 +20,7 @@ import type { ProgramCourse } from "@/lib/curriculum-data";
 import type { PublicFacultyOption, ViewerAccessLevel } from "@/lib/course-faculty";
 import { resolveProgramDepartmentCode } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { usePageOverride, useUiConfig } from "@/components/studio/StudioContext";
 import {
   addCustomVisitingFacultyAction,
   reportBulkCourseFacultyAction,
@@ -59,7 +59,9 @@ function MiniStarPicker({
           >
             <Star
               className={`w-4 h-4 ${
-                n <= value ? "fill-amber-400 text-amber-400" : "text-text-muted/40"
+                n <= value
+                  ? "fill-amber-500 text-amber-600 dark:fill-amber-400 dark:text-amber-400"
+                  : "text-text-muted/40"
               }`}
             />
           </button>
@@ -106,6 +108,11 @@ export function MarkCourseFacultyModal({
   onClose: () => void;
 }) {
   const ui = useUiConfig();
+  const curriculumPage = usePageOverride("/tools/curriculum");
+  const facultyPage = usePageOverride("/dashboard/faculty");
+  const isMappingReadOnly = curriculumPage.isReadOnlyForUser;
+  const isReviewReadOnly = curriculumPage.isReadOnlyForUser || facultyPage.isReadOnlyForUser;
+  const allowAnonymousReviews = ui.modules.faculty.allowAnonymousReviews;
   const reviewGuideline = ui.modules.faculty.reviewGuideline.trim();
   const cleanDept = resolveProgramDepartmentCode(programDeptCode);
   const defaultDept = SEU_DEPARTMENTS.some((d) => d.code === cleanDept) ? cleanDept : "CSE";
@@ -128,6 +135,7 @@ export function MarkCourseFacultyModal({
   const [gradingFairness, setGradingFairness] = useState(4);
   const [helpfulness, setHelpfulness] = useState(4);
   const [reviewText, setReviewText] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(allowAnonymousReviews);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -169,6 +177,10 @@ export function MarkCourseFacultyModal({
 
   const handleAddCustomFaculty = async () => {
     setErrorMsg("");
+    if (isReviewReadOnly) {
+      setErrorMsg("Faculty directory additions are currently set to read-only by Campus Admin.");
+      return;
+    }
     if (customName.trim().length < 3) {
       setErrorMsg("Enter the visiting faculty's full name (at least 3 characters).");
       return;
@@ -206,6 +218,10 @@ export function MarkCourseFacultyModal({
 
   const handleConfirm = async () => {
     setErrorMsg("");
+    if (isMappingReadOnly) {
+      setErrorMsg("Curriculum updates are currently set to read-only by Campus Admin.");
+      return;
+    }
     if (!selectedId) {
       setErrorMsg("Please select which faculty you completed this course under.");
       return;
@@ -227,14 +243,17 @@ export function MarkCourseFacultyModal({
       return;
     }
 
-    if (viewerAccess === "active" && wantReview && reviewText.trim().length < 20) {
+    const willSubmitReview = viewerAccess === "active" && wantReview && !isReviewReadOnly;
+    if (willSubmitReview && reviewText.trim().length < 20) {
       setErrorMsg("Please write at least 20 characters for your faculty review (or uncheck review).");
       return;
     }
 
     setSubmitting(true);
     try {
-      if (viewerAccess === "active" && wantReview) {
+      if (willSubmitReview) {
+        const effectiveIsAnonymous =
+          allowAnonymousReviews || facultyPage.isAdmin ? isAnonymous : false;
         const revRes = await submitCourseFacultyReviewAction({
           facultyId: selectedFaculty.id,
           courseCode: course.code,
@@ -243,6 +262,7 @@ export function MarkCourseFacultyModal({
           gradingFairness,
           helpfulness,
           reviewText: reviewText.trim(),
+          isAnonymous: effectiveIsAnonymous,
         });
         if (!revRes.ok) {
           setErrorMsg(revRes.error);
@@ -336,7 +356,7 @@ export function MarkCourseFacultyModal({
               <label className="text-xs font-semibold text-text-primary">
                 Select Faculty <span className="text-danger">*</span>
               </label>
-              {viewerAccess === "active" && (
+              {viewerAccess === "active" && !isReviewReadOnly && (
                 <button
                   type="button"
                   onClick={() => setShowAddCustom((v) => !v)}
@@ -348,7 +368,7 @@ export function MarkCourseFacultyModal({
               )}
             </div>
 
-            {showAddCustom && viewerAccess === "active" && (
+            {showAddCustom && viewerAccess === "active" && !isReviewReadOnly && (
               <div className="studio-card p-3.5 bg-accent/5 border-accent/30 space-y-2.5">
                 <p className="text-xs font-bold text-text-primary">
                   Add Visiting / New SEU Faculty to Directory
@@ -521,68 +541,93 @@ export function MarkCourseFacultyModal({
           {viewerAccess === "active" ? (
             selectedFaculty && (
               <div className="studio-card p-3.5 space-y-3">
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    Also rate &amp; review {selectedFaculty.name}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={wantReview}
-                    onChange={(e) => setWantReview(e.target.checked)}
-                    className="w-4 h-4 accent-amber-500"
-                  />
-                </label>
-
-                {wantReview && (
-                  <div className="space-y-2.5 pt-2.5 border-t border-border/70">
-                    {reviewGuideline && (
-                      <p className="text-[11px] text-text-secondary bg-bg-sidebar/60 border border-border/80 rounded-xl px-3 py-2 leading-relaxed">
-                        {reviewGuideline}
-                      </p>
-                    )}
-                    <MiniStarPicker
-                      label="Teaching Quality"
-                      value={teachingQuality}
-                      onChange={setTeachingQuality}
-                    />
-                    <MiniStarPicker
-                      label="Grading Fairness"
-                      value={gradingFairness}
-                      onChange={setGradingFairness}
-                    />
-                    <MiniStarPicker
-                      label="Helpfulness"
-                      value={helpfulness}
-                      onChange={setHelpfulness}
-                    />
-                    <div className="space-y-1">
-                      <textarea
-                        value={reviewText}
-                        onChange={(e) => setReviewText(e.target.value)}
-                        rows={3}
-                        maxLength={1000}
-                        placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
-                        className="studio-input w-full p-2.5 text-base sm:text-xs resize-none"
+                {isReviewReadOnly ? (
+                  <p className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+                    <Lock className="w-3.5 h-3.5 flex-shrink-0" />
+                    Faculty reviews are currently set to read-only by Campus Admin.
+                  </p>
+                ) : (
+                  <>
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        Also rate &amp; review {selectedFaculty.name}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={wantReview}
+                        onChange={(e) => setWantReview(e.target.checked)}
+                        className="w-4 h-4 accent-amber-500"
                       />
-                      <p
-                        className={`text-[10px] text-right font-mono tabular-nums ${
-                          reviewText.trim().length >= 20
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-text-muted"
-                        }`}
-                      >
-                        {reviewText.trim().length} / 20 min chars
-                      </p>
-                    </div>
-                  </div>
+                    </label>
+
+                    {wantReview && (
+                      <div className="space-y-2.5 pt-2.5 border-t border-border/70">
+                        {reviewGuideline && (
+                          <p className="text-[11px] text-text-secondary bg-bg-sidebar/60 border border-border/80 rounded-xl px-3 py-2 leading-relaxed">
+                            {reviewGuideline}
+                          </p>
+                        )}
+                        <MiniStarPicker
+                          label="Teaching Quality"
+                          value={teachingQuality}
+                          onChange={setTeachingQuality}
+                        />
+                        <MiniStarPicker
+                          label="Grading Fairness"
+                          value={gradingFairness}
+                          onChange={setGradingFairness}
+                        />
+                        <MiniStarPicker
+                          label="Helpfulness"
+                          value={helpfulness}
+                          onChange={setHelpfulness}
+                        />
+                        <div className="space-y-1">
+                          <textarea
+                            value={reviewText}
+                            onChange={(e) => setReviewText(e.target.value)}
+                            rows={3}
+                            maxLength={1000}
+                            placeholder={`Share how ${selectedFaculty.name} teaches ${course.code} (quizzes, grading, labs, exam tips — min 20 chars)...`}
+                            className="studio-input w-full p-2.5 text-base sm:text-xs resize-none"
+                          />
+                          <p
+                            className={`text-[10px] text-right font-mono tabular-nums ${
+                              reviewText.trim().length >= 20
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-text-muted"
+                            }`}
+                          >
+                            {reviewText.trim().length} / 20 min chars
+                          </p>
+                        </div>
+                        {allowAnonymousReviews || facultyPage.isAdmin ? (
+                          <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={isAnonymous}
+                              onChange={(e) => setIsAnonymous(e.target.checked)}
+                              className="accent-amber-500"
+                            />
+                            Post anonymously (hide my name from other students)
+                          </label>
+                        ) : (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                            Anonymous reviews are currently disabled by Campus Admin — your verified
+                            student identity will appear on this review.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )
           ) : (
             <div className="studio-card p-4 bg-gradient-to-r from-amber-500/10 to-primary/5 border-amber-500/30 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-text-primary">
-                <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                 Rate Faculty, Add Visiting Teachers &amp; Unlock Per-Course Reviews
               </div>
               <p className="text-[11px] text-text-secondary leading-relaxed">
@@ -618,7 +663,7 @@ export function MarkCourseFacultyModal({
           </button>
           <button
             type="button"
-            disabled={!selectedId || submitting}
+            disabled={!selectedId || submitting || isMappingReadOnly}
             onClick={handleConfirm}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-40 shadow-xs"
           >
@@ -629,7 +674,7 @@ export function MarkCourseFacultyModal({
             )}
             {submitting
               ? "Saving..."
-              : viewerAccess === "active" && wantReview && selectedFaculty
+              : viewerAccess === "active" && wantReview && !isReviewReadOnly && selectedFaculty
                 ? "Mark Completed & Submit Review"
                 : "Mark Completed"}
           </button>
@@ -658,6 +703,8 @@ export function MarkSemesterFacultyModal({
   onCompletedBulk: (entries: Array<{ key: string; record: CompletedFacultyRecord }>) => void;
   onClose: () => void;
 }) {
+  const curriculumPage = usePageOverride("/tools/curriculum");
+  const isMappingReadOnly = curriculumPage.isReadOnlyForUser;
   const cleanDept = resolveProgramDepartmentCode(programDeptCode);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -693,6 +740,10 @@ export function MarkSemesterFacultyModal({
 
   const handleConfirmAll = async () => {
     setErrorMsg("");
+    if (isMappingReadOnly) {
+      setErrorMsg("Curriculum updates are currently set to read-only by Campus Admin.");
+      return;
+    }
     if (!allSelected) {
       setErrorMsg("Please select a faculty (or Visiting / Not Listed) for each course.");
       return;
@@ -808,9 +859,10 @@ export function MarkSemesterFacultyModal({
               </div>
               <p className="text-xs font-semibold text-text-primary">{course.title}</p>
               <select
+                disabled={isMappingReadOnly}
                 value={selections[key] || ""}
                 onChange={(e) => setSelections((prev) => ({ ...prev, [key]: e.target.value }))}
-                className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                className="studio-input w-full px-3 py-2 text-base sm:text-xs disabled:opacity-55"
               >
                 <option value="">-- Select faculty for {course.code} --</option>
                 <option value={VISITING_SENTINEL}>Visiting / Adjunct Faculty (Not Listed)</option>
@@ -850,7 +902,7 @@ export function MarkSemesterFacultyModal({
           </button>
           <button
             type="button"
-            disabled={!allSelected || submitting}
+            disabled={!allSelected || submitting || isMappingReadOnly}
             onClick={handleConfirmAll}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity duration-150 disabled:opacity-40 shadow-xs"
           >

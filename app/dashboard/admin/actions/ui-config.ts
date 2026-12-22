@@ -10,6 +10,7 @@ import {
 } from "@/lib/site-config";
 import {
   DEFAULT_UI_CONFIG,
+  MANAGED_PAGE_PATH_SET,
   SITE_CONFIG_KEYS,
   uiConfigSchema,
   type PageOverrideConfig,
@@ -17,8 +18,9 @@ import {
 } from "@/lib/site-config-types";
 
 function pruneEmptyPageOverrides(config: UiConfig): UiConfig {
-  const cleaned: Record<string, PageOverrideConfig> = {};
+  const cleaned: Record<string, PageOverrideConfig> = Object.create(null);
   for (const [routePath, override] of Object.entries(config.pageOverrides)) {
+    if (!MANAGED_PAGE_PATH_SET.has(routePath)) continue;
     if (
       override.customTitle ||
       override.customSubtitle ||
@@ -31,7 +33,7 @@ function pruneEmptyPageOverrides(config: UiConfig): UiConfig {
   }
   return {
     ...config,
-    pageOverrides: cleaned,
+    pageOverrides: { ...cleaned },
   };
 }
 

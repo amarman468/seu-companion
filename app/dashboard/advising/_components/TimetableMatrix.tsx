@@ -143,7 +143,7 @@ export function TimetableMatrix({
                         <div
                           key={`${slot.section.id}-${i}`}
                           title={`${slot.section.courseCode}.${slot.section.section} (${slot.section.facultyName}) · ${slot.startTime}-${slot.endTime} @${slot.room}`}
-                          className={`absolute top-1.5 bottom-1.5 rounded-lg border px-1.5 sm:px-2 py-1 flex flex-col justify-center overflow-hidden transition-colors duration-150 shadow-sm ${
+                          className={`advising-slot-block absolute top-1.5 bottom-1.5 rounded-lg border px-1.5 sm:px-2 py-1 flex flex-col justify-center overflow-hidden transition-colors duration-150 shadow-sm ${
                             isConflicting
                               ? "border-red-500 bg-red-900/60 ring-1 ring-red-400/50 z-10 animate-pulse"
                               : ""

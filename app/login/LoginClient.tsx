@@ -26,6 +26,9 @@ function mapAuthErrorCode(code: string | null): string {
     case "AccountSuspended":
     case "account_suspended":
       return "Your account has been suspended. Please contact SEU Companion administration.";
+    case "RegistrationsPaused":
+    case "registrations_paused":
+      return "New student registrations are temporarily paused by Campus Admin. Existing accounts can still sign in.";
     case "OAuthAccountNotLinked":
       return "This email is already registered with password sign-in. Sign in with your email and password instead.";
     case "AccessDenied":
@@ -118,7 +121,7 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         {/* Studio Brand Lockup */}
         <div className="flex flex-col items-center text-center gap-2.5">
           <Link href="/" className="inline-flex items-center gap-2.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
+            <div className="w-11 h-11 rounded-2xl studio-badge-accent flex items-center justify-center shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
               <GraduationCap className="w-6 h-6" />
             </div>
             <div className="text-left">
@@ -272,10 +275,10 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="studio-cta w-full flex items-center justify-center gap-2 px-4 py-3 text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-current/30 border-t-current rounded-full animate-spin" />
                 ) : (
                   <>
                     Sign In

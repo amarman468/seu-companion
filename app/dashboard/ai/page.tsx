@@ -140,7 +140,11 @@ function trimHistoryToBudget(history: Message[]): Array<{ role: "user" | "assist
     totalChars += raw.length;
   }
 
-  return result.reverse();
+  result.reverse();
+  while (result.length > 1 && result[0].role !== "user") {
+    result.shift();
+  }
+  return result;
 }
 
 function AIAssistantContent() {
@@ -342,8 +346,13 @@ function AIAssistantContent() {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
+      const isCoarse =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(pointer: coarse)").matches;
+      if (!isCoarse) {
+        e.preventDefault();
+        handleSend();
+      }
     }
   };
 
@@ -584,16 +593,37 @@ function AIAssistantContent() {
                               disallowedElements={["img"]}
                               unwrapDisallowed
                               components={{
-                                a: ({ href, children }) => (
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-accent underline underline-offset-2 break-all"
-                                  >
-                                    {children}
-                                  </a>
-                                ),
+                                a: ({ href, children }) => {
+                                  const safeHref = (() => {
+                                    if (!href) return null;
+                                    try {
+                                      const parsed = new URL(href);
+                                      return parsed.protocol === "https:" ||
+                                        parsed.protocol === "http:"
+                                        ? parsed.toString()
+                                        : null;
+                                    } catch {
+                                      return null;
+                                    }
+                                  })();
+                                  if (!safeHref) {
+                                    return (
+                                      <span className="text-text-secondary break-all">
+                                        {children}
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <a
+                                      href={safeHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-accent underline underline-offset-2 break-all"
+                                    >
+                                      {children}
+                                    </a>
+                                  );
+                                },
                                 h1: ({ children }) => (
                                   <h1 className="text-base font-bold mt-3 mb-1.5 text-text-primary">{children}</h1>
                                 ),
@@ -635,7 +665,7 @@ function AIAssistantContent() {
                                   </code>
                                 ),
                                 pre: ({ children }) => (
-                                  <pre className="my-2.5 overflow-x-auto rounded-xl bg-bg-input border border-border/80 p-3 font-mono text-xs">
+                                  <pre className="my-2.5 overflow-x-auto rounded-xl bg-bg-input border border-border/80 p-3 font-mono text-xs [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-text-primary">
                                     {children}
                                   </pre>
                                 ),
@@ -807,6 +837,7 @@ function AIAssistantContent() {
                     ref={inputRef}
                     value={input}
                     maxLength={MAX_CHAT_MESSAGE_CHARS}
+                    enterKeyHint="send"
                     onChange={(e) => {
                       setInput(e.target.value);
                       e.target.style.height = "auto";

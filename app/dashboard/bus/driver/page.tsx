@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/lib/auth-guards";
 import { getHomePathForRole } from "@/lib/role-access";
+import { getLiveAppSettings, getLiveBusRoutes } from "@/lib/site-config";
 import DriverPortalClient from "./DriverPortalClient";
 
 export default async function DriverPortalPage() {
@@ -11,5 +12,17 @@ export default async function DriverPortalPage() {
   if (authRes.user.role !== "DRIVER" && authRes.user.role !== "ADMIN") {
     redirect(getHomePathForRole(authRes.user.role, authRes.user.hasActiveMembership));
   }
-  return <DriverPortalClient />;
+  const [routes, settings] = await Promise.all([
+    getLiveBusRoutes(),
+    getLiveAppSettings(),
+  ]);
+  const liveTrackingEnabled =
+    authRes.user.role === "ADMIN" || settings.features.busLiveTracking;
+
+  return (
+    <DriverPortalClient
+      routes={routes}
+      liveTrackingEnabled={liveTrackingEnabled}
+    />
+  );
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   computeNextExpiryDate,
   getMembershipPlans,
@@ -10,6 +10,27 @@ import {
 
 describe("SEU Student Pass Membership Rules", () => {
   const fixedNowMs = Date.parse("2026-12-08T12:00:00Z");
+  const envKeys = [
+    "NEXT_PUBLIC_PLAN_SEMESTER_BDT",
+    "NEXT_PUBLIC_PLAN_LIFETIME_BDT",
+    "NEXT_PUBLIC_BKASH_NUMBER",
+    "NEXT_PUBLIC_NAGAD_NUMBER",
+  ] as const;
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const k of envKeys) {
+      savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+
+  afterEach(() => {
+    for (const k of envKeys) {
+      if (savedEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedEnv[k];
+    }
+  });
 
   it("always allows ADMIN and DRIVER roles regardless of membershipStatus", () => {
     expect(hasActiveMembership("ADMIN", "UNPAID", null, fixedNowMs)).toBe(true);

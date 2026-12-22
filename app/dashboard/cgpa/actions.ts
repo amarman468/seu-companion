@@ -82,6 +82,11 @@ export async function getSemesters() {
 export async function syncSemesters(rawData: unknown) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/cgpa", authRes.user.role, "CGPA Tracker");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const parsed = syncSchema.safeParse(rawData);
   if (!parsed.success) {

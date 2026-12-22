@@ -100,6 +100,8 @@ export default function CGPAPage() {
           { id: Date.now().toString(), name: "Semester 1", isOpen: true, courses: [] },
         ]);
       }
+      setWhatIfMode(false);
+      setWhatIfSnapshot(null);
       setHasUnsavedChanges(false);
       if (semRes.student) {
         setStudentInfo(semRes.student);
@@ -174,7 +176,7 @@ export default function CGPAPage() {
   }, [showExportModal]);
 
   const toggleWhatIfMode = () => {
-    if (isReadOnly) return;
+    if (isReadOnly || Boolean(loadError) || isLoadingData) return;
     if (!whatIfMode) {
       // Deep snapshot real semesters so hypothetical edits can be discarded cleanly
       setWhatIfSnapshot(JSON.parse(JSON.stringify(semesters)) as Semester[]);
@@ -233,7 +235,9 @@ export default function CGPAPage() {
       if (res.error) {
         setStatusBanner({ type: "error", text: res.error });
       } else {
-        setHasUnsavedChanges(false);
+        setWhatIfMode(false);
+      setWhatIfSnapshot(null);
+      setHasUnsavedChanges(false);
         setStatusBanner({ type: "success", text: "Grades saved successfully!" });
         if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = window.setTimeout(() => {

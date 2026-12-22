@@ -270,7 +270,7 @@ export default function CampusMartPage() {
   };
 
   const handleToggleSold = async (id: string) => {
-    if (busyItemIds.has(id)) return;
+    if (page.isReadOnlyForUser || busyItemIds.has(id)) return;
     const current = items.find((item) => item.id === id);
     if (!current) return;
     const targetSold = !current.isSold;
@@ -295,7 +295,7 @@ export default function CampusMartPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (busyItemIds.has(id)) return;
+    if (page.isReadOnlyForUser || busyItemIds.has(id)) return;
     const target = items.find((item) => item.id === id);
     if (
       typeof window !== "undefined" &&
@@ -712,10 +712,11 @@ export default function CampusMartPage() {
                           <>
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={isBusy || page.isReadOnlyForUser}
                               onClick={() => void handleToggleSold(item.id)}
                               title={item.isSold ? "Mark Available" : "Mark Sold"}
-                              className="p-2 rounded-xl bg-bg-card border border-border/80 text-text-muted hover:text-success hover:border-success/40 transition-colors disabled:opacity-45"
+                              aria-label={item.isSold ? `Mark ${item.title} as available` : `Mark ${item.title} as sold`}
+                              className="p-2 rounded-xl bg-bg-card border border-border/80 text-text-muted hover:text-success hover:border-success/40 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               {item.isSold ? (
                                 <RotateCcw className="w-4 h-4" />
@@ -725,10 +726,11 @@ export default function CampusMartPage() {
                             </button>
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={isBusy || page.isReadOnlyForUser}
                               onClick={() => void handleDelete(item.id)}
                               title="Delete Listing"
-                              className="p-2 rounded-xl bg-bg-card border border-border/80 text-text-muted hover:text-danger hover:border-danger/40 transition-colors disabled:opacity-45"
+                              aria-label={`Delete ${item.title}`}
+                              className="p-2 rounded-xl bg-bg-card border border-border/80 text-text-muted hover:text-danger hover:border-danger/40 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -950,18 +952,18 @@ export default function CampusMartPage() {
                   <>
                     <button
                       type="button"
-                      disabled={busyItemIds.has(detailItem.id)}
+                      disabled={busyItemIds.has(detailItem.id) || page.isReadOnlyForUser}
                       onClick={() => void handleToggleSold(detailItem.id)}
-                      className="px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors disabled:opacity-45"
+                      className="px-3.5 py-2.5 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       {detailItem.isSold ? "Mark Available" : "Mark Sold"}
                     </button>
                     <button
                       type="button"
-                      disabled={busyItemIds.has(detailItem.id)}
+                      disabled={busyItemIds.has(detailItem.id) || page.isReadOnlyForUser}
                       onClick={() => void handleDelete(detailItem.id)}
                       aria-label="Delete listing"
-                      className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-danger/40 text-text-muted hover:text-danger transition-colors disabled:opacity-45"
+                      className="p-2.5 rounded-xl bg-bg-card border border-border hover:border-danger/40 text-text-muted hover:text-danger transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

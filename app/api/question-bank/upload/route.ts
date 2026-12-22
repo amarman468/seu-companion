@@ -31,9 +31,73 @@ async function safeGetLiveUiConfig(): Promise<UiConfig> {
   return DEFAULT_UI_CONFIG;
 }
 const MAX_TOTAL_BYTES = 4_000_000; // 4 MB total per upload
-const MAX_MULTIPART_BODY_BYTES = 5_000_000; // Hard cap before req.formData()
+const MAX_MULTIPART_BODY_BYTES = 5_000_000; // Hard cap before parsing multipart payload
 const EXAM_TYPES = new Set(["Midterm", "Final", "Quiz", "Lab Exam"]);
 const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
+
+async function readBoundedMultipartFormData(
+  req: NextRequest,
+  maxBytes: number
+): Promise<{ ok: true; formData: FormData } | { ok: false; status: 400 | 413; error: string }> {
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const parsedLen = Number(contentLengthHeader);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      return { ok: false, status: 413, error: "Upload payload exceeds the 4 MB limit." };
+    }
+  }
+
+  const contentType = req.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
+    return { ok: false, status: 400, error: "Content-Type must be multipart/form-data." };
+  }
+
+  // Fallback for synthetic unit-test requests that provide req.formData() without a readable body stream
+  if (!req.body) {
+    try {
+      const formData = await req.formData();
+      return { ok: true, formData };
+    } catch {
+      return { ok: false, status: 400, error: "Invalid multipart form data." };
+    }
+  }
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: "Upload payload exceeds the 4 MB limit." };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, error: "Failed to read upload body." };
+  }
+
+  const boundedBytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    boundedBytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const formData = await new Response(boundedBytes, {
+      headers: { "content-type": contentType },
+    }).formData();
+    return { ok: true, formData };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid multipart form data." };
+  }
+}
 
 function detectSafeFileMime(buf: Buffer): string | null {
   if (buf.length < 4) return null;
@@ -116,18 +180,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const contentLengthHeader = req.headers.get("content-length");
-    if (contentLengthHeader) {
-      const parsedLen = Number(contentLengthHeader);
-      if (Number.isFinite(parsedLen) && parsedLen > MAX_MULTIPART_BODY_BYTES) {
-        return NextResponse.json(
-          { error: "Upload payload exceeds the 4 MB limit." },
-          { status: 413 }
-        );
-      }
+    const multipartResult = await readBoundedMultipartFormData(req, MAX_MULTIPART_BODY_BYTES);
+    if (!multipartResult.ok) {
+      return NextResponse.json(
+        { error: multipartResult.error },
+        { status: multipartResult.status }
+      );
     }
 
-    const formData = await req.formData();
+    const formData = multipartResult.formData;
     const rawCourseCode = String(formData.get("courseCode") || "").trim();
     const courseCode = normalizeDisplayCourseCode(rawCourseCode).toUpperCase().slice(0, 24);
     const courseTitle = String(formData.get("courseTitle") || "").trim().slice(0, 120);

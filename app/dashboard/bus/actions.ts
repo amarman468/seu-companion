@@ -4,9 +4,24 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+import { SEU_BUS_SCHEDULES, type BusRoute } from "@/lib/bus-schedules";
+import {
+  getLiveBusRoutes,
+  isFeatureEnabledForRole,
+  assertPageWritable,
+} from "@/lib/site-config";
 
-const VALID_ROUTE_NAMES = new Set(SEU_BUS_SCHEDULES.map((r) => r.name));
+async function resolveBusRoutes(): Promise<BusRoute[]> {
+  try {
+    if (typeof getLiveBusRoutes === "function") {
+      const live = await getLiveBusRoutes();
+      if (Array.isArray(live) && live.length > 0) return live;
+    }
+  } catch {
+    // Fallback to built-in schedules if config lookup fails
+  }
+  return SEU_BUS_SCHEDULES;
+}
 
 function formatRelativeTime(date: Date): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
@@ -54,10 +69,7 @@ export async function getBusUpdates() {
 }
 
 const reportSchema = z.object({
-  route: z
-    .string()
-    .trim()
-    .refine((val) => VALID_ROUTE_NAMES.has(val), { message: "Invalid bus route selected" }),
+  route: z.string().trim().min(1).max(160),
   location: z.string().trim().min(2).max(120),
   direction: z.enum(["Towards Campus", "Return Trip"]).default("Towards Campus"),
   note: z.string().trim().max(300).optional(),
@@ -73,9 +85,26 @@ export async function reportBusLocation(raw: {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("busLiveTracking", authRes.user.role))
+    ) {
+      return { error: "Live bus tracking and sightings are temporarily paused by Campus Admin." };
+    }
+    if (typeof assertPageWritable === "function") {
+      const writeErr = await assertPageWritable("/dashboard/bus", authRes.user.role, "Bus Tracker");
+      if (writeErr) return { error: writeErr };
+    }
+
     const parsed = reportSchema.safeParse(raw);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message || "Invalid bus update" };
+    }
+
+    const routes = await resolveBusRoutes();
+    const validRouteNames = new Set(routes.map((r) => r.name));
+    if (!validRouteNames.has(parsed.data.route)) {
+      return { error: "Invalid bus route selected" };
     }
 
     const rl = await checkPersistentRateLimit(`bus-report:${authRes.user.id}`, {
@@ -111,8 +140,16 @@ export async function getLiveBusLocations() {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { success: false, error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("busLiveTracking", authRes.user.role))
+    ) {
+      return { success: true, data: [], paused: true as const };
+    }
+
     const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const routeNameById = new Map(SEU_BUS_SCHEDULES.map((r) => [r.id, r.name]));
+    const routes = await resolveBusRoutes();
+    const routeNameById = new Map(routes.map((r) => [r.id, r.name]));
 
     const activeSessions = await prisma.busSession.findMany({
       where: {

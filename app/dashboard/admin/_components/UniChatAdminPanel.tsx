@@ -234,7 +234,7 @@ export function UniChatAdminPanel({
       </div>
 
       {/* Channels List Manager */}
-      <div className="glass-card p-4 space-y-3">
+      <div className="studio-card p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-1.5">
@@ -292,7 +292,7 @@ export function UniChatAdminPanel({
                       </span>
                     )}
                     {room.isHidden && (
-                      <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-300 text-[10px] font-bold">
                         HIDDEN
                       </span>
                     )}
@@ -363,7 +363,7 @@ export function UniChatAdminPanel({
                   type="button"
                   onClick={() => removeRoom(idx)}
                   title="Remove channel"
-                  className="p-1.5 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
+                  className="p-1.5 rounded-lg border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -374,7 +374,7 @@ export function UniChatAdminPanel({
       </div>
 
       {/* Messenger Policy, Limits, Emojis & Blocked Words */}
-      <div className="glass-card p-4 space-y-4">
+      <div className="studio-card p-4 space-y-4">
         <h3 className="text-sm font-bold flex items-center gap-1.5">
           <Sliders className="w-4 h-4 text-accent" /> Live Messenger Policy, Slow Mode & Word Filter
         </h3>
@@ -389,13 +389,17 @@ export function UniChatAdminPanel({
               min={0}
               max={300}
               value={config.slowModeSeconds}
-              onChange={(e) =>
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value, 10);
+                setConfig((p) => ({ ...p, slowModeSeconds: Number.isNaN(n) ? 0 : n }));
+              }}
+              onBlur={() =>
                 setConfig((p) => ({
                   ...p,
-                  slowModeSeconds: Math.max(0, Math.min(300, Number(e.target.value) || 0)),
+                  slowModeSeconds: Math.max(0, Math.min(300, p.slowModeSeconds || 0)),
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
             />
             <span className="text-[10px] text-text-muted">0 = Off · Admin bypasses</span>
           </div>
@@ -409,13 +413,17 @@ export function UniChatAdminPanel({
               min={100}
               max={2000}
               value={config.maxMessageLength}
-              onChange={(e) =>
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value, 10);
+                setConfig((p) => ({ ...p, maxMessageLength: Number.isNaN(n) ? 0 : n }));
+              }}
+              onBlur={() =>
                 setConfig((p) => ({
                   ...p,
-                  maxMessageLength: Math.max(100, Math.min(2000, Number(e.target.value) || 800)),
+                  maxMessageLength: Math.max(100, Math.min(2000, p.maxMessageLength || 800)),
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
             />
           </div>
 
@@ -428,13 +436,17 @@ export function UniChatAdminPanel({
               min={0}
               max={1440}
               value={config.editWindowMinutes}
-              onChange={(e) =>
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value, 10);
+                setConfig((p) => ({ ...p, editWindowMinutes: Number.isNaN(n) ? 0 : n }));
+              }}
+              onBlur={() =>
                 setConfig((p) => ({
                   ...p,
-                  editWindowMinutes: Math.max(0, Math.min(1440, Number(e.target.value) || 0)),
+                  editWindowMinutes: Math.max(0, Math.min(1440, p.editWindowMinutes || 0)),
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
             />
             <span className="text-[10px] text-text-muted">0 = Disable student edits</span>
           </div>
@@ -448,13 +460,17 @@ export function UniChatAdminPanel({
               min={2}
               max={30}
               value={config.pollIntervalSeconds}
-              onChange={(e) =>
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value, 10);
+                setConfig((p) => ({ ...p, pollIntervalSeconds: Number.isNaN(n) ? 0 : n }));
+              }}
+              onBlur={() =>
                 setConfig((p) => ({
                   ...p,
-                  pollIntervalSeconds: Math.max(2, Math.min(30, Number(e.target.value) || 3)),
+                  pollIntervalSeconds: Math.max(2, Math.min(30, p.pollIntervalSeconds || 3)),
                 }))
               }
-              className="w-full rounded-xl bg-bg-input border border-border px-3 py-2"
+              className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
             />
           </div>
         </div>
@@ -503,7 +519,7 @@ export function UniChatAdminPanel({
       </div>
 
       {/* Official Admin Channel Broadcast */}
-      <form onSubmit={handleBroadcast} className="glass-card p-4 space-y-3 text-xs">
+      <form onSubmit={handleBroadcast} className="studio-card p-4 space-y-3 text-xs">
         <h3 className="text-sm font-bold flex items-center gap-1.5">
           <Send className="w-4 h-4 text-accent" /> Send Official Admin Message to Channel
         </h3>
@@ -511,9 +527,9 @@ export function UniChatAdminPanel({
           <select
             value={broadcastRoom}
             onChange={(e) => setBroadcastRoom(e.target.value)}
-            className="rounded-xl bg-bg-input border border-border px-3 py-2"
+            className="studio-input px-3 py-2 text-base sm:text-xs"
           >
-            {config.rooms.map((r) => (
+            {initialConfig.rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 #{r.label} ({r.id})
               </option>
@@ -525,7 +541,7 @@ export function UniChatAdminPanel({
             placeholder="Write an official message to drop directly into this room..."
             value={broadcastText}
             onChange={(e) => setBroadcastText(e.target.value)}
-            className="sm:col-span-2 rounded-xl bg-bg-input border border-border px-3 py-2"
+            className="sm:col-span-2 studio-input px-3 py-2 text-base sm:text-xs"
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -549,13 +565,22 @@ export function UniChatAdminPanel({
 
       {/* Room Add / Edit Modal */}
       {editingRoom && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card max-w-md w-full p-5 space-y-3">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+        >
+          <div className="modal-surface max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {editingRoom.idx !== null ? "Edit UniChat Channel" : "Add UniChat Channel"}
               </h3>
-              <button type="button" onClick={() => setEditingRoom(null)}>
+              <button
+                type="button"
+                aria-label="Close channel editor"
+                onClick={() => setEditingRoom(null)}
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>

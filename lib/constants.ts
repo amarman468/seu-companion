@@ -228,14 +228,19 @@ export function calculateExactCGPA(
 }
 
 /**
- * Total earned/completed credits across all semesters (deduplicating retakes
- * and excluding F, W, I, and U grades).
+ * Total earned/completed credits across all semesters (deduplicating retakes,
+ * including Satisfactory "S" passing grades, and excluding F, W, I, and U grades).
  */
 export function calculateEarnedCredits(
   semesters: { courses: GradeCourseLike[] }[]
 ): number {
   const effective = resolveEffectiveCourses(semesters);
-  return effective.reduce((sum, c) => {
+  const seenKeys = new Set<string>();
+  let total = 0;
+
+  for (const c of effective) {
+    const key = normalizeCourseKey(c.courseName);
+    if (key) seenKeys.add(key);
     const normalized = c.grade?.trim().toUpperCase();
     if (
       normalized === "F" ||
@@ -243,8 +248,25 @@ export function calculateEarnedCredits(
       c.gradePoint <= 0 ||
       !Number.isFinite(c.credits)
     ) {
-      return sum;
+      continue;
     }
-    return sum + Math.max(0, c.credits);
-  }, 0);
+    total += Math.max(0, c.credits);
+  }
+
+  // Include Satisfactory ("S") non-GPA passing courses that aren't already counted via GPA attempt
+  const seenSKeys = new Set<string>();
+  for (const s of semesters) {
+    for (const c of s.courses) {
+      if (c.grade?.trim().toUpperCase() !== "S") continue;
+      if (!Number.isFinite(c.credits) || c.credits <= 0) continue;
+      const key = normalizeCourseKey(c.courseName);
+      if (key) {
+        if (seenKeys.has(key) || seenSKeys.has(key)) continue;
+        seenSKeys.add(key);
+      }
+      total += Math.max(0, c.credits);
+    }
+  }
+
+  return Number(total.toFixed(2));
 }

@@ -126,7 +126,10 @@ export async function submitMembershipPayment(rawInput: {
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) return { success: false, error: guard.error };
 
-  const paymentsEnabled = await isFeatureEnabledForRole("paymentSubmissions", guard.user.role);
+  const paymentsEnabled =
+    typeof isFeatureEnabledForRole === "function"
+      ? await isFeatureEnabledForRole("paymentSubmissions", guard.user.role)
+      : true;
   if (!paymentsEnabled) {
     return {
       success: false,
@@ -252,14 +255,6 @@ export async function redeemAccessCode(rawCode: string) {
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) return { success: false, error: guard.error };
 
-  const paymentsEnabled = await isFeatureEnabledForRole("paymentSubmissions", guard.user.role);
-  if (!paymentsEnabled) {
-    return {
-      success: false,
-      error: "Payment submissions are temporarily paused by the administrator. Please check back soon or redeem an Access Code.",
-    };
-  }
-
   const reqHeaders = await headers();
   const clientIp = resolveClientIp(reqHeaders) || "unknown";
 
@@ -291,6 +286,9 @@ export async function redeemAccessCode(rawCode: string) {
       if (locked.length === 0) {
         throw new Error("CODE_INVALID");
       }
+
+      // Lock user row to serialize concurrent membership/code updates
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${guard.user.id} FOR UPDATE`;
 
       const accessCode = await tx.accessCode.findUnique({
         where: { id: locked[0].id },

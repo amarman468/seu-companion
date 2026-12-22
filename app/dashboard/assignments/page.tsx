@@ -54,7 +54,7 @@ export default function AssignmentsPage() {
     if (!showAddModal) return;
     const releaseLock = acquireBodyScrollLock();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isSubmitting) {
         setShowAddModal(false);
         setModalError("");
       }
@@ -64,7 +64,7 @@ export default function AssignmentsPage() {
       window.removeEventListener("keydown", handleKeyDown);
       releaseLock();
     };
-  }, [showAddModal]);
+  }, [showAddModal, isSubmitting]);
 
   const fetchAssignments = async () => {
     try {
@@ -415,46 +415,43 @@ export default function AssignmentsPage() {
                   {items.map((item, i) => (
                     <motion.div
                       key={item.id}
-                      role={isReadOnly ? undefined : "button"}
-                      tabIndex={isReadOnly ? undefined : 0}
-                      aria-label={
-                        isReadOnly
-                          ? item.title
-                          : `${item.title} — click to move to ${config.nextLabel}`
-                      }
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.16, delay: Math.min(i * 0.025, 0.15) }}
-                      className={`rounded-xl bg-bg-card border border-border/80 p-3.5 relative group transition-colors ${
-                        isReadOnly
-                          ? "cursor-default"
-                          : "cursor-pointer hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className={`rounded-xl bg-bg-card border border-border/80 relative group transition-colors ${
+                        isReadOnly ? "" : "hover:border-border-hover"
                       } ${busyIds.has(item.id) ? "opacity-60 pointer-events-none" : ""}`}
-                      onClick={() => {
-                        if (!isReadOnly) void cycleStatus(item.id, item.status);
-                      }}
-                      onKeyDown={(e) => {
-                        if (isReadOnly || e.target !== e.currentTarget) return;
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          void cycleStatus(item.id, item.status);
-                        }
-                      }}
                     >
-                      <h3 className="font-semibold text-sm text-text-primary mb-2 pr-8 [overflow-wrap:anywhere] leading-snug">
-                        {item.title}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                        {item.course && (
-                          <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 font-mono text-[11px] font-semibold max-w-full truncate">
-                            {item.course}
+                      <button
+                        type="button"
+                        disabled={isReadOnly || busyIds.has(item.id)}
+                        aria-label={
+                          isReadOnly
+                            ? item.title
+                            : `${item.title} — click to move to ${config.nextLabel}`
+                        }
+                        onClick={() => {
+                          if (!isReadOnly) void cycleStatus(item.id, item.status);
+                        }}
+                        className={`w-full text-left p-3.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                          isReadOnly ? "cursor-default" : "cursor-pointer"
+                        }`}
+                      >
+                        <h3 className="font-semibold text-sm text-text-primary mb-2 pr-8 [overflow-wrap:anywhere] leading-snug">
+                          {item.title}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                          {item.course && (
+                            <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary-light dark:text-sky-300 font-mono text-[11px] font-semibold max-w-full truncate">
+                              {item.course}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px]">
+                            <Calendar className="w-3 h-3 flex-shrink-0 text-accent" />
+                            {item.dueDate}
                           </span>
-                        )}
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px]">
-                          <Calendar className="w-3 h-3 flex-shrink-0 text-accent" />
-                          {item.dueDate}
-                        </span>
-                      </div>
+                        </div>
+                      </button>
                       {!isReadOnly && (
                         <button
                           type="button"
@@ -491,6 +488,7 @@ export default function AssignmentsPage() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={() => {
+              if (isSubmitting) return;
               setShowAddModal(false);
               setModalError("");
             }}

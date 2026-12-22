@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   getAdminUsers,
   getModerationQueue,
@@ -9,7 +9,7 @@ import {
   toggleUserBan,
   createDriverAccount,
   setUserRole,
-  createAnnouncement,
+  broadcastAdminBusAlert,
   forceEndBusSession,
   getMembershipPayments,
   reviewMembershipPayment,
@@ -500,14 +500,18 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleCloseInspector = useCallback(() => {
+    setInspectedUserId(null);
+  }, []);
+
   const handleSendBusAlert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSendingBusAlert || !busAlertMsg.trim()) return;
     setActionError("");
     setIsSendingBusAlert(true);
     try {
-      const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
-      if (res.success && res.data) {
+      const res = await broadcastAdminBusAlert(busRoute, busAlertMsg);
+      if (res.success) {
         setBusAlertSent(true);
         setBusAlertMsg("");
         window.setTimeout(() => setBusAlertSent(false), 3000);
@@ -734,7 +738,11 @@ export default function AdminDashboardPage() {
       )}
 
       <div className="studio-surface p-1.5">
-        <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
+        <div
+          role="tablist"
+          aria-label="Admin control plane sections"
+          className="flex items-center gap-1 overflow-x-auto hide-scrollbar"
+        >
           {(
             [
               { id: "overview", label: "Overview", icon: BarChart3 },
@@ -766,6 +774,8 @@ export default function AdminDashboardPage() {
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => {
                   setActionError("");
                   setActiveTab(tab.id);
@@ -1030,7 +1040,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {moderationItems.length === 0 ? (
-            <div className="glass-card p-8 text-center text-text-muted text-sm">
+            <div className="studio-card p-8 text-center text-text-muted text-sm">
               Moderation queue is clear.
             </div>
           ) : (
@@ -1038,7 +1048,7 @@ export default function AdminDashboardPage() {
               {moderationItems.map((item) => (
                 <div
                   key={item.id}
-                  className="glass-card p-4 sm:p-5 space-y-3 border border-border/80"
+                  className="studio-card p-4 sm:p-5 space-y-3 border border-border/80"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-3">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1095,7 +1105,7 @@ export default function AdminDashboardPage() {
                       <button
                         onClick={() => handleModerationAction(item.id, "approved")}
                         disabled={item.status === "approved" || busyModerationIds.has(item.id)}
-                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {busyModerationIds.has(item.id) ? "Working..." : "Approve"}
@@ -1103,7 +1113,7 @@ export default function AdminDashboardPage() {
                       <button
                         onClick={() => handleModerationAction(item.id, "rejected")}
                         disabled={item.status === "rejected" || busyModerationIds.has(item.id)}
-                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-danger/80 hover:bg-danger text-white font-medium flex items-center gap-1.5 transition-all disabled:opacity-40"
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2 sm:py-1.5 rounded-lg bg-danger/80 hover:bg-danger text-white font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         Remove
@@ -1189,7 +1199,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => setCreateDriverOpen((v) => !v)}
-              className="w-full xl:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-md transition-all flex-shrink-0"
+              className="w-full xl:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold hover:shadow-md transition-colors flex-shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               Create Driver
@@ -1214,7 +1224,7 @@ export default function AdminDashboardPage() {
           {createDriverOpen && (
             <form
               onSubmit={handleCreateDriver}
-              className="glass-card p-4 sm:p-5 border border-accent/30 space-y-3"
+              className="studio-card p-4 sm:p-5 border border-accent/30 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2 min-w-0">
@@ -1280,14 +1290,14 @@ export default function AdminDashboardPage() {
           {/* Card View (< xl) */}
           <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredUsers.length === 0 ? (
-              <div className="md:col-span-2 glass-card p-6 text-center text-sm text-text-muted">
+              <div className="md:col-span-2 studio-card p-6 text-center text-sm text-text-muted">
                 No matching users found.
               </div>
             ) : (
               filteredUsers.map((user) => {
                 const isProtected = user.id === currentAdminId || user.role === "ADMIN";
                 return (
-                  <div key={user.id} className="glass-card p-4 space-y-3 border border-border min-w-0">
+                  <div key={user.id} className="studio-card p-4 space-y-3 border border-border min-w-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
@@ -1359,7 +1369,7 @@ export default function AdminDashboardPage() {
                                   user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
                                 )
                               }
-                              className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                              className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors disabled:opacity-40 whitespace-nowrap"
                             >
                               {user.hasActiveMembership ? "Revoke Pass" : "Grant Semester"}
                             </button>
@@ -1368,7 +1378,7 @@ export default function AdminDashboardPage() {
                                 type="button"
                                 disabled={busyUserIds.has(user.id)}
                                 onClick={() => handleSetMembership(user.id, "GRANT_LIFETIME")}
-                                className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                                className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors disabled:opacity-40 whitespace-nowrap"
                               >
                                 Grant Lifetime
                               </button>
@@ -1380,7 +1390,7 @@ export default function AdminDashboardPage() {
                             type="button"
                             disabled={busyUserIds.has(user.id)}
                             onClick={() => handleToggleUserRole(user.id, user.role)}
-                            className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all disabled:opacity-40 whitespace-nowrap"
+                            className="flex-1 sm:flex-initial text-center px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-colors disabled:opacity-40 whitespace-nowrap"
                           >
                             {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                           </button>
@@ -1388,7 +1398,7 @@ export default function AdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => setInspectedUserId(user.id)}
-                          className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-all whitespace-nowrap"
+                          className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-colors whitespace-nowrap"
                         >
                           <UserCog className="w-3.5 h-3.5" /> Inspect
                         </button>
@@ -1396,7 +1406,7 @@ export default function AdminDashboardPage() {
                           disabled={isProtected || busyUserIds.has(user.id)}
                           title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                           onClick={() => handleToggleUserStatus(user.id)}
-                          className="flex-1 sm:flex-initial text-center px-3 py-1.5 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                          className="flex-1 sm:flex-initial text-center px-3 py-1.5 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                         >
                           {user.status === "BANNED" ? "Unban" : "Suspend"}
                         </button>
@@ -1409,7 +1419,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Desktop Table View (xl+) */}
-          <div className="hidden xl:block glass-card overflow-hidden border border-border">
+          <div className="hidden xl:block studio-card overflow-hidden border border-border">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-bg-dark/60 text-text-muted border-b border-border text-xs uppercase tracking-wider">
@@ -1507,7 +1517,7 @@ export default function AdminDashboardPage() {
                                       user.hasActiveMembership ? "REVOKE" : "GRANT_SEMESTER"
                                     )
                                   }
-                                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-all disabled:opacity-40"
+                                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors disabled:opacity-40"
                                 >
                                   {user.hasActiveMembership ? "Revoke Pass" : "Grant Semester"}
                                 </button>
@@ -1516,7 +1526,7 @@ export default function AdminDashboardPage() {
                                     type="button"
                                     disabled={busyUserIds.has(user.id)}
                                     onClick={() => handleSetMembership(user.id, "GRANT_LIFETIME")}
-                                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-all disabled:opacity-40"
+                                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors disabled:opacity-40"
                                   >
                                     Lifetime
                                   </button>
@@ -1528,7 +1538,7 @@ export default function AdminDashboardPage() {
                                 type="button"
                                 disabled={busyUserIds.has(user.id)}
                                 onClick={() => handleToggleUserRole(user.id, user.role)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-all disabled:opacity-40"
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-colors disabled:opacity-40"
                               >
                                 {user.role === "DRIVER" ? "Make Student" : "Make Driver"}
                               </button>
@@ -1536,7 +1546,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => setInspectedUserId(user.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-all"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-colors"
                             >
                               <UserCog className="w-3.5 h-3.5" /> Inspect
                             </button>
@@ -1544,7 +1554,7 @@ export default function AdminDashboardPage() {
                               disabled={isProtected || busyUserIds.has(user.id)}
                               title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                               onClick={() => handleToggleUserStatus(user.id)}
-                              className="px-2.5 py-1 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="px-2.5 py-1 rounded-lg text-xs font-medium border border-border hover:bg-bg-card text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               {user.status === "BANNED" ? "Unban" : "Suspend"}
                             </button>
@@ -1578,7 +1588,7 @@ export default function AdminDashboardPage() {
 
           {/* Revenue & Pass Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+            <div className="studio-card p-4 sm:p-5 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
                 <span>Pending TrxIDs</span>
                 <CreditCard className="w-4 h-4 text-amber-500" />
@@ -1588,7 +1598,7 @@ export default function AdminDashboardPage() {
               </p>
               <p className="text-xs text-text-muted">Awaiting manual verification</p>
             </div>
-            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+            <div className="studio-card p-4 sm:p-5 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
                 <span>Approved Revenue</span>
                 <Crown className="w-4 h-4 text-emerald-500" />
@@ -1600,7 +1610,7 @@ export default function AdminDashboardPage() {
                 Across {paymentSummary.approvedPaymentsCount} approved passes
               </p>
             </div>
-            <div className="glass-card p-4 sm:p-5 space-y-1.5">
+            <div className="studio-card p-4 sm:p-5 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-text-muted uppercase tracking-wider font-medium">
                 <span>Active Paid Students</span>
                 <Users className="w-4 h-4 text-blue-400" />
@@ -1614,7 +1624,7 @@ export default function AdminDashboardPage() {
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
             {/* Left 2 cols: Payment Verification Queue */}
-            <div className="xl:col-span-2 glass-card p-4 sm:p-6 space-y-4 min-w-0">
+            <div className="xl:col-span-2 studio-card p-4 sm:p-6 space-y-4 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-text-primary">
                   bKash / Nagad Payment Queue ({payments.length})
@@ -1707,7 +1717,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Right col: Access Code Generator */}
-            <div className="glass-card p-4 sm:p-6 space-y-5 min-w-0">
+            <div className="studio-card p-4 sm:p-6 space-y-5 min-w-0">
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                   <KeyRound className="w-4 h-4 text-accent" />
@@ -1741,7 +1751,7 @@ export default function AdminDashboardPage() {
                       onChange={(e) => setNewCodePlan(e.target.value as "SEMESTER" | "LIFETIME")}
                       className="w-full px-3 py-2 rounded-xl bg-bg-dark border border-border text-xs text-text-primary focus:outline-none focus:border-accent"
                     >
-                      <option value="SEMESTER">Semester (120d)</option>
+                      <option value="SEMESTER">Semester Pass</option>
                       <option value="LIFETIME">Lifetime</option>
                     </select>
                   </div>
@@ -1862,7 +1872,7 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="grid grid-cols-1 lg:grid-cols-2 gap-6"
         >
-          <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="studio-card p-4 sm:p-6 space-y-4 min-w-0">
             <h2 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2">
               <Bus className="w-5 h-5 text-accent flex-shrink-0" />
               <span>Broadcast Student Bus Delay / Transit Alert</span>
@@ -1913,7 +1923,7 @@ export default function AdminDashboardPage() {
               <button
                 type="submit"
                 disabled={isSendingBusAlert}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 {isSendingBusAlert ? "Broadcasting..." : "Broadcast Route Alert"}
@@ -1921,7 +1931,7 @@ export default function AdminDashboardPage() {
             </form>
           </div>
 
-          <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="studio-card p-4 sm:p-6 space-y-4 min-w-0">
             <h3 className="font-semibold text-text-primary text-sm">
               Live Active Driver Sessions ({activeFleet.length})
             </h3>
@@ -1947,7 +1957,7 @@ export default function AdminDashboardPage() {
                     <button
                       disabled={busyBusIds.has(b.sessionId)}
                       onClick={() => handleForceStopBus(b.sessionId)}
-                      className="self-start sm:self-auto lg:self-start xl:self-auto px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-danger/15 hover:bg-danger text-danger hover:text-white text-xs font-semibold border border-danger/30 transition-all flex-shrink-0 disabled:opacity-40 whitespace-nowrap"
+                      className="self-start sm:self-auto lg:self-start xl:self-auto px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-danger/15 hover:bg-danger text-danger hover:text-white text-xs font-semibold border border-danger/30 transition-colors flex-shrink-0 disabled:opacity-40 whitespace-nowrap"
                     >
                       {busyBusIds.has(b.sessionId) ? "Stopping..." : "End Session"}
                     </button>
@@ -1962,7 +1972,7 @@ export default function AdminDashboardPage() {
         <UserInspectorDrawer
           userId={inspectedUserId}
           isSelf={inspectedUserId === currentAdminId}
-          onClose={() => setInspectedUserId(null)}
+          onClose={handleCloseInspector}
           onUpdated={() => {
             void getAdminUsers({
               pageSize: 200,

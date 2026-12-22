@@ -21,7 +21,7 @@ import {
   endBusSession,
   verifyBusSession,
 } from "./actions";
-import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+import { SEU_BUS_SCHEDULES, type BusRoute } from "@/lib/bus-schedules";
 import { formatDhakaTime, getDhakaNow } from "@/lib/timezone";
 import { StudioPageHeader } from "@/components/studio/StudioUI";
 
@@ -91,17 +91,26 @@ function clearSavedDriverStorage() {
   }
 }
 
-export default function DriverPortal() {
+export default function DriverPortal({
+  routes = SEU_BUS_SCHEDULES,
+  liveTrackingEnabled = true,
+}: {
+  routes?: BusRoute[];
+  liveTrackingEnabled?: boolean;
+}) {
+  const effectiveRoutes = routes.length > 0 ? routes : SEU_BUS_SCHEDULES;
   const [step, setStep] = useState<"timeCheck" | "closed" | "route" | "photo" | "broadcasting">(
-    "timeCheck"
+    liveTrackingEnabled ? "timeCheck" : "closed"
   );
 
-  const [routeId, setRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
+  const [routeId, setRouteId] = useState(effectiveRoutes[0]?.id ?? "");
   const [sessionId, setSessionId] = useState("");
   const [driverToken, setDriverToken] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    liveTrackingEnabled ? "" : "Live bus tracking is temporarily paused by Campus Admin."
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [lastBroadcast, setLastBroadcast] = useState<Date | null>(null);
   const [telemetry, setTelemetry] = useState<{
@@ -114,6 +123,7 @@ export default function DriverPortal() {
   const isSendingGpsRef = useRef<boolean>(false);
   const sessionIdRef = useRef<string>("");
   const driverTokenRef = useRef<string>("");
+  const mountedRef = useRef<boolean>(true);
 
   const stopBroadcasting = useCallback(
     async (explicitSessionId?: string, explicitToken?: string, skipServerEnd = false) => {
@@ -126,28 +136,29 @@ export default function DriverPortal() {
       const tok = explicitToken ?? driverTokenRef.current;
 
       if (!skipServerEnd && sid && tok) {
-        setIsLoading(true);
+        if (mountedRef.current) setIsLoading(true);
         try {
           await endBusSession(sid, tok);
         } catch {
           // Always clear local state even if network fails
         } finally {
-          setIsLoading(false);
+          if (mountedRef.current) setIsLoading(false);
         }
       }
 
       clearSavedDriverStorage();
       sessionIdRef.current = "";
       driverTokenRef.current = "";
+      if (!mountedRef.current) return;
       setSessionId("");
       setDriverToken("");
       setPhoto(null);
       setLastBroadcast(null);
       setTelemetry({ pingCount: 0, speedKmh: null });
       const { hour } = getDhakaNow();
-      setStep(hour < 6 || hour >= 23 ? "closed" : "route");
+      setStep(!liveTrackingEnabled || hour < 6 || hour >= 23 ? "closed" : "route");
     },
-    []
+    [liveTrackingEnabled]
   );
 
   const startBroadcasting = useCallback(
@@ -203,11 +214,12 @@ export default function DriverPortal() {
             } else if (res.error) {
               setError(res.error);
               const lowerErr = res.error.toLowerCase();
-              if (lowerErr.includes("only available")) {
-                // Operating hours cutoff: end the DB session cleanly so it doesn't stay active
+              if (lowerErr.includes("only available") || lowerErr.includes("paused")) {
+                // Operating hours cutoff or admin pause: end the DB session cleanly so it doesn't stay active
                 await stopBroadcasting(activeSessionId, activeToken, false);
               } else if (
                 lowerErr.includes("inactive") ||
+                lowerErr.includes("expired") ||
                 lowerErr.includes("unauthorized")
               ) {
                 await stopBroadcasting(activeSessionId, activeToken, true);
@@ -240,9 +252,17 @@ export default function DriverPortal() {
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     const checkSession = async () => {
       try {
+        if (!liveTrackingEnabled) {
+          if (!cancelled) {
+            setError("Live bus tracking is temporarily paused by Campus Admin.");
+            setStep("closed");
+          }
+          return;
+        }
         const { hour: currentHour } = getDhakaNow();
         if (currentHour < 6 || currentHour >= 23) {
           if (!cancelled) {
@@ -294,8 +314,9 @@ export default function DriverPortal() {
     checkSession();
     return () => {
       cancelled = true;
+      mountedRef.current = false;
     };
-  }, [startBroadcasting]);
+  }, [liveTrackingEnabled, startBroadcasting]);
 
   // Periodically check campus operating hours while broadcasting, even if bus is parked
   useEffect(() => {
@@ -381,25 +402,28 @@ export default function DriverPortal() {
       formData.append("file", preparedPhoto);
 
       const res = await uploadValidationPhoto(sessionId, driverToken, formData);
+      if (!mountedRef.current) return;
 
       if (res.success) {
         setStep("broadcasting");
         startBroadcasting(sessionId, driverToken);
       } else {
         const msg = res.error || "Photo upload failed";
-        if (/expired|not found|unauthorized|invalid session/i.test(msg)) {
+        if (/expired|not found|unauthorized|invalid session|paused/i.test(msg)) {
           await stopBroadcasting(sessionId, driverToken, true);
         }
-        setError(msg);
+        if (mountedRef.current) setError(msg);
       }
     } catch {
-      setError("Failed to upload validation photo. Please try again.");
+      if (mountedRef.current) {
+        setError("Failed to upload validation photo. Please try again.");
+      }
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) setIsLoading(false);
     }
   };
 
-  const selectedRoute = SEU_BUS_SCHEDULES.find((r) => r.id === routeId) ?? SEU_BUS_SCHEDULES[0];
+  const selectedRoute = effectiveRoutes.find((r) => r.id === routeId) ?? effectiveRoutes[0];
 
   const statusPill =
     step === "broadcasting" ? (
@@ -473,7 +497,7 @@ export default function DriverPortal() {
                   onChange={(e) => setRouteId(e.target.value)}
                   className="studio-input w-full min-w-0 max-w-full px-3.5 py-3 text-base sm:text-sm"
                 >
-                  {SEU_BUS_SCHEDULES.map((r) => (
+                  {effectiveRoutes.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.name}
                     </option>

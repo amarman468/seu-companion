@@ -16,11 +16,23 @@ const mockIngestCourseFaculty = vi.fn();
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
+  updateTag: vi.fn(),
   unstable_cache: (fn: unknown) => fn,
 }));
 
 vi.mock("@/lib/site-config", () => ({
   isFeatureEnabledForRole: vi.fn().mockResolvedValue(true),
+  assertPageWritable: vi.fn().mockResolvedValue(null),
+  getLiveUiConfig: vi.fn().mockResolvedValue({
+    pageOverrides: {},
+    modules: {
+      questionBank: {
+        maxFilesPerUpload: 5,
+        allowedExamTypes: ["Midterm", "Final", "Quiz", "Lab Exam"],
+        uploadGuideline: "",
+      },
+    },
+  }),
 }));
 
 vi.mock("next/server", async (importOriginal) => {

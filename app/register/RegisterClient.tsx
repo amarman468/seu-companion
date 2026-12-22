@@ -20,12 +20,19 @@ import {
   AlertCircle,
   Sparkles,
   Wrench,
+  PauseCircle,
 } from "lucide-react";
 import { SEU_PROGRAMS } from "@/lib/constants";
 import { useUiConfig } from "@/components/studio/StudioContext";
 import { registerUser } from "./actions";
 
-function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
+function RegisterForm({
+  googleEnabled,
+  registrationsEnabled,
+}: {
+  googleEnabled: boolean;
+  registrationsEnabled: boolean;
+}) {
   const ui = useUiConfig();
   const siteName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim();
 
@@ -90,7 +97,7 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         {/* Studio Brand Lockup */}
         <div className="flex flex-col items-center text-center gap-2.5">
           <Link href="/" className="inline-flex items-center gap-2.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
+            <div className="w-11 h-11 rounded-2xl studio-badge-accent flex items-center justify-center shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
               <GraduationCap className="w-6 h-6" />
             </div>
             <div className="text-left">
@@ -109,6 +116,50 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         </div>
 
         {/* Executive Studio Auth Surface */}
+        {!registrationsEnabled ? (
+          <div className="studio-surface overflow-hidden">
+            <div className="px-5 py-4 sm:px-7 sm:py-5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary">
+                  Registrations Temporarily Paused
+                </h1>
+                <p className="text-xs sm:text-[13px] text-text-muted mt-1 leading-relaxed">
+                  New account sign-ups are currently paused by Campus Admin.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold flex-shrink-0">
+                <PauseCircle className="w-3.5 h-3.5" />
+                Paused
+              </span>
+            </div>
+            <div className="p-5 sm:p-7 bg-bg-card/85 space-y-4">
+              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+                Existing {siteName} students can continue signing in normally, and all free public
+                tools remain open with zero login required.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <Link
+                  href={
+                    safeCallbackUrl
+                      ? `/login?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
+                      : "/login"
+                  }
+                  className="studio-cta flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm shadow-sm"
+                >
+                  Sign In to Existing Account
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href="/tools"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-bg-input border border-border hover:border-border-hover text-xs sm:text-sm font-semibold text-text-primary transition-colors duration-150"
+                >
+                  <Wrench className="w-4 h-4 text-accent" />
+                  Free Tools
+                </Link>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="studio-surface overflow-hidden">
           <div className="px-5 py-4 sm:px-7 sm:py-5 border-b border-border/80 bg-bg-sidebar/50">
             <div className="flex items-center justify-between gap-2">
@@ -211,6 +262,8 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
                     name="email"
                     type="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     required
                     placeholder="you@seu.edu.bd"
                     className="studio-input w-full pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm"
@@ -327,10 +380,10 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="studio-cta w-full flex items-center justify-center gap-2 px-4 py-3 text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-current/30 border-t-current rounded-full animate-spin" />
                 ) : (
                   <>
                     Continue to Pass Activation
@@ -341,6 +394,7 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
             </form>
           </div>
         </div>
+        )}
 
         {/* Footer links */}
         <div className="space-y-3 text-center">
@@ -372,10 +426,19 @@ function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
   );
 }
 
-export default function RegisterClient({ googleEnabled }: { googleEnabled: boolean }) {
+export default function RegisterClient({
+  googleEnabled,
+  registrationsEnabled = true,
+}: {
+  googleEnabled: boolean;
+  registrationsEnabled?: boolean;
+}) {
   return (
     <Suspense fallback={<div className="min-h-dvh" />}>
-      <RegisterForm googleEnabled={googleEnabled} />
+      <RegisterForm
+        googleEnabled={googleEnabled}
+        registrationsEnabled={registrationsEnabled}
+      />
     </Suspense>
   );
 }

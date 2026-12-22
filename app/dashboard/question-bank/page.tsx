@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FileText,
   Upload,
@@ -43,6 +43,23 @@ import {
 const EXAM_TYPES = ["All", "Midterm", "Final", "Quiz", "Lab Exam"] as const;
 const MAX_SINGLE_FILE_BYTES = 2_500_000;
 const MAX_TOTAL_UPLOAD_BYTES = 4_000_000;
+const PAGE_SIZE = 40;
+const ALLOWED_UPLOAD_MIMES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const ALLOWED_UPLOAD_EXTS = new Set([".pdf", ".jpg", ".jpeg", ".png", ".webp"]);
+
+function isAllowedUploadFile(file: File): boolean {
+  if (file.type) {
+    return ALLOWED_UPLOAD_MIMES.has(file.type.toLowerCase());
+  }
+  const dotIdx = file.name.lastIndexOf(".");
+  if (dotIdx < 0) return false;
+  return ALLOWED_UPLOAD_EXTS.has(file.name.slice(dotIdx).toLowerCase());
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -73,13 +90,19 @@ export default function QuestionBankPage() {
   const uploadNotice = ui.modules.questionBank.uploadNotice?.trim() || "";
 
   const [papers, setPapers] = useState<QuestionPaperItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [knownSemesters, setKnownSemesters] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedDept, setSelectedDept] = useState("ALL");
   const [selectedSemester, setSelectedSemester] = useState("ALL");
   const [selectedExamType, setSelectedExamType] = useState<(typeof EXAM_TYPES)[number]>("All");
   const [selectedCourseFolder, setSelectedCourseFolder] = useState<string>("ALL");
+  const reqSeqRef = useRef(0);
 
   // Upload modal
   const [showUpload, setShowUpload] = useState(false);
@@ -119,40 +142,77 @@ export default function QuestionBankPage() {
     };
   }, [previewPaper, showUpload, uploading]);
 
-  const loadPapers = async () => {
-    const res = await getQuestionPapers();
-    if (res.error) setError(res.error);
-    else setError("");
-    setPapers(res.data);
-  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const fetchPapers = useCallback(
+    async (opts?: { cursor?: string | null; append?: boolean }) => {
+      const seq = ++reqSeqRef.current;
+      const isAppend = Boolean(opts?.append && opts?.cursor);
+      if (isAppend) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      try {
+        const res = await getQuestionPapers({
+          query: debouncedQuery || undefined,
+          departmentCode: selectedDept,
+          examType: selectedExamType,
+          semester: selectedSemester,
+          cursor: isAppend ? (opts?.cursor ?? undefined) : undefined,
+          limit: PAGE_SIZE,
+        });
+        if (seq !== reqSeqRef.current) return;
+        if (res.error) setError(res.error);
+        else setError("");
+        setNextCursor(res.nextCursor ?? null);
+        setTotalCount(res.totalCount ?? res.data.length);
+        setPapers((prev) => {
+          if (!isAppend) return res.data;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...res.data.filter((p) => !seen.has(p.id))];
+        });
+        setKnownSemesters((prev) => {
+          const next = new Set(prev);
+          for (const p of res.data) {
+            if (p.semester.trim()) next.add(p.semester.trim());
+          }
+          return [...next].sort((a, b) => b.localeCompare(a));
+        });
+      } catch {
+        if (seq === reqSeqRef.current) {
+          setError("Could not load Question Bank.");
+        }
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedQuery, selectedDept, selectedExamType, selectedSemester]
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    getQuestionPapers()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.error) setError(res.error);
-        setPapers(res.data);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Could not load Question Bank.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const t = window.setTimeout(() => {
+      void fetchPapers();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [fetchPapers]);
 
-  // Unique semesters for filter dropdown
+  // Unique semesters for filter dropdown (accumulated so selecting one doesn't hide others)
   const availableSemesters = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(knownSemesters);
     for (const p of papers) {
       if (p.semester.trim()) set.add(p.semester.trim());
     }
     return [...set].sort((a, b) => b.localeCompare(a));
-  }, [papers]);
+  }, [knownSemesters, papers]);
 
   // Course folder counts (sorted by most papers)
   const courseFolders = useMemo(() => {
@@ -229,6 +289,12 @@ export default function QuestionBankPage() {
     const warnings: string[] = [];
 
     for (const f of picked) {
+      if (!isAllowedUploadFile(f)) {
+        warnings.push(
+          `Unsupported file type for "${f.name}" — only PDF, JPG, PNG, or WebP files are allowed.`
+        );
+        continue;
+      }
       if (accepted.length >= maxUploadFiles) {
         warnings.push(
           `Maximum ${maxUploadFiles} file${maxUploadFiles === 1 ? "" : "s"} allowed per question paper.`
@@ -308,7 +374,7 @@ export default function QuestionBankPage() {
         notes: "",
         externalUrl: "",
       });
-      await loadPapers();
+      await fetchPapers();
     } catch {
       toast.error("Network error while uploading question paper.");
     } finally {
@@ -333,6 +399,7 @@ export default function QuestionBankPage() {
       return;
     }
     setPapers((prev) => prev.filter((p) => p.id !== paper.id));
+    setTotalCount((c) => Math.max(0, c - 1));
     if (previewPaper?.id === paper.id) setPreviewPaper(null);
     toast.info(`Removed "${paper.title}"`);
   };
@@ -382,8 +449,12 @@ export default function QuestionBankPage() {
             icon={<FileText className="w-4 h-4" />}
             iconClassName="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
             label="Published Papers"
-            value={papers.length}
-            hint={hasActiveFilters ? `${filtered.length} matching filters` : "Free community archive"}
+            value={totalCount || papers.length}
+            hint={
+              hasActiveFilters
+                ? `${filtered.length} shown of ${totalCount || papers.length}`
+                : "Free community archive"
+            }
           />
           <StudioStatCard
             icon={<FolderOpen className="w-4 h-4" />}
@@ -591,108 +662,137 @@ export default function QuestionBankPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((paper) => (
-            <article
-              key={paper.id}
-              className="studio-card studio-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3.5"
-            >
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold">
-                      {paper.courseCode}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${getExamTypeBadgeClass(paper.examType)}`}
-                    >
-                      {paper.examType}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-bg-input border border-border/80 text-[11px] font-medium text-text-muted">
-                      {paper.semester}
-                    </span>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filtered.map((paper) => (
+              <article
+                key={paper.id}
+                className="studio-card studio-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold">
+                        {paper.courseCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${getExamTypeBadgeClass(paper.examType)}`}
+                      >
+                        {paper.examType}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-bg-input border border-border/80 text-[11px] font-medium text-text-muted">
+                        {paper.semester}
+                      </span>
+                    </div>
+                    {paper.canDelete && !isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(paper)}
+                        aria-label={`Delete ${paper.title}`}
+                        className="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10 transition-colors duration-150"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  {paper.canDelete && !isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(paper)}
-                      aria-label={`Delete ${paper.title}`}
-                      className="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10 transition-colors duration-150"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
 
-                <div>
-                  <h2 className="text-sm sm:text-base font-bold text-text-primary leading-snug">
-                    {paper.title}
-                  </h2>
-                  {paper.courseTitle && (
-                    <p className="text-xs text-text-muted mt-0.5">{paper.courseTitle}</p>
-                  )}
-                </div>
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-text-primary leading-snug">
+                      {paper.title}
+                    </h2>
+                    {paper.courseTitle && (
+                      <p className="text-xs text-text-muted mt-0.5">{paper.courseTitle}</p>
+                    )}
+                  </div>
 
-                {(paper.facultyName || paper.facultyInitials) && (
-                  <p className="text-xs text-text-secondary flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span className="truncate">
-                      {paper.facultyName || paper.facultyInitials}
+                  {(paper.facultyName || paper.facultyInitials) && (
+                    <p className="text-xs text-text-secondary flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-accent flex-shrink-0" />
+                      <span className="truncate">
+                        {paper.facultyName || paper.facultyInitials}
+                      </span>
+                      {paper.facultyName && paper.facultyInitials && (
+                        <span className="font-mono text-[11px] px-1.5 py-0.25 rounded bg-accent/10 text-accent font-semibold flex-shrink-0">
+                          {paper.facultyInitials}
+                        </span>
+                      )}
+                    </p>
+                  )}
+
+                  {paper.notes && (
+                    <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed">
+                      {paper.notes}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted pt-0.5">
+                    <span>By {paper.uploaderName}</span>
+                    <span className="font-mono tabular-nums">· {paper.createdAt}</span>
+                    <span className="font-mono tabular-nums">
+                      · {paper.downloads} download{paper.downloads === 1 ? "" : "s"}
                     </span>
-                    {paper.facultyName && paper.facultyInitials && (
-                      <span className="font-mono text-[11px] px-1.5 py-0.25 rounded bg-accent/10 text-accent font-semibold flex-shrink-0">
-                        {paper.facultyInitials}
+                    {paper.files.length > 0 && (
+                      <span className="font-mono tabular-nums">
+                        · {paper.files.length} file{paper.files.length === 1 ? "" : "s"}
                       </span>
                     )}
-                  </p>
-                )}
+                  </div>
+                </div>
 
-                {paper.notes && (
-                  <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed">
-                    {paper.notes}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted pt-0.5">
-                  <span>By {paper.uploaderName}</span>
-                  <span className="font-mono tabular-nums">· {paper.createdAt}</span>
-                  <span className="font-mono tabular-nums">
-                    · {paper.downloads} download{paper.downloads === 1 ? "" : "s"}
-                  </span>
+                <div className="pt-3 border-t border-border/80 flex flex-wrap items-center gap-2">
                   {paper.files.length > 0 && (
-                    <span className="font-mono tabular-nums">
-                      · {paper.files.length} file{paper.files.length === 1 ? "" : "s"}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPaper(paper)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      View Files{" "}
+                      <span className="font-mono tabular-nums">({paper.files.length})</span>
+                    </button>
+                  )}
+                  {paper.externalUrl && /^https:\/\//i.test(paper.externalUrl) && (
+                    <a
+                      href={paper.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => void trackExternalQuestionClick(paper.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/80 bg-bg-card hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150"
+                    >
+                      Open Drive / Link <ExternalLink className="w-3 h-3" />
+                    </a>
                   )}
                 </div>
-              </div>
+              </article>
+            ))}
+          </div>
 
-              <div className="pt-3 border-t border-border/80 flex flex-wrap items-center gap-2">
-                {paper.files.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPaper(paper)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    View Files{" "}
-                    <span className="font-mono tabular-nums">({paper.files.length})</span>
-                  </button>
+          {nextCursor && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => void fetchPapers({ cursor: nextCursor, append: true })}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border/80 bg-bg-card hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150 disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Loading more papers...
+                  </>
+                ) : (
+                  <>
+                    Load more papers
+                    {totalCount > papers.length && (
+                      <span className="font-mono tabular-nums text-text-muted">
+                        ({papers.length} / {totalCount})
+                      </span>
+                    )}
+                  </>
                 )}
-                {paper.externalUrl && /^https:\/\//i.test(paper.externalUrl) && (
-                  <a
-                    href={paper.externalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => void trackExternalQuestionClick(paper.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/80 bg-bg-card hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150"
-                  >
-                    Open Drive / Link <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
-            </article>
-          ))}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

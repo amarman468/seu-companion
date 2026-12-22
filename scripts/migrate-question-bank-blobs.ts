@@ -85,7 +85,9 @@ async function main() {
   loadDotEnvIfPresent();
   const { dryRun, allowLocal, limit } = parseArgs(process.argv.slice(2));
 
-  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  const hasBlobToken = Boolean(
+    process.env.BLOB_READ_WRITE_TOKEN || process.env.VERCEL_OIDC_TOKEN
+  );
   const useVercelBlob = hasBlobToken && process.env.STORAGE_DRIVER?.toLowerCase() !== "local";
 
   if (!useVercelBlob && !allowLocal && !dryRun) {
@@ -123,11 +125,14 @@ async function main() {
     while (migrated + failed < limit) {
       const remaining = Number.isFinite(limit) ? Math.min(BATCH_SIZE, limit - migrated - failed) : BATCH_SIZE;
       const rows = await prisma.questionPaperFile.findMany({
-        where: { storageKey: null, data: { not: null } },
+        where: {
+          storageKey: null,
+          data: { not: null },
+          ...(cursorId ? { id: { gt: cursorId } } : {}),
+        },
         select: { id: true, fileName: true, mimeType: true, sizeBytes: true, data: true },
         orderBy: { id: "asc" },
         take: remaining,
-        ...(cursorId ? { skip: 1, cursor: { id: cursorId } } : {}),
       });
 
       if (rows.length === 0) break;

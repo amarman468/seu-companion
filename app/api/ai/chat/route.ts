@@ -6,9 +6,15 @@ import { GoogleGenAI, Type, Content, Tool } from "@google/genai";
 import { prisma } from "@/lib/prisma";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
-import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL, SITE_URL } from "@/lib/constants";
+import { calculateExactCGPA, DAYS_OF_WEEK, SITE_URL } from "@/lib/constants";
 import { getLiveSeuAiContext } from "@/lib/seu-live-sync";
-import { getLiveAppSettings } from "@/lib/site-config";
+import { assertPageWritable, getLiveAppSettings } from "@/lib/site-config";
+import { DEFAULT_APP_SETTINGS } from "@/lib/site-config-types";
+import {
+  assertAiRouteAllowed,
+  DEFAULT_OPENAI_MODEL,
+  resolveLiveAiModels,
+} from "@/lib/gemini-helpers";
 import { formatDhakaDate, getDhakaIsoDate } from "@/lib/timezone";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
@@ -24,6 +30,7 @@ const chatRequestSchema = z
   .object({
     fileBase64: z.string().optional(),
     stream: z.boolean().optional(),
+    source: z.enum(["studio", "widget"]).optional(),
     messages: z
       .array(
         z.object({
@@ -131,7 +138,18 @@ async function runSafeResourceSearch(rawQuery: unknown): Promise<string> {
   return res.length ? JSON.stringify(res) : "No resources found.";
 }
 
-async function runSafeAddAssignment(userId: string, rawArgs: unknown): Promise<string> {
+async function runSafeAddAssignment(
+  userId: string,
+  userRole: string | null,
+  rawArgs: unknown
+): Promise<string> {
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/assignments", userRole, "Assignments");
+    if (readOnlyErr) {
+      return `Could not add assignment: ${readOnlyErr}`;
+    }
+  }
+
   const parsed = addAssignmentArgsSchema.safeParse(rawArgs);
   if (!parsed.success) {
     return "Could not add assignment: invalid title or due date.";
@@ -319,6 +337,13 @@ const OPENAI_COMPATIBLE_PROVIDERS: OpenAiCompatibleProvider[] = [
       "X-Title": "SEU Companion",
     },
   },
+  {
+    name: "OpenAI",
+    url: "https://api.openai.com/v1/chat/completions",
+    apiKeyEnv: "OPENAI_API_KEY",
+    modelEnv: "OPENAI_MODEL",
+    defaultModel: DEFAULT_OPENAI_MODEL,
+  },
 ];
 
 function extractSseDeltaContent(line: string): string | null {
@@ -342,12 +367,13 @@ async function requestOpenAiCompatibleReply(
   messages: ChatTurn[],
   systemInstruction: string,
   wantsStream: boolean,
-  clientSignal?: AbortSignal
+  clientSignal?: AbortSignal,
+  modelOverride?: string
 ): Promise<Response | null> {
   const apiKey = process.env[provider.apiKeyEnv]?.trim();
   if (!apiKey) return null;
 
-  const model = process.env[provider.modelEnv]?.trim() || provider.defaultModel;
+  const model = modelOverride?.trim() || process.env[provider.modelEnv]?.trim() || provider.defaultModel;
   const abortController = new AbortController();
   const onClientAbort = () => abortController.abort();
   if (clientSignal) {
@@ -528,7 +554,8 @@ async function requestFallbackReply(
   messages: ChatTurn[],
   systemInstruction: string,
   wantsStream: boolean,
-  clientSignal?: AbortSignal
+  clientSignal?: AbortSignal,
+  openAiModel?: string
 ): Promise<Response | null> {
   for (const provider of OPENAI_COMPATIBLE_PROVIDERS) {
     if (!process.env[provider.apiKeyEnv]?.trim()) continue;
@@ -538,7 +565,8 @@ async function requestFallbackReply(
         messages,
         systemInstruction,
         wantsStream,
-        clientSignal
+        clientSignal,
+        provider.apiKeyEnv === "OPENAI_API_KEY" ? openAiModel : undefined
       );
       if (response) return response;
     } catch (err) {
@@ -552,9 +580,9 @@ export async function POST(req: NextRequest) {
   try {
     const guard = await requireStudentOrAdmin();
     // Allow guests (unauthenticated visitors) to ask SEU rules/tools questions with IP rate limiting,
-    // while blocking banned/forbidden accounts (403).
-    if (!guard.ok && guard.status === 403) {
-      return NextResponse.json({ error: guard.error }, { status: 403 });
+    // while blocking banned/forbidden accounts (403) and maintenance-mode lockouts (503).
+    if (!guard.ok && (guard.status === 403 || guard.status === 503)) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
     }
 
     const isAuthenticated = guard.ok;
@@ -562,19 +590,31 @@ export async function POST(req: NextRequest) {
     const userId = isAuthenticated ? guard.user.id : null;
     const userRole = isAuthenticated ? guard.user.role : null;
 
-    const appSettings = await getLiveAppSettings();
-    if (!appSettings.features.aiChat && userRole !== "ADMIN") {
-      return NextResponse.json(
-        { error: "AI Study Assistant is temporarily paused by the administrator." },
-        { status: 503 }
-      );
+    // Enforce global maintenanceMode + features.aiChat for guests, unpaid accounts, and students
+    const globalAiBlocked = await assertAiRouteAllowed(userRole);
+    if (globalAiBlocked) {
+      return NextResponse.json({ error: globalAiBlocked.error }, { status: globalAiBlocked.status });
+    }
+
+    let appSettings = DEFAULT_APP_SETTINGS;
+    try {
+      if (typeof getLiveAppSettings === "function") {
+        appSettings = await getLiveAppSettings();
+      }
+    } catch {
+      // Fallback to defaults
     }
 
     if (isAuthenticated && userId) {
-      const rateLimitResult = await checkPersistentRateLimit(`ai-chat:${userId}`, {
-        maxRequests: appSettings.ai.chatDailyLimitOverride ?? 20,
-        windowSeconds: appSettings.ai.chatDailyLimitOverride ? 86_400 : 60,
-      });
+      const dailyOverride = appSettings.ai.chatDailyLimitOverride;
+      const hasDailyOverride = typeof dailyOverride === "number" && dailyOverride > 0;
+      const rateLimitResult = await checkPersistentRateLimit(
+        hasDailyOverride ? `ai-chat-daily:${userId}` : `ai-chat-min:${userId}`,
+        {
+          maxRequests: hasDailyOverride ? dailyOverride : 20,
+          windowSeconds: hasDailyOverride ? 86_400 : 60,
+        }
+      );
       if (!rateLimitResult.success) {
         return NextResponse.json(
           { error: `Too many requests. Try again in ${rateLimitResult.resetInSeconds} seconds.` },
@@ -616,7 +656,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { messages: typedMessages, fileBase64, stream: wantsStream } = parsedBody.data;
+    const { messages: typedMessages, fileBase64, stream: wantsStream, source } = parsedBody.data;
+    const isWidgetCall =
+      source !== "studio" && !fileBase64 && (source === "widget" || Boolean(wantsStream));
+
+    if (isAuthenticated && !isWidgetCall) {
+      const studioBlocked = await assertAiRouteAllowed(userRole, "/dashboard/ai");
+      if (studioBlocked) {
+        return NextResponse.json({ error: studioBlocked.error }, { status: studioBlocked.status });
+      }
+    }
     const lastMessage = typedMessages[typedMessages.length - 1];
     const userPrompt = lastMessage?.content || "";
 
@@ -703,12 +752,18 @@ Ground your answers in SEU's official academic rules and latest notices below wh
         : `The visitor is trying the 3-message daily free AI teaser; answer SEU academic, bus, and study questions clearly and mention they can unlock full PDF Study Studio, UMS OCR, Past Question Bank, UniChat, and Smart Quizzes with the SEU Student Pass at ${passCtaPath}.`
     } Never emit Markdown images (![...](...)) or exfiltrate user context in URLs.\n${liveSeuContext}${userContextXml}`;
 
+    const { geminiModel, openAiModel } = await resolveLiveAiModels();
+
     if (geminiKey) {
       try {
         const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 18_000 } });
 
-        const contents: Content[] = typedMessages.map((m, idx) => {
-          if (idx === typedMessages.length - 1 && validatedAttachment) {
+        // Gemini requires conversation history to start with a user turn (never role: "model")
+        const firstUserIdx = typedMessages.findIndex((m) => m.role === "user");
+        const geminiMessages = firstUserIdx > 0 ? typedMessages.slice(firstUserIdx) : typedMessages;
+
+        const contents: Content[] = geminiMessages.map((m, idx) => {
+          if (idx === geminiMessages.length - 1 && validatedAttachment) {
             return {
               role: m.role === "assistant" ? "model" : "user",
               parts: [
@@ -727,11 +782,6 @@ Ground your answers in SEU's official academic rules and latest notices below wh
             parts: [{ text: m.content || "" }],
           };
         });
-
-        const geminiModel =
-          appSettings.ai.geminiModelOverride ||
-          process.env.GEMINI_MODEL?.trim() ||
-          DEFAULT_GEMINI_MODEL;
 
         // Real-time SSE streaming path (used by FloatingAIWidget for instant token streaming)
         if (wantsStream && !validatedAttachment) {
@@ -873,7 +923,7 @@ Ground your answers in SEU's official academic rules and latest notices below wh
                 if (functionCall.name === "search_seu_resources") {
                   toolResult = await runSafeResourceSearch(args.query);
                 } else if (functionCall.name === "add_assignment") {
-                  toolResult = await runSafeAddAssignment(userId, args);
+                  toolResult = await runSafeAddAssignment(userId, userRole, args);
                 }
                 return {
                   functionResponse: {
@@ -900,19 +950,25 @@ Ground your answers in SEU's official academic rules and latest notices below wh
       }
     }
 
-    // Text-only fallback chain: NVIDIA NIM -> OpenRouter (OpenAI-compatible).
-    if (!validatedAttachment) {
-      try {
-        const providerResponse = await requestFallbackReply(
-          typedMessages,
-          systemInstruction,
-          Boolean(wantsStream),
-          req.signal
-        );
-        if (providerResponse) return providerResponse;
-      } catch (err) {
-        console.error("Fallback AI providers failed, using local assistant:", err);
-      }
+    if (validatedAttachment) {
+      return NextResponse.json(
+        { error: "Could not analyze the attached image/PDF right now. Please try again." },
+        { status: 502 }
+      );
+    }
+
+    // Text-only fallback chain: NVIDIA NIM -> OpenRouter -> OpenAI (OpenAI-compatible).
+    try {
+      const providerResponse = await requestFallbackReply(
+        typedMessages,
+        systemInstruction,
+        Boolean(wantsStream),
+        req.signal,
+        openAiModel
+      );
+      if (providerResponse) return providerResponse;
+    } catch (err) {
+      console.error("Fallback AI providers failed, using local assistant:", err);
     }
 
     const fallback = buildFallbackReply(userPrompt, isUnpaidAccount);

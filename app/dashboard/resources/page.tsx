@@ -20,6 +20,7 @@ import {
   Check,
   RotateCcw,
   Layers,
+  Loader2,
 } from "lucide-react";
 import { usePageOverride } from "@/components/studio/StudioContext";
 import {
@@ -30,8 +31,10 @@ import {
 } from "@/components/studio/StudioUI";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-import { useState, useEffect, useCallback, useDeferredValue, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { getResources, downloadResource, createResource } from "./actions";
+
+const PAGE_SIZE = 40;
 
 interface Resource {
   id: string;
@@ -93,7 +96,7 @@ function isSafeOpenUrl(rawUrl: string): boolean {
   if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) return true;
   try {
     const u = new URL(rawUrl);
-    return u.protocol === "https:" || u.protocol === "http:";
+    return u.protocol === "https:";
   } catch {
     return false;
   }
@@ -104,11 +107,14 @@ export default function ResourcesPage() {
   const isReadOnly = page.isReadOnlyForUser;
 
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dept, setDept] = useState("all");
   const [typeFilter, setTypeFilter] = useState<ResourceTypeFilter>("all");
   const [resources, setResources] = useState<Resource[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [showShareModal, setShowShareModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -117,6 +123,7 @@ export default function ResourcesPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const shareNoticeTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const reqSeqRef = useRef(0);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -126,34 +133,71 @@ export default function ResourcesPage() {
     fileUrl: "",
   });
 
-  const fetchResources = useCallback((deptFilter: string, isCancelled?: () => boolean) => {
-    getResources(deptFilter)
-      .then((res) => {
-        if (isCancelled?.()) return;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const fetchResources = useCallback(
+    async (opts?: {
+      deptFilter?: string;
+      queryFilter?: string;
+      fileTypeFilter?: ResourceTypeFilter;
+      cursor?: string | null;
+      append?: boolean;
+      silent?: boolean;
+    }) => {
+      const seq = ++reqSeqRef.current;
+      const isAppend = Boolean(opts?.append && opts?.cursor);
+      if (isAppend) {
+        setLoadingMore(true);
+      } else if (!opts?.silent) {
+        setIsLoading(true);
+      }
+      try {
+        const res = await getResources({
+          departmentCode: opts?.deptFilter ?? dept,
+          query: (opts?.queryFilter ?? debouncedSearch) || undefined,
+          fileType: opts?.fileTypeFilter ?? typeFilter,
+          cursor: isAppend ? (opts?.cursor ?? undefined) : undefined,
+          limit: PAGE_SIZE,
+        });
+        if (seq !== reqSeqRef.current) return;
         if (res.data) {
-          setResources(res.data);
+          const incoming = res.data;
+          setResources((prev) => {
+            if (!isAppend) return incoming;
+            const seen = new Set(prev.map((r) => r.id));
+            return [...prev, ...incoming.filter((r) => !seen.has(r.id))];
+          });
+          setNextCursor(res.nextCursor ?? null);
+          setTotalCount(res.totalCount ?? incoming.length);
           setLoadError("");
         } else if (res.error) {
           setLoadError(res.error);
         }
-      })
-      .catch(() => {
-        if (!isCancelled?.()) {
+      } catch {
+        if (seq === reqSeqRef.current) {
           setLoadError("Failed to load study resources. Please refresh.");
         }
-      })
-      .finally(() => {
-        if (!isCancelled?.()) setIsLoading(false);
-      });
-  }, []);
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setIsLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [dept, debouncedSearch, typeFilter]
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    fetchResources(dept, () => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [dept, fetchResources]);
+    const t = window.setTimeout(() => {
+      void fetchResources();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [fetchResources]);
 
   useEffect(() => {
     return () => {
@@ -184,7 +228,7 @@ export default function ResourcesPage() {
     window.open(url, "_blank", "noopener,noreferrer");
     try {
       await downloadResource(id);
-      fetchResources(dept);
+      void fetchResources({ silent: true });
     } catch {
       // Non-fatal download count tracking error
     }
@@ -246,7 +290,7 @@ export default function ResourcesPage() {
           setShareNotice("");
           shareNoticeTimerRef.current = null;
         }, 5000);
-        fetchResources(dept);
+        void fetchResources();
       } else {
         setShareError(res.error || "Failed to share resource");
       }
@@ -258,7 +302,7 @@ export default function ResourcesPage() {
   };
 
   const filtered = useMemo(() => {
-    const q = deferredSearch.toLowerCase().trim();
+    const q = search.toLowerCase().trim();
     return resources.filter((r) => {
       const matchSearch =
         q === "" ||
@@ -270,7 +314,7 @@ export default function ResourcesPage() {
         typeFilter === "all" || r.type.toLowerCase().includes(typeFilter);
       return matchSearch && matchDept && matchType;
     });
-  }, [resources, deferredSearch, dept, typeFilter]);
+  }, [resources, search, dept, typeFilter]);
 
   const totalDownloads = useMemo(
     () => resources.reduce((sum, r) => sum + r.downloads, 0),
@@ -302,7 +346,7 @@ export default function ResourcesPage() {
         statusPill={
           !isLoading ? (
             <span className="studio-pill font-mono tabular-nums text-[10px]">
-              {resources.length} item{resources.length === 1 ? "" : "s"}
+              {totalCount || resources.length} item{(totalCount || resources.length) === 1 ? "" : "s"}
             </span>
           ) : undefined
         }
@@ -342,8 +386,12 @@ export default function ResourcesPage() {
             icon={<BookOpen className="w-4 h-4" />}
             iconClassName="bg-blue-500/12 text-blue-600 dark:text-blue-400"
             label="Library Items"
-            value={resources.length}
-            hint={hasActiveFilters ? `${filtered.length} shown` : "Verified student notes & links"}
+            value={totalCount || resources.length}
+            hint={
+              hasActiveFilters
+                ? `${filtered.length} shown of ${totalCount || resources.length}`
+                : "Verified student notes & links"
+            }
           />
           <StudioStatCard
             icon={<Layers className="w-4 h-4" />}
@@ -565,6 +613,33 @@ export default function ResourcesPage() {
               </motion.article>
             );
           })}
+
+          {nextCursor && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => void fetchResources({ cursor: nextCursor, append: true })}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border/80 bg-bg-card hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150 disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Loading more resources...
+                  </>
+                ) : (
+                  <>
+                    Load more resources
+                    {totalCount > resources.length && (
+                      <span className="font-mono tabular-nums text-text-muted">
+                        ({resources.length} / {totalCount})
+                      </span>
+                    )}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -629,6 +704,8 @@ export default function ResourcesPage() {
                     <input
                       type="text"
                       required
+                      minLength={3}
+                      maxLength={150}
                       value={form.title}
                       onChange={(e) => setForm({ ...form, title: e.target.value })}
                       placeholder="e.g. CSE 203 Midterm Past Papers (2023-2025)"
@@ -643,6 +720,7 @@ export default function ResourcesPage() {
                       </label>
                       <input
                         type="text"
+                        maxLength={20}
                         value={form.courseCode}
                         onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
                         placeholder="CSE 203"
@@ -696,6 +774,9 @@ export default function ResourcesPage() {
                       <input
                         type="url"
                         required
+                        maxLength={2000}
+                        pattern="https://.*"
+                        title="Please enter a valid https:// URL"
                         value={form.fileUrl}
                         onChange={(e) => setForm({ ...form, fileUrl: e.target.value })}
                         placeholder="https://drive.google.com/..."
@@ -710,6 +791,7 @@ export default function ResourcesPage() {
                     </label>
                     <textarea
                       rows={2}
+                      maxLength={1000}
                       value={form.description}
                       onChange={(e) => setForm({ ...form, description: e.target.value })}
                       placeholder="Brief summary of topics covered..."

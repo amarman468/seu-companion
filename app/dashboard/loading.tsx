@@ -17,7 +17,7 @@ export default function DashboardLoading() {
       {/* KPI cards skeleton */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {Array.from({ length: 4 }).map((_, idx) => (
-          <div key={idx} className="glass-card p-4 sm:p-5 space-y-3">
+          <div key={idx} className="studio-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="h-3.5 w-20 rounded bg-bg-card-hover" />
               <div className="w-8 h-8 rounded-lg bg-bg-card-hover" />
@@ -31,7 +31,7 @@ export default function DashboardLoading() {
       {/* Content panels skeleton */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {Array.from({ length: 2 }).map((_, idx) => (
-          <div key={idx} className="glass-card p-5 space-y-4">
+          <div key={idx} className="studio-card p-5 space-y-4">
             <div className="h-5 w-40 rounded-lg bg-bg-card-hover" />
             <div className="space-y-3">
               {Array.from({ length: 3 }).map((__, rowIdx) => (

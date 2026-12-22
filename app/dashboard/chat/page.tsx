@@ -15,8 +15,12 @@ import {
   MessageSquareHeart,
   ShieldCheck,
   ChevronUp,
+  Info,
+  AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import {
   getChatMessages,
   loadOlderChatMessages,
@@ -67,9 +71,11 @@ function playIncomingPop() {
 }
 
 export default function UniChatPage() {
+  const page = usePageOverride("/dashboard/chat");
   const [activeRoom, setActiveRoom] = useState<string>("general");
   const [mobileView, setMobileView] = useState<"chat" | "list">("chat");
   const [rightPanel, setRightPanel] = useState<"none" | "members" | "search">("none");
+  const [failedMemberAvatars, setFailedMemberAvatars] = useState<Set<string>>(() => new Set());
 
   const [chatConfig, setChatConfig] = useState<PublicUniChatClientConfig>({
     rooms: DEFAULT_UNICHAT_CONFIG.rooms,
@@ -121,7 +127,19 @@ export default function UniChatPage() {
   const lastNewestIdRef = useRef<string | null>(null);
   const lastTypingPingRef = useRef<number>(0);
   const typingStopTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (typingStopTimerRef.current !== null) {
+        window.clearTimeout(typingStopTimerRef.current);
+      }
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     activeRoomRef.current = activeRoom;
@@ -175,6 +193,7 @@ export default function UniChatPage() {
       try {
         const res = await getChatMessages(room, { markRead: true });
         if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return;
+        if (opts?.silent && pendingMutationsRef.current > 0) return;
         if (res.data) {
           if (res.data.config) {
             setChatConfig(res.data.config);
@@ -190,12 +209,13 @@ export default function UniChatPage() {
           const incoming = res.data.messages;
           const newest = incoming[incoming.length - 1];
           const prevNewestId = lastNewestIdRef.current;
+          const hasNewNewest = Boolean(newest && newest.id !== prevNewestId);
 
           if (
             opts?.silent &&
             prevNewestId &&
+            hasNewNewest &&
             newest &&
-            newest.id !== prevNewestId &&
             !newest.isMine
           ) {
             if (soundEnabledRef.current) playIncomingPop();
@@ -210,18 +230,22 @@ export default function UniChatPage() {
           }
           if (newest) lastNewestIdRef.current = newest.id;
 
-          if (opts?.forceScroll || nearBottom) {
+          if (opts?.forceScroll || (nearBottom && (!opts?.silent || hasNewNewest))) {
             shouldScrollBottomRef.current = true;
             setNewIncomingCount(0);
           }
 
           setMessages((prev) => {
-            // Preserve any failed optimistic bubbles and any loaded older messages
-            const failedOptimistic = prev.filter((m) => m.deliveryStatus === "failed");
-            if (!opts?.silent || prev.length <= incoming.length) {
-              return [...incoming, ...failedOptimistic];
-            }
+            // Preserve in-flight and failed optimistic bubbles plus any loaded older messages
             const incomingIds = new Set(incoming.map((m) => m.id));
+            const pendingOrFailed = prev.filter(
+              (m) =>
+                (m.deliveryStatus === "sending" || m.deliveryStatus === "failed") &&
+                !incomingIds.has(m.id)
+            );
+            if (!opts?.silent || prev.length <= incoming.length) {
+              return [...incoming, ...pendingOrFailed];
+            }
             const oldestIncomingIso = incoming[0]?.createdAtIso;
             const preservedOlder = oldestIncomingIso
               ? prev.filter(
@@ -231,7 +255,7 @@ export default function UniChatPage() {
                     m.createdAtIso < oldestIncomingIso
                 )
               : [];
-            return [...preservedOlder, ...incoming, ...failedOptimistic];
+            return [...preservedOlder, ...incoming, ...pendingOrFailed];
           });
 
           setHasMoreOlder((prev) => (opts?.silent ? prev : res.data!.hasMoreOlder));
@@ -258,7 +282,7 @@ export default function UniChatPage() {
     []
   );
 
-  // Room initialization + Admin-configurable active-tab sync interval
+  // Initial room load (only re-runs when active room changes)
   useEffect(() => {
     lastNewestIdRef.current = null;
     shouldScrollBottomRef.current = true;
@@ -266,6 +290,13 @@ export default function UniChatPage() {
       void loadRoom(activeRoom, { forceScroll: true });
     }, 0);
 
+    return () => {
+      window.clearTimeout(init);
+    };
+  }, [activeRoom, loadRoom]);
+
+  // Admin-configurable active-tab sync interval
+  useEffect(() => {
     const pollMs = Math.max(2, Math.min(30, chatConfig.pollIntervalSeconds || 3)) * 1000;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -274,7 +305,6 @@ export default function UniChatPage() {
     }, pollMs);
 
     return () => {
-      window.clearTimeout(init);
       window.clearInterval(interval);
     };
   }, [activeRoom, chatConfig.pollIntervalSeconds, loadRoom]);
@@ -289,20 +319,34 @@ export default function UniChatPage() {
   // Debounced in-room search
   useEffect(() => {
     if (rightPanel !== "search") return;
+    let cancelled = false;
     const q = searchQuery.trim();
     if (q.length < 2) {
-      const t = window.setTimeout(() => setSearchResults([]), 0);
-      return () => window.clearTimeout(t);
+      const t = window.setTimeout(() => {
+        if (!cancelled) {
+          setSearchResults([]);
+          setIsSearching(false);
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(t);
+      };
     }
     const timer = window.setTimeout(() => {
       setIsSearching(true);
       searchChatMessages(activeRoom, q)
         .then((res) => {
-          if (res.data) setSearchResults(res.data);
+          if (!cancelled && res.data) setSearchResults(res.data);
         })
-        .finally(() => setIsSearching(false));
+        .finally(() => {
+          if (!cancelled) setIsSearching(false);
+        });
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [activeRoom, rightPanel, searchQuery]);
 
   const handleLoadOlder = async () => {
@@ -461,7 +505,18 @@ export default function UniChatPage() {
         const real = res.data;
         lastNewestIdRef.current = real.id;
         if (activeRoomRef.current === targetRoom) {
-          setMessages((prev) => prev.map((m) => (m.id === tempId ? real : m)));
+          setMessages((prev) => {
+            const hasTemp = prev.some((m) => m.id === tempId);
+            if (hasTemp) {
+              return prev
+                .filter((m) => m.id !== real.id || m.id === tempId)
+                .map((m) => (m.id === tempId ? real : m));
+            }
+            if (prev.some((m) => m.id === real.id)) {
+              return prev.map((m) => (m.id === real.id ? real : m));
+            }
+            return [...prev, real];
+          });
         }
         setRoomSummaries((prev) =>
           prev.map((s) =>
@@ -610,8 +665,12 @@ export default function UniChatPage() {
     }
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlightedId(messageId);
-    window.setTimeout(() => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
       setHighlightedId((cur) => (cur === messageId ? null : cur));
+      highlightTimerRef.current = null;
     }, 1800);
   };
 
@@ -642,13 +701,27 @@ export default function UniChatPage() {
     chatConfig.rooms.find((r) => r.id === activeRoom) ||
     chatConfig.rooms[0] ||
     DEFAULT_UNICHAT_CONFIG.rooms[0];
-  const isReadOnlyForUser = Boolean(currentRoomMeta.isReadOnly && !currentUser.isAdmin);
+  const isReadOnlyForUser = Boolean(
+    (currentRoomMeta.isReadOnly || page.isReadOnlyFlag) && !currentUser.isAdmin
+  );
+  const pageNoticeTone =
+    page.noticeVariant === "warning"
+      ? "bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300"
+      : page.noticeVariant === "accent"
+        ? "bg-accent/10 border-accent/25 text-accent"
+        : "bg-bg-card/80 border-border/70 text-text-secondary";
+  const PageNoticeIcon =
+    page.noticeVariant === "warning"
+      ? AlertTriangle
+      : page.noticeVariant === "accent"
+        ? Sparkles
+        : Info;
   const otherRoomsUnread = roomSummaries
     .filter((s) => s.id !== activeRoom)
     .reduce((sum, s) => sum + s.unreadCount, 0);
 
   return (
-    <div className="h-[calc(100dvh-3.75rem-4rem-env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:h-[calc(100dvh-3.75rem-3rem-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-3.75rem)] w-full flex overflow-hidden bg-bg-dark">
+    <div className="h-[calc(100dvh-3.75rem-4rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-var(--site-banner-h,0px))] [@media(max-height:480px)]:h-[calc(100dvh-3.75rem-3rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-var(--site-banner-h,0px))] lg:h-[calc(100dvh-3.75rem-var(--site-banner-h,0px))] w-full flex overflow-hidden bg-bg-dark">
       {/* Left Channels Rail (Always visible on desktop; full-screen toggle on mobile) */}
       <div
         className={`${
@@ -661,6 +734,8 @@ export default function UniChatPage() {
           roomSummaries={roomSummaries}
           activeMembers={activeMembers}
           activeCount={activeCount}
+          title={page.resolveTitle("UniChat")}
+          subtitle={page.resolveSubtitle("SEU Campus Channels")}
           onSelectRoom={handleSelectRoom}
           onMentionMember={handleMentionMember}
         />
@@ -754,6 +829,16 @@ export default function UniChatPage() {
             </button>
           </div>
         </header>
+
+        {/* Optional Admin Page Override Notice Banner */}
+        {page.noticeBanner && (
+          <div
+            className={`px-3.5 py-1.5 border-b text-[11px] flex items-center gap-2 flex-shrink-0 ${pageNoticeTone}`}
+          >
+            <PageNoticeIcon className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{page.noticeBanner}</span>
+          </div>
+        )}
 
         {/* Optional Admin Global Welcome / Rules Strip */}
         {chatConfig.welcomeNotice.trim() && (
@@ -882,25 +967,34 @@ export default function UniChatPage() {
                       msg={msg}
                       flags={flags}
                       allowedReactions={chatConfig.allowedReactions}
+                      isReadOnlyForUser={isReadOnlyForUser}
                       isHighlighted={highlightedId === msg.id}
                       isActionsOpen={openActionsId === msg.id}
                       onToggleActions={(id) =>
                         setOpenActionsId((cur) => (cur === id ? null : id))
                       }
                       onReply={(target) => {
+                        if (isReadOnlyForUser) return;
                         setEditingMsg(null);
                         setReplyingTo(target);
                         textareaRef.current?.focus();
                       }}
                       onEdit={(target) => {
+                        if (isReadOnlyForUser) return;
                         setReplyingTo(null);
                         setEditingMsg(target);
                         setDraft(target.content);
                         textareaRef.current?.focus();
                       }}
-                      onReact={(id, emoji) => void handleReact(id, emoji)}
+                      onReact={(id, emoji) => {
+                        if (isReadOnlyForUser) return;
+                        void handleReact(id, emoji);
+                      }}
                       onPin={(id) => void handlePin(id)}
-                      onDelete={(id) => void handleDelete(id)}
+                      onDelete={(id) => {
+                        if (isReadOnlyForUser) return;
+                        void handleDelete(id);
+                      }}
                       onRetry={handleRetryFailed}
                       onJumpToMessage={jumpToMessage}
                     />
@@ -956,6 +1050,11 @@ export default function UniChatPage() {
           maxLength={chatConfig.maxMessageLength}
           slowModeSeconds={currentUser.isAdmin ? 0 : chatConfig.slowModeSeconds}
           isReadOnlyForUser={isReadOnlyForUser}
+          readOnlyMessage={
+            page.isReadOnlyFlag && !currentUser.isAdmin
+              ? "UniChat is currently set to read-only by Campus Admin."
+              : undefined
+          }
           draft={draft}
           onDraftChange={setDraft}
           replyingTo={replyingTo}
@@ -1055,9 +1154,21 @@ export default function UniChatPage() {
                   className="w-full text-left p-2 rounded-xl hover:bg-bg-card flex items-center gap-2.5 transition-colors"
                 >
                   <div className="relative w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center overflow-hidden flex-shrink-0">
-                    {m.avatarUrl ? (
+                    {m.avatarUrl && !failedMemberAvatars.has(m.id) ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      <img
+                        src={m.avatarUrl}
+                        alt=""
+                        onError={() =>
+                          setFailedMemberAvatars((prev) => {
+                            if (prev.has(m.id)) return prev;
+                            const next = new Set(prev);
+                            next.add(m.id);
+                            return next;
+                          })
+                        }
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       m.name[0]?.toUpperCase() || "S"
                     )}

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useUiConfig } from "@/components/studio/StudioContext";
 
 type Theme = "dark" | "light";
 
@@ -33,30 +34,57 @@ function applyThemeToDom(theme: Theme) {
     root.style.colorScheme = "dark";
   }
   document.querySelectorAll('meta[name="theme-color"]').forEach((metaTheme) => {
-    metaTheme.setAttribute("content", theme === "light" ? "#f8fafc" : "#0f1724");
+    metaTheme.setAttribute("content", theme === "light" ? "#f4f6fa" : "#0b1220");
   });
 }
 
+function getSavedTheme(): Theme | null {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const ui = useUiConfig();
+  const defaultMode = ui.theme.defaultMode;
+  const reducedMotion = ui.theme.reducedMotion;
   // Always initialize deterministically to "dark" so SSR and initial hydration match 100%.
   const [theme, setThemeState] = useState<Theme>("dark");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      const initial: Theme =
-        saved === "light" || document.documentElement.classList.contains("light")
-          ? "light"
-          : "dark";
-      applyThemeToDom(initial);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setThemeState(initial);
-    } catch {
-      // Ignore storage errors
-    }
+    const resolveFromMode = (): Theme => {
+      const saved = getSavedTheme();
+      if (saved) return saved;
+      if (defaultMode === "light") return "light";
+      if (defaultMode === "system") {
+        return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      return "dark";
+    };
+
+    const next = resolveFromMode();
+    applyThemeToDom(next);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setThemeState(next);
     setMounted(true);
-  }, []);
+
+    if (defaultMode !== "system") return;
+
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onSystemThemeChange = (e: MediaQueryListEvent) => {
+      if (getSavedTheme()) return;
+      const sysTheme: Theme = e.matches ? "light" : "dark";
+      applyThemeToDom(sysTheme);
+      setThemeState(sysTheme);
+    };
+    mq.addEventListener("change", onSystemThemeChange);
+    return () => mq.removeEventListener("change", onSystemThemeChange);
+  }, [defaultMode]);
 
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
@@ -75,8 +103,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         startViewTransition?: (cb: () => void) => { ready: Promise<void> };
       };
       const prefersReduced =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        reducedMotion ||
+        (typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
       if (!doc.startViewTransition || prefersReduced) {
         setTheme(next);
@@ -117,7 +146,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         })
         .catch(() => {});
     },
-    [theme, setTheme]
+    [theme, setTheme, reducedMotion]
   );
 
   return (

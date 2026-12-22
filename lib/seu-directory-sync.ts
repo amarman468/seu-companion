@@ -418,7 +418,7 @@ async function syncCurriculumCoursesToDb(deptIdMap: Map<string, string>): Promis
     );
   }
 
-  return uniqueCourses.size;
+  return toCreate.length + toUpdate.length;
 }
 
 export async function runFullSeuDirectorySync(): Promise<DirectorySyncResult> {

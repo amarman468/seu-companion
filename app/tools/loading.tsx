@@ -9,7 +9,7 @@ export default function ToolsLoading() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {Array.from({ length: 6 }).map((_, idx) => (
-          <div key={idx} className="glass-card p-5 space-y-3">
+          <div key={idx} className="studio-card p-5 space-y-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-bg-card-hover flex-shrink-0" />
               <div className="flex-1 space-y-2">

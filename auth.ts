@@ -66,7 +66,7 @@ const providers: Provider[] = [
       }
 
       const normalizedEmail = credentials.email.trim().toLowerCase();
-      if (credentials.password.length > 128) return null;
+      if (normalizedEmail.length > 254 || credentials.password.length > 128) return null;
 
       const requestHeaders = await headers();
       const clientIp = resolveClientIp(requestHeaders) || "unknown";
@@ -111,14 +111,18 @@ const RECHECK_INTERVAL_MS = 30_000;
 
 export const { handlers, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 14 * 24 * 60 * 60 },
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
-  trustHost: true,
+  trustHost: Boolean(
+    process.env.VERCEL ||
+      process.env.AUTH_TRUST_HOST === "true" ||
+      process.env.NODE_ENV !== "production"
+  ),
   pages: { signIn: "/login", error: "/login" },
   providers,
   callbacks: {
     async signIn({ user, account }) {
-      // Block banned accounts before issuing an OAuth session token.
+      // Block banned accounts & enforce registrations pause before issuing an OAuth session token.
       if (account?.provider && account.provider !== "credentials") {
         const lookupId = user.id;
         const lookupEmail = user.email?.trim().toLowerCase();
@@ -136,6 +140,19 @@ export const { handlers, auth } = NextAuth({
           });
           if (existing?.isBanned) {
             return "/login?error=AccountSuspended";
+          }
+          if (!existing) {
+            try {
+              const { getLiveAppSettings } = await import("@/lib/site-config");
+              if (typeof getLiveAppSettings === "function") {
+                const appSettings = await getLiveAppSettings();
+                if (!appSettings.features.registrations) {
+                  return "/login?error=RegistrationsPaused";
+                }
+              }
+            } catch {
+              // Fail open only if config loader unavailable in non-runtime tests
+            }
           }
         }
       }
@@ -177,6 +194,7 @@ export const { handlers, auth } = NextAuth({
               role: true,
               image: true,
               isBanned: true,
+              sessionVersion: true,
               updatedAt: true,
               membershipStatus: true,
               membershipExpiresAt: true,
@@ -196,6 +214,15 @@ export const { handlers, auth } = NextAuth({
           return null;
         }
 
+        if (
+          !user &&
+          typeof token.sv === "number" &&
+          dbUser.sessionVersion !== token.sv
+        ) {
+          return null;
+        }
+
+        token.sv = dbUser.sessionVersion;
         token.role = dbUser.role;
         token.membershipStatus = dbUser.membershipStatus;
         token.membershipExpiresAt = dbUser.membershipExpiresAt

@@ -21,6 +21,8 @@ import {
   ArrowRight,
   Crown,
   Receipt,
+  Mail,
+  PauseCircle,
 } from "lucide-react";
 import type { MembershipPlan, PaymentChannels, PlanCode } from "@/lib/membership";
 import { useUiConfig } from "@/components/studio/StudioContext";
@@ -48,6 +50,7 @@ interface ActivateClientProps {
   plans: Record<PlanCode, MembershipPlan>;
   channels: PaymentChannels;
   callbackUrl?: string | null;
+  paymentSubmissionsEnabled?: boolean;
 }
 
 export function ActivateClient({
@@ -55,17 +58,25 @@ export function ActivateClient({
   plans,
   channels,
   callbackUrl,
+  paymentSubmissionsEnabled = true,
 }: ActivateClientProps) {
   const router = useRouter();
   const { update } = useSession();
   const ui = useUiConfig();
   const siteName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim();
 
+  const hasBkash = Boolean(channels.bkashNumber?.trim());
+  const hasNagad = Boolean(channels.nagadNumber?.trim());
+
   const postActivateDestination = callbackUrl || "/dashboard";
   const [snapshot, setSnapshot] = useState<MyMembershipSnapshot>(initialSnapshot);
   const [selectedPlan, setSelectedPlan] = useState<PlanCode>("SEMESTER");
-  const [activeTab, setActiveTab] = useState<"mobile" | "code">("mobile");
-  const [method, setMethod] = useState<"BKASH_MANUAL" | "NAGAD_MANUAL">("BKASH_MANUAL");
+  const [activeTab, setActiveTab] = useState<"mobile" | "code">(
+    paymentSubmissionsEnabled ? "mobile" : "code"
+  );
+  const [method, setMethod] = useState<"BKASH_MANUAL" | "NAGAD_MANUAL">(() =>
+    !hasBkash && hasNagad ? "NAGAD_MANUAL" : "BKASH_MANUAL"
+  );
   const [senderPhone, setSenderPhone] = useState("");
   const [trxId, setTrxId] = useState("");
   const [accessCode, setAccessCode] = useState("");
@@ -75,8 +86,12 @@ export function ActivateClient({
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const hasNagad = Boolean(channels.nagadNumber);
-  const activeMethod = !hasNagad && method === "NAGAD_MANUAL" ? "BKASH_MANUAL" : method;
+  const activeMethod: "BKASH_MANUAL" | "NAGAD_MANUAL" =
+    method === "NAGAD_MANUAL" && !hasNagad
+      ? "BKASH_MANUAL"
+      : method === "BKASH_MANUAL" && !hasBkash && hasNagad
+        ? "NAGAD_MANUAL"
+        : method;
   const activePlan = plans[selectedPlan];
   const pendingPayment = snapshot.payments.find((p) => p.status === "PENDING");
   const isLifetime = snapshot.hasActiveMembership && !snapshot.membershipExpiresAt;
@@ -85,9 +100,11 @@ export function ActivateClient({
     : undefined;
 
   const activeChannelNumber =
-    activeMethod === "BKASH_MANUAL" ? channels.bkashNumber : channels.nagadNumber;
+    activeMethod === "BKASH_MANUAL" ? channels.bkashNumber?.trim() : channels.nagadNumber?.trim();
   const activeChannelType =
     activeMethod === "BKASH_MANUAL" ? channels.bkashType : channels.nagadType;
+  const mobileTabLabel =
+    hasBkash && hasNagad ? "bKash / Nagad" : hasNagad ? "Nagad" : "bKash";
 
   const copyText = async (value: string, label: string) => {
     if (!value) return;
@@ -195,11 +212,18 @@ export function ActivateClient({
   const pendingPlanName = pendingPayment
     ? (plans[pendingPayment.planCode as PlanCode]?.name ?? pendingPayment.planCode)
     : activePlan.name;
-  const whatsappHref = channels.supportWhatsapp
-    ? `https://wa.me/${channels.supportWhatsapp.replace(/[^\d]/g, "")}?text=${encodeURIComponent(
+  const whatsappDigits = channels.supportWhatsapp?.replace(/[^\d]/g, "") || "";
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
         `Hi! I just paid for ${siteName} (${pendingPlanName}) from ${snapshot.email}${
           pendingPayment ? ` (TrxID: ${pendingPayment.trxId})` : ""
         }. Please verify my pass.`
+      )}`
+    : null;
+  const supportEmail = channels.supportEmail?.trim() || "";
+  const supportEmailHref = supportEmail
+    ? `mailto:${supportEmail}?subject=${encodeURIComponent(
+        `${siteName} Student Pass Support (${snapshot.email})`
       )}`
     : null;
 
@@ -209,7 +233,7 @@ export function ActivateClient({
       <div className="studio-surface overflow-hidden">
         <div className="px-5 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl studio-badge-accent flex items-center justify-center flex-shrink-0 shadow-sm">
               <Crown className="w-6 h-6" />
             </div>
             <div className="min-w-0 space-y-1.5">
@@ -315,7 +339,7 @@ export function ActivateClient({
                 type="button"
                 onClick={refreshStatus}
                 disabled={isRefreshing}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50"
+                className="studio-cta inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
                 {isRefreshing ? "Checking..." : "Check Activation Status"}
@@ -329,6 +353,15 @@ export function ActivateClient({
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   Fast-Track on WhatsApp
+                </a>
+              )}
+              {supportEmailHref && (
+                <a
+                  href={supportEmailHref}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-text-secondary hover:text-text-primary text-xs font-semibold transition-colors duration-150"
+                >
+                  <Mail className="w-3.5 h-3.5 text-accent" />
+                  Email Support
                 </a>
               )}
             </div>
@@ -372,7 +405,7 @@ export function ActivateClient({
           </div>
           <Link
             href={postActivateDestination}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-sm font-semibold shadow-sm hover:brightness-105 transition-[filter] duration-150"
+            className="studio-cta inline-flex items-center gap-2 px-5 py-2.5 text-sm shadow-sm"
           >
             Go to Dashboard
             <ArrowRight className="w-4 h-4" />
@@ -458,12 +491,12 @@ export function ActivateClient({
                   }}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
                     activeTab === "mobile"
-                      ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm"
+                      ? "studio-cta shadow-sm"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <Smartphone className="w-4 h-4" />
-                  {hasNagad ? "bKash / Nagad" : "bKash"}
+                  {mobileTabLabel}
                 </button>
                 <button
                   type="button"
@@ -473,7 +506,7 @@ export function ActivateClient({
                   }}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 ${
                     activeTab === "code"
-                      ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-sm"
+                      ? "studio-cta shadow-sm"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
@@ -503,9 +536,48 @@ export function ActivateClient({
               )}
 
               {activeTab === "mobile" ? (
+                !paymentSubmissionsEnabled ? (
+                  <div className="p-4 sm:p-5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <PauseCircle className="w-5 h-5 text-amber-700 dark:text-amber-300 flex-shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-bold text-text-primary">
+                          Mobile Payment Submissions Temporarily Paused
+                        </h3>
+                        <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+                          Manual bKash &amp; Nagad verification is currently paused by Campus
+                          Admin. Please do not send money until submissions resume — if you have an
+                          Access Code, you can still redeem it immediately.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab("code");
+                          setError("");
+                        }}
+                        className="studio-cta inline-flex items-center gap-1.5 px-4 py-2 text-xs shadow-xs"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        Switch to Access Code
+                      </button>
+                      {supportEmailHref && (
+                        <a
+                          href={supportEmailHref}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors duration-150"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-accent" />
+                          {supportEmail}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ) : (
                 <form onSubmit={handlePaymentSubmit} className="space-y-4">
-                  {/* Method Switcher (only shown when Nagad is also configured) */}
-                  {hasNagad && (
+                  {/* Method Switcher (only shown when both bKash and Nagad are configured) */}
+                  {hasBkash && hasNagad && (
                     <div className="grid grid-cols-2 gap-2.5">
                       {[
                         {
@@ -634,7 +706,7 @@ export function ActivateClient({
                   <button
                     type="submit"
                     disabled={isSubmitting || Boolean(pendingPayment) || !activeChannelNumber}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="studio-cta w-full flex items-center justify-center gap-2 px-4 py-3 text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span className="font-mono tabular-nums">
                       {isSubmitting
@@ -644,6 +716,7 @@ export function ActivateClient({
                     {!isSubmitting && <ArrowRight className="w-4 h-4" />}
                   </button>
                 </form>
+                )
               ) : (
                 <form onSubmit={handleRedeemCode} className="space-y-4">
                   <div className="p-4 rounded-xl bg-bg-sidebar/60 border border-border/80 text-xs sm:text-sm text-text-secondary leading-relaxed">
@@ -670,7 +743,7 @@ export function ActivateClient({
                   <button
                     type="submit"
                     disabled={isSubmitting || !accessCode.trim()}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="studio-cta w-full flex items-center justify-center gap-2 px-4 py-3 text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Sparkles className="w-4 h-4" />
                     {isSubmitting ? "Redeeming..." : "Redeem & Unlock Instantly"}
@@ -702,6 +775,30 @@ export function ActivateClient({
               </ul>
 
               <div className="pt-4 border-t border-border/80 space-y-3">
+                {(whatsappHref || supportEmailHref) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {whatsappHref && (
+                      <a
+                        href={whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/20 transition-colors duration-150"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp Support
+                      </a>
+                    )}
+                    {supportEmailHref && (
+                      <a
+                        href={supportEmailHref}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-input border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors duration-150"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-accent" />
+                        {supportEmail}
+                      </a>
+                    )}
+                  </div>
+                )}
                 <p className="text-xs text-text-muted leading-relaxed">
                   Just need quick calculators or cover pages? All 13 public tools stay 100% free:
                 </p>

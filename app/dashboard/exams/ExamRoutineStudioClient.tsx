@@ -118,12 +118,12 @@ function getCountdown(dateStr: string): {
 }
 
 function formatDateHeading(dateStr: string): { day: string; month: string; weekday: string } {
-  const d = new Date(`${dateStr}T00:00:00`);
+  const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return { day: "--", month: "TBD", weekday: "" };
   return {
-    day: String(d.getDate()).padStart(2, "0"),
-    month: d.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
-    weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
+    day: String(d.getUTCDate()).padStart(2, "0"),
+    month: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase(),
+    weekday: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
   };
 }
 
@@ -194,7 +194,7 @@ export function ExamRoutineStudioClient({
     if (!modalOpen && !confirmClearOpen) return;
     const releaseLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !clearingAll) {
+      if (e.key === "Escape" && !clearingAll && !saving) {
         setModalOpen(false);
         setConfirmClearOpen(false);
       }
@@ -204,7 +204,7 @@ export function ExamRoutineStudioClient({
       releaseLock();
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [modalOpen, confirmClearOpen, clearingAll]);
+  }, [modalOpen, confirmClearOpen, clearingAll, saving]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -474,8 +474,10 @@ export function ExamRoutineStudioClient({
         return;
       }
 
-      // Deduplicate across screenshots
-      const seen = new Set<string>();
+      // Deduplicate across screenshots and any already-staged rows
+      const seen = new Set<string>(
+        stagedExams.map((s) => `${s.courseCode.toUpperCase()}|${s.date}|${s.startTime}`)
+      );
       const uniqueStaged: StagedExam[] = [];
       let seq = 0;
       const hasRoutineRoots = routineCourseRoots.length > 0;
@@ -1566,8 +1568,8 @@ export function ExamRoutineStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label={editingId ? "Edit Exam Slot" : "Add Exam Slot"}
-          className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
-          onClick={() => setModalOpen(false)}
+          className="no-print fixed inset-0 z-[60] flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
+          onClick={() => !saving && setModalOpen(false)}
         >
           <form
             onSubmit={handleSaveForm}
@@ -1738,7 +1740,7 @@ export function ExamRoutineStudioClient({
           role="dialog"
           aria-modal="true"
           aria-label="Clear All Saved Exams"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-[60] flex items-center justify-center modal-safe bg-black/65 backdrop-blur-sm"
           onClick={() => !clearingAll && setConfirmClearOpen(false)}
         >
           <div

@@ -1,20 +1,24 @@
 "use server";
 
 import { headers } from "next/headers";
-import { revalidatePath, updateTag } from "next/cache";
+import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { auth } from "@/auth";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import { assertPageWritable, getLiveUiConfig } from "@/lib/site-config";
+import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
 import {
   isEligibleForAutoCreateFaculty,
   normalizeCourseCodeKey,
   normalizeFacultyNameKey,
   type CourseFacultyReviewDetail,
+  type CourseFacultyReviewItem,
   type PublicFacultyOption,
 } from "@/lib/course-faculty-utils";
 import {
@@ -22,6 +26,36 @@ import {
   isValidRealCourseCode,
   recordMappingWithDedupe,
 } from "@/lib/course-faculty";
+
+export type CourseFacultyReviewItemWithAuthor = CourseFacultyReviewItem & {
+  authorName?: string | null;
+  authorMeta?: string | null;
+};
+
+export type CourseFacultyReviewDetailWithAuthor = Omit<CourseFacultyReviewDetail, "reviews"> & {
+  reviews: CourseFacultyReviewItemWithAuthor[];
+};
+
+async function safeAssertPageWritable(
+  routePaths: string | string[],
+  role: string | null | undefined,
+  label: string
+): Promise<string | null> {
+  if (typeof assertPageWritable !== "function") return null;
+  return assertPageWritable(routePaths, role, label);
+}
+
+async function safeGetLiveUiConfig(): Promise<UiConfig> {
+  try {
+    if (typeof getLiveUiConfig === "function") {
+      const cfg = await getLiveUiConfig();
+      if (cfg?.modules && cfg?.pageOverrides) return cfg;
+    }
+  } catch {
+    // Graceful fallback if site-config is unavailable or partially mocked
+  }
+  return DEFAULT_UI_CONFIG;
+}
 
 const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
 
@@ -94,14 +128,20 @@ const inlineReviewSchema = z.object({
     .trim()
     .min(20, "Review must be at least 20 characters")
     .max(2000, "Review must be under 2000 characters"),
+  isAnonymous: z.boolean().optional(),
 });
 
-async function resolveActorKey(): Promise<string> {
+async function resolveActor(): Promise<{ actorKey: string; role: string | null }> {
   const session = await auth();
-  if (session?.user?.id) return `u:${session.user.id}`;
+  if (session?.user?.id) {
+    return {
+      actorKey: `u:${session.user.id}`,
+      role: (session.user as { role?: string } | undefined)?.role ?? null,
+    };
+  }
   const hdrs = await headers();
   const ip = resolveClientIp(hdrs) || "unknown";
-  return `ip:${ip}`;
+  return { actorKey: `ip:${ip}`, role: null };
 }
 
 /**
@@ -115,7 +155,16 @@ export async function reportCourseFacultyAction(input: z.infer<typeof reportSche
       return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid input" };
     }
 
-    const actorKey = await resolveActorKey();
+    const { actorKey, role } = await resolveActor();
+    const readOnlyErr = await safeAssertPageWritable(
+      ["/tools/curriculum", "/tools/course-catalog"],
+      role,
+      "Course Faculty Mapping"
+    );
+    if (readOnlyErr) {
+      return { ok: false as const, error: readOnlyErr };
+    }
+
     const rate = await checkPersistentRateLimit(`cf-report:${actorKey}`, {
       maxRequests: 30,
       windowSeconds: 60 * 60,
@@ -163,7 +212,16 @@ export async function reportBulkCourseFacultyAction(
       return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid submission" };
     }
 
-    const actorKey = await resolveActorKey();
+    const { actorKey, role } = await resolveActor();
+    const readOnlyErr = await safeAssertPageWritable(
+      ["/tools/curriculum", "/tools/course-catalog"],
+      role,
+      "Course Faculty Mapping"
+    );
+    if (readOnlyErr) {
+      return { ok: false as const, error: readOnlyErr };
+    }
+
     // Bulk action rate limit: at most 6 semester bulk submissions per hour per actor
     const bulkRate = await checkPersistentRateLimit(`cf-bulk:${actorKey}`, {
       maxRequests: 6,
@@ -218,6 +276,15 @@ export async function addCustomVisitingFacultyAction(
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) {
       return { ok: false, error: authRes.error, status: authRes.status };
+    }
+
+    const readOnlyErr = await safeAssertPageWritable(
+      ["/dashboard/faculty", "/tools/curriculum", "/tools/course-catalog"],
+      authRes.user.role,
+      "Faculty Reviews"
+    );
+    if (readOnlyErr) {
+      return { ok: false, error: readOnlyErr, status: 403 };
     }
 
     const parsed = customFacultySchema.safeParse(input);
@@ -317,6 +384,7 @@ export async function addCustomVisitingFacultyAction(
     revalidatePath("/dashboard/faculty");
     revalidatePath("/tools/curriculum");
     revalidatePath("/tools/course-catalog");
+    revalidatePath("/tools/cover-page");
 
     return { ok: true, faculty: facultyOption, alreadyExisted };
   } catch (err) {
@@ -340,10 +408,32 @@ export async function submitCourseFacultyReviewAction(
       return { ok: false as const, error: authRes.error, status: authRes.status };
     }
 
+    const readOnlyErr = await safeAssertPageWritable(
+      ["/dashboard/faculty", "/tools/curriculum", "/tools/course-catalog"],
+      authRes.user.role,
+      "Faculty Reviews"
+    );
+    if (readOnlyErr) {
+      return { ok: false as const, error: readOnlyErr, status: 403 };
+    }
+
     const parsed = inlineReviewSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid review" };
     }
+
+    const isAdmin = authRes.user.role === "ADMIN";
+    const ui = await safeGetLiveUiConfig();
+    const allowAnonymous = ui.modules.faculty.allowAnonymousReviews;
+    if (!isAdmin && !allowAnonymous && parsed.data.isAnonymous === true) {
+      return {
+        ok: false as const,
+        error:
+          "Anonymous faculty reviews are currently disabled by Campus Admin. Submit with your verified student identity instead.",
+      };
+    }
+    const effectiveIsAnonymous =
+      typeof parsed.data.isAnonymous === "boolean" ? parsed.data.isAnonymous : allowAnonymous;
 
     const rate = await checkPersistentRateLimit(`faculty-review:${authRes.user.id}`, {
       maxRequests: 5,
@@ -366,9 +456,6 @@ export async function submitCourseFacultyReviewAction(
       : null;
 
     await prisma.$transaction(async (tx) => {
-      // Lock the Faculty row so concurrent reviews/moderation cannot cause aggregate drift
-      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${parsed.data.facultyId} FOR UPDATE`;
-
       // Do NOT force `isApproved: true` on update — preserves admin moderation decisions
       await tx.facultyReview.upsert({
         where: {
@@ -382,6 +469,7 @@ export async function submitCourseFacultyReviewAction(
           gradingFairness: parsed.data.gradingFairness,
           helpfulness: parsed.data.helpfulness,
           reviewText: parsed.data.reviewText,
+          isAnonymous: effectiveIsAnonymous,
           ...(normalizedCode ? { courseCode: normalizedCode } : {}),
         },
         create: {
@@ -392,36 +480,12 @@ export async function submitCourseFacultyReviewAction(
           gradingFairness: parsed.data.gradingFairness,
           helpfulness: parsed.data.helpfulness,
           reviewText: parsed.data.reviewText,
+          isAnonymous: effectiveIsAnonymous,
           isApproved: true,
         },
       });
 
-      const stats = await tx.facultyReview.aggregate({
-        where: { facultyId: parsed.data.facultyId, isApproved: true },
-        _avg: {
-          teachingQuality: true,
-          gradingFairness: true,
-          helpfulness: true,
-        },
-        _count: { _all: true },
-      });
-
-      const avgT = stats._avg.teachingQuality ?? 0;
-      const avgG = stats._avg.gradingFairness ?? 0;
-      const avgH = stats._avg.helpfulness ?? 0;
-      const count = stats._count._all;
-      const overall = count > 0 ? (avgT + avgG + avgH) / 3 : 0;
-
-      await tx.faculty.update({
-        where: { id: parsed.data.facultyId },
-        data: {
-          avgTeachingQuality: count > 0 ? Number(avgT.toFixed(1)) : 0,
-          avgGradingFairness: count > 0 ? Number(avgG.toFixed(1)) : 0,
-          avgHelpfulness: count > 0 ? Number(avgH.toFixed(1)) : 0,
-          overallRating: count > 0 ? Number(overall.toFixed(1)) : 0,
-          totalReviews: count,
-        },
-      });
+      await recalculateFacultyRating(tx, parsed.data.facultyId);
     });
 
     if (normalizedCode) {
@@ -449,6 +513,31 @@ export async function submitCourseFacultyReviewAction(
   }
 }
 
+const getCachedCourseFacultyRatingsMap = unstable_cache(
+  async (): Promise<Record<string, { overallRating: number; totalReviews: number }>> => {
+    const mappedIds = await prisma.courseFacultyMapping.findMany({
+      distinct: ["facultyId"],
+      select: { facultyId: true },
+      orderBy: { reportCount: "desc" },
+      take: 2000,
+    });
+    if (mappedIds.length === 0) return {};
+
+    const faculties = await prisma.faculty.findMany({
+      where: { id: { in: mappedIds.map((m) => m.facultyId) } },
+      select: { id: true, overallRating: true, totalReviews: true },
+    });
+
+    const ratings: Record<string, { overallRating: number; totalReviews: number }> = {};
+    for (const f of faculties) {
+      ratings[f.id] = { overallRating: f.overallRating, totalReviews: f.totalReviews };
+    }
+    return ratings;
+  },
+  ["paid-course-faculty-ratings-v1"],
+  { revalidate: 300, tags: [CACHE_TAGS.faculty, CACHE_TAGS.courseFaculty] }
+);
+
 /**
  * PAID STUDENT PASS ONLY:
  * Returns live overall ratings keyed by facultyId so active Student Pass holders
@@ -472,23 +561,7 @@ export async function getPaidCourseFacultyRatingsMap(): Promise<
       return { ok: false, error: "Too many requests. Please try again shortly." };
     }
 
-    const mappedIds = await prisma.courseFacultyMapping.findMany({
-      distinct: ["facultyId"],
-      select: { facultyId: true },
-      orderBy: { reportCount: "desc" },
-      take: 2000,
-    });
-    if (mappedIds.length === 0) return { ok: true, ratings: {} };
-
-    const faculties = await prisma.faculty.findMany({
-      where: { id: { in: mappedIds.map((m) => m.facultyId) } },
-      select: { id: true, overallRating: true, totalReviews: true },
-    });
-
-    const ratings: Record<string, { overallRating: number; totalReviews: number }> = {};
-    for (const f of faculties) {
-      ratings[f.id] = { overallRating: f.overallRating, totalReviews: f.totalReviews };
-    }
+    const ratings = await getCachedCourseFacultyRatingsMap();
     return { ok: true, ratings };
   } catch (err) {
     console.error("getPaidCourseFacultyRatingsMap error:", err);
@@ -502,7 +575,7 @@ export async function getPaidCourseFacultyRatingsMap(): Promise<
  * explicitly prioritizing reviews tagged with `courseCode` so they are never truncated past top 30.
  */
 export async function getCourseFacultyReviewsAction(courseCode: string): Promise<
-  | { ok: true; data: CourseFacultyReviewDetail[] }
+  | { ok: true; data: CourseFacultyReviewDetailWithAuthor[] }
   | { ok: false; error: string; status?: number }
 > {
   try {
@@ -541,7 +614,15 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
                 gradingFairness: true,
                 helpfulness: true,
                 reviewText: true,
+                isAnonymous: true,
                 createdAt: true,
+                user: {
+                  select: {
+                    name: true,
+                    batch: true,
+                    department: { select: { code: true } },
+                  },
+                },
               },
             },
           },
@@ -570,7 +651,15 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
               gradingFairness: true,
               helpfulness: true,
               reviewText: true,
+              isAnonymous: true,
               createdAt: true,
+              user: {
+                select: {
+                  name: true,
+                  batch: true,
+                  department: { select: { code: true } },
+                },
+              },
             },
           })
         : [];
@@ -582,7 +671,7 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
       courseReviewsByFac.set(r.facultyId, list);
     }
 
-    const data: CourseFacultyReviewDetail[] = mappings.map((m) => {
+    const data: CourseFacultyReviewDetailWithAuthor[] = mappings.map((m) => {
       const exactList = courseReviewsByFac.get(m.faculty.id) ?? [];
       const seenIds = new Set(exactList.map((r) => r.id));
       const generalList = m.faculty.reviews.filter((r) => !seenIds.has(r.id));
@@ -601,15 +690,26 @@ export async function getCourseFacultyReviewsAction(courseCode: string): Promise
         avgGradingFairness: m.faculty.avgGradingFairness,
         avgHelpfulness: m.faculty.avgHelpfulness,
         totalReviews: m.faculty.totalReviews,
-        reviews: merged.map((r) => ({
-          id: r.id,
-          courseCode: r.courseCode,
-          teachingQuality: r.teachingQuality,
-          gradingFairness: r.gradingFairness,
-          helpfulness: r.helpfulness,
-          reviewText: r.reviewText,
-          createdAt: formatDhakaDate(r.createdAt),
-        })),
+        reviews: merged.map((r) => {
+          const isPublicAuthor = !r.isAnonymous;
+          const metaParts = isPublicAuthor
+            ? [
+                r.user?.department?.code || null,
+                r.user?.batch ? `Batch ${r.user.batch}` : null,
+              ].filter(Boolean)
+            : [];
+          return {
+            id: r.id,
+            courseCode: r.courseCode,
+            teachingQuality: r.teachingQuality,
+            gradingFairness: r.gradingFairness,
+            helpfulness: r.helpfulness,
+            reviewText: r.reviewText,
+            authorName: isPublicAuthor ? r.user?.name || "SEU Student" : null,
+            authorMeta: isPublicAuthor && metaParts.length > 0 ? metaParts.join(" · ") : null,
+            createdAt: formatDhakaDate(r.createdAt),
+          };
+        }),
       };
     });
 

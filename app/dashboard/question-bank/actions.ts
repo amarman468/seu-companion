@@ -1,12 +1,18 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { revalidatePath } from "next/cache";
 import { formatDhakaDate } from "@/lib/timezone";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { deleteStoredFile } from "@/lib/storage";
-import { getLiveUiConfig } from "@/lib/site-config";
+import { stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
+import {
+  assertPageWritable,
+  getLiveUiConfig,
+  isFeatureEnabledForRole,
+} from "@/lib/site-config";
 import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { z } from "zod";
 
@@ -49,30 +55,93 @@ export interface QuestionPaperItem {
   files: QuestionPaperFileMeta[];
 }
 
-export async function getQuestionPapers(): Promise<{
+export interface GetQuestionPapersParams {
+  query?: string;
+  departmentCode?: string;
+  examType?: string;
+  semester?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export async function getQuestionPapers(params?: GetQuestionPapersParams): Promise<{
   data: QuestionPaperItem[];
+  nextCursor: string | null;
+  totalCount: number;
   error?: string;
 }> {
   const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { data: [], error: guard.error };
+  if (!guard.ok) {
+    return { data: [], nextCursor: null, totalCount: 0, error: guard.error };
+  }
 
   try {
-    const papers = await prisma.questionPaper.findMany({
-      where: { isApproved: true },
-      include: {
-        uploader: { select: { name: true } },
-        files: {
-          select: { id: true, fileName: true, mimeType: true, sizeBytes: true },
-          orderBy: { sortOrder: "asc" },
+    const rawLimit = params?.limit ?? 40;
+    const take = Math.max(1, Math.min(200, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 40));
+
+    const where: Prisma.QuestionPaperWhereInput = { isApproved: true };
+
+    const dept = params?.departmentCode?.trim();
+    if (dept && dept.toUpperCase() !== "ALL") {
+      where.departmentCode = dept.slice(0, 20);
+    }
+
+    const examType = params?.examType?.trim();
+    if (examType && examType.toLowerCase() !== "all") {
+      where.examType = examType.slice(0, 40);
+    }
+
+    const semester = params?.semester?.trim();
+    if (semester && semester.toUpperCase() !== "ALL") {
+      where.semester = semester.slice(0, 40);
+    }
+
+    const rawQuery = params?.query?.trim().slice(0, 100);
+    if (rawQuery) {
+      const compactQ = stripCourseSectionSuffix(rawQuery).replace(/[^A-Za-z0-9]/g, "");
+      const orConditions: Prisma.QuestionPaperWhereInput[] = [
+        { courseCode: { contains: rawQuery, mode: "insensitive" } },
+        { courseTitle: { contains: rawQuery, mode: "insensitive" } },
+        { title: { contains: rawQuery, mode: "insensitive" } },
+        { facultyName: { contains: rawQuery, mode: "insensitive" } },
+        { facultyInitials: { contains: rawQuery, mode: "insensitive" } },
+        { semester: { contains: rawQuery, mode: "insensitive" } },
+      ];
+      if (compactQ && compactQ.toLowerCase() !== rawQuery.toLowerCase()) {
+        orConditions.push({ courseCode: { contains: compactQ, mode: "insensitive" } });
+      }
+      where.OR = orConditions;
+    }
+
+    const parsedCursor = params?.cursor ? cuidSchema.safeParse(params.cursor) : null;
+    const validCursor = parsedCursor?.success ? parsedCursor.data : undefined;
+
+    const [papers, totalCount] = await Promise.all([
+      prisma.questionPaper.findMany({
+        where,
+        include: {
+          uploader: { select: { name: true } },
+          files: {
+            select: { id: true, fileName: true, mimeType: true, sizeBytes: true },
+            orderBy: { sortOrder: "asc" },
+          },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 200,
-    });
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: take + 1,
+        ...(validCursor ? { cursor: { id: validCursor }, skip: 1 } : {}),
+      }),
+      typeof prisma.questionPaper.count === "function"
+        ? prisma.questionPaper.count({ where })
+        : Promise.resolve(-1),
+    ]);
+
+    const hasMore = papers.length > take;
+    const pageRows = hasMore ? papers.slice(0, take) : papers;
+    const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
 
     const isAdmin = guard.user.role === "ADMIN";
     return {
-      data: papers.map((p) => ({
+      data: pageRows.map((p) => ({
         id: p.id,
         courseCode: p.courseCode,
         courseTitle: p.courseTitle,
@@ -90,10 +159,12 @@ export async function getQuestionPapers(): Promise<{
         createdAt: formatDhakaDate(p.createdAt),
         files: p.files,
       })),
+      nextCursor,
+      totalCount: totalCount >= 0 ? totalCount : pageRows.length,
     };
   } catch (err) {
     console.error("getQuestionPapers error:", err);
-    return { data: [], error: "Failed to load Question Bank." };
+    return { data: [], nextCursor: null, totalCount: 0, error: "Failed to load Question Bank." };
   }
 }
 
@@ -102,7 +173,23 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
   if (!guard.ok) return { ok: false, error: guard.error };
   if (!cuidSchema.safeParse(id).success) return { ok: false, error: "Invalid question ID" };
 
-  if (guard.user.role !== "ADMIN") {
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("questionBank", guard.user.role))
+  ) {
+    return { ok: false, error: "Question Bank is temporarily disabled by Campus Admin." };
+  }
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/dashboard/question-bank",
+      guard.user.role,
+      "Question Bank"
+    );
+    if (readOnlyErr) {
+      return { ok: false, error: readOnlyErr };
+    }
+  } else if (guard.user.role !== "ADMIN") {
     const uiConfig = await safeGetLiveUiConfig();
     if (uiConfig.pageOverrides["/dashboard/question-bank"]?.isReadOnly) {
       return { ok: false, error: "Question Bank is currently set to read-only by Campus Admin." };
@@ -155,6 +242,9 @@ export async function trackExternalQuestionClick(id: string): Promise<void> {
   });
   if (!rl.success) return;
   await prisma.questionPaper
-    .update({ where: { id }, data: { downloads: { increment: 1 } } })
+    .updateMany({
+      where: { id, isApproved: true, externalUrl: { not: null } },
+      data: { downloads: { increment: 1 } },
+    })
     .catch(() => {});
 }

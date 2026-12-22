@@ -175,8 +175,17 @@ export default function FacultyPage() {
   const selectedFacultyId = selectedFaculty?.id ?? null;
 
   useEffect(() => {
+    // Reset draft review form whenever switching faculty members
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowReviewForm(false);
+    setReviewForm({
+      courseCode: "",
+      teachingQuality: 0,
+      gradingFairness: 0,
+      helpfulness: 0,
+      reviewText: "",
+    });
     if (!selectedFacultyId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setReviews([]);
       return;
     }
@@ -270,12 +279,20 @@ export default function FacultyPage() {
   const remainingCount = Math.max(0, filteredFaculty.length - visibleFaculty.length);
   const hasFilters = searchQuery.trim() !== "" || selectedDept !== "ALL";
 
-  const getRatingColor = (rating: number, totalReviews?: number) => {
-    if (totalReviews === 0 || rating <= 0) return "#64748b";
-    if (rating >= 4.5) return "#22c55e";
-    if (rating >= 3.5) return "#3b82f6";
-    if (rating >= 2.5) return "#f59e0b";
-    return "#ef4444";
+  const getRatingTextClass = (rating: number, totalReviews?: number) => {
+    if (totalReviews === 0 || rating <= 0) return "text-text-muted";
+    if (rating >= 4.5) return "text-emerald-700 dark:text-emerald-400";
+    if (rating >= 3.5) return "text-blue-700 dark:text-blue-400";
+    if (rating >= 2.5) return "text-amber-700 dark:text-amber-400";
+    return "text-rose-700 dark:text-rose-400";
+  };
+
+  const getRatingBarClass = (rating: number, totalReviews?: number) => {
+    if (totalReviews === 0 || rating <= 0) return "bg-slate-400 dark:bg-slate-500";
+    if (rating >= 4.5) return "bg-emerald-600 dark:bg-emerald-400";
+    if (rating >= 3.5) return "bg-blue-600 dark:bg-blue-400";
+    if (rating >= 2.5) return "bg-amber-600 dark:bg-amber-400";
+    return "bg-rose-600 dark:bg-rose-400";
   };
 
   const handleSubmitReview = async () => {
@@ -342,7 +359,7 @@ export default function FacultyPage() {
   };
 
   const handleFlagReview = async (reviewId: string) => {
-    if (flaggingId === reviewId) return;
+    if (page.isReadOnlyForUser || flaggingId === reviewId) return;
     setReviewError("");
     setFlaggingId(reviewId);
     try {
@@ -609,7 +626,10 @@ export default function FacultyPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {visibleFaculty.map((member) => {
-              const ratingColor = getRatingColor(member.overallRating, member.totalReviews);
+              const ratingTextClass = getRatingTextClass(
+                member.overallRating,
+                member.totalReviews
+              );
               return (
                 <div
                   key={member.id}
@@ -686,8 +706,7 @@ export default function FacultyPage() {
                   <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-bg-sidebar/55 border border-border/70 mb-3.5">
                     <div className="flex items-center gap-2">
                       <span
-                        className="text-xl font-extrabold font-mono tabular-nums leading-none"
-                        style={{ color: ratingColor }}
+                        className={`text-xl font-extrabold font-mono tabular-nums leading-none ${ratingTextClass}`}
                       >
                         {member.totalReviews > 0 ? member.overallRating.toFixed(1) : "—"}
                       </span>
@@ -711,10 +730,9 @@ export default function FacultyPage() {
                         </span>
                         <div className="flex-1 h-1.5 rounded-full bg-bg-sidebar overflow-hidden">
                           <div
-                            className="h-full rounded-full transition-colors duration-200"
+                            className={`h-full rounded-full transition-colors duration-200 ${getRatingBarClass(item.value, member.totalReviews)}`}
                             style={{
                               width: `${(item.value / 5) * 100}%`,
-                              backgroundColor: getRatingColor(item.value, member.totalReviews),
                             }}
                           />
                         </div>
@@ -877,13 +895,10 @@ export default function FacultyPage() {
                     )}
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
                       <span
-                        className="text-lg sm:text-xl font-extrabold font-mono tabular-nums"
-                        style={{
-                          color: getRatingColor(
-                            selectedFaculty.overallRating,
-                            selectedFaculty.totalReviews
-                          ),
-                        }}
+                        className={`text-lg sm:text-xl font-extrabold font-mono tabular-nums ${getRatingTextClass(
+                          selectedFaculty.overallRating,
+                          selectedFaculty.totalReviews
+                        )}`}
                       >
                         {selectedFaculty.totalReviews > 0
                           ? selectedFaculty.overallRating.toFixed(1)
@@ -1151,10 +1166,18 @@ export default function FacultyPage() {
                           </div>
                           <button
                             type="button"
-                            disabled={review.isFlagged || flaggingId === review.id}
+                            disabled={
+                              page.isReadOnlyForUser ||
+                              review.isFlagged ||
+                              flaggingId === review.id
+                            }
                             onClick={() => handleFlagReview(review.id)}
-                            title="Report inappropriate review"
-                            className="text-xs text-text-muted hover:text-danger disabled:opacity-45 inline-flex items-center gap-1 transition-colors flex-shrink-0 whitespace-nowrap"
+                            title={
+                              page.isReadOnlyForUser
+                                ? "Faculty Reviews is currently read-only"
+                                : "Report inappropriate review"
+                            }
+                            className="text-xs text-text-muted hover:text-danger disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors flex-shrink-0 whitespace-nowrap"
                           >
                             <Flag className="w-3 h-3" />
                             <span>

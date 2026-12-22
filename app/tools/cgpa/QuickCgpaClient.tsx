@@ -286,7 +286,7 @@ export function QuickCgpaClient() {
       {/* Courses Table */}
       <StudioSection
         title="Current Semester Courses"
-        subtitle="Non-GPA grades (W, I, P, S, U, R) are automatically excluded from GPA credits"
+        subtitle="Non-GPA grades (W, I, S, U) are automatically excluded from GPA credits"
         badge={
           <span className="studio-pill font-mono tabular-nums">
             {rows.length} {rows.length === 1 ? "course" : "courses"}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { motion } from "framer-motion";
 import {
   Calculator,
@@ -29,10 +30,18 @@ import {
   Code2,
   Rocket,
   Sparkles,
+  LayoutDashboard,
 } from "lucide-react";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 import { PUBLIC_TOOLS } from "@/lib/seo";
 import { calculateAttendance, calculateSeuTuition } from "@/lib/academic-tools";
+
+const TOOL_FEATURE_FLAGS: Partial<Record<string, FeatureFlagKey>> = {
+  codeshare: "codeShare",
+  "blood-donors": "bloodDonors",
+  "cp-leaderboard": "cpLeaderboard",
+};
 
 const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   cgpa: Calculator,
@@ -50,7 +59,16 @@ const TOOL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   "cp-leaderboard": Trophy,
 };
 
-const STUDIO_SHOWCASE_LARGE = [
+const STUDIO_SHOWCASE_LARGE: ReadonlyArray<{
+  href: string;
+  icon: typeof CalendarClock;
+  iconAccent: string;
+  tag: string;
+  title: string;
+  description: string;
+  cta: string;
+  feature?: FeatureFlagKey;
+}> = [
   {
     href: "/dashboard/advising",
     icon: CalendarClock,
@@ -70,6 +88,7 @@ const STUDIO_SHOWCASE_LARGE = [
     description:
       "Gemini AI grounded in SEU academic rules, your CGPA, and your routine. Upload lecture slides or PDFs to get clear explanations and generate interactive graded MCQ quizzes with saved score history.",
     cta: "Open AI Study Studio",
+    feature: "aiChat",
   },
   {
     href: "/dashboard/exams",
@@ -91,9 +110,17 @@ const STUDIO_SHOWCASE_LARGE = [
       "Autofill your SEU profile, exact cloud CGPA, and Codeforces rank in one click. Polish bullets with AI, reorder sections, check ATS readiness, and export selectable-text vector A4 PDFs.",
     cta: "Open Resume Studio",
   },
-] as const;
+];
 
-const STUDIO_SHOWCASE_COMPACT = [
+const STUDIO_SHOWCASE_COMPACT: ReadonlyArray<{
+  href: string;
+  icon: typeof Bus;
+  iconAccent: string;
+  title: string;
+  description: string;
+  cta: string;
+  feature?: FeatureFlagKey;
+}> = [
   {
     href: "/dashboard/bus",
     icon: Bus,
@@ -102,6 +129,7 @@ const STUDIO_SHOWCASE_COMPACT = [
     description:
       "Real-time driver GPS shuttle locations on an interactive Dhaka map plus crowdsourced student updates.",
     cta: "Open Bus Tracker",
+    feature: "busLiveTracking",
   },
   {
     href: "/dashboard/faculty",
@@ -121,10 +149,14 @@ const STUDIO_SHOWCASE_COMPACT = [
       "Color-coded weekly timetable with Dhaka-timezone class reminders and sound alarms.",
     cta: "Open Routine",
   },
-] as const;
+];
 
 export function LandingClient() {
   const ui = useUiConfig();
+  const features = useSiteFeatures();
+  const { data: session, status } = useSession();
+  const isAuthenticated = status === "authenticated";
+  const hasActivePass = session?.user?.hasActiveMembership ?? false;
   const [showAllTools, setShowAllTools] = useState(false);
   const [demoTab, setDemoTab] = useState<"attendance" | "tuition" | "snapshot">("attendance");
   const [demoAttended, setDemoAttended] = useState(19);
@@ -132,9 +164,26 @@ export function LandingClient() {
   const [demoWaiver, setDemoWaiver] = useState(25);
 
   const hiddenToolSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
-  const visibleTools = PUBLIC_TOOLS.filter((tool) => !hiddenToolSlugs.has(tool.slug));
+  const visibleTools = PUBLIC_TOOLS.filter((tool) => {
+    if (hiddenToolSlugs.has(tool.slug)) return false;
+    if (ui.pageOverrides[tool.path]?.isHiddenInNav) return false;
+    const flag = TOOL_FEATURE_FLAGS[tool.slug];
+    if (flag && features[flag] === false) return false;
+    return true;
+  });
   const displayedTools = showAllTools ? visibleTools : visibleTools.slice(0, 8);
   const toolCount = visibleTools.length;
+
+  const visibleShowcaseLarge = STUDIO_SHOWCASE_LARGE.filter((item) => {
+    if (ui.pageOverrides[item.href]?.isHiddenInNav) return false;
+    if (item.feature && features[item.feature] === false) return false;
+    return true;
+  });
+  const visibleShowcaseCompact = STUDIO_SHOWCASE_COMPACT.filter((item) => {
+    if (ui.pageOverrides[item.href]?.isHiddenInNav) return false;
+    if (item.feature && features[item.feature] === false) return false;
+    return true;
+  });
 
   const demoAtt = calculateAttendance(demoAttended, demoTotal, 75);
   const demoBill = calculateSeuTuition({
@@ -153,6 +202,20 @@ export function LandingClient() {
     "Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and 20-program curricula for Southeast University students. Upgrade with a Student Pass for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, and live bus GPS.";
   const primaryCta = ui.brand.landingPrimaryCta.trim() || "Open Free Toolkit";
   const secondaryCta = ui.brand.landingSecondaryCta.trim() || "Activate Student Pass";
+  const secondaryCtaHref = isAuthenticated
+    ? hasActivePass
+      ? "/dashboard"
+      : "/activate"
+    : features.registrations
+      ? "/register"
+      : "/login";
+  const secondaryCtaLabel = isAuthenticated
+    ? hasActivePass
+      ? "Open Cloud Dashboard"
+      : secondaryCta
+    : features.registrations
+      ? secondaryCta
+      : "Sign In to Dashboard";
   const toolkitHeading = ui.modules.toolsHub.title.trim() || "The SEU Student Toolkit";
   const toolkitSubtitle =
     ui.modules.toolsHub.subtitle.trim() ||
@@ -173,7 +236,7 @@ export function LandingClient() {
           <div className="min-w-0 lg:col-span-7 space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 flex-wrap justify-center lg:justify-start">
               {ui.brand.badgeText && (
-                <span className="studio-pill border-accent/30 bg-accent/10 text-accent">
+                <span className="studio-pill border-accent/30 bg-accent/10 text-[var(--gradient-text-start)] dark:text-accent">
                   <Sparkles className="w-3 h-3" />
                   {ui.brand.badgeText}
                 </span>
@@ -195,17 +258,21 @@ export function LandingClient() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start pt-1">
               <a
                 href="#features"
-                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm sm:text-base shadow-sm hover:opacity-95 transition-opacity duration-150"
+                className="studio-cta group inline-flex items-center justify-center gap-2 px-6 py-3.5 font-bold text-sm sm:text-base shadow-sm"
               >
                 {primaryCta}
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-150" />
               </a>
               <Link
-                href="/register"
+                href={secondaryCtaHref}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-bg-card border border-border/80 hover:border-border-hover text-text-primary font-semibold text-sm sm:text-base shadow-xs transition-colors duration-150"
               >
-                <KeyRound className="w-4 h-4 text-accent" />
-                {secondaryCta}
+                {isAuthenticated && hasActivePass ? (
+                  <LayoutDashboard className="w-4 h-4 text-[var(--gradient-text-start)] dark:text-accent" />
+                ) : (
+                  <KeyRound className="w-4 h-4 text-[var(--gradient-text-start)] dark:text-accent" />
+                )}
+                {secondaryCtaLabel}
               </Link>
             </div>
 
@@ -246,7 +313,7 @@ export function LandingClient() {
               {/* Studio Window Header */}
               <div className="px-4 py-3 border-b border-border/80 bg-bg-sidebar/70 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <div className="w-8 h-8 rounded-xl studio-badge-accent flex items-center justify-center flex-shrink-0 shadow-xs">
                     <GraduationCap className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -278,7 +345,7 @@ export function LandingClient() {
                       onClick={() => setDemoTab(t.key)}
                       className={`px-2.5 py-1.5 min-h-8 sm:min-h-0 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150 ${
                         demoTab === t.key
-                          ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-xs"
+                          ? "studio-cta shadow-xs"
                           : "text-text-muted hover:text-text-primary"
                       }`}
                     >
@@ -388,7 +455,7 @@ export function LandingClient() {
                           onClick={() => setDemoWaiver(w)}
                           className={`px-3 py-1.5 min-h-9 sm:min-h-0 rounded-xl text-xs font-mono tabular-nums font-bold border transition-colors duration-150 ${
                             demoWaiver === w
-                              ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-400"
+                              ? "studio-cta border-accent/40"
                               : "bg-bg-input/80 border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
                           }`}
                         >
@@ -505,7 +572,7 @@ export function LandingClient() {
                 </div>
                 <Link
                   href="/dashboard/advising"
-                  className="inline-flex items-center justify-center min-h-9 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold flex-shrink-0 hover:opacity-95 transition-opacity duration-150"
+                  className="studio-cta inline-flex items-center justify-center min-h-9 px-3.5 py-1.5 text-xs font-bold flex-shrink-0"
                 >
                   Open
                 </Link>
@@ -523,7 +590,7 @@ export function LandingClient() {
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-2">
-              <span className="studio-pill border-accent/25 bg-accent/10 text-accent">
+              <span className="studio-pill border-accent/25 bg-accent/10 text-[var(--gradient-text-start)] dark:text-accent">
                 No sign-in required
               </span>
               <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-text-primary">
@@ -558,6 +625,9 @@ export function LandingClient() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {displayedTools.map((tool) => {
               const Icon = TOOL_ICONS[tool.slug] || Calculator;
+              const override = ui.pageOverrides[tool.path];
+              const resolvedTitle = override?.customTitle?.trim() || tool.shortTitle;
+              const resolvedDescription = override?.customSubtitle?.trim() || tool.description;
               return (
                 <Link
                   key={tool.slug}
@@ -566,7 +636,7 @@ export function LandingClient() {
                 >
                   <div className="space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/20 text-accent flex items-center justify-center flex-shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-accent/12 border border-accent/20 text-[var(--gradient-text-start)] dark:text-accent flex items-center justify-center flex-shrink-0">
                         <Icon className="w-5 h-5" />
                       </div>
                       {tool.badge && (
@@ -577,14 +647,14 @@ export function LandingClient() {
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-text-primary group-hover:text-accent transition-colors duration-150">
-                        {tool.shortTitle}
+                        {resolvedTitle}
                       </h3>
                       <p className="text-xs text-text-secondary mt-1.5 line-clamp-2 leading-relaxed">
-                        {tool.description}
+                        {resolvedDescription}
                       </p>
                     </div>
                   </div>
-                  <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs font-semibold text-accent">
+                  <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
                     <span>Open tool</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
                   </div>
@@ -610,7 +680,7 @@ export function LandingClient() {
       <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border/80">
         <div className="max-w-7xl mx-auto space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="studio-pill border-accent/25 bg-accent/10 text-accent">
+            <span className="studio-pill border-accent/25 bg-accent/10 text-[var(--gradient-text-start)] dark:text-accent">
               SEU Student Pass · Cloud Sync &amp; AI Studios
             </span>
             <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-text-primary">
@@ -623,7 +693,7 @@ export function LandingClient() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-            {STUDIO_SHOWCASE_LARGE.map((item) => (
+            {visibleShowcaseLarge.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -640,21 +710,21 @@ export function LandingClient() {
                   </div>
                   <div className="space-y-1.5">
                     <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary group-hover:text-accent transition-colors duration-150">
-                      {item.title}
+                      {ui.pageOverrides[item.href]?.customTitle?.trim() || item.title}
                     </h3>
                     <p className="text-sm text-text-secondary leading-relaxed">
-                      {item.description}
+                      {ui.pageOverrides[item.href]?.customSubtitle?.trim() || item.description}
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
                   {item.cta}
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
                 </span>
               </Link>
             ))}
 
-            {STUDIO_SHOWCASE_COMPACT.map((item) => (
+            {visibleShowcaseCompact.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -667,13 +737,13 @@ export function LandingClient() {
                     <item.icon className="w-5 h-5" />
                   </div>
                   <h3 className="text-base font-bold tracking-tight text-text-primary group-hover:text-accent transition-colors duration-150">
-                    {item.title}
+                    {ui.pageOverrides[item.href]?.customTitle?.trim() || item.title}
                   </h3>
                   <p className="text-xs text-text-secondary leading-relaxed">
-                    {item.description}
+                    {ui.pageOverrides[item.href]?.customSubtitle?.trim() || item.description}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
                   {item.cta}
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
                 </span>
@@ -687,7 +757,7 @@ export function LandingClient() {
       <section className="py-14 sm:py-20 px-4 sm:px-6 lg:px-8 border-t border-border/80">
         <div className="max-w-4xl mx-auto studio-surface overflow-hidden">
           <div className="p-6 sm:p-10 lg:p-12 text-center space-y-5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center mx-auto shadow-sm">
+            <div className="w-12 h-12 rounded-2xl studio-badge-accent flex items-center justify-center mx-auto shadow-sm">
               <GraduationCap className="w-6 h-6" />
             </div>
             <div className="space-y-2">
@@ -712,10 +782,10 @@ export function LandingClient() {
                 Browse All {toolCount} Free Tools
               </Link>
               <Link
-                href="/register"
-                className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold text-sm shadow-xs hover:opacity-95 transition-opacity duration-150"
+                href={secondaryCtaHref}
+                className="studio-cta inline-flex items-center justify-center gap-2 px-7 py-3 font-bold text-sm shadow-xs"
               >
-                {secondaryCta} <ArrowRight className="w-4 h-4" />
+                {secondaryCtaLabel} <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>

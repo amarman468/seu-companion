@@ -161,10 +161,15 @@ export async function readPrivateFile(
   if (!isSafeStorageKey(key)) return null;
 
   if (storageDriver() === "vercel") {
-    const { get } = await import("@vercel/blob");
-    const result = await get(key, { access: "private" });
-    if (!result || result.statusCode !== 200) return null;
-    return { stream: result.stream, contentType: result.blob.contentType };
+    try {
+      const { get } = await import("@vercel/blob");
+      const result = await get(key, { access: "private" });
+      if (!result || result.statusCode !== 200) return null;
+      return { stream: result.stream, contentType: result.blob.contentType };
+    } catch (err) {
+      console.error("[storage] Failed to read private Vercel blob:", err);
+      return null;
+    }
   }
 
   const target = resolveWithinRoot(localPrivateRoot(), key);

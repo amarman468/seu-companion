@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
 import { StudioEmptyState } from "@/components/studio/StudioUI";
+import { toast } from "sonner";
 import { getPost, getMorePostComments, addComment, upvotePost, downvotePost } from "../actions";
 
 interface CommentItem {
@@ -141,7 +142,7 @@ export default function PostDetailPage({
   const votingRef = useRef(false);
 
   const handleVote = async (type: "up" | "down") => {
-    if (!post || votingRef.current) return;
+    if (!post || votingRef.current || page.isReadOnlyForUser) return;
     votingRef.current = true;
     const prevVotes = votes;
 
@@ -180,9 +181,11 @@ export default function PostDetailPage({
         });
       } else {
         setVotes(prevVotes);
+        toast.error(("error" in res && res.error) || "Could not record your vote.");
       }
     } catch {
       setVotes(prevVotes);
+      toast.error("Network error while voting. Please try again.");
     } finally {
       votingRef.current = false;
     }
@@ -200,9 +203,11 @@ export default function PostDetailPage({
           const seen = new Set(prev.map((c) => c.id));
           return [...prev, ...res.data!.filter((c) => !seen.has(c.id))];
         });
+      } else if (res.error) {
+        toast.error(res.error);
       }
     } catch {
-      // Retain existing replies on transient error
+      toast.error("Failed to load more replies. Please try again.");
     } finally {
       setLoadingMoreComments(false);
     }
@@ -427,9 +432,10 @@ export default function PostDetailPage({
           <div className="inline-flex items-center gap-0.5 bg-bg-sidebar/70 border border-border/80 rounded-xl p-1">
             <button
               type="button"
+              disabled={page.isReadOnlyForUser}
               onClick={() => handleVote("up")}
               aria-label="Upvote post"
-              className={`p-2 rounded-lg transition-colors ${
+              className={`p-2 rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                 votes.userVote === "up"
                   ? "bg-success/20 text-success"
                   : "text-text-muted hover:text-success hover:bg-success/10"
@@ -450,9 +456,10 @@ export default function PostDetailPage({
             </span>
             <button
               type="button"
+              disabled={page.isReadOnlyForUser}
               onClick={() => handleVote("down")}
               aria-label="Downvote post"
-              className={`p-2 rounded-lg transition-colors ${
+              className={`p-2 rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                 votes.userVote === "down"
                   ? "bg-danger/20 text-danger"
                   : "text-text-muted hover:text-danger hover:bg-danger/10"

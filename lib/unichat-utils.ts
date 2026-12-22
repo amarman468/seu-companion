@@ -142,12 +142,12 @@ export type MessageSegment =
  */
 export function tokenizeChatContent(content: string): MessageSegment[] {
   const segments: MessageSegment[] = [];
-  const blockRegex = /```(?:[a-zA-Z0-9_-]+)?\n?([\s\S]*?)```/g;
+  const blockRegex = /```(?:[a-zA-Z0-9_-]+\n|\n?)([\s\S]*?)```/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
 
   const pushInline = (text: string) => {
-    const inlineRegex = /(`[^`\n]+`)|(https:\/\/[^\s<>()]+)|(@[A-Za-z][A-Za-z0-9_.-]{1,28})/g;
+    const inlineRegex = /(`[^`\n]+`)|(https:\/\/[^\s<>()"'[\]]+)|(@[A-Za-z][A-Za-z0-9_.-]{1,28})/g;
     let cursor = 0;
     let m: RegExpExecArray | null;
     while ((m = inlineRegex.exec(text)) !== null) {
@@ -157,12 +157,22 @@ export function tokenizeChatContent(content: string): MessageSegment[] {
       if (m[1]) {
         segments.push({ type: "code", value: m[1].slice(1, -1) });
       } else if (m[2]) {
-        // Trim trailing punctuation from auto-linked URLs
         const rawUrl = m[2];
         const cleanUrl = rawUrl.replace(/[.,!?;:]+$/, "");
         const trailing = rawUrl.slice(cleanUrl.length);
-        segments.push({ type: "link", value: cleanUrl });
-        if (trailing) segments.push({ type: "text", value: trailing });
+        let isValidHttps = false;
+        try {
+          const parsed = new URL(cleanUrl);
+          isValidHttps = parsed.protocol === "https:" && parsed.hostname.includes(".");
+        } catch {
+          isValidHttps = false;
+        }
+        if (isValidHttps) {
+          segments.push({ type: "link", value: cleanUrl });
+          if (trailing) segments.push({ type: "text", value: trailing });
+        } else {
+          segments.push({ type: "text", value: rawUrl });
+        }
       } else if (m[3]) {
         segments.push({ type: "mention", value: m[3] });
       }

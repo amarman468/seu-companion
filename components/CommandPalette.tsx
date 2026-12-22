@@ -6,7 +6,8 @@ import { useSession } from "next-auth/react";
 import { isDriverPortalPath } from "@/lib/role-access";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 import {
   Search,
   Calculator,
@@ -42,6 +43,9 @@ import {
   FolderArchive,
   MessageSquareHeart,
   ShoppingBag,
+  Crown,
+  ShieldAlert,
+  Navigation,
 } from "lucide-react";
 
 interface CommandItem {
@@ -49,16 +53,18 @@ interface CommandItem {
   label: string;
   description: string;
   href: string;
-  category: "Academic Tools" | "Study & AI" | "Campus & Community" | "Dashboard";
+  category: "Academic Tools" | "Study & AI" | "Campus & Community" | "Dashboard" | "Admin";
   keywords: string[];
   icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+  feature?: FeatureFlagKey;
 }
 
 const COMMAND_ITEMS: CommandItem[] = [
   // Public Academic Tools
   {
     id: "tool-hub-all",
-    label: "All 13 Free SEU Student Tools",
+    label: "All Free SEU Student Tools",
     description: "Browse every zero-login calculator, PDF maker, CodeShare & campus utility",
     href: "/tools",
     category: "Academic Tools",
@@ -207,6 +213,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["blood", "donor", "emergency", "a+", "o+", "b+"],
     icon: Droplets,
+    feature: "bloodDonors",
   },
   {
     id: "tool-cp",
@@ -216,6 +223,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["cp", "codeforces", "competitive", "programming", "leaderboard", "rank"],
     icon: Trophy,
+    feature: "cpLeaderboard",
   },
   {
     id: "tool-codeshare",
@@ -225,6 +233,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Academic Tools",
     keywords: ["code", "codeshare", "snippet", "paste", "lab", "cpp", "python", "java"],
     icon: Code2,
+    feature: "codeShare",
   },
   {
     id: "tool-hackathons",
@@ -255,9 +264,18 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: User,
   },
   {
+    id: "page-activate",
+    label: "Activate / Renew Student Pass",
+    description: "Unlock or extend your Cloud Student Pass via bKash, Nagad, or Access Code",
+    href: "/activate",
+    category: "Dashboard",
+    keywords: ["activate", "pass", "membership", "renew", "bkash", "nagad", "voucher", "code"],
+    icon: Crown,
+  },
+  {
     id: "page-about",
     label: "About SEU Companion",
-    description: "Mission, 13 free public tools, Student Pass & campus credits",
+    description: "Mission, free public tools, Student Pass & campus credits",
     href: "/about",
     category: "Campus & Community",
     keywords: ["about", "mission", "privacy", "terms", "pass"],
@@ -271,6 +289,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Study & AI",
     keywords: ["question", "bank", "past", "paper", "midterm", "final", "quiz", "pdf", "exam"],
     icon: FolderArchive,
+    feature: "questionBank",
   },
   {
     id: "dash-chat",
@@ -280,6 +299,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["chat", "unichat", "lounge", "live", "talk", "students", "room"],
     icon: MessageSquareHeart,
+    feature: "uniChat",
   },
   {
     id: "dash-mart",
@@ -289,6 +309,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["mart", "marketplace", "buy", "sell", "shop", "books", "calculator", "store"],
     icon: ShoppingBag,
+    feature: "campusMart",
   },
   {
     id: "dash-ai",
@@ -298,6 +319,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Study & AI",
     keywords: ["ai", "gemini", "quiz", "mcq", "study", "rules", "chat"],
     icon: Sparkles,
+    feature: "aiChat",
   },
   {
     id: "dash-advising",
@@ -352,6 +374,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["bus", "gps", "shuttle", "route", "map", "transport"],
     icon: Bus,
+    feature: "busLiveTracking",
   },
   {
     id: "dash-faculty",
@@ -370,6 +393,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Campus & Community",
     keywords: ["forum", "discussion", "community", "post"],
     icon: MessageSquare,
+    feature: "forum",
   },
   {
     id: "dash-resources",
@@ -379,6 +403,7 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Study & AI",
     keywords: ["resources", "notes", "slides", "pdf", "past papers"],
     icon: BookOpen,
+    feature: "resources",
   },
   {
     id: "dash-assignments",
@@ -398,6 +423,26 @@ const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["events", "announcements", "notices", "urgent"],
     icon: Calendar,
   },
+  {
+    id: "dash-admin",
+    label: "Admin Control Panel",
+    description: "Manage users, payments, feature flags, Studio theme & campus CMS",
+    href: "/dashboard/admin",
+    category: "Admin",
+    keywords: ["admin", "panel", "control", "cms", "settings", "payments", "users", "studio"],
+    icon: ShieldAlert,
+    adminOnly: true,
+  },
+  {
+    id: "dash-driver",
+    label: "Bus Driver GPS Portal",
+    description: "Broadcast live shuttle coordinates and manage driver sessions",
+    href: "/dashboard/bus/driver",
+    category: "Admin",
+    keywords: ["driver", "gps", "bus", "portal", "broadcast", "shuttle"],
+    icon: Navigation,
+    adminOnly: true,
+  },
 ];
 
 export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean }) {
@@ -409,10 +454,12 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   const pathname = usePathname();
   const { data: session } = useSession();
   const ui = useUiConfig();
+  const features = useSiteFeatures();
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const isAdmin = userRole === "ADMIN";
-  const isDisabled = userRole === "DRIVER" || isDriverPortalPath(pathname);
+  const isDisabled =
+    !ui.theme.showQuickJump || userRole === "DRIVER" || isDriverPortalPath(pathname);
   const [open, setOpen] = useState(() => initialOpen && !isDisabled);
 
   useEffect(() => {
@@ -462,8 +509,12 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
   const visibleItems = useMemo(() => {
     const hiddenToolSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs ?? []);
-    return COMMAND_ITEMS.filter((item) => {
+    const baseVisible = COMMAND_ITEMS.filter((item) => {
+      if (item.adminOnly && !isAdmin) return false;
       if (!isAdmin) {
+        if (item.feature && features[item.feature] === false) {
+          return false;
+        }
         if (ui.pageOverrides[item.href]?.isHiddenInNav) {
           return false;
         }
@@ -475,15 +526,33 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
         }
       }
       return true;
-    }).map((item) => {
+    });
+
+    const visibleToolCount = baseVisible.filter((item) => item.href.startsWith("/tools/")).length;
+
+    return baseVisible.map((item) => {
       const override = ui.pageOverrides[item.href];
+      const dynamicLabel =
+        item.id === "tool-hub-all"
+          ? `All ${visibleToolCount} Free ${ui.brand.siteNamePrefix} Student Tools`
+          : item.label;
+      const dynamicDescription =
+        item.id === "page-about"
+          ? `Mission, ${visibleToolCount} free public tools, Student Pass & campus credits`
+          : item.description;
       return {
         ...item,
-        resolvedLabel: override?.customTitle?.trim() || item.label,
-        resolvedDescription: override?.customSubtitle?.trim() || item.description,
+        resolvedLabel: override?.customTitle?.trim() || dynamicLabel,
+        resolvedDescription: override?.customSubtitle?.trim() || dynamicDescription,
       };
     });
-  }, [isAdmin, ui.pageOverrides, ui.modules.toolsHub.hiddenToolSlugs]);
+  }, [
+    isAdmin,
+    features,
+    ui.pageOverrides,
+    ui.modules.toolsHub.hiddenToolSlugs,
+    ui.brand.siteNamePrefix,
+  ]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -528,7 +597,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
       >
         {/* Search Header */}
         <div className="flex-shrink-0 flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-border/80 bg-bg-sidebar/75">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
+          <div className="w-8 h-8 rounded-xl studio-badge-accent flex items-center justify-center flex-shrink-0 shadow-xs">
             <Search className="w-4 h-4" />
           </div>
           <input
@@ -607,7 +676,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
                   <div
                     className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 border ${
                       isSelected
-                        ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 border-amber-400/50 shadow-xs"
+                        ? "studio-badge-accent border-accent/40 shadow-xs"
                         : "bg-bg-sidebar/70 text-text-muted border-border/70"
                     }`}
                   >

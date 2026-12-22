@@ -37,6 +37,7 @@ import type {
 } from "@/lib/course-faculty";
 import { stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import { getPaidCourseFacultyRatingsMap } from "@/app/tools/curriculum/actions";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import {
   StudioEmptyState,
   StudioPageHeader,
@@ -54,11 +55,17 @@ const PAGE_SIZE = 48;
 export function CourseCatalogClient({
   programs,
   courseFacultyMap = {},
+  semesterPriceBdt,
 }: {
   programs: SeuProgramCurriculum[];
   courseFacultyMap?: Record<string, PublicCourseFacultyEntry[]>;
+  semesterPriceBdt?: number;
 }) {
   const { data: session, status: sessionStatus } = useSession();
+  const catalogPage = usePageOverride("/tools/course-catalog");
+  const facultyPage = usePageOverride("/dashboard/faculty");
+  const isCatalogReadOnly = catalogPage.isReadOnlyForUser;
+  const isFacultyWriteReadOnly = catalogPage.isReadOnlyForUser || facultyPage.isReadOnlyForUser;
   const viewerAccess: ViewerAccessLevel = useMemo(() => {
     if (sessionStatus !== "authenticated" || !session?.user) return "guest";
     const user = session.user as { role?: string; hasActiveMembership?: boolean };
@@ -506,7 +513,7 @@ export function CourseCatalogClient({
               return (
                 <div
                   key={cardKey}
-                  className="studio-card p-4 sm:p-5 flex flex-col justify-between gap-3 [content-visibility:auto] [contain-intrinsic-size:165px]"
+                  className="studio-card min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 [content-visibility:auto] [contain-intrinsic-size:165px]"
                 >
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -618,8 +625,8 @@ export function CourseCatalogClient({
                                   </span>
                                 )}
                                 {viewerAccess === "active" && rating && rating.totalReviews > 0 ? (
-                                  <span className="inline-flex items-center gap-0.5 text-amber-500 font-mono tabular-nums font-bold">
-                                    <Star className="w-2.5 h-2.5 fill-amber-400" />
+                                  <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-mono tabular-nums font-bold">
+                                    <Star className="w-2.5 h-2.5 fill-amber-500 dark:fill-amber-400" />
                                     {rating.overallRating.toFixed(1)}
                                   </span>
                                 ) : (
@@ -671,7 +678,7 @@ export function CourseCatalogClient({
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
                           <span>No faculty reported yet</span>
                           <div className="flex items-center gap-2.5">
-                            {viewerAccess === "active" && (
+                            {viewerAccess === "active" && !isCatalogReadOnly && !isFacultyWriteReadOnly && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -809,6 +816,7 @@ export function CourseCatalogClient({
           initialFacultyId={reviewModalState.initialFacultyId}
           initialShowAdd={reviewModalState.initialShowAdd}
           viewerAccess={viewerAccess}
+          semesterPriceBdt={semesterPriceBdt}
           onReviewSubmitted={refreshPaidRatings}
           onFacultyAdded={(fac) =>
             handleFacultyAddedForCourse(reviewModalState.course.code, fac)

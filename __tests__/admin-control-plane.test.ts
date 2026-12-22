@@ -199,7 +199,7 @@ describe("Super-Admin Control Plane: RBAC, Guardrails & Audit Logging", () => {
 
     const lastAdminRes = await deleteAdminUser(TARGET_USER_ID);
     expect(lastAdminRes.success).toBe(false);
-    expect(lastAdminRes.error).toMatch(/last active ADMIN/i);
+    expect(lastAdminRes.error).toMatch(/another ADMIN|last active ADMIN/i);
     expect(mockUserDelete).not.toHaveBeenCalled();
   });
 

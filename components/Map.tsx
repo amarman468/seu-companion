@@ -9,9 +9,10 @@ import { toast } from "sonner";
 
 function createBusDivIcon(label: string) {
   const safeLabel = label.replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 8) || "BUS";
+  const fontSize = safeLabel.length > 5 ? "8px" : safeLabel.length > 3 ? "9.5px" : "11px";
   return L.divIcon({
     className: "seu-bus-marker",
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:#f59e0b;color:#0f1724;font-weight:800;font-size:11px;border:3px solid #0f1724;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${safeLabel}</div>`,
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:#f59e0b;color:#0f1724;font-weight:800;font-size:${fontSize};line-height:1;padding:0 2px;overflow:hidden;white-space:nowrap;border:3px solid #0f1724;box-shadow:0 4px 12px rgba(0,0,0,0.45);">${safeLabel}</div>`,
     iconSize: [36, 36],
     iconAnchor: [18, 18],
     popupAnchor: [0, -18],
@@ -100,6 +101,10 @@ function MapAutoCenter({
         routePolyline.stops.map((s) => [s.lat, s.lng] as [number, number])
       );
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+      return;
+    }
+    if (routePolyline && routePolyline.stops.length === 1) {
+      map.flyTo([routePolyline.stops[0].lat, routePolyline.stops[0].lng], 14, { animate: true });
       return;
     }
     if (locations.length === 1) {
@@ -224,16 +229,18 @@ export default function Map({
           userPos={userPos}
         />
 
-        {routePolyline && routePolyline.stops.length > 1 && (
+        {routePolyline && routePolyline.stops.length >= 1 && (
           <>
-            <Polyline
-              positions={routePolyline.stops.map((s) => [s.lat, s.lng] as [number, number])}
-              pathOptions={{
-                color: routePolyline.color,
-                weight: 4.5,
-                opacity: 0.88,
-              }}
-            />
+            {routePolyline.stops.length > 1 && (
+              <Polyline
+                positions={routePolyline.stops.map((s) => [s.lat, s.lng] as [number, number])}
+                pathOptions={{
+                  color: routePolyline.color,
+                  weight: 4.5,
+                  opacity: 0.88,
+                }}
+              />
+            )}
             {routePolyline.stops.map((stop, idx) => (
               <Marker
                 key={`${routePolyline.id}-${idx}-${stop.name}`}

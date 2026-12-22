@@ -6,6 +6,7 @@ import { ParsedCourse, ParsedSection } from "@/lib/routine-parser";
 
 interface CourseListProps {
   courses: ParsedCourse[];
+  isReadOnly?: boolean;
   allowedDays: string[];
   includedCourseCodes: Set<string>;
   selectedSections: ParsedSection[];
@@ -28,6 +29,7 @@ function summarizeSlots(sec: ParsedSection): string {
 
 export function CourseList({
   courses,
+  isReadOnly = false,
   allowedDays,
   includedCourseCodes,
   selectedSections,
@@ -81,9 +83,10 @@ export function CourseList({
           </span>
           <button
             type="button"
+            disabled={isReadOnly}
             onClick={onAddSection}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-lg border border-amber-500/40 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20 transition-colors duration-150"
-            title="Manually add a course section"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-lg border border-amber-500/40 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+            title={isReadOnly ? "Workspace is read-only" : "Manually add a course section"}
           >
             <Plus className="w-3 h-3" /> Add
           </button>
@@ -216,11 +219,11 @@ export function CourseList({
                     value={selectedSec?.id || ""}
                     onChange={(e) => onSelectSection(course.courseCode, e.target.value)}
                   >
-                    <option value="" disabled>
+                    <option value="" disabled className="bg-[#0b1220] text-slate-400">
                       Select section...
                     </option>
                     {sectionsToList.map((s) => (
-                      <option key={s.id} value={s.id}>
+                      <option key={s.id} value={s.id} className="bg-[#0b1220] text-slate-100">
                         Sec {s.section} [{s.facultyInitials}]{" "}
                         {s.slots.map((sl) => `${sl.day} ${sl.startTime}`).join("/")}
                         {s.availableSeats !== undefined ? ` (${s.availableSeats} seats)` : ""}
@@ -232,19 +235,21 @@ export function CourseList({
                     <>
                       <button
                         type="button"
+                        disabled={isReadOnly}
                         onClick={() => onEditSection(selectedSec)}
                         aria-label={`Edit ${selectedSec.id}`}
-                        title="Edit section"
-                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-amber-300 hover:border-amber-500/50 transition-colors duration-150"
+                        title={isReadOnly ? "Workspace is read-only" : "Edit section"}
+                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-amber-300 hover:border-amber-500/50 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        disabled={isReadOnly}
                         onClick={() => onDeleteSection(selectedSec.id)}
                         aria-label={`Delete ${selectedSec.id}`}
-                        title="Remove section from catalog"
-                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-red-400 hover:border-red-500/50 transition-colors duration-150"
+                        title={isReadOnly ? "Workspace is read-only" : "Remove section from catalog"}
+                        className="p-1.5 rounded-lg border border-slate-700/80 bg-[#0b1220] text-slate-400 hover:text-red-400 hover:border-red-500/50 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

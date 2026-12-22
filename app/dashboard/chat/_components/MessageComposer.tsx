@@ -11,6 +11,7 @@ export function MessageComposer({
   maxLength = 800,
   slowModeSeconds = 0,
   isReadOnlyForUser = false,
+  readOnlyMessage,
   draft,
   onDraftChange,
   replyingTo,
@@ -25,6 +26,7 @@ export function MessageComposer({
   maxLength?: number;
   slowModeSeconds?: number;
   isReadOnlyForUser?: boolean;
+  readOnlyMessage?: string;
   draft: string;
   onDraftChange: (val: string) => void;
   replyingTo: RenderChatMessage | null;
@@ -95,9 +97,13 @@ export function MessageComposer({
   if (isReadOnlyForUser) {
     return (
       <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md px-4 py-3 flex items-center justify-center gap-2 text-xs text-text-muted flex-shrink-0">
-        <Lock className="w-3.5 h-3.5 text-amber-500" />
+        <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
         <span>
-          <strong>#{roomLabel}</strong> is set to read-only (Admin announcements only).
+          {readOnlyMessage || (
+            <>
+              <strong>#{roomLabel}</strong> is set to read-only (Admin announcements only).
+            </>
+          )}
         </span>
       </div>
     );
@@ -263,7 +269,7 @@ export function MessageComposer({
           type="submit"
           disabled={!hasText}
           aria-label={editingMsg ? "Save edited message" : "Send message"}
-          className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all active:scale-95 ${
+          className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-[transform,opacity] active:scale-95 ${
             hasText
               ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20 hover:opacity-95"
               : "bg-bg-card border border-border text-text-muted opacity-50 cursor-not-allowed"

@@ -85,7 +85,35 @@ async function main() {
       skipDuplicates: true,
     })
 
-    console.log(`Seeded ${inserted.count} new courses (${courseData.length} total in official SEU curricula).`)
+    // Sync any updated course titles, credit values, or department assignments on re-seed
+    const existingCourses = await prisma.course.findMany({
+      select: { id: true, code: true, title: true, credits: true, departmentId: true },
+    })
+    const existingCourseMap = new Map(existingCourses.map((c) => [c.code, c]))
+    let updatedCourses = 0
+    for (const c of courseData) {
+      const existing = existingCourseMap.get(c.code)
+      if (!existing) continue
+      if (
+        existing.title !== c.title ||
+        existing.credits !== c.credits ||
+        (c.departmentId && existing.departmentId !== c.departmentId)
+      ) {
+        await prisma.course.update({
+          where: { id: existing.id },
+          data: {
+            title: c.title,
+            credits: c.credits,
+            ...(c.departmentId ? { departmentId: c.departmentId } : {}),
+          },
+        })
+        updatedCourses++
+      }
+    }
+
+    console.log(
+      `Seeded ${inserted.count} new courses, updated ${updatedCourses} existing (${courseData.length} total in official SEU curricula).`
+    )
   } else {
     console.warn(`Warning: ${curriculaPath} not found; skipping course seeding.`)
   }
@@ -118,6 +146,25 @@ async function main() {
       const seenEmails = new Set<string>()
       const duplicateEmails: string[] = []
 
+      // Preload existing faculty in one query instead of N+1 findFirst roundtrips
+      const existingFaculty = await prisma.faculty.findMany({
+        select: {
+          id: true,
+          name: true,
+          designation: true,
+          email: true,
+          initials: true,
+          photoUrl: true,
+          room: true,
+        },
+      })
+      const existingByEmailMap = new Map<string, (typeof existingFaculty)[number]>()
+      const existingByNameMap = new Map<string, (typeof existingFaculty)[number]>()
+      for (const ef of existingFaculty) {
+        if (ef.email) existingByEmailMap.set(ef.email.trim().toLowerCase(), ef)
+        if (ef.name) existingByNameMap.set(ef.name.trim().toLowerCase(), ef)
+      }
+
       for (const fac of facultyList as FacultySeedItem[]) {
         const email = fac.email?.trim().toLowerCase() || null
         if (email) {
@@ -140,9 +187,7 @@ async function main() {
             : undefined
 
         if (email) {
-          const existingByEmail = await prisma.faculty.findFirst({
-            where: { email: { equals: email, mode: 'insensitive' } },
-          })
+          const existingByEmail = existingByEmailMap.get(email)
 
           if (existingByEmail) {
             await prisma.faculty.update({
@@ -157,7 +202,7 @@ async function main() {
               },
             })
           } else {
-            await prisma.faculty.create({
+            const created = await prisma.faculty.create({
               data: {
                 name: fac.name,
                 designation: fac.designation,
@@ -168,13 +213,11 @@ async function main() {
                 ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
+            existingByEmailMap.set(email, created)
+            existingByNameMap.set(fac.name.trim().toLowerCase(), created)
           }
         } else {
-          const existing = await prisma.faculty.findFirst({
-            where: {
-              name: { equals: fac.name, mode: 'insensitive' },
-            },
-          })
+          const existing = existingByNameMap.get(fac.name.trim().toLowerCase())
           if (existing) {
             await prisma.faculty.update({
               where: { id: existing.id },
@@ -187,7 +230,7 @@ async function main() {
               },
             })
           } else {
-            await prisma.faculty.create({
+            const created = await prisma.faculty.create({
               data: {
                 name: fac.name,
                 designation: fac.designation,
@@ -197,6 +240,7 @@ async function main() {
                 ...(departmentConnect ? { departments: departmentConnect } : {}),
               },
             })
+            existingByNameMap.set(fac.name.trim().toLowerCase(), created)
           }
         }
 

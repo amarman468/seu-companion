@@ -295,10 +295,12 @@ export function ResumeStudioClient({
       const degreeLine = [baseDegree, cgpaNote].filter(Boolean).join(" · ");
 
       hasEditedRef.current = true;
+      setSyncState("dirty");
       setData((prev) => {
         const nextLinks = [...prev.links];
         if (
           p.cpHandle &&
+          nextLinks.length < 10 &&
           !nextLinks.some((l) => l.url.toLowerCase().includes("codeforces.com"))
         ) {
           nextLinks.push({
@@ -317,7 +319,7 @@ export function ResumeStudioClient({
             ...nextEdu[seuIdx],
             degree: nextEdu[seuIdx].degree.trim() ? nextEdu[seuIdx].degree : degreeLine,
           };
-        } else {
+        } else if (nextEdu.length < 10) {
           nextEdu.unshift({
             id: `ed-seu-${Date.now()}`,
             institute: "Southeast University, Dhaka",
@@ -330,6 +332,7 @@ export function ResumeStudioClient({
         if (
           p.cpHandle &&
           p.cpMaxRating > 0 &&
+          nextAchievements.length < 20 &&
           !nextAchievements.some((a) => a.toLowerCase().includes("codeforces"))
         ) {
           const rankLabel = p.cpRank
@@ -491,6 +494,7 @@ export function ResumeStudioClient({
       }
 
       hasEditedRef.current = true;
+      setSyncState("dirty");
       setData(sanitized);
       setTemplate(nextTpl);
       toast.success("Resume restored from JSON backup!");
@@ -954,21 +958,23 @@ export function ResumeStudioClient({
           {activeTab === "Personal" && (
             <div className="space-y-3">
               {[
-                { k: "name", label: "Full Name", ph: "e.g. A Muhammad Arman" },
+                { k: "name", label: "Full Name", ph: "e.g. A Muhammad Arman", maxLen: 120 },
                 {
                   k: "title",
                   label: "Headline / Target Role",
                   ph: "e.g. B.Sc. in CSE Student · Full-Stack Developer",
+                  maxLen: 160,
                 },
-                { k: "email", label: "Email", ph: "you@seu.edu.bd" },
-                { k: "phone", label: "Phone", ph: "+880 1XXX-XXXXXX" },
-                { k: "location", label: "Location", ph: "Dhaka, Bangladesh" },
+                { k: "email", label: "Email", ph: "you@seu.edu.bd", maxLen: 120 },
+                { k: "phone", label: "Phone", ph: "+880 1XXX-XXXXXX", maxLen: 40 },
+                { k: "location", label: "Location", ph: "Dhaka, Bangladesh", maxLen: 120 },
               ].map((f) => (
                 <label key={f.k} className="block">
                   <span className="text-[11px] font-semibold text-text-secondary">{f.label}</span>
                   <input
                     type="text"
                     readOnly={readOnly}
+                    maxLength={f.maxLen}
                     value={data[f.k as keyof ResumeData] as string}
                     onChange={(e) =>
                       updateData((p) => ({ ...p, [f.k]: e.target.value }))
@@ -1009,6 +1015,7 @@ export function ResumeStudioClient({
                 <textarea
                   rows={3}
                   readOnly={readOnly}
+                  maxLength={1500}
                   value={data.summary}
                   onChange={(e) => updateData((p) => ({ ...p, summary: e.target.value }))}
                   placeholder="Motivated CSE undergraduate at Southeast University focused on..."
@@ -1131,6 +1138,7 @@ export function ResumeStudioClient({
                 <textarea
                   rows={3}
                   readOnly={readOnly}
+                  maxLength={1000}
                   value={data.technicalSkills}
                   onChange={(e) => updateData((p) => ({ ...p, technicalSkills: e.target.value }))}
                   placeholder="TypeScript, React, Next.js, Node.js, PostgreSQL, Prisma, C++, Java"
@@ -1142,6 +1150,7 @@ export function ResumeStudioClient({
                 <input
                   type="text"
                   readOnly={readOnly}
+                  maxLength={500}
                   value={data.softSkills}
                   onChange={(e) => updateData((p) => ({ ...p, softSkills: e.target.value }))}
                   placeholder="Problem Solving, Teamwork, Technical Writing"
@@ -1153,6 +1162,7 @@ export function ResumeStudioClient({
                 <input
                   type="text"
                   readOnly={readOnly}
+                  maxLength={300}
                   value={data.languages}
                   onChange={(e) => updateData((p) => ({ ...p, languages: e.target.value }))}
                   placeholder="Bangla (Native), English (Professional)"
@@ -1166,24 +1176,29 @@ export function ResumeStudioClient({
             <div className="space-y-3">
               <button
                 type="button"
-                disabled={readOnly}
+                disabled={data.education.length >= 10 || readOnly}
                 onClick={() =>
-                  updateData((p) => ({
-                    ...p,
-                    education: [
-                      ...p.education,
-                      {
-                        id: `ed-${Date.now()}`,
-                        institute: "Southeast University, Dhaka",
-                        degree: "B.Sc. in Computer Science & Engineering",
-                        year: "2023 – Present",
-                      },
-                    ],
-                  }))
+                  updateData((p) =>
+                    p.education.length >= 10
+                      ? p
+                      : {
+                          ...p,
+                          education: [
+                            ...p.education,
+                            {
+                              id: `ed-${Date.now()}`,
+                              institute: "Southeast University, Dhaka",
+                              degree: "B.Sc. in Computer Science & Engineering",
+                              year: "2023 – Present",
+                            },
+                          ],
+                        }
+                  )
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Education
+                <Plus className="w-3.5 h-3.5" /> Add Education{" "}
+                <span className="font-mono tabular-nums">({data.education.length}/10)</span>
               </button>
               {data.education.map((ed, idx) => (
                 <div
@@ -1194,6 +1209,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={160}
                       value={ed.institute}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1253,6 +1269,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={200}
                       value={ed.degree}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1268,6 +1285,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={40}
                       value={ed.year}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1290,19 +1308,24 @@ export function ResumeStudioClient({
             <div className="space-y-3">
               <button
                 type="button"
-                disabled={readOnly}
+                disabled={data.projects.length >= 15 || readOnly}
                 onClick={() =>
-                  updateData((p) => ({
-                    ...p,
-                    projects: [
-                      ...p.projects,
-                      { id: `pr-${Date.now()}`, name: "", tools: "", description: "", link: "" },
-                    ],
-                  }))
+                  updateData((p) =>
+                    p.projects.length >= 15
+                      ? p
+                      : {
+                          ...p,
+                          projects: [
+                            ...p.projects,
+                            { id: `pr-${Date.now()}`, name: "", tools: "", description: "", link: "" },
+                          ],
+                        }
+                  )
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Project
+                <Plus className="w-3.5 h-3.5" /> Add Project{" "}
+                <span className="font-mono tabular-nums">({data.projects.length}/15)</span>
               </button>
               {data.projects.map((pr, idx) => (
                 <div
@@ -1313,6 +1336,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={140}
                       value={pr.name}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1372,6 +1396,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={200}
                       value={pr.tools}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1387,6 +1412,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={240}
                       value={pr.link}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1436,6 +1462,7 @@ export function ResumeStudioClient({
                     <textarea
                       rows={2}
                       readOnly={readOnly}
+                      maxLength={1500}
                       value={pr.description}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1458,19 +1485,24 @@ export function ResumeStudioClient({
             <div className="space-y-3">
               <button
                 type="button"
-                disabled={readOnly}
+                disabled={data.experience.length >= 15 || readOnly}
                 onClick={() =>
-                  updateData((p) => ({
-                    ...p,
-                    experience: [
-                      ...p.experience,
-                      { id: `ex-${Date.now()}`, org: "", role: "", duration: "", details: "" },
-                    ],
-                  }))
+                  updateData((p) =>
+                    p.experience.length >= 15
+                      ? p
+                      : {
+                          ...p,
+                          experience: [
+                            ...p.experience,
+                            { id: `ex-${Date.now()}`, org: "", role: "", duration: "", details: "" },
+                          ],
+                        }
+                  )
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Experience
+                <Plus className="w-3.5 h-3.5" /> Add Experience{" "}
+                <span className="font-mono tabular-nums">({data.experience.length}/15)</span>
               </button>
               {data.experience.map((ex, idx) => (
                 <div
@@ -1481,6 +1513,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={140}
                       value={ex.role}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1540,6 +1573,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={140}
                       value={ex.org}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1555,6 +1589,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={60}
                       value={ex.duration}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1604,6 +1639,7 @@ export function ResumeStudioClient({
                     <textarea
                       rows={2}
                       readOnly={readOnly}
+                      maxLength={1500}
                       value={ex.details}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1629,13 +1665,18 @@ export function ResumeStudioClient({
                   <span className="text-xs font-bold text-text-primary">Achievements</span>
                   <button
                     type="button"
-                    disabled={readOnly}
+                    disabled={data.achievements.length >= 20 || readOnly}
                     onClick={() =>
-                      updateData((p) => ({ ...p, achievements: [...p.achievements, ""] }))
+                      updateData((p) =>
+                        p.achievements.length >= 20
+                          ? p
+                          : { ...p, achievements: [...p.achievements, ""] }
+                      )
                     }
                     className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:opacity-85 transition-opacity duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add
+                    <Plus className="w-3.5 h-3.5" /> Add{" "}
+                    <span className="font-mono tabular-nums">({data.achievements.length}/20)</span>
                   </button>
                 </div>
                 {data.achievements.map((a, i) => (
@@ -1646,6 +1687,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={300}
                       value={a}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1709,13 +1751,18 @@ export function ResumeStudioClient({
                   <span className="text-xs font-bold text-text-primary">Certifications</span>
                   <button
                     type="button"
-                    disabled={readOnly}
+                    disabled={data.certifications.length >= 20 || readOnly}
                     onClick={() =>
-                      updateData((p) => ({ ...p, certifications: [...p.certifications, ""] }))
+                      updateData((p) =>
+                        p.certifications.length >= 20
+                          ? p
+                          : { ...p, certifications: [...p.certifications, ""] }
+                      )
                     }
                     className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:opacity-85 transition-opacity duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add
+                    <Plus className="w-3.5 h-3.5" /> Add{" "}
+                    <span className="font-mono tabular-nums">({data.certifications.length}/20)</span>
                   </button>
                 </div>
                 {data.certifications.map((c, i) => (
@@ -1726,6 +1773,7 @@ export function ResumeStudioClient({
                     <input
                       type="text"
                       readOnly={readOnly}
+                      maxLength={300}
                       value={c}
                       onChange={(e) =>
                         updateData((p) => ({
@@ -1794,7 +1842,7 @@ export function ResumeStudioClient({
             mobilePane === "edit" ? "hidden xl:block" : "block"
           }`}
         >
-          <div className="studio-card overflow-hidden print:border-0 print:bg-transparent print:shadow-none print:rounded-none">
+          <div className="studio-card overflow-hidden print:overflow-visible print:border-0 print:bg-transparent print:shadow-none print:rounded-none">
             <div className="no-print px-4 py-2.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
@@ -1893,7 +1941,7 @@ export function ResumeStudioClient({
                 ).map((ed) => (
                   <div
                     key={ed.id}
-                    className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 mb-1.5"
+                    className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 mb-1.5 print:break-inside-avoid"
                   >
                     <div>
                       <p className="font-bold">{ed.institute}</p>
@@ -1911,7 +1959,7 @@ export function ResumeStudioClient({
                 <h3 className={sectionHeadingClass}>Projects</h3>
                 <div className="space-y-2">
                   {data.projects.map((pr) => (
-                    <div key={pr.id}>
+                    <div key={pr.id} className="print:break-inside-avoid">
                       <div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5">
                         <p className="font-bold">{pr.name || "Untitled Project"}</p>
                         {pr.tools && (
@@ -1934,7 +1982,7 @@ export function ResumeStudioClient({
                 <h3 className={sectionHeadingClass}>Experience</h3>
                 <div className="space-y-2">
                   {data.experience.map((ex) => (
-                    <div key={ex.id}>
+                    <div key={ex.id} className="print:break-inside-avoid">
                       <div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5">
                         <p className="font-bold">
                           {ex.role} {ex.org ? `— ${ex.org}` : ""}

@@ -4,7 +4,11 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
-import { extractGeminiCandidateText, getGeminiModel, getOpenAiModel } from "@/lib/gemini-helpers";
+import {
+  assertAiRouteAllowed,
+  extractGeminiCandidateText,
+  resolveLiveAiModels,
+} from "@/lib/gemini-helpers";
 import { getDhakaYear } from "@/lib/timezone";
 import {
   ensureValidExamTimeRange,
@@ -53,6 +57,11 @@ export async function POST(req: NextRequest) {
     const guard = await requireStudentOrAdmin();
     if (!guard.ok) {
       return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const aiBlocked = await assertAiRouteAllowed(guard.user.role, "/dashboard/exams");
+    if (aiBlocked) {
+      return NextResponse.json({ error: aiBlocked.error }, { status: aiBlocked.status });
     }
 
     const rateLimitResult = await checkPersistentRateLimit(`extract-exam:${guard.user.id}`, {
@@ -126,10 +135,12 @@ Rules:
 - Return [] if no exam schedule entries exist in the image.`;
 
     let extractedText = "";
+    const { geminiModel: liveGeminiModel, openAiModel: liveOpenAiModel } =
+      await resolveLiveAiModels();
 
     if (process.env.GEMINI_API_KEY) {
       try {
-        const geminiModel = encodeURIComponent(getGeminiModel());
+        const geminiModel = encodeURIComponent(liveGeminiModel);
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
           {
@@ -184,7 +195,7 @@ Rules:
             Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
           },
           body: JSON.stringify({
-            model: getOpenAiModel(),
+            model: liveOpenAiModel,
             messages: [
               {
                 role: "user",

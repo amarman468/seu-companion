@@ -48,14 +48,11 @@ export function detectImageType(buffer: Buffer): AllowedImageType | null {
   return null;
 }
 
-/**
- * Strips EXIF/XMP/IPTC/Comment segments (APP1..APP15, COM) from JPEG buffers
- * so uploaded smartphone photos do not retain GPS coordinates or device metadata.
- * Non-JPEG buffers are returned unchanged.
- */
-export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType): Buffer {
-  if (contentType !== "image/jpeg" || buffer.length < 4) return buffer;
-  if (buffer[0] !== 0xff || buffer[1] !== 0xd8) return buffer;
+const PNG_METADATA_CHUNKS = new Set(["eXIf", "tEXt", "iTXt", "zTXt", "tIME"]);
+const WEBP_METADATA_CHUNKS = new Set(["EXIF", "XMP "]);
+
+function stripJpegMetadata(buffer: Buffer): Buffer {
+  if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return buffer;
 
   const chunks: Buffer[] = [buffer.subarray(0, 2)]; // SOI
   let offset = 2;
@@ -102,6 +99,122 @@ export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType
   return Buffer.concat(chunks);
 }
 
+function stripPngMetadata(buffer: Buffer): Buffer {
+  if (
+    buffer.length < 8 ||
+    buffer[0] !== 0x89 ||
+    buffer[1] !== 0x50 ||
+    buffer[2] !== 0x4e ||
+    buffer[3] !== 0x47 ||
+    buffer[4] !== 0x0d ||
+    buffer[5] !== 0x0a ||
+    buffer[6] !== 0x1a ||
+    buffer[7] !== 0x0a
+  ) {
+    return buffer;
+  }
+
+  const chunks: Buffer[] = [buffer.subarray(0, 8)];
+  let offset = 8;
+  let stripped = false;
+  let sawIend = false;
+
+  while (offset + 12 <= buffer.length) {
+    const dataLen = buffer.readUInt32BE(offset);
+    if (dataLen > 0x7fffffff || offset + 12 + dataLen > buffer.length) {
+      return buffer;
+    }
+    const chunkType = buffer.toString("ascii", offset + 4, offset + 8);
+    const totalLen = 12 + dataLen;
+    if (PNG_METADATA_CHUNKS.has(chunkType)) {
+      stripped = true;
+    } else {
+      chunks.push(buffer.subarray(offset, offset + totalLen));
+    }
+    offset += totalLen;
+    if (chunkType === "IEND") {
+      sawIend = true;
+      break;
+    }
+  }
+
+  if (!sawIend || !stripped) return buffer;
+  return Buffer.concat(chunks);
+}
+
+function stripWebpMetadata(buffer: Buffer): Buffer {
+  if (
+    buffer.length < 12 ||
+    buffer.toString("ascii", 0, 4) !== "RIFF" ||
+    buffer.toString("ascii", 8, 12) !== "WEBP"
+  ) {
+    return buffer;
+  }
+
+  const declaredRiffSize = buffer.readUInt32LE(4);
+  if (declaredRiffSize < 4 || 8 + declaredRiffSize > buffer.length) {
+    return buffer;
+  }
+  const riffEnd = 8 + declaredRiffSize;
+
+  const keptChunks: Buffer[] = [];
+  let vp8xChunk: Buffer | null = null;
+  let offset = 12;
+  let stripped = false;
+
+  while (offset + 8 <= riffEnd) {
+    const fourcc = buffer.toString("ascii", offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    if (offset + 8 + chunkSize > riffEnd) {
+      return buffer;
+    }
+    const paddedEnd = Math.min(riffEnd, offset + 8 + chunkSize + (chunkSize & 1));
+
+    if (WEBP_METADATA_CHUNKS.has(fourcc)) {
+      stripped = true;
+    } else if (fourcc === "VP8X" && chunkSize >= 10) {
+      const vp8xCopy = Buffer.from(buffer.subarray(offset, paddedEnd));
+      vp8xChunk = vp8xCopy;
+      keptChunks.push(vp8xCopy);
+    } else {
+      keptChunks.push(buffer.subarray(offset, paddedEnd));
+    }
+
+    offset = paddedEnd;
+  }
+
+  if (!stripped) return buffer;
+
+  // Clear EXIF (0x08) and XMP (0x04) feature flags in VP8X header byte
+  if (vp8xChunk) {
+    vp8xChunk[8] = vp8xChunk[8] & ~0x0c;
+  }
+
+  let payloadBytes = 4; // "WEBP"
+  for (const chunk of keptChunks) {
+    payloadBytes += chunk.length;
+  }
+
+  const header = Buffer.allocUnsafe(12);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(payloadBytes, 4);
+  header.write("WEBP", 8, "ascii");
+
+  return Buffer.concat([header, ...keptChunks]);
+}
+
+/**
+ * Strips EXIF/XMP/IPTC/text/timestamp metadata from JPEG, PNG, and WebP buffers
+ * so uploaded smartphone photos do not retain GPS coordinates or device metadata.
+ * GIF buffers are returned unchanged.
+ */
+export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType): Buffer {
+  if (contentType === "image/jpeg") return stripJpegMetadata(buffer);
+  if (contentType === "image/png") return stripPngMetadata(buffer);
+  if (contentType === "image/webp") return stripWebpMetadata(buffer);
+  return buffer;
+}
+
 interface ParsedImage {
   buffer: Buffer;
   contentType: AllowedImageType;
@@ -113,6 +226,7 @@ interface ParsedImage {
  */
 export function parseDataUriImage(input: string, maxBytes: number): ParsedImage | null {
   if (typeof input !== "string" || input.length === 0) return null;
+  if (input.length > Math.ceil(maxBytes / 3) * 4 + 256) return null;
 
   const match = input.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
   if (!match) return null;

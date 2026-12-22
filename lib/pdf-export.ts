@@ -588,7 +588,7 @@ export async function downloadAtsResumePdf(
   };
 
   const drawSectionHeading = (title: string) => {
-    ensureSpace(30);
+    ensureSpace(64);
     y -= isCompact ? 7 : 10;
     page.drawText(title.toUpperCase(), {
       x: marginX,

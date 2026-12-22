@@ -34,6 +34,29 @@ const CONDITIONS = ["New", "Like New", "Used", "Service"] as const;
 
 const cuidSchema = z.string().cuid();
 
+function isSafePublicHttpsUrl(val: string): boolean {
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".localhost") ||
+      !host.includes(".") ||
+      host.startsWith("[") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const createItemSchema = z.object({
   title: z.string().trim().min(3, "Title must be at least 3 characters.").max(100),
   description: z.string().trim().min(10, "Add a short description (at least 10 chars).").max(1200),
@@ -56,18 +79,9 @@ const createItemSchema = z.object({
     .max(600)
     .optional()
     .default("")
-    .refine(
-      (val) => {
-        if (!val) return true;
-        try {
-          const parsed = new URL(val);
-          return parsed.protocol === "https:";
-        } catch {
-          return false;
-        }
-      },
-      { message: "Image URL must start with https://" }
-    ),
+    .refine((val) => !val || isSafePublicHttpsUrl(val), {
+      message: "Image URL must be a valid public https:// domain link",
+    }),
 });
 
 export interface MarketplaceItemDto {
@@ -145,7 +159,10 @@ export async function createMarketplaceItem(raw: unknown) {
 
     const isAdmin = authRes.user.role === "ADMIN";
 
-    if (!(await isFeatureEnabledForRole("campusMart", authRes.user.role))) {
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("campusMart", authRes.user.role))
+    ) {
       return { error: "Campus Mart listings are temporarily paused by the administrator." };
     }
 
@@ -159,18 +176,6 @@ export async function createMarketplaceItem(raw: unknown) {
       return { error: parsed.error.issues[0]?.message || "Invalid listing details." };
     }
 
-    if (!isAdmin && typeof prisma.marketplaceItem.count === "function") {
-      const maxActive = ui.modules.mart.maxActiveListingsPerUser;
-      const activeCount = await prisma.marketplaceItem.count({
-        where: { sellerId: authRes.user.id, isSold: false },
-      });
-      if (activeCount >= maxActive) {
-        return {
-          error: `You can have up to ${maxActive} active listings at a time. Mark older listings as sold or delete them first.`,
-        };
-      }
-    }
-
     const rl = await checkPersistentRateLimit(`mart-post:${authRes.user.id}`, {
       maxRequests: 10,
       windowSeconds: 86_400,
@@ -179,19 +184,61 @@ export async function createMarketplaceItem(raw: unknown) {
       return { error: "Daily listing limit reached (10/day). Try again tomorrow." };
     }
 
-    await prisma.marketplaceItem.create({
-      data: {
-        sellerId: authRes.user.id,
-        title: parsed.data.title,
-        description: parsed.data.description,
-        priceBdt: parsed.data.priceBdt,
-        category: parsed.data.category,
-        condition: parsed.data.condition,
-        shopName: parsed.data.shopName || null,
-        contactInfo: parsed.data.contactInfo,
-        imageUrl: parsed.data.imageUrl || null,
-      },
-    });
+    const maxActive = ui.modules.mart.maxActiveListingsPerUser;
+    if (typeof prisma.$transaction === "function") {
+      const txRes = await prisma.$transaction(async (tx) => {
+        if (!isAdmin) {
+          await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${authRes.user.id} FOR UPDATE`;
+          const activeCount = await tx.marketplaceItem.count({
+            where: { sellerId: authRes.user.id, isSold: false },
+          });
+          if (activeCount >= maxActive) {
+            return {
+              error: `You can have up to ${maxActive} active listings at a time. Mark older listings as sold or delete them first.`,
+            };
+          }
+        }
+        await tx.marketplaceItem.create({
+          data: {
+            sellerId: authRes.user.id,
+            title: parsed.data.title,
+            description: parsed.data.description,
+            priceBdt: parsed.data.priceBdt,
+            category: parsed.data.category,
+            condition: parsed.data.condition,
+            shopName: parsed.data.shopName || null,
+            contactInfo: parsed.data.contactInfo,
+            imageUrl: parsed.data.imageUrl || null,
+          },
+        });
+        return { ok: true as const };
+      });
+      if ("error" in txRes && txRes.error) return { error: txRes.error };
+    } else {
+      if (!isAdmin && typeof prisma.marketplaceItem.count === "function") {
+        const activeCount = await prisma.marketplaceItem.count({
+          where: { sellerId: authRes.user.id, isSold: false },
+        });
+        if (activeCount >= maxActive) {
+          return {
+            error: `You can have up to ${maxActive} active listings at a time. Mark older listings as sold or delete them first.`,
+          };
+        }
+      }
+      await prisma.marketplaceItem.create({
+        data: {
+          sellerId: authRes.user.id,
+          title: parsed.data.title,
+          description: parsed.data.description,
+          priceBdt: parsed.data.priceBdt,
+          category: parsed.data.category,
+          condition: parsed.data.condition,
+          shopName: parsed.data.shopName || null,
+          contactInfo: parsed.data.contactInfo,
+          imageUrl: parsed.data.imageUrl || null,
+        },
+      });
+    }
 
     updateTag(CACHE_TAGS.campusMart);
     revalidatePath("/dashboard/mart");
@@ -207,6 +254,18 @@ export async function toggleMarketplaceSold(id: string, nextSold?: boolean) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    const isAdmin = authRes.user.role === "ADMIN";
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("campusMart", authRes.user.role))
+    ) {
+      return { error: "Campus Mart updates are temporarily paused by the administrator." };
+    }
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/mart"]?.isReadOnly) {
+      return { error: "Campus Mart is currently set to read-only by Campus Admin." };
+    }
+
     const parsedId = cuidSchema.safeParse(id);
     if (!parsedId.success) return { error: "Invalid listing ID." };
 
@@ -216,12 +275,51 @@ export async function toggleMarketplaceSold(id: string, nextSold?: boolean) {
     });
     if (!rl.success) return { error: "Too many updates. Try again shortly." };
 
+    const maxActive = ui.modules.mart.maxActiveListingsPerUser;
+
+    if (typeof prisma.$transaction === "function") {
+      const txRes = await prisma.$transaction(async (tx) => {
+        if (!isAdmin) {
+          await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${authRes.user.id} FOR UPDATE`;
+        }
+        const existing = await tx.marketplaceItem.findUnique({
+          where: { id: parsedId.data },
+          select: { id: true, sellerId: true, isSold: true },
+        });
+        if (!existing) return { error: "Listing not found." };
+        if (existing.sellerId !== authRes.user.id && !isAdmin) {
+          return { error: "You can only update your own listings." };
+        }
+        const targetSold = typeof nextSold === "boolean" ? nextSold : !existing.isSold;
+        if (!isAdmin && existing.isSold && !targetSold) {
+          const activeCount = await tx.marketplaceItem.count({
+            where: { sellerId: authRes.user.id, isSold: false },
+          });
+          if (activeCount >= maxActive) {
+            return {
+              error: `You can have up to ${maxActive} active listings at a time. Mark another listing as sold first.`,
+            };
+          }
+        }
+        const updated = await tx.marketplaceItem.update({
+          where: { id: existing.id },
+          data: { isSold: targetSold },
+          select: { isSold: true },
+        });
+        return { isSold: updated.isSold };
+      });
+      if ("error" in txRes && txRes.error) return { error: txRes.error };
+      updateTag(CACHE_TAGS.campusMart);
+      revalidatePath("/dashboard/mart");
+      return { success: true, isSold: txRes.isSold };
+    }
+
     const existing = await prisma.marketplaceItem.findUnique({
       where: { id: parsedId.data },
       select: { id: true, sellerId: true, isSold: true },
     });
     if (!existing) return { error: "Listing not found." };
-    if (existing.sellerId !== authRes.user.id && authRes.user.role !== "ADMIN") {
+    if (existing.sellerId !== authRes.user.id && !isAdmin) {
       return { error: "You can only update your own listings." };
     }
 
@@ -245,6 +343,18 @@ export async function deleteMarketplaceItem(id: string) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    const isAdmin = authRes.user.role === "ADMIN";
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("campusMart", authRes.user.role))
+    ) {
+      return { error: "Campus Mart updates are temporarily paused by the administrator." };
+    }
+    const ui = await safeGetLiveUiConfig();
+    if (!isAdmin && ui.pageOverrides["/dashboard/mart"]?.isReadOnly) {
+      return { error: "Campus Mart is currently set to read-only by Campus Admin." };
+    }
 
     const parsedId = cuidSchema.safeParse(id);
     if (!parsedId.success) return { error: "Invalid listing ID." };

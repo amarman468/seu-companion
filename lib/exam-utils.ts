@@ -213,7 +213,8 @@ export function detectExamConflicts(exams: ExamItem[]): {
   return { overlaps, sameDayClusters };
 }
 
-const NON_COURSE_CODE_PREFIX_RE = /^(?:SEU|ROOM|HALL|LAB|SLOT|SEAT)\d/i;
+const NON_COURSE_CODE_PREFIX_RE =
+  /^(?:SEU|ROOM|HALL|LAB|SLOT|SEAT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC|JANUARY|FEBRUARY|MARCH|APRIL|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER)\d/i;
 
 function extractCourseCodeMatch(line: string): RegExpExecArray | null {
   const re = /\b([A-Z]{2,6}\s?\d{2,4}[A-Z]?(?:\.\d+[A-Z]?)?)\b/gi;
@@ -231,16 +232,16 @@ function parseSingleExamLine(
   line: string,
   defaultExamType: ExamType
 ): Omit<ExamItem, "id"> | null {
-  const codeMatch = extractCourseCodeMatch(line);
   const dateFound = extractDateMatch(line);
-  if (!codeMatch || !dateFound) return null;
+  if (!dateFound) return null;
+  const lineWithoutDate = line.replace(dateFound.matchedText, " | ");
+  const codeMatch = extractCourseCodeMatch(lineWithoutDate);
+  if (!codeMatch) return null;
 
   // Detect explicit time range first (propagating trailing AM/PM on ranges like "2:00 - 4:00 PM")
   let startTime = "09:00";
   let endTime = "11:00";
-  let strippedLine = line
-    .replace(codeMatch[0], " | ")
-    .replace(dateFound.matchedText, " | ");
+  let strippedLine = lineWithoutDate.replace(codeMatch[0], " | ");
 
   // Extract optional UMS exam slot token (e.g., "Slot-15", "Slot 21") into notes
   let slotNote = "";
@@ -350,10 +351,10 @@ function parseSingleExamLine(
   const lowerLine = line.toLowerCase();
   const isLabRoom = Boolean(roomPart && /^lab\s*[-#:]?\s*[a-z]?\d/i.test(roomPart));
   const examType: ExamType =
-    lowerLine.includes("midterm") || /\bmid\b/.test(lowerLine)
-      ? "Midterm"
-      : /\blab\s*(?:exam|final|mid|test)\b/i.test(lowerLine) || isLabRoom
-        ? "Lab Exam"
+    /\blab\s*(?:exam|final|mid|test)\b/i.test(lowerLine) || isLabRoom
+      ? "Lab Exam"
+      : lowerLine.includes("midterm") || /\bmid\b/.test(lowerLine)
+        ? "Midterm"
         : /\bquiz\b/.test(lowerLine)
           ? "Quiz"
           : defaultExamType;

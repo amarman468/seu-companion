@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   X,
   UserCog,
@@ -79,6 +80,23 @@ export function UserInspectorDrawer({
   const [membershipExpiresIso, setMembershipExpiresIso] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -100,7 +118,7 @@ export function UserInspectorDrawer({
           setMembershipExpiresIso(d.membershipExpiresIso || "");
         } else {
           toast.error(uRes.error || "Failed to load user details");
-          onClose();
+          onCloseRef.current();
         }
       })
       .finally(() => {
@@ -109,7 +127,7 @@ export function UserInspectorDrawer({
     return () => {
       cancelled = true;
     };
-  }, [userId, onClose]);
+  }, [userId]);
 
   const handleSaveProfile = async () => {
     setSaving(true);
@@ -374,35 +392,37 @@ export function UserInspectorDrawer({
                 </button>
               </StudioSection>
 
-              {/* Password Reset */}
-              <StudioSection
-                title="Admin Password Reset"
-                badge={
-                  <span className="studio-pill">
-                    <KeyRound className="w-3 h-3 text-accent" />
-                    Security
-                  </span>
-                }
-                bodyClassName="p-4"
-              >
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    placeholder="New temporary password (min 8 chars)"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="studio-input flex-1 min-w-0 px-3 py-2 text-base sm:text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={saving || newPassword.length < 8}
-                    onClick={handleResetPassword}
-                    className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:opacity-95 transition-colors disabled:opacity-50"
-                  >
-                    Reset
-                  </button>
-                </div>
-              </StudioSection>
+              {/* Password Reset (hidden for peer ADMIN accounts) */}
+              {(isSelf || detail.role !== "ADMIN") && (
+                <StudioSection
+                  title="Admin Password Reset"
+                  badge={
+                    <span className="studio-pill">
+                      <KeyRound className="w-3 h-3 text-accent" />
+                      Security
+                    </span>
+                  }
+                  bodyClassName="p-4"
+                >
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      placeholder="New temporary password (min 8 chars)"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="studio-input flex-1 min-w-0 px-3 py-2 text-base sm:text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={saving || newPassword.length < 8}
+                      onClick={handleResetPassword}
+                      className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:opacity-95 transition-colors disabled:opacity-50"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </StudioSection>
+              )}
 
               {/* Recent Payments */}
               {detail.membershipPayments.length > 0 && (
@@ -444,8 +464,8 @@ export function UserInspectorDrawer({
                 </StudioSection>
               )}
 
-              {/* Danger Zone */}
-              {!isSelf && (
+              {/* Danger Zone (hidden for self and peer ADMIN accounts) */}
+              {!isSelf && detail.role !== "ADMIN" && (
                 <div className="rounded-2xl border border-red-500/35 bg-red-500/8 p-4 space-y-2.5">
                   <div className="text-xs font-bold text-red-700 dark:text-red-300 uppercase tracking-wider">
                     Danger Zone

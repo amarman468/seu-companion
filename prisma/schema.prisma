@@ -25,12 +25,13 @@ model User {
   batch         String?
   role                Role             @default(STUDENT)
   isBanned            Boolean          @default(false)
+  sessionVersion      Int              @default(0)
   membershipStatus    MembershipStatus @default(UNPAID)
   membershipExpiresAt DateTime?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  department Department? @relation(fields: [departmentId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   accounts   Account[]
   sessions   Session[]
 
@@ -51,7 +52,8 @@ model User {
   quizAttempts      SmartQuizAttempt[]
   examSchedules      ExamSchedule[]
   studentResume      StudentResume?
-  membershipPayments MembershipPayment[]
+  membershipPayments MembershipPayment[] @relation("UserMembershipPayments")
+  reviewedPayments   MembershipPayment[] @relation("ReviewedMembershipPayments")
   questionPapers     QuestionPaper[]
   chatMessages       CampusChatMessage[]
   chatLikes          CampusChatLike[]
@@ -134,7 +136,7 @@ model Course {
   credits      Float
   departmentId String?
 
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
   @@index([departmentId])
 }
@@ -201,7 +203,7 @@ model Post {
   updatedAt    DateTime @updatedAt
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department Department? @relation(fields: [departmentId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   comments   Comment[]
   votes      PostVote[]
 
@@ -259,7 +261,7 @@ model Resource {
   createdAt     DateTime @default(now())
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department Department? @relation(fields: [departmentId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([departmentId])
@@ -280,6 +282,7 @@ model BusUpdate {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([reportedAt])
 }
 
 model BusSession {
@@ -293,6 +296,9 @@ model BusSession {
   driver    User?         @relation(fields: [driverId], references: [id], onDelete: SetNull)
   locations BusLocation[]
 
+  // NOTE: Raw-SQL partial unique index `BusSession_routeId_active_key`
+  // ON "BusSession"("routeId") WHERE "isActive" = true exists in migration
+  // 20261205000000_rate_limits_and_bus_uniqueness. Never drop it.
   @@index([routeId, isActive])
   @@index([isActive, createdAt])
   @@index([driverId])
@@ -409,6 +415,7 @@ model FacultyReview {
   gradingFairness Int // 1-5
   helpfulness     Int // 1-5
   reviewText      String   @db.Text
+  isAnonymous     Boolean  @default(true)
   isApproved      Boolean  @default(true)
   isFlagged       Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -420,7 +427,7 @@ model FacultyReview {
 
   @@unique([facultyId, userId])
   @@index([userId])
-  @@index([facultyId, isApproved])
+  @@index([facultyId, isApproved, createdAt])
   @@index([courseCode])
   @@index([isApproved, createdAt])
   @@index([isFlagged])
@@ -561,9 +568,11 @@ model MembershipPayment {
   reviewedAt   DateTime?
   createdAt    DateTime            @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User  @relation("UserMembershipPayments", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ReviewedMembershipPayments", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([userId, status])
   @@index([status, createdAt])
 }
 
@@ -633,6 +642,7 @@ model QuestionPaperFile {
   paper QuestionPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
 
   @@index([paperId, sortOrder])
+  @@index([storageKey])
 }
 
 // ─── CodeShare (Instant No-Signup Lab Code Sharing) ─────────
@@ -675,6 +685,7 @@ model CampusChatMessage {
   @@index([room, isPinned, isDeleted])
   @@index([isDeleted, createdAt])
   @@index([userId, createdAt])
+  @@index([replyToId])
 }
 
 model CampusChatLike {
@@ -729,7 +740,7 @@ model MarketplaceItem {
 
   @@index([isApproved, isSold, createdAt])
   @@index([category, isApproved])
-  @@index([sellerId])
+  @@index([sellerId, isSold])
 }
 
 // ─── Super-Admin Control Plane (Site Config & Audit Log) ────

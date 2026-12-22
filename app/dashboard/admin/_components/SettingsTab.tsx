@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Sliders,
@@ -45,6 +46,7 @@ const FEATURE_LABELS: Array<{ key: FeatureFlagKey; label: string; desc: string }
 ];
 
 export function SettingsTab() {
+  const router = useRouter();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [hasCustom, setHasCustom] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -74,6 +76,7 @@ export function SettingsTab() {
       setSettings(res.data);
       setHasCustom(true);
       toast.success("Site settings saved & applied live.");
+      router.refresh();
     } else {
       toast.error(res.error || "Failed to save settings");
     }
@@ -90,6 +93,7 @@ export function SettingsTab() {
       setSettings(DEFAULT_APP_SETTINGS);
       setHasCustom(false);
       toast.success("App settings reset to defaults.");
+      router.refresh();
     } else {
       toast.error(res.error || "Reset failed");
     }

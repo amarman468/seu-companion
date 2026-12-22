@@ -15,6 +15,7 @@ import {
   Loader2,
   Copy,
   Lock,
+  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
@@ -55,9 +56,21 @@ export function BloodDonorsClient({
   initialDonors: PublicBloodDonor[];
   initialError?: string | null;
 }) {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const page = usePageOverride("/tools/blood-donors");
   const isLocked = page.isReadOnlyForUser;
+
+  const sessionUser = session?.user as
+    | { role?: string; hasActiveMembership?: boolean }
+    | undefined;
+  const userRole = sessionUser?.role;
+  const hasActiveMembership = Boolean(sessionUser?.hasActiveMembership);
+  const canVolunteer =
+    status === "authenticated" &&
+    (userRole === "ADMIN" || (userRole === "STUDENT" && hasActiveMembership));
+  const isUnpaidStudent =
+    status === "authenticated" && userRole === "STUDENT" && !hasActiveMembership;
+  const isDriver = status === "authenticated" && userRole === "DRIVER";
 
   const [donors, setDonors] = useState<PublicBloodDonor[]>(initialDonors);
   const [loadError, setLoadError] = useState<string | null>(initialError);
@@ -132,7 +145,7 @@ export function BloodDonorsClient({
   }, [captchaDonor, formOpen, saving, verifying]);
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (!canVolunteer) return;
     getMyDonorProfile()
       .then((res) => {
         if (res.data) {
@@ -147,7 +160,7 @@ export function BloodDonorsClient({
         }
       })
       .catch(() => {});
-  }, [status]);
+  }, [canVolunteer]);
 
   const toggleGroup = (g: string) => {
     setSelectedGroups((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
@@ -297,10 +310,6 @@ export function BloodDonorsClient({
   };
 
   const handleDeleteProfile = async () => {
-    if (isLocked) {
-      toast.error("Donor profile updates are currently read-only.");
-      return;
-    }
     setSaving(true);
     try {
       const res = await removeMyDonorProfile();
@@ -345,16 +354,35 @@ export function BloodDonorsClient({
           </span>
         }
         actions={
-          isLocked ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-bg-card text-text-muted text-xs font-semibold opacity-60 cursor-not-allowed whitespace-nowrap"
+          isDriver ? undefined : isUnpaidStudent ? (
+            <Link
+              href="/activate?callbackUrl=%2Ftools%2Fblood-donors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
             >
-              <Lock className="w-3.5 h-3.5" />
-              Registration Locked
-            </button>
-          ) : status === "authenticated" ? (
+              <Crown className="w-3.5 h-3.5 flex-shrink-0" />
+              Activate Student Pass
+            </Link>
+          ) : isLocked ? (
+            canVolunteer && hasProfile ? (
+              <button
+                type="button"
+                onClick={() => setFormOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-danger/35 bg-danger/10 text-danger text-xs font-semibold hover:bg-danger/15 transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
+                Manage / Opt Out
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border bg-bg-card text-text-muted text-xs font-semibold opacity-60 cursor-not-allowed whitespace-nowrap"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                Registration Locked
+              </button>
+            )
+          ) : canVolunteer ? (
             <button
               type="button"
               onClick={() => setFormOpen(true)}
@@ -815,7 +843,7 @@ export function BloodDonorsClient({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={saving || isLocked}
+                      disabled={saving}
                       onClick={handleDeleteProfile}
                       className="px-2.5 py-1.5 rounded-lg bg-danger text-white text-xs font-bold disabled:opacity-50"
                     >
@@ -833,7 +861,7 @@ export function BloodDonorsClient({
                 ) : (
                   <button
                     type="button"
-                    disabled={saving || isLocked}
+                    disabled={saving}
                     onClick={() => setConfirmOptOut(true)}
                     className="inline-flex items-center gap-1 text-xs text-danger hover:underline disabled:opacity-50"
                   >

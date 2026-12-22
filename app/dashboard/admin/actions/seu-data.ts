@@ -227,7 +227,7 @@ export async function upsertSeuNotice(raw: unknown) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ notices: nextPayload });
+    await persistOfficialSeuSnapshots({ notices: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("notices");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -252,6 +252,9 @@ export async function deleteSeuNotice(id: string) {
   try {
     const current = await getOfficialSeuNotices();
     const target = current.items.find((n) => n.id === id);
+    if (!target) {
+      return { success: false, error: "Notice not found in snapshot." };
+    }
     const nextItems = current.items.filter((n) => n.id !== id);
     if (nextItems.length === 0) {
       return { success: false, error: "Keep at least one notice in the snapshot." };
@@ -265,7 +268,7 @@ export async function deleteSeuNotice(id: string) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ notices: nextPayload });
+    await persistOfficialSeuSnapshots({ notices: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("notices");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -327,7 +330,7 @@ export async function upsertSeuCalendarEvent(raw: unknown) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ calendar: nextPayload });
+    await persistOfficialSeuSnapshots({ calendar: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("calendar");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -352,6 +355,9 @@ export async function deleteSeuCalendarEvent(id: string) {
   try {
     const current = await getOfficialSeuCalendar();
     const target = current.items.find((e) => e.id === id);
+    if (!target) {
+      return { success: false, error: "Calendar event not found in snapshot." };
+    }
     const nextItems = current.items.filter((e) => e.id !== id);
     if (nextItems.length === 0) {
       return { success: false, error: "Keep at least one calendar event in the snapshot." };
@@ -365,7 +371,7 @@ export async function deleteSeuCalendarEvent(id: string) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ calendar: nextPayload });
+    await persistOfficialSeuSnapshots({ calendar: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("calendar");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -408,7 +414,7 @@ export async function upsertSeuTuitionProgram(raw: unknown) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ tuition: nextPayload });
+    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -431,6 +437,10 @@ export async function deleteSeuTuitionProgram(id: string) {
 
   try {
     const current = await getOfficialSeuTuition();
+    const target = current.programs.find((p) => p.id === id);
+    if (!target) {
+      return { success: false, error: "Tuition program not found in snapshot." };
+    }
     const nextPrograms = current.programs.filter((p) => p.id !== id);
     if (nextPrograms.length < 6) {
       return { success: false, error: "At least 6 programs must remain in the tuition snapshot." };
@@ -444,7 +454,7 @@ export async function deleteSeuTuitionProgram(id: string) {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ tuition: nextPayload });
+    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -487,7 +497,7 @@ export async function updateSeuAdmissionFeesAndWaivers(raw: {
       dataSource: "database",
     };
 
-    await persistOfficialSeuSnapshots({ tuition: nextPayload });
+    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -522,6 +532,10 @@ export async function importSeuSnapshotJson(
     return { success: false, error: "Invalid JSON syntax." };
   }
 
+  if (!parsedJson || typeof parsedJson !== "object") {
+    return { success: false, error: "JSON payload must be an object or array." };
+  }
+
   try {
     const nowIso = new Date().toISOString();
     if (section === "notices") {
@@ -546,9 +560,12 @@ export async function importSeuSnapshotJson(
           imageUrl: d.imageUrl || null,
         };
       });
-      await persistOfficialSeuSnapshots({
-        notices: { ...current, items: normalized, syncedAt: nowIso, isLive: true, dataSource: "database" },
-      });
+      await persistOfficialSeuSnapshots(
+        {
+          notices: { ...current, items: normalized, syncedAt: nowIso, isLive: true, dataSource: "database" },
+        },
+        { isAdminOverride: true }
+      );
     } else if (section === "calendar") {
       const itemsRaw = Array.isArray(parsedJson)
         ? parsedJson
@@ -571,10 +588,16 @@ export async function importSeuSnapshotJson(
         category: d.category,
         critical: Boolean(d.critical),
       }));
-      await persistOfficialSeuSnapshots({
-        calendar: { ...current, items: normalized, syncedAt: nowIso, isLive: true, dataSource: "database" },
-      });
+      await persistOfficialSeuSnapshots(
+        {
+          calendar: { ...current, items: normalized, syncedAt: nowIso, isLive: true, dataSource: "database" },
+        },
+        { isAdminOverride: true }
+      );
     } else {
+      if (Array.isArray(parsedJson)) {
+        return { success: false, error: "Tuition JSON must be an object containing a programs array." };
+      }
       const obj = parsedJson as {
         programs?: unknown;
         admissionFees?: unknown;
@@ -590,19 +613,22 @@ export async function importSeuSnapshotJson(
         waiverSlabs: obj.waiverSlabs ?? current.waiverSlabs,
       });
       if (!extraRes.success) {
-        return { success: false, error: extraRes.error.issues[0]?.message || "Invalid fees/waivers JSON" };
+        return { success: false, error: extraRes.error.issues[0]?.message || "Invalid fees/waiver JSON" };
       }
-      await persistOfficialSeuSnapshots({
-        tuition: {
-          ...current,
-          programs: progRes.data,
-          admissionFees: extraRes.data.admissionFees,
-          waiverSlabs: extraRes.data.waiverSlabs,
-          syncedAt: nowIso,
-          isLive: true,
-          dataSource: "database",
+      await persistOfficialSeuSnapshots(
+        {
+          tuition: {
+            ...current,
+            programs: progRes.data,
+            admissionFees: extraRes.data.admissionFees,
+            waiverSlabs: extraRes.data.waiverSlabs,
+            syncedAt: nowIso,
+            isLive: true,
+            dataSource: "database",
+          },
         },
-      });
+        { isAdminOverride: true }
+      );
     }
 
     bustSeuSectionCaches(section);

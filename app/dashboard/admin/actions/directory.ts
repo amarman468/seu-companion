@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-guards";
 import { recordAdminAudit } from "@/lib/admin-audit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
 import {
   normalizeCourseCodeKey,
   normalizeDisplayCourseCode,
@@ -414,8 +415,14 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
 
   try {
     const [source, target] = await Promise.all([
-      prisma.faculty.findUnique({ where: { id: sourceId } }),
-      prisma.faculty.findUnique({ where: { id: targetId } }),
+      prisma.faculty.findUnique({
+        where: { id: sourceId },
+        include: { departments: { select: { id: true } } },
+      }),
+      prisma.faculty.findUnique({
+        where: { id: targetId },
+        include: { departments: { select: { id: true } } },
+      }),
     ]);
     if (!source || !target) return { success: false, error: "One or both faculty records not found" };
 
@@ -461,7 +468,12 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
         });
       }
 
-      // Backfill blank metadata on target from source
+      const targetDeptIds = new Set(target.departments.map((d) => d.id));
+      const newDeptConnects = source.departments
+        .filter((d) => !targetDeptIds.has(d.id))
+        .map((d) => ({ id: d.id }));
+
+      // Backfill blank metadata & merge department affiliations on target from source
       await tx.faculty.update({
         where: { id: targetId },
         data: {
@@ -469,10 +481,12 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
           email: target.email || source.email,
           room: target.room || source.room,
           designation: target.designation || source.designation,
+          ...(newDeptConnects.length > 0 ? { departments: { connect: newDeptConnects } } : {}),
         },
       });
 
       await tx.faculty.delete({ where: { id: sourceId } });
+      await recalculateFacultyRating(tx, targetId);
     });
 
     bustDirectoryCaches();

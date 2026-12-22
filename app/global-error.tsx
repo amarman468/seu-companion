@@ -31,7 +31,7 @@ export default function GlobalError({
       <body
         style={{
           margin: 0,
-          background: "#0f1724",
+          background: "#0b1220",
           color: "#f1f5f9",
           fontFamily: "system-ui, -apple-system, sans-serif",
         }}
@@ -43,7 +43,10 @@ export default function GlobalError({
             display: "grid",
             placeContent: "center",
             gap: 16,
-            padding: 24,
+            paddingTop: "calc(24px + env(safe-area-inset-top, 0px))",
+            paddingRight: "calc(24px + env(safe-area-inset-right, 0px))",
+            paddingBottom: "calc(24px + env(safe-area-inset-bottom, 0px))",
+            paddingLeft: "calc(24px + env(safe-area-inset-left, 0px))",
             textAlign: "center",
           }}
         >

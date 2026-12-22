@@ -113,6 +113,11 @@ export async function getExamSchedules(): Promise<{ data: ExamItem[]; error?: st
 export async function createExamSchedule(raw: unknown) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/exams", guard.user.role, "Exam Routine Studio");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`exam-write:${guard.user.id}`, {
     maxRequests: 60,
@@ -155,6 +160,7 @@ export async function createExamSchedule(raw: unknown) {
     ]);
 
     revalidatePath("/dashboard/exams");
+    revalidatePath("/dashboard");
     return { success: true, data: mapRow(created) };
   } catch (err) {
     if (err instanceof Error && err.message === "LIMIT_REACHED") {
@@ -168,6 +174,11 @@ export async function createExamSchedule(raw: unknown) {
 export async function updateExamSchedule(id: string, raw: unknown) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/exams", guard.user.role, "Exam Routine Studio");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid exam ID" };
 
@@ -211,6 +222,7 @@ export async function updateExamSchedule(id: string, raw: unknown) {
     ]);
 
     revalidatePath("/dashboard/exams");
+    revalidatePath("/dashboard");
     return { success: true, data: mapRow(updated) };
   } catch (err) {
     console.error("Update exam error:", err);
@@ -221,6 +233,11 @@ export async function updateExamSchedule(id: string, raw: unknown) {
 export async function deleteExamSchedule(id: string) {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/exams", guard.user.role, "Exam Routine Studio");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid exam ID" };
 
   const rl = await checkPersistentRateLimit(`exam-write:${guard.user.id}`, {
@@ -234,6 +251,7 @@ export async function deleteExamSchedule(id: string) {
       where: { id, userId: guard.user.id },
     });
     revalidatePath("/dashboard/exams");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to delete exam" };
@@ -252,6 +270,11 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
 }> {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/exams", guard.user.role, "Exam Routine Studio");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`exam-import:${guard.user.id}`, {
     maxRequests: 25,
@@ -349,6 +372,7 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
     );
 
     revalidatePath("/dashboard/exams");
+    revalidatePath("/dashboard");
     return { success: true, ...result, facultySynced };
   } catch (err) {
     console.error("Batch import exam error:", err);
@@ -359,6 +383,11 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
 export async function clearAllExamSchedules() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/exams", guard.user.role, "Exam Routine Studio");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`exam-write:${guard.user.id}`, {
     maxRequests: 60,
@@ -369,6 +398,7 @@ export async function clearAllExamSchedules() {
   try {
     await prisma.examSchedule.deleteMany({ where: { userId: guard.user.id } });
     revalidatePath("/dashboard/exams");
+    revalidatePath("/dashboard");
     return { success: true };
   } catch {
     return { error: "Failed to clear exam schedule" };

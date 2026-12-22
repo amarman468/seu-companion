@@ -28,9 +28,11 @@ const LiveRouteMap = dynamic(() => import("@/components/Map"), {
 export function PublicBusClient({
   activeBusCount = 0,
   routes = SEU_BUS_SCHEDULES,
+  liveTrackingEnabled = true,
 }: {
   activeBusCount?: number;
   routes?: BusRoute[];
+  liveTrackingEnabled?: boolean;
 }) {
   const safeRoutes = routes.length > 0 ? routes : SEU_BUS_SCHEDULES;
   const [activeRouteId, setActiveRouteId] = useState(safeRoutes[0].id);
@@ -87,7 +89,7 @@ export function PublicBusClient({
           </span>
         }
         statusPill={
-          activeBusCount > 0 ? (
+          liveTrackingEnabled && activeBusCount > 0 ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
               <Radio className="w-3 h-3 animate-pulse" />
               {activeBusCount} Bus{activeBusCount > 1 ? "es" : ""} Live Now
@@ -95,14 +97,16 @@ export function PublicBusClient({
           ) : undefined
         }
         actions={
-          <Link
-            href="/dashboard/bus"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
-          >
-            <Radio className="w-3.5 h-3.5" />
-            Live GPS Tracker
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          liveTrackingEnabled ? (
+            <Link
+              href="/dashboard/bus"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              Live GPS Tracker
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          ) : undefined
         }
       />
 

@@ -125,6 +125,9 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
             setError("Unable to process image in this browser.");
             return;
           }
+          // Fill white background so transparent PNG/WebP avatars don't turn black on JPEG export
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, targetW, targetH);
           ctx.drawImage(img, 0, 0, targetW, targetH);
 
           const base64String = canvas.toDataURL("image/jpeg", 0.82);
@@ -277,19 +280,21 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
               accept="image/jpeg,image/png,image/webp,image/gif"
               className="hidden"
             />
-            <button
-              type="button"
-              disabled={uploadDisabled}
-              aria-label="Upload new photo"
-              onClick={triggerFilePicker}
-              className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-card disabled:opacity-50"
-            >
-              {isUploading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Camera className="w-3.5 h-3.5" />
-              )}
-            </button>
+            {!page.isReadOnlyForUser && (
+              <button
+                type="button"
+                disabled={uploadDisabled}
+                aria-label="Upload new photo"
+                onClick={triggerFilePicker}
+                className="[@media(hover:hover)_and_(pointer:fine)]:hidden absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-slate-950 shadow-md flex items-center justify-center border-2 border-bg-card disabled:opacity-50"
+              >
+                {isUploading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
           </div>
 
           <div className="w-full sm:w-auto sm:flex-1 min-w-0 space-y-2">

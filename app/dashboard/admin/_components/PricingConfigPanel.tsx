@@ -188,10 +188,17 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
                         min={1}
                         max={1095}
                         value={config.semesterDurationDays}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const n = Number.parseInt(e.target.value, 10);
                           setConfig((p) => ({
                             ...p,
-                            semesterDurationDays: Math.max(1, Number.parseInt(e.target.value, 10) || 120),
+                            semesterDurationDays: Number.isNaN(n) ? 0 : n,
+                          }));
+                        }}
+                        onBlur={() =>
+                          setConfig((p) => ({
+                            ...p,
+                            semesterDurationDays: Math.max(1, Math.min(1095, p.semesterDurationDays || 120)),
                           }))
                         }
                         className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
@@ -252,10 +259,17 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
                         type="number"
                         min={1}
                         value={config.lifetimePriceBdt}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const n = Number.parseInt(e.target.value, 10);
                           setConfig((p) => ({
                             ...p,
-                            lifetimePriceBdt: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
+                            lifetimePriceBdt: Number.isNaN(n) ? 0 : n,
+                          }));
+                        }}
+                        onBlur={() =>
+                          setConfig((p) => ({
+                            ...p,
+                            lifetimePriceBdt: Math.max(1, p.lifetimePriceBdt || 1),
                           }))
                         }
                         className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"

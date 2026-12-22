@@ -45,6 +45,7 @@ export function MessageBubble({
   msg,
   flags,
   allowedReactions = ALLOWED_CHAT_REACTIONS,
+  isReadOnlyForUser = false,
   isHighlighted,
   isActionsOpen,
   onToggleActions,
@@ -59,6 +60,7 @@ export function MessageBubble({
   msg: RenderChatMessage;
   flags: MessageGroupFlags;
   allowedReactions?: readonly string[];
+  isReadOnlyForUser?: boolean;
   isHighlighted: boolean;
   isActionsOpen: boolean;
   onToggleActions: (id: string) => void;
@@ -155,7 +157,9 @@ export function MessageBubble({
           >
             <div
               onClick={() => {
-                if (!isOptimistic) onToggleActions(msg.id);
+                if (isOptimistic) return;
+                if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+                onToggleActions(msg.id);
               }}
               className={`relative px-3.5 py-2 text-[14px] leading-relaxed break-words border shadow-xs cursor-pointer sm:cursor-auto select-text ${bubbleRadius} ${
                 msg.isMine
@@ -285,7 +289,7 @@ export function MessageBubble({
             </div>
 
             {/* Desktop subtle quick action trigger (hover-only on fine pointers) */}
-            {!isOptimistic && (
+            {!isOptimistic && !isReadOnlyForUser && (
               <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                 <button
                   type="button"
@@ -329,9 +333,11 @@ export function MessageBubble({
                 <button
                   key={r.emoji}
                   type="button"
-                  disabled={isOptimistic}
-                  onClick={() => onReact(msg.id, r.emoji)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-transform active:scale-95 ${
+                  disabled={isOptimistic || isReadOnlyForUser}
+                  onClick={() => {
+                    if (!isReadOnlyForUser) onReact(msg.id, r.emoji);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-transform active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                     r.reactedByMe
                       ? "bg-amber-400/20 border-amber-400/50 text-text-primary"
                       : "bg-bg-card border-border/80 text-text-secondary hover:border-border-hover"
@@ -351,32 +357,36 @@ export function MessageBubble({
                 msg.isMine ? "self-end" : "self-start"
               }`}
             >
-              <div className="flex items-center gap-0.5 pr-1.5 border-r border-border/70">
-                {allowedReactions.map((emoji) => (
+              {!isReadOnlyForUser && (
+                <>
+                  <div className="flex items-center gap-0.5 pr-1.5 border-r border-border/70">
+                    {allowedReactions.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          onReact(msg.id, emoji);
+                          onToggleActions(msg.id);
+                        }}
+                        className="w-7 h-7 rounded-full hover:bg-bg-input flex items-center justify-center text-sm transition-transform active:scale-90"
+                        aria-label={`React with ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
                   <button
-                    key={emoji}
                     type="button"
                     onClick={() => {
-                      onReact(msg.id, emoji);
+                      onReply(msg);
                       onToggleActions(msg.id);
                     }}
-                    className="w-7 h-7 rounded-full hover:bg-bg-input flex items-center justify-center text-sm transition-transform active:scale-90"
-                    aria-label={`React with ${emoji}`}
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-input inline-flex items-center gap-1"
                   >
-                    {emoji}
+                    <Reply className="w-3 h-3" /> Reply
                   </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onReply(msg);
-                  onToggleActions(msg.id);
-                }}
-                className="px-2 py-1 rounded-lg text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-input inline-flex items-center gap-1"
-              >
-                <Reply className="w-3 h-3" /> Reply
-              </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleCopy}
@@ -385,7 +395,7 @@ export function MessageBubble({
                 {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 {copied ? "Copied" : "Copy"}
               </button>
-              {msg.canEdit && (
+              {msg.canEdit && !isReadOnlyForUser && (
                 <button
                   type="button"
                   onClick={() => {
@@ -409,7 +419,7 @@ export function MessageBubble({
                   <Pin className="w-3 h-3" /> {msg.isPinned ? "Unpin" : "Pin"}
                 </button>
               )}
-              {msg.canDelete && (
+              {msg.canDelete && !isReadOnlyForUser && (
                 <button
                   type="button"
                   onClick={() => {

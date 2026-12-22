@@ -20,7 +20,7 @@ interface StudioPageHeaderProps {
 export function StudioPageHeader({
   routePath,
   icon,
-  iconAccent = "from-amber-400 to-amber-500",
+  iconAccent,
   title,
   subtitle,
   badge,
@@ -32,13 +32,17 @@ export function StudioPageHeader({
   const page = usePageOverride(routePath);
   const resolvedTitle = page.resolveTitle(title);
   const resolvedSubtitle = subtitle ? page.resolveSubtitle(subtitle) : page.override?.customSubtitle || "";
-  const combinedNotice = page.noticeBanner || extraNotice?.trim() || "";
+  const overrideNotice = page.noticeBanner;
+  const trimmedExtraNotice = extraNotice?.trim() || "";
+  const showExtraNotice = Boolean(
+    trimmedExtraNotice && trimmedExtraNotice !== overrideNotice
+  );
 
   const noticeTone =
     page.noticeVariant === "warning"
       ? "bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300"
       : page.noticeVariant === "accent"
-        ? "bg-accent/10 border-accent/25 text-accent"
+        ? "bg-accent/10 border-accent/25 text-[var(--gradient-text-start)] dark:text-accent"
         : "bg-bg-card/80 border-border/70 text-text-secondary";
 
   const NoticeIcon =
@@ -55,7 +59,11 @@ export function StudioPageHeader({
       <div className="px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br ${iconAccent} text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm`}
+            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm ${
+              iconAccent
+                ? `bg-gradient-to-br ${iconAccent} text-slate-950`
+                : "studio-badge-accent"
+            }`}
           >
             {icon}
           </div>
@@ -73,7 +81,7 @@ export function StudioPageHeader({
                 </span>
               )}
               {page.isHiddenInNav && page.isAdmin && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-accent text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/12 border border-accent/30 text-[var(--gradient-text-start)] dark:text-accent text-[11px] font-semibold">
                   <ShieldCheck className="w-3 h-3" />
                   Hidden in nav
                 </span>
@@ -94,12 +102,19 @@ export function StudioPageHeader({
         )}
       </div>
 
-      {combinedNotice && (
+      {overrideNotice && (
         <div
           className={`px-4 sm:px-5 py-2 border-t text-xs flex items-center gap-2 ${noticeTone}`}
         >
           <NoticeIcon className="w-3.5 h-3.5 flex-shrink-0" />
-          <span className="leading-snug">{combinedNotice}</span>
+          <span className="leading-snug">{overrideNotice}</span>
+        </div>
+      )}
+
+      {showExtraNotice && (
+        <div className="px-4 sm:px-5 py-2 border-t border-border/70 bg-bg-card/80 text-text-secondary text-xs flex items-center gap-2">
+          <Info className="w-3.5 h-3.5 flex-shrink-0 text-[var(--gradient-text-start)] dark:text-accent" />
+          <span className="leading-snug">{trimmedExtraNotice}</span>
         </div>
       )}
 
@@ -124,14 +139,14 @@ interface StudioStatCardProps {
 
 export function StudioStatCard({
   icon,
-  iconClassName = "bg-accent/12 text-accent",
+  iconClassName = "bg-accent/12 text-[var(--gradient-text-start)] dark:text-accent",
   label,
   value,
   hint,
   className = "",
 }: StudioStatCardProps) {
   return (
-    <div className={`studio-card p-3.5 sm:p-4 flex items-center gap-3 min-w-0 ${className}`}>
+    <div className={`studio-card studio-pad flex items-center gap-3 min-w-0 ${className}`}>
       <div
         className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${iconClassName}`}
       >
@@ -178,7 +193,7 @@ interface StudioEmptyStateProps {
 
 export function StudioEmptyState({
   icon,
-  iconAccent = "from-amber-400 to-amber-500",
+  iconAccent,
   title,
   description,
   action,
@@ -189,7 +204,11 @@ export function StudioEmptyState({
       className={`studio-card px-6 py-12 flex flex-col items-center justify-center text-center ${className}`}
     >
       <div
-        className={`w-14 h-14 rounded-3xl bg-gradient-to-br ${iconAccent} text-slate-950 flex items-center justify-center mb-3.5 shadow-sm`}
+        className={`w-14 h-14 rounded-3xl flex items-center justify-center mb-3.5 shadow-sm ${
+          iconAccent
+            ? `bg-gradient-to-br ${iconAccent} text-slate-950`
+            : "studio-badge-accent"
+        }`}
       >
         {icon}
       </div>
@@ -219,7 +238,7 @@ export function StudioSection({
   actions,
   children,
   className = "",
-  bodyClassName = "p-4 sm:p-5",
+  bodyClassName = "studio-pad",
 }: StudioSectionProps) {
   return (
     <section className={`studio-card overflow-hidden ${className}`}>

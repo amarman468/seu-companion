@@ -2,6 +2,7 @@ import "server-only";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { hasActiveMembership } from "@/lib/membership";
+import { getLiveAppSettings } from "@/lib/site-config";
 import type { MembershipStatus, Role } from "@prisma/client";
 
 interface AuthenticatedUser {
@@ -16,7 +17,7 @@ interface AuthenticatedUser {
 
 type AuthGuardResult =
   | { ok: true; user: AuthenticatedUser }
-  | { ok: false; status: 401 | 402 | 403; error: string };
+  | { ok: false; status: 401 | 402 | 403 | 503; error: string };
 
 async function loadActiveUser(): Promise<AuthGuardResult> {
   const session = await auth();
@@ -39,6 +40,25 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
 
   if (!user || user.isBanned) {
     return { ok: false, status: 403, error: "Account is unavailable or suspended" };
+  }
+
+  if (user.role !== "ADMIN") {
+    try {
+      if (typeof getLiveAppSettings === "function") {
+        const appSettings = await getLiveAppSettings();
+        if (appSettings?.maintenanceMode) {
+          return {
+            ok: false,
+            status: 503,
+            error:
+              appSettings.maintenanceMessage ||
+              "SEU Companion is undergoing scheduled maintenance. Please check back shortly.",
+          };
+        }
+      }
+    } catch {
+      // Fall back cleanly if site-config is mocked/unavailable
+    }
   }
 
   const activeMember = hasActiveMembership(

@@ -33,8 +33,8 @@ jobs:
       - name: Sync official seu.edu.bd curricula
         run: node scripts/sync-seu-curricula.mjs
 
-      - name: Verify curriculum dataset tests
-        run: npx vitest run __tests__/curriculum-data.test.ts
+      - name: Verify curriculum & regression tests
+        run: npx vitest run __tests__/curriculum-data.test.ts __tests__/audit-regressions.test.ts
 
       - name: Commit and push updates if changed
         run: |

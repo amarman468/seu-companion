@@ -1,9 +1,14 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { getLiveUniChatConfig, isFeatureEnabledForRole } from "@/lib/site-config";
+import {
+  assertPageWritable,
+  getLiveUniChatConfig,
+  isFeatureEnabledForRole,
+} from "@/lib/site-config";
 import type { UniChatConfig, UniChatRoomConfig } from "@/lib/site-config-types";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
 import { z } from "zod";
@@ -103,12 +108,70 @@ function resolveRoomConfig(
   return visible[0];
 }
 
+class ChatWriteDeniedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ChatWriteDeniedError";
+  }
+}
+
+async function assertUniChatWriteAllowed(
+  role: string | null | undefined,
+  chatConfig: UniChatConfig,
+  roomId: string
+): Promise<{ ok: true; room: UniChatRoomConfig } | { ok: false; error: string }> {
+  const isAdmin = role === "ADMIN";
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("uniChat", role))
+  ) {
+    return { ok: false, error: "UniChat posting is temporarily paused by the administrator." };
+  }
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/chat", role, "UniChat");
+    if (readOnlyErr) {
+      return { ok: false, error: readOnlyErr };
+    }
+  }
+
+  const targetRoom = chatConfig.rooms.find((r) => r.id === roomId);
+  if (!targetRoom || (targetRoom.isHidden && !isAdmin)) {
+    return { ok: false, error: "This chat room is unavailable." };
+  }
+  if (targetRoom.isReadOnly && !isAdmin) {
+    return {
+      ok: false,
+      error: `#${targetRoom.label} is currently read-only (Admin announcements only).`,
+    };
+  }
+
+  return { ok: true, room: targetRoom };
+}
+
+function normalizeForModeration(input: string): string {
+  return input
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    .toLowerCase();
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function containsBlockedWord(content: string, blockedWords: string[]): boolean {
   if (blockedWords.length === 0) return false;
-  const lower = content.toLowerCase();
+  const normalized = normalizeForModeration(content);
   return blockedWords.some((word) => {
-    const clean = word.trim().toLowerCase();
-    return clean.length >= 2 && lower.includes(clean);
+    const clean = normalizeForModeration(word).trim();
+    if (clean.length < 2) return false;
+    if (/^[a-z0-9]/.test(clean) && /[a-z0-9]$/.test(clean)) {
+      const pattern = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(clean)}(?:$|[^a-z0-9])`);
+      return pattern.test(normalized);
+    }
+    return normalized.includes(clean);
   });
 }
 
@@ -240,18 +303,108 @@ const MESSAGE_INCLUDE = {
   },
 } as const;
 
+interface LatestRoomRow {
+  room: string;
+  content: string;
+  createdAt: Date | string;
+  authorName: string | null;
+}
+
+interface UnreadRoomRow {
+  room: string;
+  unreadCount: bigint | number | string;
+}
+
 async function computeRoomSummaries(
   viewerId: string,
   activeRoomId: string,
   rooms: UniChatRoomConfig[]
 ): Promise<RoomSummaryDto[]> {
   const roomIds = rooms.map((r) => r.id);
+  if (roomIds.length === 0) return [];
+
+  const otherRoomIds = roomIds.filter((id) => id !== activeRoomId);
+  const countsPromise = prisma.campusChatMessage.groupBy({
+    by: ["room"],
+    where: { isDeleted: false, room: { in: roomIds } },
+    _count: { _all: true },
+  });
+
+  if (typeof prisma.$queryRaw === "function") {
+    try {
+      const [countsRaw, latestRows, unreadRows] = await Promise.all([
+        countsPromise,
+        prisma.$queryRaw<LatestRoomRow[]>(Prisma.sql`
+          SELECT DISTINCT ON (m."room")
+            m."room" AS "room",
+            m."content" AS "content",
+            m."createdAt" AS "createdAt",
+            u."name" AS "authorName"
+          FROM "CampusChatMessage" m
+          LEFT JOIN "User" u ON u."id" = m."userId"
+          WHERE m."isDeleted" = false
+            AND m."room" IN (${Prisma.join(roomIds)})
+          ORDER BY m."room", m."createdAt" DESC
+        `),
+        otherRoomIds.length > 0
+          ? prisma.$queryRaw<UnreadRoomRow[]>(Prisma.sql`
+              SELECT
+                m."room" AS "room",
+                COUNT(*)::int AS "unreadCount"
+              FROM "CampusChatMessage" m
+              INNER JOIN "CampusChatState" s
+                ON s."room" = m."room"
+               AND s."userId" = ${viewerId}
+              WHERE m."isDeleted" = false
+                AND m."userId" <> ${viewerId}
+                AND m."room" IN (${Prisma.join(otherRoomIds)})
+                AND m."createdAt" > s."lastReadAt"
+              GROUP BY m."room"
+            `)
+          : Promise.resolve<UnreadRoomRow[]>([]),
+      ]);
+
+      if (Array.isArray(latestRows) && Array.isArray(unreadRows)) {
+        const countMap = new Map<string, number>();
+        for (const row of countsRaw) {
+          countMap.set(row.room, row._count._all);
+        }
+        const latestMap = new Map<string, LatestRoomRow>();
+        for (const row of latestRows) {
+          latestMap.set(row.room, row);
+        }
+        const unreadMap = new Map<string, number>();
+        for (const row of unreadRows) {
+          unreadMap.set(row.room, Number(row.unreadCount) || 0);
+        }
+
+        return roomIds.map((roomId) => {
+          const latest = latestMap.get(roomId);
+          const createdAt =
+            latest?.createdAt instanceof Date
+              ? latest.createdAt
+              : latest?.createdAt
+                ? new Date(latest.createdAt)
+                : null;
+          return {
+            id: roomId,
+            messageCount: countMap.get(roomId) ?? 0,
+            unreadCount: roomId === activeRoomId ? 0 : (unreadMap.get(roomId) ?? 0),
+            lastMessageText: latest ? latest.content.slice(0, 72) : null,
+            lastMessageAuthor: latest ? latest.authorName || "Student" : null,
+            lastMessageAtIso:
+              createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.toISOString() : null,
+          };
+        });
+      }
+    } catch (err) {
+      console.warn("[unichat] Raw summary query failed, falling back to Prisma queries:", err);
+    }
+  }
+
+  // Fallback for partial unit-test mocks without $queryRaw
   const [countsRaw, latestPerRoom, userStates] = await Promise.all([
-    prisma.campusChatMessage.groupBy({
-      by: ["room"],
-      where: { isDeleted: false, room: { in: roomIds } },
-      _count: { _all: true },
-    }),
+    countsPromise,
     Promise.all(
       roomIds.map((roomId) =>
         prisma.campusChatMessage.findFirst({
@@ -556,21 +709,17 @@ export async function sendChatMessage(raw: {
     if (!authRes.ok) return { error: authRes.error };
 
     const isAdmin = authRes.user.role === "ADMIN";
-    if (!(await isFeatureEnabledForRole("uniChat", authRes.user.role))) {
-      return { error: "UniChat posting is temporarily paused by the administrator." };
-    }
-
     const chatConfig = await getLiveUniChatConfig();
     const parsedRoom = roomIdSchema.safeParse(raw.room);
     if (!parsedRoom.success) return { error: "Invalid room." };
 
-    const targetRoom = chatConfig.rooms.find((r) => r.id === parsedRoom.data);
-    if (!targetRoom || (targetRoom.isHidden && !isAdmin)) {
-      return { error: "This chat room is unavailable." };
-    }
-    if (targetRoom.isReadOnly && !isAdmin) {
-      return { error: `#${targetRoom.label} is currently read-only (Admin announcements only).` };
-    }
+    const writeGuard = await assertUniChatWriteAllowed(
+      authRes.user.role,
+      chatConfig,
+      parsedRoom.data
+    );
+    if (!writeGuard.ok) return { error: writeGuard.error };
+    const targetRoom = writeGuard.room;
 
     const content = String(raw.content || "").trim();
     if (!content) return { error: "Message cannot be empty." };
@@ -586,6 +735,19 @@ export async function sendChatMessage(raw: {
 
     if (raw.replyToId && !cuidSchema.safeParse(raw.replyToId).success) {
       return { error: "Invalid reply target." };
+    }
+
+    // Validate reply target before consuming slow-mode / send rate-limit buckets
+    let verifiedReplyId: string | null = null;
+    if (raw.replyToId) {
+      const target = await prisma.campusChatMessage.findUnique({
+        where: { id: raw.replyToId },
+        select: { id: true, room: true, isDeleted: true },
+      });
+      if (!target || target.isDeleted || target.room !== targetRoom.id) {
+        return { error: "The message you are replying to is unavailable in this room." };
+      }
+      verifiedReplyId = target.id;
     }
 
     // Per-room Slow Mode (Admin bypasses)
@@ -609,18 +771,6 @@ export async function sendChatMessage(raw: {
       return {
         error: `Slow down a bit — try again in ${Math.ceil(rl.resetInSeconds)}s.`,
       };
-    }
-
-    let verifiedReplyId: string | null = null;
-    if (raw.replyToId) {
-      const target = await prisma.campusChatMessage.findUnique({
-        where: { id: raw.replyToId },
-        select: { id: true, room: true, isDeleted: true },
-      });
-      if (!target || target.isDeleted || target.room !== targetRoom.id) {
-        return { error: "The message you are replying to is unavailable in this room." };
-      }
-      verifiedReplyId = target.id;
     }
 
     const now = new Date();
@@ -668,7 +818,10 @@ export async function editChatMessage(raw: { messageId: string; content: string 
     if (!authRes.ok) return { error: authRes.error };
 
     const isAdmin = authRes.user.role === "ADMIN";
-    if (!(await isFeatureEnabledForRole("uniChat", authRes.user.role))) {
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("uniChat", authRes.user.role))
+    ) {
       return { error: "UniChat editing is temporarily paused." };
     }
 
@@ -686,19 +839,26 @@ export async function editChatMessage(raw: { messageId: string; content: string 
       return { error: "Your edited message contains a restricted word." };
     }
 
+    const existing = await prisma.campusChatMessage.findUnique({
+      where: { id: raw.messageId },
+      select: { id: true, userId: true, room: true, isDeleted: true, createdAt: true },
+    });
+    if (!existing || existing.isDeleted) {
+      return { error: "Message not found." };
+    }
+
+    const writeGuard = await assertUniChatWriteAllowed(
+      authRes.user.role,
+      chatConfig,
+      existing.room
+    );
+    if (!writeGuard.ok) return { error: writeGuard.error };
+
     const rl = await checkPersistentRateLimit(`chat-edit:${authRes.user.id}`, {
       maxRequests: 30,
       windowSeconds: 3600,
     });
     if (!rl.success) return { error: "Too many edits. Try again shortly." };
-
-    const existing = await prisma.campusChatMessage.findUnique({
-      where: { id: raw.messageId },
-      select: { id: true, userId: true, isDeleted: true, createdAt: true },
-    });
-    if (!existing || existing.isDeleted) {
-      return { error: "Message not found." };
-    }
 
     const isMine = existing.userId === authRes.user.id;
     if (!isAdmin && !isMine) {
@@ -746,6 +906,17 @@ export async function toggleChatReaction(messageId: string, rawEmoji: string) {
       return { error: "Unsupported reaction emoji." };
     }
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("uniChat", authRes.user.role))
+    ) {
+      return { error: "UniChat posting is temporarily paused by the administrator." };
+    }
+    if (typeof assertPageWritable === "function") {
+      const readOnlyErr = await assertPageWritable("/dashboard/chat", authRes.user.role, "UniChat");
+      if (readOnlyErr) return { error: readOnlyErr };
+    }
+
     const rl = await checkPersistentRateLimit(`chat-like:${authRes.user.id}`, {
       maxRequests: 150,
       windowSeconds: 3600,
@@ -759,10 +930,19 @@ export async function toggleChatReaction(messageId: string, rawEmoji: string) {
       await tx.$queryRaw`SELECT "id" FROM "CampusChatMessage" WHERE "id" = ${safeId} FOR UPDATE`;
       const msg = await tx.campusChatMessage.findUnique({
         where: { id: safeId },
-        select: { id: true, isDeleted: true },
+        select: { id: true, room: true, isDeleted: true },
       });
       if (!msg || msg.isDeleted) {
         throw new Error("NOT_FOUND");
+      }
+
+      const writeGuard = await assertUniChatWriteAllowed(
+        authRes.user.role,
+        chatConfig,
+        msg.room
+      );
+      if (!writeGuard.ok) {
+        throw new ChatWriteDeniedError(writeGuard.error);
       }
 
       const existing = await tx.campusChatLike.findUnique({
@@ -797,6 +977,9 @@ export async function toggleChatReaction(messageId: string, rawEmoji: string) {
 
     return { success: true, ...result };
   } catch (err) {
+    if (err instanceof ChatWriteDeniedError) {
+      return { error: err.message };
+    }
     if (err instanceof Error && err.message === "NOT_FOUND") {
       return { error: "Message no longer exists." };
     }
@@ -855,7 +1038,14 @@ export async function setChatTyping(roomInput: string, isTyping: boolean) {
     if (!authRes.ok) return { ok: false };
 
     const chatConfig = await getLiveUniChatConfig();
-    const room = resolveRoomConfig(chatConfig, roomInput, authRes.user.role === "ADMIN").id;
+    const parsedRoom = roomIdSchema.safeParse(roomInput);
+    const room = parsedRoom.success
+      ? parsedRoom.data
+      : resolveRoomConfig(chatConfig, roomInput, authRes.user.role === "ADMIN").id;
+
+    const writeGuard = await assertUniChatWriteAllowed(authRes.user.role, chatConfig, room);
+    if (!writeGuard.ok) return { ok: false };
+
     const now = new Date();
     const typingUntil = isTyping ? new Date(now.getTime() + 5_500) : null;
 
@@ -921,19 +1111,28 @@ export async function deleteChatMessage(messageId: string) {
     const parsedId = cuidSchema.safeParse(messageId);
     if (!parsedId.success) return { error: "Invalid message ID." };
 
+    const chatConfig = await getLiveUniChatConfig();
+    const existing = await prisma.campusChatMessage.findUnique({
+      where: { id: parsedId.data },
+      select: { id: true, userId: true, room: true, isDeleted: true },
+    });
+    if (!existing || existing.isDeleted) {
+      return { error: "Message not found." };
+    }
+
+    const writeGuard = await assertUniChatWriteAllowed(
+      authRes.user.role,
+      chatConfig,
+      existing.room
+    );
+    if (!writeGuard.ok) return { error: writeGuard.error };
+
     const rl = await checkPersistentRateLimit(`chat-delete:${authRes.user.id}`, {
       maxRequests: 30,
       windowSeconds: 3600,
     });
     if (!rl.success) return { error: "Too many delete requests. Try again shortly." };
 
-    const existing = await prisma.campusChatMessage.findUnique({
-      where: { id: parsedId.data },
-      select: { id: true, userId: true, isDeleted: true },
-    });
-    if (!existing || existing.isDeleted) {
-      return { error: "Message not found." };
-    }
     if (existing.userId !== authRes.user.id && authRes.user.role !== "ADMIN") {
       return { error: "You can only delete your own messages." };
     }

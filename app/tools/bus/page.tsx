@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { buildToolMetadata } from "@/lib/seo";
 import { ToolStructuredData } from "@/components/ToolStructuredData";
-import { getLiveBusRoutes } from "@/lib/site-config";
+import { getLiveAppSettings, getLiveBusRoutes } from "@/lib/site-config";
 import { PublicBusClient } from "./PublicBusClient";
 
 export const metadata = buildToolMetadata("bus");
@@ -24,15 +24,21 @@ async function getPublicActiveBusCount(): Promise<number> {
 }
 
 export default async function PublicBusPage() {
-  const [activeBusCount, routes] = await Promise.all([
-    getPublicActiveBusCount(),
+  const [settings, routes] = await Promise.all([
+    typeof getLiveAppSettings === "function" ? getLiveAppSettings() : Promise.resolve(null),
     getLiveBusRoutes(),
   ]);
+  const liveTrackingEnabled = settings?.features.busLiveTracking ?? true;
+  const activeBusCount = liveTrackingEnabled ? await getPublicActiveBusCount() : 0;
 
   return (
     <>
       <ToolStructuredData slug="bus" />
-      <PublicBusClient activeBusCount={activeBusCount} routes={routes} />
+      <PublicBusClient
+        activeBusCount={activeBusCount}
+        routes={routes}
+        liveTrackingEnabled={liveTrackingEnabled}
+      />
     </>
   );
 }

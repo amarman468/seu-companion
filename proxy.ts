@@ -69,6 +69,9 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
+    // Always guard protected dashboard and activation routes even if a dynamic segment ends in an extension
+    "/dashboard/:path*",
+    "/activate/:path*",
     // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, SEO endpoints, OG image, manifest, and static files
     "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|opengraph-image|manifest\\.webmanifest|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
   ],

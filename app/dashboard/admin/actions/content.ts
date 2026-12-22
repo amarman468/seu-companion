@@ -8,6 +8,7 @@ import { recordAdminAudit } from "@/lib/admin-audit";
 import { deleteStoredFile } from "@/lib/storage";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
 
 const cuidSchema = z.string().cuid();
 
@@ -348,6 +349,8 @@ export async function updateAdminPost(
     await prisma.post.update({ where: { id }, data: parsed.data });
     revalidatePath("/dashboard/forum");
     revalidatePath(`/dashboard/forum/${id}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/admin");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "content.post.update",
@@ -369,6 +372,8 @@ export async function deleteAdminPost(id: string) {
   try {
     await prisma.post.delete({ where: { id } });
     revalidatePath("/dashboard/forum");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/admin");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "content.post.delete",
@@ -399,9 +404,20 @@ export async function updateAdminReview(
   if (!parsed.success) return { success: false, error: "Invalid review update" };
 
   try {
-    await prisma.facultyReview.update({ where: { id }, data: parsed.data });
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.facultyReview.update({
+        where: { id },
+        data: parsed.data,
+        select: { facultyId: true },
+      });
+      if (parsed.data.isFlagged === false) {
+        await tx.reviewFlag.deleteMany({ where: { reviewId: id } });
+      }
+      await recalculateFacultyRating(tx, updated.facultyId);
+    });
     safeRevalidateTag(CACHE_TAGS.faculty);
     revalidatePath("/dashboard/faculty");
+    revalidatePath("/dashboard/admin");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "content.review.update",
@@ -421,9 +437,16 @@ export async function deleteAdminReview(id: string) {
   if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid review ID" };
 
   try {
-    await prisma.facultyReview.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      const deleted = await tx.facultyReview.delete({
+        where: { id },
+        select: { facultyId: true },
+      });
+      await recalculateFacultyRating(tx, deleted.facultyId);
+    });
     safeRevalidateTag(CACHE_TAGS.faculty);
     revalidatePath("/dashboard/faculty");
+    revalidatePath("/dashboard/admin");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "content.review.delete",

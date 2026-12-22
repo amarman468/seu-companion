@@ -3,10 +3,15 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
-function assertUnquotedDatabaseUrls() {
+function assertValidProductionDatabaseUrls() {
   for (const name of ["DATABASE_URL", "DIRECT_URL"]) {
     const val = process.env[name];
-    if (!val) continue;
+    if (!val || !val.trim()) {
+      console.error(
+        `[vercel-build] Missing required production environment variable: ${name}.`
+      );
+      process.exit(1);
+    }
     const trimmed = val.trim();
     if (
       (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
@@ -30,15 +35,16 @@ function runCli(packageEntry, args) {
 }
 
 if (process.env.VERCEL_ENV === "production") {
-  assertUnquotedDatabaseUrls();
+  assertValidProductionDatabaseUrls();
 }
 
 // Always regenerate Prisma Client so cached node_modules cannot serve a stale client.
 runCli("prisma/build/index.js", ["generate"]);
 
-// Build Next.js BEFORE applying production migrations so a failed build never mutates prod DB.
-runCli("next/dist/bin/next", ["build"]);
-
+// Apply pending production migrations BEFORE `next build` so prerendered/ISR routes
+// querying the production DB during build always match the latest Prisma schema.
 if (process.env.VERCEL_ENV === "production") {
   runCli("prisma/build/index.js", ["migrate", "deploy"]);
 }
+
+runCli("next/dist/bin/next", ["build"]);

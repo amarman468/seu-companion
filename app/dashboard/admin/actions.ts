@@ -2,11 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-guards";
+import { recordAdminAudit } from "@/lib/admin-audit";
+import { getLiveBusRoutes, getLiveMembershipConfig } from "@/lib/site-config";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { deleteStoredFile } from "@/lib/storage";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
 import {
@@ -280,7 +281,8 @@ export async function getAdminStats() {
       }),
     ]);
 
-    const routeMap = new Map(SEU_BUS_SCHEDULES.map((r) => [r.id, r.name]));
+    const liveRoutes = await getLiveBusRoutes();
+    const routeMap = new Map(liveRoutes.map((r) => [r.id, r.name]));
     const totalDeptUsers = departmentsWithUsers.reduce((s, d) => s + d._count.users, 0);
     const departmentShares = departmentsWithUsers
       .map((d) => ({
@@ -460,6 +462,13 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
     revalidatePath("/dashboard/resources");
     revalidatePath("/dashboard/question-bank");
     revalidatePath("/dashboard/mart");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: `moderation.${type}.${inputResult.data.action}`,
+      targetType: type,
+      targetId: id,
+      summary: `Moderated ${type} (${id}): ${inputResult.data.action}`,
+    });
     return { success: true };
   } catch (err) {
     console.error("Moderation action failed:", err);
@@ -488,7 +497,10 @@ export async function toggleUserBan(userId: string, targetBanned: boolean) {
         id: input.data.userId,
         role: { not: "ADMIN" },
       },
-      data: { isBanned: input.data.targetBanned },
+      data: {
+        isBanned: input.data.targetBanned,
+        ...(input.data.targetBanned ? { sessionVersion: { increment: 1 } } : {}),
+      },
     });
 
     if (updated.count === 0) {
@@ -506,6 +518,13 @@ export async function toggleUserBan(userId: string, targetBanned: boolean) {
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/bus");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: input.data.targetBanned ? "user.ban" : "user.unban",
+      targetType: "User",
+      targetId: input.data.userId,
+      summary: `${input.data.targetBanned ? "Suspended" : "Unbanned"} user ${input.data.userId}`,
+    });
     return { success: true, isBanned: input.data.targetBanned };
   } catch (err) {
     console.error("Failed to toggle user ban:", err);
@@ -539,6 +558,13 @@ export async function forceEndBusSession(sessionId: string) {
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/bus");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: "bus.session.force_end",
+      targetType: "BusSession",
+      targetId: sessionId,
+      summary: `Force-ended live bus session ${sessionId}`,
+    });
     return { success: true };
   } catch (err) {
     console.error("Failed to end bus session:", err);
@@ -607,8 +633,16 @@ export async function createAnnouncement(
     });
 
     updateTag(CACHE_TAGS.events);
+    revalidatePath("/dashboard");
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/events");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: "announcement.create",
+      targetType: "Announcement",
+      targetId: announcement.id,
+      summary: `Published ${announcement.type} announcement: ${announcement.title.slice(0, 120)}`,
+    });
     return {
       success: true,
       data: {
@@ -674,6 +708,13 @@ export async function createDriverAccount(rawInput: {
     });
 
     revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: "user.driver.create",
+      targetType: "User",
+      targetId: driver.id,
+      summary: `Created DRIVER account ${parsed.data.email}`,
+    });
     return {
       success: true,
       data: {
@@ -725,7 +766,10 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
         id: parsed.data.userId,
         role: { not: "ADMIN" },
       },
-      data: { role: parsed.data.role },
+      data: {
+        role: parsed.data.role,
+        sessionVersion: { increment: 1 },
+      },
     });
 
     if (updated.count === 0) {
@@ -743,6 +787,13 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/bus");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: "user.role.update",
+      targetType: "User",
+      targetId: parsed.data.userId,
+      summary: `Changed user ${parsed.data.userId} role to ${parsed.data.role}`,
+    });
     return { success: true, role: parsed.data.role };
   } catch (err) {
     console.error("Failed to update user role:", err);
@@ -750,31 +801,62 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
   }
 }
 
-export async function getAnnouncements() {
+export async function broadcastAdminBusAlert(routeName: string, message: string) {
   const authCheck = await verifyAdmin();
-  if (!authCheck.authorized) {
+  if (!authCheck.authorized || !authCheck.session?.user?.id) {
     return { success: false, error: authCheck.error };
   }
 
-  try {
-    const announcements = await prisma.announcement.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    });
+  const parsed = z
+    .object({
+      routeName: z.string().trim().min(2).max(160),
+      message: z.string().trim().min(5).max(500),
+    })
+    .safeParse({ routeName, message });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || "Invalid bus alert" };
+  }
 
-    return {
-      success: true,
-      data: announcements.map((a) => ({
-        id: a.id,
-        title: a.title,
-        type: a.type,
-        date: formatDhakaDate(a.createdAt),
-        target: "All Departments",
-      })),
-    };
+  try {
+    const expiresAt = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const [busUpdate, announcement] = await Promise.all([
+      prisma.busUpdate.create({
+        data: {
+          userId: authCheck.session.user.id,
+          routeName: parsed.data.routeName,
+          location: "Admin Transit Alert",
+          note: parsed.data.message,
+          expiresAt,
+        },
+        select: { id: true },
+      }),
+      prisma.announcement.create({
+        data: {
+          adminId: authCheck.session.user.id,
+          title: `Bus Alert: ${parsed.data.routeName}`,
+          content: parsed.data.message,
+          type: "URGENT",
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    updateTag(CACHE_TAGS.events);
+    revalidatePath("/dashboard/bus");
+    revalidatePath("/dashboard/events");
+    revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: "bus.alert.broadcast",
+      targetType: "BusUpdate",
+      targetId: busUpdate.id,
+      summary: `Broadcasted transit alert for ${parsed.data.routeName}: ${parsed.data.message.slice(0, 120)}`,
+      metadata: { announcementId: announcement.id },
+    });
+    return { success: true };
   } catch (err) {
-    console.error("Failed to fetch announcements:", err);
-    return { success: false, error: "Failed to fetch announcements" };
+    console.error("Failed to broadcast bus alert:", err);
+    return { success: false, error: "Failed to broadcast bus alert." };
   }
 }
 
@@ -942,6 +1024,13 @@ export async function reviewMembershipPayment(
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/activate");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: `payment.${parsed.data.decision.toLowerCase()}`,
+      targetType: "MembershipPayment",
+      targetId: parsed.data.paymentId,
+      summary: `${parsed.data.decision} membership payment ${parsed.data.paymentId}${parsed.data.adminNote ? ` (${parsed.data.adminNote})` : ""}`,
+    });
     return { success: true };
   } catch (err) {
     if (err instanceof Error && err.message === "ALREADY_REVIEWED") {
@@ -987,6 +1076,7 @@ export async function setStudentMembership(
     const isAlreadyLifetime =
       target.membershipStatus === "ACTIVE" && target.membershipExpiresAt === null;
 
+    const liveMembership = await getLiveMembershipConfig();
     let nextStatus: "ACTIVE" | "UNPAID" = "ACTIVE";
     let nextExpiry: Date | null = null;
     if (parsed.data.action === "GRANT_SEMESTER") {
@@ -996,7 +1086,10 @@ export async function setStudentMembership(
           error: "This student already holds a Lifetime Pass. Revoke first to change plan.",
         };
       }
-      nextExpiry = computeNextExpiryDate(target.membershipExpiresAt, 120);
+      nextExpiry = computeNextExpiryDate(
+        target.membershipExpiresAt,
+        liveMembership.semesterDurationDays
+      );
     } else if (parsed.data.action === "GRANT_LIFETIME") {
       nextExpiry = null;
     } else {
@@ -1014,6 +1107,13 @@ export async function setStudentMembership(
 
     revalidatePath("/dashboard/admin");
     revalidatePath("/activate");
+    await recordAdminAudit({
+      adminId: authCheck.session.user.id,
+      action: `membership.${parsed.data.action.toLowerCase()}`,
+      targetType: "User",
+      targetId: target.id,
+      summary: `Manual Student Pass update (${parsed.data.action}) for user ${target.id}`,
+    });
     return {
       success: true,
       membershipStatus: nextStatus,
@@ -1063,7 +1163,9 @@ export async function createAccessCode(rawInput: {
       ? normalizeAccessCode(parsed.data.customCode)
       : `SEU-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
-  const durationDays = parsed.data.planCode === "SEMESTER" ? 120 : null;
+  const liveMembership = await getLiveMembershipConfig();
+  const durationDays =
+    parsed.data.planCode === "SEMESTER" ? liveMembership.semesterDurationDays : null;
 
   try {
     const created = await prisma.accessCode.create({
@@ -1078,6 +1180,13 @@ export async function createAccessCode(rawInput: {
     });
 
     revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: "access_code.create",
+      targetType: "AccessCode",
+      targetId: created.id,
+      summary: `Created ${created.planCode} access code ${created.code} (maxUses=${created.maxUses}, durationDays=${created.durationDays ?? "lifetime"})`,
+    });
     return {
       success: true,
       data: {
@@ -1108,16 +1217,26 @@ export async function toggleAccessCode(codeId: string, isActive: boolean) {
     return { success: false, error: authCheck.error };
   }
 
-  if (!z.string().cuid().safeParse(codeId).success) {
-    return { success: false, error: "Invalid code ID" };
+  const parsed = z
+    .object({ codeId: z.string().cuid(), isActive: z.boolean() })
+    .safeParse({ codeId, isActive });
+  if (!parsed.success) {
+    return { success: false, error: "Invalid access code toggle request" };
   }
 
   try {
     await prisma.accessCode.update({
-      where: { id: codeId },
-      data: { isActive },
+      where: { id: parsed.data.codeId },
+      data: { isActive: parsed.data.isActive },
     });
     revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: parsed.data.isActive ? "access_code.enable" : "access_code.disable",
+      targetType: "AccessCode",
+      targetId: parsed.data.codeId,
+      summary: `${parsed.data.isActive ? "Enabled" : "Disabled"} access code ${parsed.data.codeId}`,
+    });
     return { success: true };
   } catch (err) {
     console.error("Failed to toggle access code:", err);
@@ -1138,7 +1257,10 @@ export async function syncOfficialSeuDirectory() {
     ]);
     const result = await runFullSeuDirectorySync();
     try {
-      await syncOfficialSeuLiveSnapshotsToDb();
+      const liveCounts = await syncOfficialSeuLiveSnapshotsToDb();
+      if (liveCounts.noticesCount > 0) updateTag(CACHE_TAGS.seuNotices);
+      if (liveCounts.calendarCount > 0) updateTag(CACHE_TAGS.seuCalendar);
+      if (liveCounts.tuitionCount > 0) updateTag(CACHE_TAGS.seuTuition);
     } catch (liveErr) {
       console.error("Official SEU live snapshots sync warning:", liveErr);
       result.warnings.push("Live notices/calendar/tuition snapshot refresh partially failed.");
@@ -1152,6 +1274,12 @@ export async function syncOfficialSeuDirectory() {
     revalidatePath("/tools/tuition");
     revalidatePath("/dashboard/events");
     revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.session!.user.id,
+      action: "seu.directory.sync",
+      targetType: "SeuSyncSnapshot",
+      summary: `Manual SEU directory & live sync (+${result.facultyAdded} faculty, ${result.coursesUpserted} courses changed)`,
+    });
     return { success: true, data: result };
   } catch (err) {
     console.error("Failed to sync official SEU data:", err);

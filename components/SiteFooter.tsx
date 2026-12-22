@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { GraduationCap, ArrowUpRight } from "lucide-react";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 
 interface FooterLinkItem {
   href: string;
   label: string;
   slug?: string;
+  feature?: FeatureFlagKey;
 }
 
 const INSTANT_TOOL_LINKS: readonly FooterLinkItem[] = [
@@ -17,7 +19,7 @@ const INSTANT_TOOL_LINKS: readonly FooterLinkItem[] = [
   { href: "/tools/tuition", label: "Tuition & Waiver Calculator", slug: "tuition" },
   { href: "/tools/marks", label: "Marks & Final Target", slug: "marks" },
   { href: "/tools/cover-page", label: "Cover Page PDF Generator", slug: "cover-page" },
-  { href: "/tools/codeshare", label: "CodeShare (Lab Links)", slug: "codeshare" },
+  { href: "/tools/codeshare", label: "CodeShare (Lab Links)", slug: "codeshare", feature: "codeShare" },
   { href: "/tools/course-catalog", label: "Course Catalog (1,200+)", slug: "course-catalog" },
   { href: "/tools/curriculum", label: "All-Dept Curricula (20)", slug: "curriculum" },
 ];
@@ -25,20 +27,28 @@ const INSTANT_TOOL_LINKS: readonly FooterLinkItem[] = [
 const CAMPUS_CLOUD_LINKS: readonly FooterLinkItem[] = [
   { href: "/tools/seu-hub?tab=campus", label: "Campus Rooms, Clubs & Prayer Times", slug: "seu-hub" },
   { href: "/tools/bus", label: "Bus Routes & Map", slug: "bus" },
-  { href: "/dashboard/question-bank", label: "SEU Past Question Bank" },
+  { href: "/dashboard/question-bank", label: "SEU Past Question Bank", feature: "questionBank" },
   { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },
   { href: "/dashboard/resume", label: "ATS Resume Studio (Cloud)" },
   { href: "/tools/hackathons", label: "Bangladesh Hackathons", slug: "hackathons" },
-  { href: "/tools/blood-donors", label: "Blood Donor Network", slug: "blood-donors" },
-  { href: "/tools/cp-leaderboard", label: "CP Leaderboard", slug: "cp-leaderboard" },
+  { href: "/tools/blood-donors", label: "Blood Donor Network", slug: "blood-donors", feature: "bloodDonors" },
+  { href: "/tools/cp-leaderboard", label: "CP Leaderboard", slug: "cp-leaderboard", feature: "cpLeaderboard" },
   { href: "/dashboard/advising", label: "Advising Clash Solver" },
 ];
 
+const SEU_HUB_CALENDAR_LINK: FooterLinkItem = {
+  href: "/tools/seu-hub",
+  label: "Academic Calendar & Contacts",
+  slug: "seu-hub",
+};
+
 export function SiteFooter() {
   const ui = useUiConfig();
+  const features = useSiteFeatures();
   const hiddenSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
 
   const isVisible = (link: FooterLinkItem) => {
+    if (link.feature && features[link.feature] === false) return false;
     const baseHref = link.href.split("?")[0];
     if (ui.pageOverrides[baseHref]?.isHiddenInNav) return false;
     if (link.slug && hiddenSlugs.has(link.slug)) return false;
@@ -132,14 +142,16 @@ export function SiteFooter() {
                   About {brandFullName}
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/tools/seu-hub"
-                  className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors duration-150"
-                >
-                  Academic Calendar &amp; Contacts
-                </Link>
-              </li>
+              {isVisible(SEU_HUB_CALENDAR_LINK) && (
+                <li>
+                  <Link
+                    href={SEU_HUB_CALENDAR_LINK.href}
+                    className="inline-flex items-center py-2 sm:py-0.5 hover:text-accent transition-colors duration-150"
+                  >
+                    Academic Calendar &amp; Contacts
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link
                   href="/privacy"

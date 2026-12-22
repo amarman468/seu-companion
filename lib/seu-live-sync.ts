@@ -16,6 +16,8 @@ export const SEU_SNAPSHOT_KEYS = {
   tuition: "seu_tuition",
 } as const;
 
+export const ADMIN_SEU_OVERRIDE_SOURCE = "admin:override";
+
 // ─── Shared Types ────────────────────────────────────────────────────────────
 
 export interface OfficialSeuNotice {
@@ -108,7 +110,9 @@ interface BundledSeuSnapshotFile {
 
 const BUNDLED_SNAPSHOT = bundledSnapshotRaw as unknown as BundledSeuSnapshotFile;
 
-async function readDbSnapshot<T>(key: string): Promise<{ payload: T; syncedAt: string } | null> {
+async function readDbSnapshot<T>(
+  key: string
+): Promise<{ payload: T; syncedAt: string; sourceUrl: string | null } | null> {
   try {
     const { prisma } = await import("@/lib/prisma");
     const row = await prisma.seuSyncSnapshot.findUnique({ where: { key } });
@@ -116,6 +120,7 @@ async function readDbSnapshot<T>(key: string): Promise<{ payload: T; syncedAt: s
     return {
       payload: row.payload as unknown as T,
       syncedAt: row.syncedAt.toISOString(),
+      sourceUrl: row.sourceUrl ?? null,
     };
   } catch {
     return null;
@@ -377,10 +382,10 @@ export function extractNoticesFromProps(props: Record<string, unknown>): Officia
     const rawImg = p.featured_image ? String(p.featured_image).trim() : "";
     const imageUrl = rawImg
       ? rawImg.startsWith("https://")
-        ? rawImg
+        ? encodeURI(rawImg)
         : rawImg.startsWith("http://")
           ? null
-          : `${SEU_BASE_URL}/${rawImg.replace(/^\/+/, "")}`
+          : `${SEU_BASE_URL}/${encodeURI(rawImg.replace(/^\/+/, ""))}`
       : null;
 
     const parsedNumericId = Number(p.id);
@@ -425,13 +430,21 @@ export async function fetchLiveOfficialSeuNotices(): Promise<OfficialSeuNoticesP
 
 const getCachedOfficialSeuNotices = unstable_cache(
   async (): Promise<OfficialSeuNoticesPayload> => {
+    const dbSnap = await readDbSnapshot<OfficialSeuNoticesPayload>(SEU_SNAPSHOT_KEYS.notices);
+    if (
+      dbSnap?.sourceUrl === ADMIN_SEU_OVERRIDE_SOURCE &&
+      Array.isArray(dbSnap.payload.items) &&
+      dbSnap.payload.items.length > 0
+    ) {
+      return { ...dbSnap.payload, isLive: true, dataSource: "database" };
+    }
+
     const live = await fetchLiveOfficialSeuNotices();
     if (live) {
       await writeDbSnapshot(SEU_SNAPSHOT_KEYS.notices, live, live.sourceUrl, live.syncedAt);
       return live;
     }
 
-    const dbSnap = await readDbSnapshot<OfficialSeuNoticesPayload>(SEU_SNAPSHOT_KEYS.notices);
     const fallbackSnap = pickFreshestSnapshot(
       dbSnap,
       BUNDLED_SNAPSHOT.notices,
@@ -441,7 +454,7 @@ const getCachedOfficialSeuNotices = unstable_cache(
 
     throw new Error("Official SEU notices unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-notices-v4"],
+  ["official-seu-notices-v5"],
   { revalidate: 3600, tags: [CACHE_TAGS.seuNotices] }
 );
 
@@ -937,18 +950,47 @@ export async function fetchLiveOfficialSeuCalendar(): Promise<OfficialSeuCalenda
 
 const getCachedOfficialSeuCalendar = unstable_cache(
   async (): Promise<OfficialSeuCalendarPayload> => {
-    const live = await fetchLiveOfficialSeuCalendar();
-    if (live) {
-      await writeDbSnapshot(
-        SEU_SNAPSHOT_KEYS.calendar,
-        live,
-        live.trimesterSourceUrl,
-        live.syncedAt
-      );
-      return live;
+    const dbSnap = await readDbSnapshot<OfficialSeuCalendarPayload>(SEU_SNAPSHOT_KEYS.calendar);
+    if (
+      dbSnap?.sourceUrl === ADMIN_SEU_OVERRIDE_SOURCE &&
+      Array.isArray(dbSnap.payload.items) &&
+      dbSnap.payload.items.length > 0
+    ) {
+      return { ...dbSnap.payload, isLive: true, dataSource: "database" };
     }
 
-    const dbSnap = await readDbSnapshot<OfficialSeuCalendarPayload>(SEU_SNAPSHOT_KEYS.calendar);
+    const live = await fetchLiveOfficialSeuCalendar();
+    if (live) {
+      const hasTri = live.items.some((i) => i.system === "Trimester");
+      const hasBi = live.items.some((i) => i.system === "Bi-Semester");
+      let mergedPayload = live;
+      if (!hasTri || !hasBi) {
+        const baseline = pickFreshestSnapshot(
+          dbSnap,
+          BUNDLED_SNAPSHOT.calendar,
+          (p) => Array.isArray(p.items) && p.items.length > 0
+        );
+        if (baseline) {
+          const fallbackItems = baseline.items.filter(
+            (i) => (!hasTri && i.system === "Trimester") || (!hasBi && i.system === "Bi-Semester")
+          );
+          mergedPayload = {
+            ...live,
+            items: [...live.items, ...fallbackItems],
+          };
+        }
+      }
+      if (mergedPayload.items.some((i) => i.system === "Trimester")) {
+        await writeDbSnapshot(
+          SEU_SNAPSHOT_KEYS.calendar,
+          mergedPayload,
+          mergedPayload.trimesterSourceUrl,
+          mergedPayload.syncedAt
+        );
+      }
+      return mergedPayload;
+    }
+
     const fallbackSnap = pickFreshestSnapshot(
       dbSnap,
       BUNDLED_SNAPSHOT.calendar,
@@ -958,7 +1000,7 @@ const getCachedOfficialSeuCalendar = unstable_cache(
 
     throw new Error("Official SEU calendar unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-calendar-v4"],
+  ["official-seu-calendar-v5"],
   { revalidate: 43200, tags: [CACHE_TAGS.seuCalendar] }
 );
 
@@ -1265,33 +1307,80 @@ export async function fetchLiveOfficialSeuTuition(): Promise<OfficialSeuTuitionP
   };
 }
 
-export async function persistOfficialSeuSnapshots(data: {
-  notices?: OfficialSeuNoticesPayload | null;
-  calendar?: OfficialSeuCalendarPayload | null;
-  tuition?: OfficialSeuTuitionPayload | null;
-}): Promise<{ noticesSaved: boolean; calendarSaved: boolean; tuitionSaved: boolean }> {
+export async function persistOfficialSeuSnapshots(
+  data: {
+    notices?: OfficialSeuNoticesPayload | null;
+    calendar?: OfficialSeuCalendarPayload | null;
+    tuition?: OfficialSeuTuitionPayload | null;
+  },
+  options?: { isAdminOverride?: boolean; respectAdminOverride?: boolean }
+): Promise<{ noticesSaved: boolean; calendarSaved: boolean; tuitionSaved: boolean }> {
+  const isAdmin = Boolean(options?.isAdminOverride);
+  const respectAdmin = Boolean(options?.respectAdminOverride);
+
+  const [existingNotices, existingCalendar, existingTuition] = respectAdmin
+    ? await Promise.all([
+        data.notices ? readDbSnapshot<OfficialSeuNoticesPayload>(SEU_SNAPSHOT_KEYS.notices) : null,
+        data.calendar ? readDbSnapshot<OfficialSeuCalendarPayload>(SEU_SNAPSHOT_KEYS.calendar) : null,
+        data.tuition ? readDbSnapshot<OfficialSeuTuitionPayload>(SEU_SNAPSHOT_KEYS.tuition) : null,
+      ])
+    : [null, null, null];
+
+  const canWriteNotices =
+    Boolean(data.notices && data.notices.items.length > 0) &&
+    (!respectAdmin || existingNotices?.sourceUrl !== ADMIN_SEU_OVERRIDE_SOURCE);
+
+  let calendarToSave = data.calendar ?? null;
+  if (calendarToSave && !isAdmin) {
+    const hasTri = calendarToSave.items.some((i) => i.system === "Trimester");
+    const hasBi = calendarToSave.items.some((i) => i.system === "Bi-Semester");
+    if (!hasTri || !hasBi) {
+      const dbCal =
+        existingCalendar ??
+        (await readDbSnapshot<OfficialSeuCalendarPayload>(SEU_SNAPSHOT_KEYS.calendar));
+      const baseline = pickFreshestSnapshot(
+        dbCal,
+        BUNDLED_SNAPSHOT.calendar,
+        (p) => Array.isArray(p.items) && p.items.length > 0
+      );
+      if (baseline) {
+        const missing = baseline.items.filter(
+          (i) => (!hasTri && i.system === "Trimester") || (!hasBi && i.system === "Bi-Semester")
+        );
+        calendarToSave = { ...calendarToSave, items: [...calendarToSave.items, ...missing] };
+      }
+    }
+  }
+  const canWriteCalendar =
+    Boolean(calendarToSave && calendarToSave.items.length > 0) &&
+    (!respectAdmin || existingCalendar?.sourceUrl !== ADMIN_SEU_OVERRIDE_SOURCE);
+
+  const canWriteTuition =
+    Boolean(data.tuition && data.tuition.programs.length >= 6) &&
+    (!respectAdmin || existingTuition?.sourceUrl !== ADMIN_SEU_OVERRIDE_SOURCE);
+
   const [noticesSaved, calendarSaved, tuitionSaved] = await Promise.all([
-    data.notices && data.notices.items.length > 0
+    canWriteNotices && data.notices
       ? writeDbSnapshot(
           SEU_SNAPSHOT_KEYS.notices,
           data.notices,
-          data.notices.sourceUrl,
+          isAdmin ? ADMIN_SEU_OVERRIDE_SOURCE : data.notices.sourceUrl,
           data.notices.syncedAt
         )
       : Promise.resolve(false),
-    data.calendar && data.calendar.items.length > 0
+    canWriteCalendar && calendarToSave
       ? writeDbSnapshot(
           SEU_SNAPSHOT_KEYS.calendar,
-          data.calendar,
-          data.calendar.trimesterSourceUrl,
-          data.calendar.syncedAt
+          calendarToSave,
+          isAdmin ? ADMIN_SEU_OVERRIDE_SOURCE : calendarToSave.trimesterSourceUrl,
+          calendarToSave.syncedAt
         )
       : Promise.resolve(false),
-    data.tuition && data.tuition.programs.length >= 6
+    canWriteTuition && data.tuition
       ? writeDbSnapshot(
           SEU_SNAPSHOT_KEYS.tuition,
           data.tuition,
-          data.tuition.sourceUrl,
+          isAdmin ? ADMIN_SEU_OVERRIDE_SOURCE : data.tuition.sourceUrl,
           data.tuition.syncedAt
         )
       : Promise.resolve(false),
@@ -1310,23 +1399,34 @@ export async function syncOfficialSeuLiveSnapshotsToDb(): Promise<{
     fetchLiveOfficialSeuCalendar(),
     fetchLiveOfficialSeuTuition(),
   ]);
-  await persistOfficialSeuSnapshots({ notices, calendar, tuition });
+  const saved = await persistOfficialSeuSnapshots(
+    { notices, calendar, tuition },
+    { respectAdminOverride: true }
+  );
   return {
-    noticesCount: notices?.items.length ?? 0,
-    calendarCount: calendar?.items.length ?? 0,
-    tuitionCount: tuition?.programs.length ?? 0,
+    noticesCount: saved.noticesSaved ? notices?.items.length ?? 0 : 0,
+    calendarCount: saved.calendarSaved ? calendar?.items.length ?? 0 : 0,
+    tuitionCount: saved.tuitionSaved ? tuition?.programs.length ?? 0 : 0,
   };
 }
 
 const getCachedOfficialSeuTuition = unstable_cache(
   async (): Promise<OfficialSeuTuitionPayload> => {
+    const dbSnap = await readDbSnapshot<OfficialSeuTuitionPayload>(SEU_SNAPSHOT_KEYS.tuition);
+    if (
+      dbSnap?.sourceUrl === ADMIN_SEU_OVERRIDE_SOURCE &&
+      Array.isArray(dbSnap.payload.programs) &&
+      dbSnap.payload.programs.length >= 6
+    ) {
+      return { ...dbSnap.payload, isLive: true, dataSource: "database" };
+    }
+
     const live = await fetchLiveOfficialSeuTuition();
     if (live) {
       await writeDbSnapshot(SEU_SNAPSHOT_KEYS.tuition, live, live.sourceUrl, live.syncedAt);
       return live;
     }
 
-    const dbSnap = await readDbSnapshot<OfficialSeuTuitionPayload>(SEU_SNAPSHOT_KEYS.tuition);
     const fallbackSnap = pickFreshestSnapshot(
       dbSnap,
       BUNDLED_SNAPSHOT.tuition,
@@ -1336,7 +1436,7 @@ const getCachedOfficialSeuTuition = unstable_cache(
 
     throw new Error("Official SEU tuition unavailable from live upstream, database, and snapshot");
   },
-  ["official-seu-tuition-v3"],
+  ["official-seu-tuition-v4"],
   { revalidate: 86400, tags: [CACHE_TAGS.seuTuition] }
 );
 
@@ -1364,7 +1464,18 @@ export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
     if (!raced) return SEU_ACADEMIC_RULES_CONTEXT;
 
     const [notices, tuition] = raced;
-    const currentSemester = getCurrentSeuSemester();
+    let currentSemester = getCurrentSeuSemester();
+    try {
+      const { getLiveAppSettings } = await import("@/lib/site-config");
+      if (typeof getLiveAppSettings === "function") {
+        const settings = await getLiveAppSettings();
+        if (settings.currentSemesterOverride?.trim()) {
+          currentSemester = settings.currentSemesterOverride.trim();
+        }
+      }
+    } catch {
+      // Fallback to calendar-derived semester
+    }
     const topNotices = notices.items
       .filter((n) => n.category === "Notice")
       .slice(0, 5)

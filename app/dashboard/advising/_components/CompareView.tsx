@@ -203,9 +203,11 @@ export function CompareView({
                 }}
                 className="studio-input w-full min-w-0 bg-[#0b1220] border-slate-700/80 text-base sm:text-xs text-slate-100 px-3 py-2 rounded-xl"
               >
-                <option value="">Choose a saved or generated routine...</option>
+                <option value="" className="bg-[#0b1220] text-slate-400">
+                  Choose a saved or generated routine...
+                </option>
                 {options.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
+                  <option key={opt.id} value={opt.id} className="bg-[#0b1220] text-slate-100">
                     {opt.label}
                   </option>
                 ))}

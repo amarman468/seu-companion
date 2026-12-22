@@ -39,13 +39,17 @@ async function readSiteConfigRaw(key: SiteConfigKey): Promise<unknown | null> {
       select: { value: true },
     });
     return row ? row.value : null;
-  } catch {
-    // Table unavailable during cold static build or transient DB issue — fall back cleanly
-    return null;
+  } catch (err) {
+    // Allow fallback cleanly during static Next.js build when DB may be unreachable,
+    // but rethrow at runtime so unstable_cache NEVER caches transient DB outages as defaults.
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+      return null;
+    }
+    throw err;
   }
 }
 
-export const getLiveAppSettings = unstable_cache(
+const getCachedAppSettings = unstable_cache(
   async (): Promise<AppSettings> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.appSettings);
     return mergeAppSettings(raw);
@@ -54,7 +58,16 @@ export const getLiveAppSettings = unstable_cache(
   { revalidate: 60, tags: [CACHE_TAGS.siteConfig] }
 );
 
-export const getLiveMembershipConfig = unstable_cache(
+export async function getLiveAppSettings(): Promise<AppSettings> {
+  try {
+    return await getCachedAppSettings();
+  } catch (err) {
+    console.error("[site-config] Failed to load app_settings:", err);
+    return DEFAULT_APP_SETTINGS;
+  }
+}
+
+const getCachedMembershipConfig = unstable_cache(
   async (): Promise<MembershipConfig> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.membershipConfig);
     return mergeMembershipConfig(raw);
@@ -62,6 +75,15 @@ export const getLiveMembershipConfig = unstable_cache(
   ["site-config-membership-v1"],
   { revalidate: 60, tags: [CACHE_TAGS.siteConfig] }
 );
+
+export async function getLiveMembershipConfig(): Promise<MembershipConfig> {
+  try {
+    return await getCachedMembershipConfig();
+  } catch (err) {
+    console.error("[site-config] Failed to load membership_config:", err);
+    return getDefaultMembershipConfig();
+  }
+}
 
 export async function getLiveMembershipPlansAndChannels(): Promise<{
   config: MembershipConfig;
@@ -76,7 +98,7 @@ export async function getLiveMembershipPlansAndChannels(): Promise<{
   };
 }
 
-export const getLiveBusRoutes = unstable_cache(
+const getCachedBusRoutes = unstable_cache(
   async (): Promise<BusRoute[]> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.busRoutes);
     return mergeBusRoutes(raw);
@@ -85,7 +107,16 @@ export const getLiveBusRoutes = unstable_cache(
   { revalidate: 300, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.busSchedules] }
 );
 
-export const getLiveHackathons = unstable_cache(
+export async function getLiveBusRoutes(): Promise<BusRoute[]> {
+  try {
+    return await getCachedBusRoutes();
+  } catch (err) {
+    console.error("[site-config] Failed to load bus_routes:", err);
+    return mergeBusRoutes(null);
+  }
+}
+
+const getCachedHackathons = unstable_cache(
   async (): Promise<HackathonEvent[]> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.hackathons);
     return mergeHackathons(raw);
@@ -94,7 +125,16 @@ export const getLiveHackathons = unstable_cache(
   { revalidate: 300, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.hackathons] }
 );
 
-export const getLiveCampusGuide = unstable_cache(
+export async function getLiveHackathons(): Promise<HackathonEvent[]> {
+  try {
+    return await getCachedHackathons();
+  } catch (err) {
+    console.error("[site-config] Failed to load hackathons:", err);
+    return mergeHackathons(null);
+  }
+}
+
+const getCachedCampusGuide = unstable_cache(
   async (): Promise<CampusGuideConfig> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.campusGuide);
     return mergeCampusGuide(raw);
@@ -103,7 +143,16 @@ export const getLiveCampusGuide = unstable_cache(
   { revalidate: 300, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.campusGuide] }
 );
 
-export const getLiveUniChatConfig = unstable_cache(
+export async function getLiveCampusGuide(): Promise<CampusGuideConfig> {
+  try {
+    return await getCachedCampusGuide();
+  } catch (err) {
+    console.error("[site-config] Failed to load campus_guide:", err);
+    return DEFAULT_CAMPUS_GUIDE;
+  }
+}
+
+const getCachedUniChatConfig = unstable_cache(
   async (): Promise<UniChatConfig> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.unichatConfig);
     return mergeUniChatConfig(raw);
@@ -112,7 +161,16 @@ export const getLiveUniChatConfig = unstable_cache(
   { revalidate: 60, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.unichat] }
 );
 
-export const getLiveUiConfig = unstable_cache(
+export async function getLiveUniChatConfig(): Promise<UniChatConfig> {
+  try {
+    return await getCachedUniChatConfig();
+  } catch (err) {
+    console.error("[site-config] Failed to load unichat_config:", err);
+    return DEFAULT_UNICHAT_CONFIG;
+  }
+}
+
+const getCachedUiConfig = unstable_cache(
   async (): Promise<UiConfig> => {
     const raw = await readSiteConfigRaw(SITE_CONFIG_KEYS.uiConfig);
     return mergeUiConfig(raw);
@@ -121,6 +179,15 @@ export const getLiveUiConfig = unstable_cache(
   { revalidate: 60, tags: [CACHE_TAGS.siteConfig, CACHE_TAGS.uiConfig] }
 );
 
+export async function getLiveUiConfig(): Promise<UiConfig> {
+  try {
+    return await getCachedUiConfig();
+  } catch (err) {
+    console.error("[site-config] Failed to load ui_config:", err);
+    return DEFAULT_UI_CONFIG;
+  }
+}
+
 export async function isFeatureEnabledForRole(
   feature: FeatureFlagKey,
   role?: string | null
@@ -128,6 +195,27 @@ export async function isFeatureEnabledForRole(
   if (role === "ADMIN") return true;
   const settings = await getLiveAppSettings();
   return settings.features[feature] !== false;
+}
+
+export async function isPageReadOnlyForRole(
+  routePaths: string | string[],
+  role?: string | null
+): Promise<boolean> {
+  if (role === "ADMIN") return false;
+  const ui = await getLiveUiConfig();
+  const paths = Array.isArray(routePaths) ? routePaths : [routePaths];
+  return paths.some((p) => Boolean(ui.pageOverrides[p]?.isReadOnly));
+}
+
+export async function assertPageWritable(
+  routePaths: string | string[],
+  role?: string | null,
+  label = "This workspace"
+): Promise<string | null> {
+  if (await isPageReadOnlyForRole(routePaths, role)) {
+    return `${label} is currently set to read-only by Campus Admin.`;
+  }
+  return null;
 }
 
 export async function writeSiteConfig(
@@ -176,6 +264,8 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
       revalidatePath("/", "layout");
     } else if (key === SITE_CONFIG_KEYS.membershipConfig) {
       revalidatePath("/activate");
+      revalidatePath("/tools/course-catalog");
+      revalidatePath("/dashboard/admin");
       revalidatePath("/");
     } else if (key === SITE_CONFIG_KEYS.busRoutes) {
       revalidatePath("/tools/bus");

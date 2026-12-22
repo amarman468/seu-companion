@@ -4,14 +4,16 @@ import crypto from "node:crypto";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { assertPageWritable, isFeatureEnabledForRole } from "@/lib/site-config";
 import { headers } from "next/headers";
-import { revalidatePath, unstable_cache, updateTag } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { z } from "zod";
 
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes DB cache
 const SYNC_COOLDOWN_MS = 60 * 1000; // Prevent concurrent/burst CF sync storms
+const SYNC_BUDGET_MS = 4500; // Strict wall-clock budget for external CF API calls
+const SOLVED_BATCH_SIZE = 4; // Max user.status calls per sync cycle
 const NINETY_DAYS_SEC = 90 * 24 * 60 * 60;
 const CHUNK_SIZE = 40;
 
@@ -93,18 +95,32 @@ function sanitizeCfAvatar(url?: string | null): string | null {
   return null;
 }
 
-async function fetchCfUserChunk(handles: string[]): Promise<Map<string, CfApiUser>> {
+async function fetchCfUserChunk(
+  handles: string[],
+  deadlineMs?: number
+): Promise<Map<string, CfApiUser>> {
   const result = new Map<string, CfApiUser>();
   if (handles.length === 0) return result;
 
+  if (deadlineMs !== undefined && deadlineMs - Date.now() < 400) {
+    throw new Error("CF_BUDGET_EXCEEDED");
+  }
+
+  const timeoutMs =
+    deadlineMs !== undefined ? Math.max(400, Math.min(4000, deadlineMs - Date.now())) : 8000;
   const query = handles.map((h) => encodeURIComponent(h)).join(";");
   const res = await fetch(
     `https://codeforces.com/api/user.info?handles=${query}&checkHistoricHandles=true`,
     {
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeoutMs),
     }
   );
+
+  // Immediately abort on rate-limiting or server outage before attempting any bisection
+  if (res.status === 429 || res.status >= 500) {
+    throw new Error(`CF_BUSY_${res.status}`);
+  }
 
   if (res.ok) {
     const json = (await res.json().catch(() => ({}))) as { status?: string; result?: CfApiUser[] };
@@ -121,28 +137,31 @@ async function fetchCfUserChunk(handles: string[]): Promise<Map<string, CfApiUse
 
   // If a batch returns HTTP 400 because ONE handle was deleted/invalid, bisect cleanly so valid handles survive
   if (res.status === 400 && handles.length > 1) {
+    if (deadlineMs !== undefined && deadlineMs - Date.now() < 600) {
+      throw new Error("CF_BUDGET_EXCEEDED");
+    }
     const mid = Math.floor(handles.length / 2);
-    const left = await fetchCfUserChunk(handles.slice(0, mid));
-    const right = await fetchCfUserChunk(handles.slice(mid));
+    const left = await fetchCfUserChunk(handles.slice(0, mid), deadlineMs);
+    const right = await fetchCfUserChunk(handles.slice(mid), deadlineMs);
     for (const [k, v] of left) result.set(k, v);
     for (const [k, v] of right) result.set(k, v);
     return result;
   }
 
-  if (res.status === 429 || res.status >= 500) {
-    throw new Error(`CF_BUSY_${res.status}`);
-  }
-
   return result;
 }
 
-async function fetchRecentSolvedCount(handle: string, cutoffSec: number): Promise<number | null> {
+async function fetchRecentSolvedCount(
+  handle: string,
+  cutoffSec: number,
+  timeoutMs = 6000
+): Promise<number | null> {
   try {
     const res = await fetch(
       `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}&from=1&count=150`,
       {
         cache: "no-store",
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(Math.max(400, Math.min(6000, timeoutMs))),
       }
     );
     if (!res.ok) return null;
@@ -244,16 +263,29 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
       lastSyncAttemptMs = nowMs;
       activeSyncPromise = (async () => {
         try {
+          // Distributed DB-backed cooldown shared across serverless instances
+          const globalCooldown = await checkPersistentRateLimit("cp-global-sync", {
+            maxRequests: 1,
+            windowSeconds: 60,
+          });
+          if (!globalCooldown.success) {
+            return true;
+          }
+
+          const budgetDeadlineMs = Date.now() + SYNC_BUDGET_MS;
           const cfMap = new Map<string, CfApiUser>();
           for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
+            if (Date.now() + 400 >= budgetDeadlineMs) {
+              throw new Error("CF_BUDGET_EXCEEDED");
+            }
             const chunkHandles = profiles.slice(i, i + CHUNK_SIZE).map((p) => p.handle);
-            const partial = await fetchCfUserChunk(chunkHandles);
+            const partial = await fetchCfUserChunk(chunkHandles, budgetDeadlineMs);
             for (const [k, v] of partial) cfMap.set(k, v);
           }
 
           const cutoffSec = Math.floor(nowMs / 1000) - NINETY_DAYS_SEC;
           // Rotate 90-day solved refreshes evenly across ALL profiles using a deterministic window offset
-          const batchSize = Math.min(8, profiles.length);
+          const batchSize = Math.min(SOLVED_BATCH_SIZE, profiles.length);
           const windowIndex = Math.floor(nowMs / CACHE_TTL_MS);
           const startOffset = (windowIndex * batchSize) % profiles.length;
           const solvedTargets: typeof profiles = [];
@@ -262,10 +294,12 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
           }
           const solvedMap = new Map<string, number>();
           for (const prof of solvedTargets) {
+            const remainingMs = budgetDeadlineMs - Date.now();
+            if (remainingMs < 500) break;
             const cf = cfMap.get(prof.handle.toLowerCase());
             if (!cf) continue;
             const targetHandle = cf.handle || prof.handle;
-            const count = await fetchRecentSolvedCount(targetHandle, cutoffSec);
+            const count = await fetchRecentSolvedCount(targetHandle, cutoffSec, remainingMs);
             if (count !== null) {
               solvedMap.set(prof.id, count);
             }
@@ -319,6 +353,28 @@ async function loadCpLeaderboardFromSource(forceRefresh: boolean): Promise<CpLea
                     lastSyncedAt: syncedAt,
                   },
                 });
+
+                // Sync renamed Codeforces handle in an isolated try/catch (ignore unique collisions)
+                if (cf.handle && cf.handle !== p.handle) {
+                  try {
+                    await prisma.cpProfile.update({
+                      where: { id: p.id },
+                      data: { handle: cf.handle },
+                    });
+                    p.handle = cf.handle;
+                  } catch (renameErr: unknown) {
+                    if (
+                      !(
+                        renameErr &&
+                        typeof renameErr === "object" &&
+                        "code" in renameErr &&
+                        (renameErr as { code: string }).code === "P2002"
+                      )
+                    ) {
+                      console.warn("Codeforces handle rename sync failed:", renameErr);
+                    }
+                  }
+                }
               })
             );
           }
@@ -359,6 +415,70 @@ const getCachedCpLeaderboardSnapshot = unstable_cache(
   ["cp-leaderboard-snapshot-v1"],
   { tags: [CACHE_TAGS.cpLeaderboard], revalidate: 120 }
 );
+
+/**
+ * Fast SSR reader: serves cached DB standings immediately with zero external Codeforces HTTP calls,
+ * and signals whether a background refresh via `after()` should run.
+ */
+export async function getCpLeaderboardCachedOnly(): Promise<
+  CpLeaderboardResponse & { needsRefresh: boolean }
+> {
+  try {
+    const profiles = await prisma.cpProfile.findMany({
+      orderBy: [{ maxRating: "desc" }, { createdAt: "asc" }],
+      take: 100,
+    });
+
+    if (profiles.length === 0) {
+      return { data: [], lastSyncedAt: null, stale: false, needsRefresh: false };
+    }
+
+    const nowMs = Date.now();
+    const oldestSync = profiles.reduce<number | null>((min, p) => {
+      if (!p.lastSyncedAt) return 0;
+      const ts = p.lastSyncedAt.getTime();
+      return min === null ? ts : Math.min(min, ts);
+    }, null);
+
+    const needsRefresh =
+      oldestSync === null || oldestSync === 0 || nowMs - oldestSync > CACHE_TTL_MS;
+
+    const latestSyncMs = profiles
+      .map((p) => p.lastSyncedAt?.getTime() ?? 0)
+      .reduce((a, b) => Math.max(a, b), 0);
+
+    return {
+      data: buildEntries(profiles),
+      lastSyncedAt: latestSyncMs > 0 ? new Date(latestSyncMs).toISOString() : null,
+      stale: needsRefresh,
+      needsRefresh,
+    };
+  } catch (err) {
+    console.error("CP leaderboard cached SSR load error:", err);
+    return {
+      data: [],
+      lastSyncedAt: null,
+      stale: true,
+      needsRefresh: false,
+      error: "Failed to load leaderboard",
+    };
+  }
+}
+
+export async function refreshCpLeaderboardInBackground(): Promise<void> {
+  try {
+    const res = await loadCpLeaderboardFromSource(false);
+    if (!res.stale) {
+      try {
+        revalidateTag(CACHE_TAGS.cpLeaderboard, { expire: 0 });
+      } catch {
+        // Ignore outside request context
+      }
+    }
+  } catch (err) {
+    console.warn("CP leaderboard background refresh skipped:", err);
+  }
+}
 
 export async function getCpLeaderboard(options?: { forceRefresh?: boolean }): Promise<CpLeaderboardResponse> {
   try {
@@ -422,8 +542,20 @@ export async function linkCodeforcesHandle(raw: unknown) {
     };
   }
 
-  if (!(await isFeatureEnabledForRole("cpLeaderboard", guard.user.role))) {
+  if (
+    typeof isFeatureEnabledForRole === "function" &&
+    !(await isFeatureEnabledForRole("cpLeaderboard", guard.user.role))
+  ) {
     return { error: "CP Leaderboard handle linking is temporarily paused by the administrator." };
+  }
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/tools/cp-leaderboard",
+      guard.user.role,
+      "CP Leaderboard"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
   }
 
   const rl = await checkPersistentRateLimit(`cp-link:${guard.user.id}`, {
@@ -535,6 +667,15 @@ export async function linkCodeforcesHandle(raw: unknown) {
 export async function removeMyCpProfile() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: "Unauthorized" };
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/tools/cp-leaderboard",
+      guard.user.role,
+      "CP Leaderboard"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`cp-unlink:${guard.user.id}`, {
     maxRequests: 10,

@@ -13,7 +13,6 @@ import {
 export const maxDuration = 60;
 
 const SEU_HTTPS_URL_RE = /^https:\/\/([a-z0-9-]+\.)?seu\.edu\.bd(\/|$)/i;
-const HTTPS_URL_RE = /^https:\/\//i;
 const parseableDateSchema = z
   .string()
   .min(4)
@@ -28,7 +27,7 @@ const noticeItemSchema = z.object({
   category: z.enum(["Notice", "News & Events"]),
   publishedAt: parseableDateSchema,
   excerpt: z.string().max(400),
-  imageUrl: z.string().url().regex(HTTPS_URL_RE).nullable(),
+  imageUrl: z.string().url().regex(SEU_HTTPS_URL_RE).nullable(),
 });
 
 const calendarItemSchema = z.object({

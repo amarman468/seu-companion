@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTheme } from "@/components/ThemeProvider";
 import {
   Palette,
   LayoutDashboard,
@@ -152,6 +153,7 @@ function applyThemeAttributesToDom(theme: UiConfig["theme"]) {
 
 export function DesignStudioTab() {
   const router = useRouter();
+  const { theme } = useTheme();
   const [subView, setSubView] = useState<StudioSubView>("theme");
   const [config, setConfig] = useState<UiConfig>(DEFAULT_UI_CONFIG);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
@@ -582,7 +584,14 @@ export function DesignStudioTab() {
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-text-primary truncate">
                         <span>{config.brand.siteNamePrefix || "SEU"} </span>
-                        <span style={{ color: activePreset.darkAccent }}>
+                        <span
+                          style={{
+                            color:
+                              theme === "light"
+                                ? activePreset.lightAccent
+                                : activePreset.darkAccent,
+                          }}
+                        >
                           {config.brand.siteNameAccent || "Companion"}
                         </span>
                       </div>
@@ -595,9 +604,12 @@ export function DesignStudioTab() {
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] font-bold border flex-shrink-0"
                       style={{
-                        color: activePreset.darkAccent,
-                        borderColor: `${activePreset.darkAccent}55`,
-                        backgroundColor: `${activePreset.darkAccent}18`,
+                        color:
+                          theme === "light"
+                            ? activePreset.lightAccent
+                            : activePreset.darkAccent,
+                        borderColor: `${theme === "light" ? activePreset.lightAccent : activePreset.darkAccent}55`,
+                        backgroundColor: `${theme === "light" ? activePreset.lightAccent : activePreset.darkAccent}18`,
                       }}
                     >
                       {config.brand.badgeText}

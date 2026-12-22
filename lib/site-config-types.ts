@@ -56,7 +56,7 @@ export const safeLinkSchema = z
   .trim()
   .max(300)
   .refine(
-    (v) => !v || v.startsWith("/") || /^https:\/\//i.test(v),
+    (v) => !v || (v.startsWith("/") && !v.startsWith("//")) || /^https:\/\//i.test(v),
     "Link must be a relative /path or https:// URL"
   );
 
@@ -137,7 +137,11 @@ export function mergeAppSettings(raw: unknown): AppSettings {
     },
   };
   const parsed = appSettingsSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : DEFAULT_APP_SETTINGS;
+  if (!parsed.success) {
+    console.error("[site-config] Invalid app_settings payload; falling back to defaults:", parsed.error.issues[0]);
+    return DEFAULT_APP_SETTINGS;
+  }
+  return parsed.data;
 }
 
 // ─── 2. Membership Plans & Payment Channels Config ──────────────────────────
@@ -191,7 +195,11 @@ export function mergeMembershipConfig(raw: unknown): MembershipConfig {
     ...defaults,
     ...(raw as Record<string, unknown>),
   });
-  return parsed.success ? parsed.data : defaults;
+  if (!parsed.success) {
+    console.error("[site-config] Invalid membership_config payload; falling back to defaults:", parsed.error.issues[0]);
+    return defaults;
+  }
+  return parsed.data;
 }
 
 export function buildPlansFromConfig(cfg: MembershipConfig): Record<PlanCode, MembershipPlan> {
@@ -559,6 +567,10 @@ export const MANAGED_PAGES_CATALOG: readonly ManagedPageCatalogEntry[] = [
   { path: "/tools/cp-leaderboard", group: "Public Tools", defaultTitle: "CP Leaderboard", defaultSubtitle: "Codeforces standings for Southeast University competitive programmers." },
 ] as const;
 
+export const MANAGED_PAGE_PATH_SET = new Set<string>(
+  MANAGED_PAGES_CATALOG.map((p) => p.path)
+);
+
 export const pageOverrideConfigSchema = z.object({
   customTitle: z.string().trim().max(80).default(""),
   customSubtitle: z.string().trim().max(180).default(""),
@@ -623,7 +635,13 @@ export const uiConfigSchema = z.object({
       hiddenToolSlugs: z.array(z.string().trim().min(1).max(40)).max(20),
     }),
   }),
-  pageOverrides: z.record(z.string().max(80), pageOverrideConfigSchema).default({}),
+  pageOverrides: z
+    .record(z.string().max(80), pageOverrideConfigSchema)
+    .refine(
+      (record) => Object.keys(record).length <= 60,
+      "Maximum 60 page overrides allowed"
+    )
+    .default({}),
 });
 
 export type UiConfig = z.infer<typeof uiConfigSchema>;
@@ -707,8 +725,9 @@ export function mergeUiConfig(raw: unknown): UiConfig {
     obj.pageOverrides && typeof obj.pageOverrides === "object"
       ? (obj.pageOverrides as Record<string, unknown>)
       : {};
-  const cleanOverrides: Record<string, PageOverrideConfig> = {};
+  const cleanOverrides: Record<string, PageOverrideConfig> = Object.create(null);
   for (const [k, v] of Object.entries(rawOverrides)) {
+    if (!MANAGED_PAGE_PATH_SET.has(k)) continue;
     const parsedOverride = pageOverrideConfigSchema.safeParse(v);
     if (parsedOverride.success) {
       const o = parsedOverride.data;
@@ -775,9 +794,13 @@ export function mergeUiConfig(raw: unknown): UiConfig {
           : {}),
       },
     },
-    pageOverrides: cleanOverrides,
+    pageOverrides: { ...cleanOverrides },
   };
 
   const parsed = uiConfigSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : DEFAULT_UI_CONFIG;
+  if (!parsed.success) {
+    console.error("[site-config] Invalid ui_config payload; falling back to defaults:", parsed.error.issues[0]);
+    return DEFAULT_UI_CONFIG;
+  }
+  return parsed.data;
 }

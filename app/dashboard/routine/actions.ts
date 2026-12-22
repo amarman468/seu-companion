@@ -113,6 +113,11 @@ export async function getClasses() {
 export async function addClass(rawData: unknown) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/routine", authRes.user.role, "Class Routine");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const parsed = classSchema.safeParse(rawData);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -162,6 +167,11 @@ export async function addClass(rawData: unknown) {
 export async function updateClass(id: string, rawData: unknown) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/routine", authRes.user.role, "Class Routine");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid class ID" };
 
   const parsed = classSchema.safeParse(rawData);
@@ -206,6 +216,11 @@ export async function updateClass(id: string, rawData: unknown) {
 export async function toggleClassAlarm(id: string, alarmEnabled: boolean) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/routine", authRes.user.role, "Class Routine");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
   if (!cuidSchema.safeParse(id).success || typeof alarmEnabled !== "boolean") {
     return { error: "Invalid alarm update" };
   }
@@ -235,6 +250,11 @@ export async function toggleClassAlarm(id: string, alarmEnabled: boolean) {
 export async function deleteClass(id: string) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/routine", authRes.user.role, "Class Routine");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
   if (!cuidSchema.safeParse(id).success) return { error: "Invalid class ID" };
 
   const rl = await checkPersistentRateLimit(`class-delete:${authRes.user.id}`, {
@@ -297,15 +317,16 @@ export async function getCourses() {
       select: { departmentId: true },
     });
     const courses = await getCachedCoursesByDepartment("ALL");
-    // Surface user's own department courses first while still allowing cross-dept courses (MAT, PHY, ENG, GED)
+    // Sort a shallow copy so unstable_cache's shared array is never mutated across requests
     if (user?.departmentId) {
       const ownDeptId = user.departmentId;
-      courses.sort((a, b) => {
+      const sorted = [...courses].sort((a, b) => {
         const aOwn = a.departmentId === ownDeptId ? 0 : 1;
         const bOwn = b.departmentId === ownDeptId ? 0 : 1;
         if (aOwn !== bOwn) return aOwn - bOwn;
         return a.code.localeCompare(b.code);
       });
+      return { data: sorted };
     }
     return { data: courses };
   } catch {
@@ -331,6 +352,11 @@ export async function importBulkClasses(
 ) {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { error: authRes.error };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/routine", authRes.user.role, "Class Routine");
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   if (!Array.isArray(classesData) || classesData.length === 0 || classesData.length > 50) {
     return { error: "Please provide between 1 and 50 class slots to import" };
@@ -433,6 +459,11 @@ export async function syncAdvisingCatalogFaculty(rawEntries: unknown): Promise<{
 }> {
   const authRes = await requireStudentOrAdmin();
   if (!authRes.ok) return { ok: false };
+  const { assertPageWritable } = await import("@/lib/site-config");
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable("/dashboard/advising", authRes.user.role, "Advising Planner");
+    if (readOnlyErr) return { ok: false };
+  }
 
   const parsed = advisingFacultySyncSchema.safeParse(rawEntries);
   if (!parsed.success) return { ok: false };

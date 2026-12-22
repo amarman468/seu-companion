@@ -8,7 +8,8 @@ import { requireAdmin } from "@/lib/auth-guards";
 import { recordAdminAudit } from "@/lib/admin-audit";
 import { deleteStoredFile } from "@/lib/storage";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
+import { formatDhakaDate, formatDhakaTime, getDhakaIsoDate } from "@/lib/timezone";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
 import { isGoogleOAuthConfigured } from "@/auth";
 
 const cuidSchema = z.string().cuid();
@@ -80,7 +81,7 @@ export async function getAdminUserDetail(userId: string) {
       data: {
         ...user,
         membershipExpiresIso: user.membershipExpiresAt
-          ? user.membershipExpiresAt.toISOString().slice(0, 10)
+          ? getDhakaIsoDate(user.membershipExpiresAt)
           : "",
         createdAtLabel: formatDhakaDate(user.createdAt),
         membershipPayments: user.membershipPayments.map((p) => ({
@@ -126,10 +127,22 @@ export async function updateAdminUser(userId: string, raw: unknown) {
     if (!existing) return { success: false, error: "User not found" };
 
     const d = parsed.data;
-    const expiresDate =
-      d.membershipExpiresIso && d.membershipExpiresIso.length === 10
-        ? new Date(`${d.membershipExpiresIso}T23:59:59+06:00`)
-        : null;
+    let expiresDate: Date | null = null;
+    if (d.membershipExpiresIso && d.membershipExpiresIso.length === 10) {
+      const [yStr, mStr, dayStr] = d.membershipExpiresIso.split("-");
+      const y = Number(yStr);
+      const m = Number(mStr);
+      const day = Number(dayStr);
+      const probe = new Date(Date.UTC(y, m - 1, day));
+      if (
+        probe.getUTCFullYear() !== y ||
+        probe.getUTCMonth() !== m - 1 ||
+        probe.getUTCDate() !== day
+      ) {
+        return { success: false, error: "Invalid calendar date for membership expiry." };
+      }
+      expiresDate = new Date(`${d.membershipExpiresIso}T23:59:59+06:00`);
+    }
 
     await prisma.user.update({
       where: { id: userId },
@@ -144,6 +157,7 @@ export async function updateAdminUser(userId: string, raw: unknown) {
     });
 
     revalidatePath("/dashboard/admin");
+    revalidatePath("/activate");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "user.profile.update",
@@ -167,18 +181,30 @@ export async function adminResetUserPassword(userId: string, newPassword: string
   }
 
   try {
-    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    const existing = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, role: true },
+    });
     if (!existing) return { success: false, error: "User not found" };
+    if (existing.role === "ADMIN") {
+      return { success: false, error: "Cannot reset another administrator's password from this panel." };
+    }
 
-    const passwordHash = await bcrypt.hash(newPassword, 10);
-    await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash,
+        sessionVersion: { increment: 1 },
+      },
+    });
 
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "user.password.reset",
       targetType: "User",
       targetId: userId,
-      summary: `Reset password for ${existing.email}`,
+      summary: `Reset password and revoked active sessions for ${existing.email}`,
     });
     return { success: true };
   } catch (err) {
@@ -211,12 +237,7 @@ export async function deleteAdminUser(userId: string) {
     if (!target) return { success: false, error: "User not found" };
 
     if (target.role === "ADMIN") {
-      const otherAdmins = await prisma.user.count({
-        where: { role: "ADMIN", isBanned: false, id: { not: userId } },
-      });
-      if (otherAdmins === 0) {
-        return { success: false, error: "Cannot delete the last active ADMIN account." };
-      }
+      return { success: false, error: "Cannot delete another ADMIN account." };
     }
 
     const keysToClean: string[] = [];
@@ -234,12 +255,57 @@ export async function deleteAdminUser(userId: string) {
       }
     }
 
-    await prisma.user.delete({ where: { id: userId } });
+    if (typeof prisma.$transaction === "function") {
+      await prisma.$transaction(async (tx) => {
+        const [reviewedFaculties, votedPosts, likedMessages] = await Promise.all([
+          tx.facultyReview.findMany({
+            where: { userId },
+            select: { facultyId: true },
+            distinct: ["facultyId"],
+          }),
+          tx.postVote.findMany({
+            where: { userId },
+            select: { postId: true },
+            distinct: ["postId"],
+          }),
+          tx.campusChatLike.findMany({
+            where: { userId },
+            select: { messageId: true },
+            distinct: ["messageId"],
+          }),
+        ]);
+
+        await tx.user.delete({ where: { id: userId } });
+
+        for (const { facultyId } of reviewedFaculties) {
+          await recalculateFacultyRating(tx, facultyId);
+        }
+
+        for (const { postId } of votedPosts) {
+          const [upvotes, downvotes] = await Promise.all([
+            tx.postVote.count({ where: { postId, type: "UP" } }),
+            tx.postVote.count({ where: { postId, type: "DOWN" } }),
+          ]);
+          await tx.post.updateMany({ where: { id: postId }, data: { upvotes, downvotes } });
+        }
+
+        for (const { messageId } of likedMessages) {
+          const likes = await tx.campusChatLike.count({ where: { messageId } });
+          await tx.campusChatMessage.updateMany({ where: { id: messageId }, data: { likes } });
+        }
+      });
+    } else {
+      await prisma.user.delete({ where: { id: userId } });
+    }
+
     if (keysToClean.length > 0) {
       await Promise.allSettled(keysToClean.map((key) => deleteStoredFile(key)));
     }
 
     revalidatePath("/dashboard/admin");
+    revalidatePath("/dashboard/faculty");
+    revalidatePath("/dashboard/forum");
+    revalidatePath("/dashboard/chat");
     safeRevalidateTag(CACHE_TAGS.bloodDonors);
     safeRevalidateTag(CACHE_TAGS.cpLeaderboard);
     safeRevalidateTag(CACHE_TAGS.faculty);
@@ -293,34 +359,24 @@ export async function bulkExtendActiveSemesterPasses(extraDays: number) {
   }
 
   try {
-    const now = new Date();
-    const activeTermUsers = await prisma.user.findMany({
-      where: {
-        role: "STUDENT",
-        membershipStatus: "ACTIVE",
-        membershipExpiresAt: { gt: now },
-      },
-      select: { id: true, membershipExpiresAt: true },
-    });
-
-    const addMs = days * 24 * 60 * 60 * 1000;
-    await prisma.$transaction(
-      activeTermUsers.map((u) =>
-        prisma.user.update({
-          where: { id: u.id },
-          data: { membershipExpiresAt: new Date(u.membershipExpiresAt!.getTime() + addMs) },
-        })
-      )
-    );
+    const affectedCount = await prisma.$executeRaw`
+      UPDATE "User"
+      SET "membershipExpiresAt" = "membershipExpiresAt" + (${days} * INTERVAL '1 day')
+      WHERE "role" = 'STUDENT'
+        AND "membershipStatus" = 'ACTIVE'
+        AND "membershipExpiresAt" > NOW()
+    `;
+    const count = Number(affectedCount) || 0;
 
     revalidatePath("/dashboard/admin");
+    revalidatePath("/activate");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "membership.bulk_extend",
       targetType: "User",
-      summary: `Extended ${activeTermUsers.length} active Semester passes by +${days} days`,
+      summary: `Extended ${count} active Semester passes by +${days} days`,
     });
-    return { success: true, count: activeTermUsers.length };
+    return { success: true, count };
   } catch (err) {
     console.error("Failed to bulk extend semester passes:", err);
     return { success: false, error: "Failed to extend semester passes." };

@@ -1,15 +1,17 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
-import { isFeatureEnabledForRole } from "@/lib/site-config";
+import { assertPageWritable, isFeatureEnabledForRole } from "@/lib/site-config";
 import { revalidatePath } from "next/cache";
 import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 
 const cuidSchema = z.string().cuid();
 const deptFilterSchema = z.string().trim().max(20).optional();
+const fileTypeFilterSchema = z.enum(["all", "pdf", "doc", "video", "link"]).optional();
 
 function isSafeReadResourceUrl(rawUrl: string): boolean {
   if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) {
@@ -17,7 +19,7 @@ function isSafeReadResourceUrl(rawUrl: string): boolean {
   }
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    return parsed.protocol === "https:";
   } catch {
     return false;
   }
@@ -32,15 +34,39 @@ function isSafeSubmittedHttpsUrl(rawUrl: string): boolean {
   }
 }
 
-export async function getResources(departmentCode?: string) {
+export interface GetResourcesParams {
+  departmentCode?: string;
+  query?: string;
+  fileType?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export async function getResources(
+  departmentOrParams?: string | GetResourcesParams,
+  extraOptions?: Omit<GetResourcesParams, "departmentCode">
+) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
-    const parsedDept = deptFilterSchema.safeParse(departmentCode);
+    const params: GetResourcesParams =
+      typeof departmentOrParams === "string"
+        ? { departmentCode: departmentOrParams, ...extraOptions }
+        : { ...(departmentOrParams ?? {}), ...extraOptions };
+
+    const parsedDept = deptFilterSchema.safeParse(params.departmentCode);
     if (!parsedDept.success) return { error: "Invalid department filter" };
 
-    const whereClause: { isApproved: boolean; department?: { code: string } } = {
+    const parsedType = fileTypeFilterSchema.safeParse(params.fileType?.trim().toLowerCase());
+    if (params.fileType && !parsedType.success) {
+      return { error: "Invalid file type filter" };
+    }
+
+    const rawLimit = params.limit ?? 40;
+    const take = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 40));
+
+    const whereClause: Prisma.ResourceWhereInput = {
       isApproved: true,
     };
 
@@ -48,29 +74,59 @@ export async function getResources(departmentCode?: string) {
       whereClause.department = { code: parsedDept.data };
     }
 
-    const resources = await prisma.resource.findMany({
-      where: whereClause,
-      include: {
-        department: { select: { code: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+    if (parsedType.data && parsedType.data !== "all") {
+      whereClause.fileType = parsedType.data;
+    }
+
+    const rawQuery = params.query?.trim().slice(0, 100);
+    if (rawQuery) {
+      whereClause.OR = [
+        { title: { contains: rawQuery, mode: "insensitive" } },
+        { courseCode: { contains: rawQuery, mode: "insensitive" } },
+        { description: { contains: rawQuery, mode: "insensitive" } },
+      ];
+    }
+
+    const parsedCursor = params.cursor ? cuidSchema.safeParse(params.cursor) : null;
+    const validCursor = parsedCursor?.success ? parsedCursor.data : undefined;
+
+    const [resources, totalCount] = await Promise.all([
+      prisma.resource.findMany({
+        where: whereClause,
+        include: {
+          department: { select: { code: true } },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: take + 1,
+        ...(validCursor ? { cursor: { id: validCursor }, skip: 1 } : {}),
+      }),
+      typeof prisma.resource.count === "function"
+        ? prisma.resource.count({ where: whereClause })
+        : Promise.resolve(-1),
+    ]);
+
+    const hasMore = resources.length > take;
+    const pageRows = hasMore ? resources.slice(0, take) : resources;
+    const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
+
+    const safeData = pageRows
+      .filter((r) => isSafeReadResourceUrl(r.fileUrl))
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description || "",
+        course: r.courseCode || "General",
+        department: r.department?.code || "General",
+        type: r.fileType as "pdf" | "doc" | "video" | "link",
+        url: r.fileUrl,
+        downloads: r.downloadCount,
+        rating: r.rating,
+      }));
 
     return {
-      data: resources
-        .filter((r) => isSafeReadResourceUrl(r.fileUrl))
-        .map((r) => ({
-          id: r.id,
-          title: r.title,
-          description: r.description || "",
-          course: r.courseCode || "General",
-          department: r.department?.code || "General",
-          type: r.fileType as "pdf" | "doc" | "video" | "link",
-          url: r.fileUrl,
-          downloads: r.downloadCount,
-          rating: r.rating,
-        })),
+      data: safeData,
+      nextCursor,
+      totalCount: totalCount >= 0 ? totalCount : safeData.length,
     };
   } catch (err) {
     console.error("Failed to fetch resources:", err);
@@ -96,8 +152,20 @@ export async function createResource(rawData: z.infer<typeof createResourceSchem
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
-    if (!(await isFeatureEnabledForRole("resources", authRes.user.role))) {
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("resources", authRes.user.role))
+    ) {
       return { error: "Resource uploads are temporarily paused by the administrator." };
+    }
+
+    if (typeof assertPageWritable === "function") {
+      const readOnlyErr = await assertPageWritable(
+        "/dashboard/resources",
+        authRes.user.role,
+        "Study Resources"
+      );
+      if (readOnlyErr) return { error: readOnlyErr };
     }
 
     const parsed = createResourceSchema.safeParse(rawData);

@@ -2,10 +2,16 @@
 
 import { randomBytes } from "crypto";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
+import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { getLiveAppSettings } from "@/lib/site-config";
+import {
+  assertPageWritable,
+  getLiveAppSettings,
+  isFeatureEnabledForRole,
+} from "@/lib/site-config";
 import { CODESHARE_LANGUAGES } from "./constants";
 
 const VALID_LANG_IDS = new Set<string>(CODESHARE_LANGUAGES.map((l) => l.id));
@@ -41,9 +47,30 @@ export async function createCodeSnippetAction(
   raw: z.input<typeof createSnippetSchema>
 ): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   try {
-    const settings = await getLiveAppSettings();
-    if (!settings.features.codeShare) {
+    let role: string | null = null;
+    try {
+      const session = await auth();
+      role = (session?.user as { role?: string } | undefined)?.role ?? null;
+    } catch {
+      // Public CodeShare works without a session even if auth() fails outside request context
+    }
+
+    const featureEnabled =
+      typeof isFeatureEnabledForRole === "function"
+        ? await isFeatureEnabledForRole("codeShare", role)
+        : role === "ADMIN" ||
+          (typeof getLiveAppSettings === "function"
+            ? (await getLiveAppSettings()).features.codeShare !== false
+            : true);
+    if (!featureEnabled) {
       return { ok: false, error: "CodeShare creation is temporarily paused by the administrator." };
+    }
+
+    if (typeof assertPageWritable === "function") {
+      const readOnlyErr = await assertPageWritable("/tools/codeshare", role, "CodeShare");
+      if (readOnlyErr) {
+        return { ok: false, error: readOnlyErr };
+      }
     }
 
     const parsed = createSnippetSchema.safeParse(raw);
@@ -69,20 +96,31 @@ export async function createCodeSnippetAction(
 
     // Opportunistic bounded expired snippet cleanup (~5% of creates, capped at 200 rows)
     if (Math.random() < 0.05) {
-      void prisma.codeSnippet
-        .findMany({
-          where: { expiresAt: { lt: new Date() } },
-          select: { id: true },
-          take: 200,
-        })
-        .then((stale) => {
+      const cleanup = async () => {
+        try {
+          const stale = await prisma.codeSnippet.findMany({
+            where: { expiresAt: { lt: new Date() } },
+            select: { id: true },
+            take: 200,
+          });
           if (stale.length > 0) {
-            return prisma.codeSnippet.deleteMany({
+            await prisma.codeSnippet.deleteMany({
               where: { id: { in: stale.map((s) => s.id) } },
             });
           }
-        })
-        .catch(() => {});
+        } catch {
+          // Non-fatal cleanup error
+        }
+      };
+      try {
+        if (typeof after === "function") {
+          after(cleanup);
+        } else {
+          void cleanup();
+        }
+      } catch {
+        // Ignore if called outside Next.js request scope
+      }
     }
 
     for (let attempt = 0; attempt < 5; attempt++) {

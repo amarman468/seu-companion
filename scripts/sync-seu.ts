@@ -145,6 +145,22 @@ async function main() {
       process.exit(1);
     }
 
+    let parsedBaseUrl: URL;
+    try {
+      parsedBaseUrl = new URL(baseUrl);
+    } catch {
+      console.error(`[sync:seu] Invalid SEU_SYNC_URL: ${baseUrl}`);
+      process.exit(1);
+    }
+    const isLocalHost =
+      parsedBaseUrl.hostname === "localhost" || parsedBaseUrl.hostname === "127.0.0.1";
+    if (parsedBaseUrl.protocol !== "https:" && !isLocalHost) {
+      console.error(
+        `[sync:seu] Refusing to send CRON_SECRET over non-HTTPS URL: ${baseUrl}`
+      );
+      process.exit(1);
+    }
+
     const res = await fetch(`${baseUrl}/api/cron/sync-seu`, {
       method: "POST",
       signal: AbortSignal.timeout(30_000),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -276,11 +276,13 @@ function formatDhakaShortDate(date: Date): string {
 
 export default function DashboardClient({
   stats,
+  statsError = null,
   officialNotices = [],
   noticesLive = false,
   initialNowIso,
 }: {
   stats: DashboardStats;
+  statsError?: string | null;
   officialNotices?: OfficialSeuNotice[];
   noticesLive?: boolean;
   initialNowIso?: string;
@@ -288,6 +290,8 @@ export default function DashboardClient({
   const router = useRouter();
   const ui = useUiConfig();
   const page = usePageOverride("/dashboard");
+  const assignmentsPage = usePageOverride("/dashboard/assignments");
+  const quickTaskDisabled = page.isReadOnlyForUser || assignmentsPage.isReadOnlyForUser;
 
   const [nowDate, setNowDate] = useState<Date | null>(() =>
     initialNowIso ? new Date(initialNowIso) : null
@@ -303,7 +307,7 @@ export default function DashboardClient({
   const [isAddingTask, setIsAddingTask] = useState(false);
 
   const openQuickTaskModal = () => {
-    if (page.isReadOnlyForUser) return;
+    if (quickTaskDisabled) return;
     setTaskDueDate(getDhakaIsoDate());
     setShowQuickTask(true);
   };
@@ -497,13 +501,20 @@ export default function DashboardClient({
     return () => window.clearInterval(fastTick);
   }, [inGraceWindow]);
 
-  // Refresh server stats if the user keeps /dashboard open past Dhaka midnight
+  // Refresh server stats only when the client crosses Dhaka midnight (prevents refresh loop if clock is skewed)
+  const prevClientIsoRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!nowDate || !stats?.todayIso) return;
-    if (getDhakaIsoDate(nowDate) !== stats.todayIso) {
+    if (!nowDate) return;
+    const clientIso = getDhakaIsoDate(nowDate);
+    if (prevClientIsoRef.current === null) {
+      prevClientIsoRef.current = clientIso;
+      return;
+    }
+    if (clientIso !== prevClientIsoRef.current) {
+      prevClientIsoRef.current = clientIso;
       router.refresh();
     }
-  }, [nowDate, stats?.todayIso, router]);
+  }, [nowDate, router]);
 
   const effectiveNextClass = useMemo(() => {
     if (!nowDate) return stats?.nextClass ?? null;
@@ -524,7 +535,7 @@ export default function DashboardClient({
 
   const handleQuickAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taskTitle.trim() || isAddingTask || page.isReadOnlyForUser) return;
+    if (!taskTitle.trim() || isAddingTask || quickTaskDisabled) return;
     setIsAddingTask(true);
     try {
       const res = await createAssignment({
@@ -580,7 +591,7 @@ export default function DashboardClient({
           <button
             type="button"
             onClick={openQuickTaskModal}
-            disabled={page.isReadOnlyForUser}
+            disabled={quickTaskDisabled}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold shadow-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -588,6 +599,25 @@ export default function DashboardClient({
           </button>
         }
       />
+
+      {statsError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs sm:text-sm flex items-center justify-between gap-3"
+        >
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            {statsError || "Some live dashboard stats are temporarily unavailable."}
+          </span>
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="px-3 py-1 rounded-lg bg-bg-card border border-border text-xs font-semibold text-text-primary hover:border-border-hover transition-colors flex-shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Live Class Progress & 15-Min Attendance Grace Window Banner */}
       {liveClassState && (

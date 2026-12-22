@@ -11,10 +11,28 @@ import {
 import { putPrivateImage, deleteStoredFile } from "@/lib/storage";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+import { getLiveBusRoutes, isFeatureEnabledForRole } from "@/lib/site-config";
 import { getDhakaIsoDate, getDhakaNow } from "@/lib/timezone";
 import { z } from "zod";
 
-const VALID_ROUTE_IDS = new Set(SEU_BUS_SCHEDULES.map((r) => r.id));
+async function resolveValidRouteIds(): Promise<Set<string>> {
+  try {
+    if (typeof getLiveBusRoutes === "function") {
+      const routes = await getLiveBusRoutes();
+      if (Array.isArray(routes) && routes.length > 0) {
+        return new Set(routes.map((r) => r.id));
+      }
+    }
+  } catch {
+    // Fallback to built-in schedules if config lookup fails
+  }
+  return new Set(SEU_BUS_SCHEDULES.map((r) => r.id));
+}
+
+async function isBusTrackingEnabled(role: string): Promise<boolean> {
+  if (typeof isFeatureEnabledForRole !== "function") return true;
+  return isFeatureEnabledForRole("busLiveTracking", role);
+}
 const UNVERIFIED_SESSION_TTL_MS = 10 * 60 * 1000; // 10 minutes to upload photo
 const STALE_BROADCAST_TTL_MS = 30 * 60 * 1000; // 30 minutes without GPS ping
 const MAX_LOCATIONS_RETAINED_PER_SESSION = 50;
@@ -98,7 +116,15 @@ export async function createBusSession(routeId: string) {
       return { success: false, error: authRes.error };
     }
 
-    if (typeof routeId !== "string" || !VALID_ROUTE_IDS.has(routeId)) {
+    if (!(await isBusTrackingEnabled(authRes.user.role))) {
+      return {
+        success: false,
+        error: "Live bus tracking is temporarily paused by Campus Admin.",
+      };
+    }
+
+    const validRouteIds = await resolveValidRouteIds();
+    if (typeof routeId !== "string" || !validRouteIds.has(routeId)) {
       return { success: false, error: "Invalid bus route selected" };
     }
 
@@ -165,6 +191,24 @@ export async function uploadValidationPhoto(
     const authRes = await requireDriverOrAdmin();
     if (!authRes.ok) {
       return { success: false, error: authRes.error };
+    }
+
+    if (!(await isBusTrackingEnabled(authRes.user.role))) {
+      return {
+        success: false,
+        error: "Live bus tracking is temporarily paused by Campus Admin.",
+      };
+    }
+
+    const photoRl = await checkPersistentRateLimit(`driver-photo:${authRes.user.id}`, {
+      maxRequests: 15,
+      windowSeconds: 300,
+    });
+    if (!photoRl.success) {
+      return {
+        success: false,
+        error: `Too many photo upload attempts. Try again in ${photoRl.resetInSeconds}s.`,
+      };
     }
 
     if (!cuidSchema.safeParse(sessionId).success || typeof driverToken !== "string") {
@@ -289,6 +333,13 @@ export async function broadcastLocation(
     const authRes = await requireDriverOrAdmin();
     if (!authRes.ok) {
       return { success: false, error: authRes.error };
+    }
+
+    if (!(await isBusTrackingEnabled(authRes.user.role))) {
+      return {
+        success: false,
+        error: "Live bus tracking is temporarily paused by Campus Admin.",
+      };
     }
 
     if (

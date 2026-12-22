@@ -18,6 +18,7 @@ import {
   Send,
   Lock,
   RotateCcw,
+  Bookmark,
 } from "lucide-react";
 import { SEU_DEPARTMENTS, FORUM_TAGS } from "@/lib/constants";
 import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
@@ -88,6 +89,8 @@ export default function ForumPage() {
   const deferredSearch = useDeferredValue(searchQuery);
   const [selectedDept, setSelectedDept] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set());
   const [showNewPost, setShowNewPost] = useState(false);
   const [pageError, setPageError] = useState("");
   const [formError, setFormError] = useState("");
@@ -123,9 +126,22 @@ export default function ForumPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const storageTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      try {
+        const parsed = JSON.parse(localStorage.getItem("seu_saved_posts") || "[]");
+        const saved = Array.isArray(parsed)
+          ? parsed.filter((x): x is string => typeof x === "string")
+          : [];
+        setSavedIds(new Set(saved));
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
     fetchPosts(() => cancelled);
     return () => {
       cancelled = true;
+      window.clearTimeout(storageTimer);
     };
   }, [fetchPosts]);
 
@@ -166,6 +182,7 @@ export default function ForumPage() {
   const filteredPosts = useMemo(() => {
     const q = deferredSearch.toLowerCase().trim();
     return posts.filter((post) => {
+      if (savedOnly && !savedIds.has(post.id)) return false;
       const matchesSearch =
         q === "" ||
         post.title.toLowerCase().includes(q) ||
@@ -174,13 +191,13 @@ export default function ForumPage() {
       const matchesTag = selectedTag === "all" || post.tags.includes(selectedTag);
       return matchesSearch && matchesDept && matchesTag;
     });
-  }, [posts, deferredSearch, selectedDept, selectedTag]);
+  }, [posts, deferredSearch, selectedDept, selectedTag, savedOnly, savedIds]);
 
   const hasActiveFilters =
-    searchQuery.trim() !== "" || selectedDept !== "all" || selectedTag !== "all";
+    searchQuery.trim() !== "" || selectedDept !== "all" || selectedTag !== "all" || savedOnly;
 
   const handleVote = async (id: string, type: "up" | "down") => {
-    if (votingIdsRef.current.has(id)) return;
+    if (page.isReadOnlyForUser || votingIdsRef.current.has(id)) return;
     votingIdsRef.current.add(id);
     setPageError("");
     setPosts((prev) =>
@@ -412,6 +429,27 @@ export default function ForumPage() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setSavedOnly((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+              savedOnly
+                ? "bg-accent/15 text-accent border-accent/40"
+                : "bg-bg-card border-border/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
+            }`}
+          >
+            <Bookmark className="w-3 h-3" />
+            <span>Saved</span>
+            {savedIds.size > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                  savedOnly ? "bg-accent/20 text-accent" : "bg-bg-sidebar/80 text-text-muted"
+                }`}
+              >
+                {posts.filter((p) => savedIds.has(p.id)).length}
+              </span>
+            )}
+          </button>
           {hasActiveFilters && (
             <button
               type="button"
@@ -419,6 +457,7 @@ export default function ForumPage() {
                 setSearchQuery("");
                 setSelectedDept("all");
                 setSelectedTag("all");
+                setSavedOnly(false);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-text-muted hover:text-text-primary transition-colors"
             >
@@ -496,9 +535,10 @@ export default function ForumPage() {
                     <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-bg-sidebar/70 border border-border/80">
                       <button
                         type="button"
+                        disabled={page.isReadOnlyForUser}
                         onClick={() => handleVote(post.id, "up")}
                         aria-label="Upvote post"
-                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors ${
+                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                           post.userVoted === "up"
                             ? "bg-success/20 text-success"
                             : "text-text-muted hover:bg-success/12 hover:text-success"
@@ -519,9 +559,10 @@ export default function ForumPage() {
                       </span>
                       <button
                         type="button"
+                        disabled={page.isReadOnlyForUser}
                         onClick={() => handleVote(post.id, "down")}
                         aria-label="Downvote post"
-                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors ${
+                        className={`p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                           post.userVoted === "down"
                             ? "bg-danger/20 text-danger"
                             : "text-text-muted hover:bg-danger/12 hover:text-danger"
@@ -586,6 +627,7 @@ export default function ForumPage() {
                       setSearchQuery("");
                       setSelectedDept("all");
                       setSelectedTag("all");
+                      setSavedOnly(false);
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors"
                   >

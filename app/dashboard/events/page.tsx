@@ -15,6 +15,7 @@ import {
   BookmarkCheck,
   RotateCcw,
 } from "lucide-react";
+import { usePageOverride } from "@/components/studio/StudioContext";
 import {
   StudioPageHeader,
   StudioStatCard,
@@ -49,6 +50,7 @@ function getTypeClasses(type: string) {
 }
 
 export default function EventsPage() {
+  const page = usePageOverride("/dashboard/events");
   const [events, setEvents] = useState<UnifiedCampusEvent[]>([]);
   const [officialLive, setOfficialLive] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<"ALL" | "OFFICIAL_SEU" | "CAMPUS_ADMIN">("ALL");
@@ -94,6 +96,7 @@ export default function EventsPage() {
   }, []);
 
   const toggleRsvp = (id: string) => {
+    if (page.isReadOnlyForUser) return;
     const next = new Set(rsvpSet);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -328,8 +331,16 @@ export default function EventsPage() {
                     {event.type === "EVENT" && (
                       <button
                         type="button"
+                        disabled={page.isReadOnlyForUser}
                         onClick={() => toggleRsvp(event.id)}
-                        className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                        title={
+                          page.isReadOnlyForUser
+                            ? "Events is currently read-only"
+                            : isGoing
+                              ? "Cancel RSVP"
+                              : "RSVP to this event"
+                        }
+                        className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
                           isGoing
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35"
                             : "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-105"

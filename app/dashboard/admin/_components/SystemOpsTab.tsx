@@ -203,8 +203,17 @@ export function SystemOpsTab() {
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    const trimmed = rlPrefix.trim();
+                    if (
+                      trimmed &&
+                      !window.confirm(
+                        `Clear all active rate-limit buckets matching prefix "${trimmed}"?`
+                      )
+                    ) {
+                      return;
+                    }
                     setBusy(true);
-                    const res = await clearRateLimitBuckets(rlPrefix || undefined);
+                    const res = await clearRateLimitBuckets(trimmed || undefined);
                     if (res.success) {
                       toast.success(`Cleared ${res.count ?? 0} rate-limit bucket(s).`);
                       setRlPrefix("");

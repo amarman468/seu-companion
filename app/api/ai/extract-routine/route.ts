@@ -4,9 +4,10 @@ import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { readJsonBody } from "@/lib/read-json-body";
 import {
+  assertAiRouteAllowed,
   extractGeminiCandidateText,
-  getGeminiModel,
   isTimeoutError,
+  resolveLiveAiModels,
 } from "@/lib/gemini-helpers";
 
 export const maxDuration = 60;
@@ -16,6 +17,14 @@ export async function POST(req: NextRequest) {
     const guard = await requireStudentOrAdmin();
     if (!guard.ok) {
       return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const aiBlocked = await assertAiRouteAllowed(guard.user.role, [
+      "/dashboard/advising",
+      "/dashboard/routine",
+    ]);
+    if (aiBlocked) {
+      return NextResponse.json({ error: aiBlocked.error }, { status: aiBlocked.status });
     }
 
     const rateLimitResult = await checkPersistentRateLimit(`extract-routine:${guard.user.id}`, {
@@ -53,7 +62,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "AI OCR service is not configured" }, { status: 503 });
     }
 
-    const geminiModel = encodeURIComponent(getGeminiModel());
+    const { geminiModel: liveGeminiModel } = await resolveLiveAiModels();
+    const geminiModel = encodeURIComponent(liveGeminiModel);
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,

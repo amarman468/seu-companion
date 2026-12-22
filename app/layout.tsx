@@ -22,8 +22,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1724" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f6fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1220" },
   ],
   colorScheme: "dark light",
   interactiveWidget: "resizes-content",
@@ -149,7 +149,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-svh flex flex-col font-sans overflow-x-clip">
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem("seu_theme");var d=${JSON.stringify(defaultThemeMode)};var useLight=s==="light"||(!s&&(d==="light"||(d==="system"&&window.matchMedia("(prefers-color-scheme: light)").matches)));if(useLight){document.documentElement.classList.add("light");document.documentElement.style.colorScheme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f4f6fa");});}}catch(e){}`,
+            __html: `try{var s=localStorage.getItem("seu_theme");var d=${JSON.stringify(defaultThemeMode)};var useLight=s==="light"||(!s&&(d==="light"||(d==="system"&&window.matchMedia("(prefers-color-scheme: light)").matches)));if(useLight){document.documentElement.classList.add("light");document.documentElement.classList.remove("dark");document.documentElement.style.colorScheme="light";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#f4f6fa");});}else{document.documentElement.classList.remove("light");document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content","#0b1220");});}}catch(e){}`,
           }}
         />
         <script

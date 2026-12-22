@@ -3,18 +3,25 @@
 import { createContext, useContext, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
+  DEFAULT_APP_SETTINGS,
   DEFAULT_UI_CONFIG,
+  type AppSettings,
   type PageOverrideConfig,
   type UiConfig,
 } from "@/lib/site-config-types";
 
 const StudioConfigContext = createContext<UiConfig>(DEFAULT_UI_CONFIG);
+const SiteFeaturesContext = createContext<AppSettings["features"]>(
+  DEFAULT_APP_SETTINGS.features
+);
 
 export function StudioProvider({
   uiConfig = DEFAULT_UI_CONFIG,
+  features = DEFAULT_APP_SETTINGS.features,
   children,
 }: {
   uiConfig?: UiConfig;
+  features?: AppSettings["features"];
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -38,13 +45,19 @@ export function StudioProvider({
 
   return (
     <StudioConfigContext.Provider value={uiConfig}>
-      {children}
+      <SiteFeaturesContext.Provider value={features}>
+        {children}
+      </SiteFeaturesContext.Provider>
     </StudioConfigContext.Provider>
   );
 }
 
 export function useUiConfig(): UiConfig {
   return useContext(StudioConfigContext);
+}
+
+export function useSiteFeatures(): AppSettings["features"] {
+  return useContext(SiteFeaturesContext);
 }
 
 export interface ResolvedPageOverride {

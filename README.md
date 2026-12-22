@@ -73,8 +73,8 @@ cp .env.example .env
 | `NEXT_PUBLIC_BKASH_NUMBER` | Merchant/personal bKash number shown on `/activate` | `01XXXXXXXXX` |
 | `NEXT_PUBLIC_NAGAD_NUMBER` | Merchant/personal Nagad number shown on `/activate` | `01XXXXXXXXX` |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` | Optional WhatsApp number for fast-track payment verification | `8801XXXXXXXXX` |
-| `NEXT_PUBLIC_PASS_SEMESTER_PRICE` | Semester Student Pass price in BDT (default `100`) | `100` |
-| `NEXT_PUBLIC_PASS_LIFETIME_PRICE` | Lifetime Student Pass price in BDT (default `300`) | `300` |
+| `NEXT_PUBLIC_PLAN_SEMESTER_BDT` | Semester Student Pass price in BDT (default `99`) | `99` |
+| `NEXT_PUBLIC_PLAN_LIFETIME_BDT` | Lifetime Student Pass price in BDT (default `399`) | `399` |
 | `STORAGE_DRIVER` | Upload backend (`local` or `vercel`) | `local` |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token when `STORAGE_DRIVER=vercel` | `vercel_blob_rw_...` |
 | `GOOGLE_CLIENT_ID` | Optional Google OAuth client ID | `...apps.googleusercontent.com` |
@@ -115,7 +115,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the app, or check `/
 3. Add production secrets from `.env.example` without surrounding quotes. Set at least `NEXTAUTH_SECRET` (or `AUTH_SECRET`), `DRIVER_TOKEN_SECRET`, and `CRON_SECRET`.
 4. Attach a Vercel Blob store and set `BLOB_READ_WRITE_TOKEN`. Use Vercel Blob storage in production instead of `STORAGE_DRIVER=local`. New Question Bank PDF/image uploads automatically store binaries in private Vercel Blob (falling back gracefully to Postgres `BYTEA` if no store is attached); to backfill legacy `BYTEA` rows into Vercel Blob, run `npm run migrate:qbank-blobs -- --dry-run` and then `npm run migrate:qbank-blobs`.
 
-The `vercel-build` script runs `prisma generate`, `next build`, and (on production) `prisma migrate deploy`. Preview builds skip migrations, so configure a separate preview database if previews need database access.
+The `vercel-build` script runs `prisma generate`, (on production) `prisma migrate deploy`, and then `next build` so prerendered pages always match the latest schema. Preview builds skip migrations, so configure a separate preview database if previews need database access.
 
 ---
 

@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { assertPageWritable } from "@/lib/site-config";
 import { calculateEarnedCredits, calculateExactCGPA, getGradePoint } from "@/lib/constants";
 import {
   EMPTY_RESUME,
@@ -79,6 +80,15 @@ export async function saveStudentResume(input: {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
 
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/dashboard/resume",
+      guard.user.role,
+      "ATS Resume Studio"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
+
   if (!input || typeof input !== "object") {
     return { error: "Invalid resume payload." };
   }
@@ -122,6 +132,15 @@ export async function saveStudentResume(input: {
 export async function resetStudentResume(): Promise<{ success?: boolean; error?: string }> {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) return { error: guard.error };
+
+  if (typeof assertPageWritable === "function") {
+    const readOnlyErr = await assertPageWritable(
+      "/dashboard/resume",
+      guard.user.role,
+      "ATS Resume Studio"
+    );
+    if (readOnlyErr) return { error: readOnlyErr };
+  }
 
   const rl = await checkPersistentRateLimit(`resume-reset:${guard.user.id}`, {
     maxRequests: 20,

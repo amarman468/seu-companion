@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/read-json-body";
-import { getGeminiModel, isTimeoutError } from "@/lib/gemini-helpers";
+import { assertAiRouteAllowed, isTimeoutError, resolveLiveAiModels } from "@/lib/gemini-helpers";
 
 export const maxDuration = 60;
 
@@ -19,6 +19,11 @@ export async function POST(req: NextRequest) {
     const guard = await requireStudentOrAdmin();
     if (!guard.ok) {
       return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    const aiBlocked = await assertAiRouteAllowed(guard.user.role, "/dashboard/resume");
+    if (aiBlocked) {
+      return NextResponse.json({ error: aiBlocked.error }, { status: aiBlocked.status });
     }
 
     const rl = await checkPersistentRateLimit(`polish-resume:${guard.user.id}`, {
@@ -62,7 +67,7 @@ export async function POST(req: NextRequest) {
           : "Rewrite this role/experience description into 2 concise, STAR-style ATS sentences starting with strong action verbs without inventing metrics.";
 
     const genAI = new GoogleGenAI({ apiKey: geminiKey, httpOptions: { timeout: 15_000 } });
-    const model = getGeminiModel();
+    const { geminiModel: model } = await resolveLiveAiModels();
 
     const response = await genAI.models.generateContent({
       model,
