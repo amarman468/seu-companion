@@ -10,7 +10,6 @@ import {
   createDriverAccount,
   setUserRole,
   createAnnouncement,
-  getAnnouncements,
   forceEndBusSession,
   getMembershipPayments,
   reviewMembershipPayment,
@@ -19,9 +18,20 @@ import {
   toggleAccessCode,
   syncOfficialSeuDirectory,
 } from "./actions";
+import { deleteAccessCode } from "./actions/users-and-ops";
+import { SettingsTab } from "./_components/SettingsTab";
+import { PricingConfigPanel } from "./_components/PricingConfigPanel";
+import { SeuDataTab } from "./_components/SeuDataTab";
+import { DirectoryTab } from "./_components/DirectoryTab";
+import { ContentBrowserTab } from "./_components/ContentBrowserTab";
+import { PublicToolsTab } from "./_components/PublicToolsTab";
+import { UserInspectorDrawer } from "./_components/UserInspectorDrawer";
+import { AnnouncementsManagerTab } from "./_components/AnnouncementsManagerTab";
+import { SystemOpsTab } from "./_components/SystemOpsTab";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   ShieldAlert,
   Users,
@@ -41,6 +51,13 @@ import {
   Check,
   Crown,
   RefreshCw,
+  Sliders,
+  Globe,
+  BookOpen,
+  Compass,
+  Activity,
+  UserCog,
+  Trash2,
 } from "lucide-react";
 
 interface ModerationItem {
@@ -115,10 +132,22 @@ interface ActiveFleetItem {
 
 const BAR_COLORS = ["bg-blue-500", "bg-amber-500", "bg-emerald-500", "bg-purple-500", "bg-cyan-500"];
 
+type AdminTabId =
+  | "overview"
+  | "settings"
+  | "payments"
+  | "seu-data"
+  | "directory"
+  | "moderation"
+  | "public-tools"
+  | "users"
+  | "announcements"
+  | "bus"
+  | "ops";
+
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "payments" | "moderation" | "users" | "announcements" | "bus"
-  >("overview");
+  const [activeTab, setActiveTab] = useState<AdminTabId>("overview");
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
   const [moderationItems, setModerationItems] = useState<ModerationItem[]>([]);
   const [users, setUsers] = useState<StudentUser[]>([]);
   const [currentAdminId, setCurrentAdminId] = useState<string | undefined>();
@@ -159,24 +188,6 @@ export default function AdminDashboardPage() {
   const [deptShares, setDeptShares] = useState<DeptShare[]>([]);
   const [activeFleet, setActiveFleet] = useState<ActiveFleetItem[]>([]);
 
-  const [announcementTitle, setAnnouncementTitle] = useState("");
-  const [announcementContent, setAnnouncementContent] = useState("");
-  const [announcementEventDate, setAnnouncementEventDate] = useState("");
-  const [announcementType, setAnnouncementType] = useState<"GENERAL" | "EVENT" | "URGENT">(
-    "GENERAL"
-  );
-  const [announcementsList, setAnnouncementsList] = useState<
-    Array<{
-      id: string;
-      title: string;
-      type: "GENERAL" | "EVENT" | "URGENT";
-      date: string;
-      target: string;
-    }>
-  >([]);
-  const [announcementSuccess, setAnnouncementSuccess] = useState(false);
-  const [isPublishingAnnouncement, setIsPublishingAnnouncement] = useState(false);
-
   const [busRoute, setBusRoute] = useState(SEU_BUS_SCHEDULES[0].name);
   const [busAlertMsg, setBusAlertMsg] = useState("");
   const [busAlertSent, setBusAlertSent] = useState(false);
@@ -195,11 +206,10 @@ export default function AdminDashboardPage() {
       setIsLoading(true);
       setActionError("");
       try {
-        const [usersRes, modRes, statsRes, annRes, payRes] = await Promise.all([
+        const [usersRes, modRes, statsRes, payRes] = await Promise.all([
           getAdminUsers({ pageSize: 200 }),
           getModerationQueue(),
           getAdminStats(),
-          getAnnouncements(),
           getMembershipPayments(),
         ]);
         if (cancelled) return;
@@ -231,12 +241,6 @@ export default function AdminDashboardPage() {
           setActiveFleet(statsRes.data.activeFleet);
         } else if (statsRes.error) {
           errors.push(statsRes.error);
-        }
-
-        if (annRes.success && annRes.data) {
-          setAnnouncementsList(annRes.data);
-        } else if (annRes.error) {
-          errors.push(annRes.error);
         }
 
         if (payRes.success && payRes.data) {
@@ -492,45 +496,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleCreateAnnouncement = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isPublishingAnnouncement || !announcementTitle.trim() || !announcementContent.trim()) return;
-    setActionError("");
-    setIsPublishingAnnouncement(true);
-    try {
-      const res = await createAnnouncement(
-        announcementTitle,
-        announcementContent,
-        announcementType,
-        announcementType === "EVENT" && announcementEventDate ? announcementEventDate : undefined
-      );
-      if (res.success && res.data) {
-        setAnnouncementsList((prev) => [
-          {
-            id: res.data.id,
-            title: res.data.title,
-            type: res.data.type,
-            date: res.data.eventDate || "Just now",
-            target: "All Departments",
-          },
-          ...prev,
-        ]);
-
-        setAnnouncementTitle("");
-        setAnnouncementContent("");
-        setAnnouncementEventDate("");
-        setAnnouncementSuccess(true);
-        window.setTimeout(() => setAnnouncementSuccess(false), 3000);
-      } else {
-        setActionError(res.error || "Failed to publish announcement");
-      }
-    } catch {
-      setActionError("Network error while publishing announcement");
-    } finally {
-      setIsPublishingAnnouncement(false);
-    }
-  };
-
   const handleSendBusAlert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSendingBusAlert || !busAlertMsg.trim()) return;
@@ -539,16 +504,6 @@ export default function AdminDashboardPage() {
     try {
       const res = await createAnnouncement(`Transit Alert: ${busRoute}`, busAlertMsg, "URGENT");
       if (res.success && res.data) {
-        setAnnouncementsList((prev) => [
-          {
-            id: res.data.id,
-            title: res.data.title,
-            type: res.data.type,
-            date: "Just now",
-            target: "All Departments",
-          },
-          ...prev,
-        ]);
         setBusAlertSent(true);
         setBusAlertMsg("");
         window.setTimeout(() => setBusAlertSent(false), 3000);
@@ -745,10 +700,10 @@ export default function AdminDashboardPage() {
             <span>SEU System Administration</span>
           </div>
           <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-text-primary">
-            Admin Management Console
+            Super-Admin Control Plane
           </h1>
           <p className="text-xs sm:text-sm text-text-muted mt-1">
-            Supervise campus life, moderate reviews, posts, and resources, and broadcast notices.
+            Control every setting, feature toggle, pass price, SEU notice/calendar/tuition record, directory entry, public tool, and live user content from one console.
           </p>
         </div>
         <div className="flex items-center gap-2 self-start md:self-auto bg-bg-card/80 px-4 py-2 rounded-xl border border-border flex-shrink-0 whitespace-nowrap">
@@ -766,40 +721,45 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-2.5 -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6 xl:mx-0 xl:px-0 hide-scrollbar border-b border-border">
-        {[
-          { id: "overview", label: "Overview", icon: BarChart3 },
-          {
-            id: "payments",
-            label: "Payments & Passes",
-            icon: CreditCard,
-            badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : null,
-          },
-          {
-            id: "moderation",
-            label: "Moderation Queue",
-            icon: AlertTriangle,
-            badge: pendingCount > 0 ? pendingCount : null,
-          },
-          { id: "users", label: "User Management", icon: Users },
-          { id: "announcements", label: "Announcements", icon: Megaphone },
-          { id: "bus", label: "Bus Fleet Alerts", icon: Bus },
-        ].map((tab) => (
+      <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-2.5 -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6 xl:mx-0 xl:px-0 hide-scrollbar border-b border-border">
+        {(
+          [
+            { id: "overview", label: "Overview", icon: BarChart3 },
+            { id: "settings", label: "Settings & Flags", icon: Sliders },
+            {
+              id: "payments",
+              label: "Payments & Pricing",
+              icon: CreditCard,
+              badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : null,
+            },
+            { id: "seu-data", label: "SEU Data Studio", icon: Globe },
+            { id: "directory", label: "Directory", icon: BookOpen },
+            {
+              id: "moderation",
+              label: "Moderation & Content",
+              icon: AlertTriangle,
+              badge: pendingCount > 0 ? pendingCount : null,
+            },
+            { id: "public-tools", label: "Campus & Tools", icon: Compass },
+            { id: "users", label: "Users & Drivers", icon: Users },
+            { id: "announcements", label: "Announcements", icon: Megaphone },
+            { id: "bus", label: "Live Bus Fleet", icon: Bus },
+            { id: "ops", label: "System Ops & Audit", icon: Activity },
+          ] as Array<{ id: AdminTabId; label: string; icon: typeof BarChart3; badge?: number | null }>
+        ).map((tab) => (
           <button
             key={tab.id}
             onClick={() => {
               setActionError("");
-              setActiveTab(
-                tab.id as "overview" | "payments" | "moderation" | "users" | "announcements" | "bus"
-              );
+              setActiveTab(tab.id);
             }}
-            className={`flex-shrink-0 flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${
+            className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
               activeTab === tab.id
                 ? "bg-primary text-accent border border-primary-light shadow-lg shadow-primary/20"
                 : "text-text-secondary hover:bg-bg-card hover:text-text-primary"
             }`}
           >
-            <tab.icon className="w-4 h-4" />
+            <tab.icon className="w-3.5 h-3.5" />
             <span>{tab.label}</span>
             {tab.badge && (
               <span className="ml-1 px-2 py-0.5 text-xs font-bold bg-danger text-white rounded-full">
@@ -1130,6 +1090,45 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           )}
+
+          <div className="pt-4 border-t border-border">
+            <ContentBrowserTab />
+          </div>
+        </motion.div>
+      )}
+
+      {/* TAB: GLOBAL SETTINGS & FEATURE FLAGS */}
+      {activeTab === "settings" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <SettingsTab />
+        </motion.div>
+      )}
+
+      {/* TAB: OFFICIAL SEU DATA STUDIO */}
+      {activeTab === "seu-data" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <SeuDataTab />
+        </motion.div>
+      )}
+
+      {/* TAB: ACADEMIC DIRECTORY */}
+      {activeTab === "directory" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <DirectoryTab />
+        </motion.div>
+      )}
+
+      {/* TAB: PUBLIC TOOLS & CAMPUS DATA */}
+      {activeTab === "public-tools" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <PublicToolsTab />
+        </motion.div>
+      )}
+
+      {/* TAB: SYSTEM OPS & AUDIT LOG */}
+      {activeTab === "ops" && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <SystemOpsTab />
         </motion.div>
       )}
 
@@ -1363,6 +1362,13 @@ export default function AdminDashboardPage() {
                           </button>
                         )}
                         <button
+                          type="button"
+                          onClick={() => setInspectedUserId(user.id)}
+                          className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-all whitespace-nowrap"
+                        >
+                          <UserCog className="w-3.5 h-3.5" /> Inspect
+                        </button>
+                        <button
                           disabled={isProtected || busyUserIds.has(user.id)}
                           title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                           onClick={() => handleToggleUserStatus(user.id)}
@@ -1504,6 +1510,13 @@ export default function AdminDashboardPage() {
                               </button>
                             )}
                             <button
+                              type="button"
+                              onClick={() => setInspectedUserId(user.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-accent/40 text-accent hover:bg-accent/10 transition-all"
+                            >
+                              <UserCog className="w-3.5 h-3.5" /> Inspect
+                            </button>
+                            <button
                               disabled={isProtected || busyUserIds.has(user.id)}
                               title={isProtected ? "Admin accounts cannot be suspended" : undefined}
                               onClick={() => handleToggleUserStatus(user.id)}
@@ -1523,143 +1536,10 @@ export default function AdminDashboardPage() {
         </motion.div>
       )}
 
-      {/* TAB 4: CAMPUS ANNOUNCEMENTS */}
+      {/* TAB 4: CAMPUS ANNOUNCEMENTS (CREATE, EDIT & DELETE) */}
       {activeTab === "announcements" && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="grid grid-cols-1 xl:grid-cols-3 gap-6"
-        >
-          <div className="xl:col-span-2 glass-card p-4 sm:p-6 space-y-4 min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2">
-              <Megaphone className="w-5 h-5 text-accent flex-shrink-0" />
-              <span>Publish Campus-Wide Announcement</span>
-            </h2>
-            <p className="text-xs text-text-muted">
-              Publishes notices immediately to the Campus Events &amp; Announcements feed.
-            </p>
-
-            {announcementSuccess && (
-              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4" />
-                Announcement published successfully!
-              </div>
-            )}
-
-            <form onSubmit={handleCreateAnnouncement} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                  Title / Subject
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Final Term Exam Routine Published"
-                  value={announcementTitle}
-                  onChange={(e) => setAnnouncementTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                  Priority / Tag
-                </label>
-                <div className="flex gap-3">
-                  {(["GENERAL", "EVENT", "URGENT"] as const).map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setAnnouncementType(type)}
-                      className={`flex-1 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                        announcementType === type
-                          ? type === "URGENT"
-                            ? "bg-danger/20 border-danger text-danger"
-                            : type === "EVENT"
-                              ? "bg-purple-500/20 border-purple-500 text-purple-700 dark:text-purple-300"
-                              : "bg-accent/20 border-accent text-accent"
-                          : "border-border text-text-muted hover:bg-bg-card"
-                      }`}
-                    >
-                      {type}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {announcementType === "EVENT" && (
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">
-                    Event Date &amp; Time (BST — Optional)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={announcementEventDate}
-                    onChange={(e) => setAnnouncementEventDate(e.target.value)}
-                    className="w-full min-w-0 max-w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary focus:outline-none focus:border-accent"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                  Details &amp; Instructions
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  placeholder="Provide all relevant dates, room locations, or links for students..."
-                  value={announcementContent}
-                  onChange={(e) => setAnnouncementContent(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isPublishingAnnouncement}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
-              >
-                <Send className="w-4 h-4" />
-                {isPublishingAnnouncement ? "Publishing..." : "Publish Announcement"}
-              </button>
-            </form>
-          </div>
-
-          <div className="glass-card p-4 sm:p-6 space-y-4 min-w-0">
-            <h3 className="font-semibold text-text-primary text-sm">Recent Announcements</h3>
-            {announcementsList.length === 0 ? (
-              <p className="text-xs text-text-muted py-4 text-center">
-                No announcements published yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {announcementsList.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className="p-3 rounded-xl bg-bg-dark/50 border border-border/70 space-y-1"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          ann.type === "URGENT"
-                            ? "bg-danger/20 text-danger"
-                            : ann.type === "EVENT"
-                              ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
-                              : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
-                        }`}
-                      >
-                        {ann.type}
-                      </span>
-                      <span className="text-[10px] text-text-muted">{ann.date}</span>
-                    </div>
-                    <h4 className="text-xs font-semibold text-text-primary break-words">{ann.title}</h4>
-                    <div className="text-[10px] text-text-muted">{ann.target}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <AnnouncementsManagerTab />
         </motion.div>
       )}
 
@@ -1670,6 +1550,8 @@ export default function AdminDashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="space-y-6"
         >
+          <PricingConfigPanel onBulkExtended={() => void refreshPayments()} />
+
           {/* Revenue & Pass Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="glass-card p-4 sm:p-5 space-y-1.5">
@@ -1910,17 +1792,36 @@ export default function AdminDashboardPage() {
                           {c.note ? ` · ${c.note}` : ""}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleAccessCode(c.id, !c.isActive)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border flex-shrink-0 ${
-                          c.isActive
-                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "border-border bg-bg-card text-text-muted"
-                        }`}
-                      >
-                        {c.isActive ? "Active" : "Paused"}
-                      </button>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAccessCode(c.id, !c.isActive)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-semibold border ${
+                            c.isActive
+                              ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "border-border bg-bg-card text-text-muted"
+                          }`}
+                        >
+                          {c.isActive ? "Active" : "Paused"}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${c.code}`}
+                          onClick={async () => {
+                            if (!window.confirm(`Delete access code ${c.code}?`)) return;
+                            const res = await deleteAccessCode(c.id);
+                            if (res.success) {
+                              toast.success(`Deleted ${c.code}.`);
+                              await refreshPayments();
+                            } else {
+                              toast.error(res.error || "Failed to delete code");
+                            }
+                          }}
+                          className="p-1 rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -2032,6 +1933,25 @@ export default function AdminDashboardPage() {
             )}
           </div>
         </motion.div>
+      )}
+      {inspectedUserId && (
+        <UserInspectorDrawer
+          userId={inspectedUserId}
+          isSelf={inspectedUserId === currentAdminId}
+          onClose={() => setInspectedUserId(null)}
+          onUpdated={() => {
+            void getAdminUsers({
+              pageSize: 200,
+              search: userSearch.trim() || undefined,
+              departmentCode: selectedDept !== "ALL" ? selectedDept : undefined,
+            }).then((res) => {
+              if (res.success && res.data) {
+                setUsers(res.data as StudentUser[]);
+                if (typeof res.totalMatched === "number") setTotalMatchedUsers(res.totalMatched);
+              }
+            });
+          }}
+        />
       )}
     </div>
   );

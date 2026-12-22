@@ -8,6 +8,7 @@ import { parseDataUriImage, MAX_VALIDATION_PHOTO_BYTES } from "@/lib/image";
 import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
 import { calculateExactCGPA, DAYS_OF_WEEK, DEFAULT_GEMINI_MODEL, SITE_URL } from "@/lib/constants";
 import { getLiveSeuAiContext } from "@/lib/seu-live-sync";
+import { getLiveAppSettings } from "@/lib/site-config";
 import { formatDhakaDate, getDhakaIsoDate } from "@/lib/timezone";
 import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
@@ -559,11 +560,20 @@ export async function POST(req: NextRequest) {
     const isAuthenticated = guard.ok;
     const isUnpaidAccount = !guard.ok && guard.status === 402;
     const userId = isAuthenticated ? guard.user.id : null;
+    const userRole = isAuthenticated ? guard.user.role : null;
+
+    const appSettings = await getLiveAppSettings();
+    if (!appSettings.features.aiChat && userRole !== "ADMIN") {
+      return NextResponse.json(
+        { error: "AI Study Assistant is temporarily paused by the administrator." },
+        { status: 503 }
+      );
+    }
 
     if (isAuthenticated && userId) {
       const rateLimitResult = await checkPersistentRateLimit(`ai-chat:${userId}`, {
-        maxRequests: 20,
-        windowSeconds: 60,
+        maxRequests: appSettings.ai.chatDailyLimitOverride ?? 20,
+        windowSeconds: appSettings.ai.chatDailyLimitOverride ? 86_400 : 60,
       });
       if (!rateLimitResult.success) {
         return NextResponse.json(
@@ -718,7 +728,10 @@ Ground your answers in SEU's official academic rules and latest notices below wh
           };
         });
 
-        const geminiModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+        const geminiModel =
+          appSettings.ai.geminiModelOverride ||
+          process.env.GEMINI_MODEL?.trim() ||
+          DEFAULT_GEMINI_MODEL;
 
         // Real-time SSE streaming path (used by FloatingAIWidget for instant token streaming)
         if (wantsStream && !validatedAttachment) {

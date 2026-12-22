@@ -16,6 +16,11 @@ const mockIngestCourseFaculty = vi.fn();
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
+  unstable_cache: (fn: unknown) => fn,
+}));
+
+vi.mock("@/lib/site-config", () => ({
+  isFeatureEnabledForRole: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("next/server", async (importOriginal) => {

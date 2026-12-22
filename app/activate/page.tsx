@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
-import { getMembershipPlans, getPaymentChannels } from "@/lib/membership";
+import { getLiveMembershipPlansAndChannels } from "@/lib/site-config";
 import { DRIVER_PORTAL_PATH, getSafeCallbackUrl } from "@/lib/role-access";
 import { getMyMembershipStatus } from "./actions";
 import { ActivateClient } from "./ActivateClient";
@@ -55,7 +55,10 @@ export default async function ActivatePage({
   if (safeCallbackUrl) retryParams.set("callbackUrl", safeCallbackUrl);
   const retryHref = retryParams.toString() ? `/activate?${retryParams.toString()}` : "/activate";
 
-  const statusRes = await getMyMembershipStatus();
+  const [statusRes, { plans, channels }] = await Promise.all([
+    getMyMembershipStatus(),
+    getLiveMembershipPlansAndChannels(),
+  ]);
   if (!statusRes.ok) {
     // Render a safe retry state instead of redirecting to /login (which proxy.ts bounces back to /activate)
     return (
@@ -86,8 +89,8 @@ export default async function ActivatePage({
       <main id="main-content" className="flex-1 min-w-0 pt-[calc(4.75rem+env(safe-area-inset-top,0px))] sm:pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-16 pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] lg:pl-[calc(2rem+env(safe-area-inset-left,0px))] lg:pr-[calc(2rem+env(safe-area-inset-right,0px))] max-w-7xl w-full mx-auto">
         <ActivateClient
           initialSnapshot={statusRes.data}
-          plans={getMembershipPlans()}
-          channels={getPaymentChannels()}
+          plans={plans}
+          channels={channels}
           callbackUrl={safeCallbackUrl}
         />
       </main>

@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { buildToolMetadata } from "@/lib/seo";
 import { ToolStructuredData } from "@/components/ToolStructuredData";
+import { getLiveBusRoutes } from "@/lib/site-config";
 import { PublicBusClient } from "./PublicBusClient";
 
 export const metadata = buildToolMetadata("bus");
@@ -23,12 +24,15 @@ async function getPublicActiveBusCount(): Promise<number> {
 }
 
 export default async function PublicBusPage() {
-  const activeBusCount = await getPublicActiveBusCount();
+  const [activeBusCount, routes] = await Promise.all([
+    getPublicActiveBusCount(),
+    getLiveBusRoutes(),
+  ]);
 
   return (
     <>
       <ToolStructuredData slug="bus" />
-      <PublicBusClient activeBusCount={activeBusCount} />
+      <PublicBusClient activeBusCount={activeBusCount} routes={routes} />
     </>
   );
 }

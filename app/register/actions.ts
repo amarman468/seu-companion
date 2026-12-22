@@ -7,6 +7,7 @@ import { z } from "zod";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { SEU_PROGRAMS, SEU_DEPARTMENTS } from "@/lib/constants";
 import { isGoogleOAuthConfigured } from "@/auth";
+import { getLiveAppSettings } from "@/lib/site-config";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
@@ -23,6 +24,13 @@ export async function getAuthProviders() {
 
 export async function registerUser(formData: FormData) {
   try {
+    const appSettings = await getLiveAppSettings();
+    if (!appSettings.features.registrations) {
+      return {
+        error: "New student registrations are temporarily paused by the administrator.",
+      };
+    }
+
     const reqHeaders = await headers();
     const clientIp = resolveClientIp(reqHeaders) || "unknown";
 

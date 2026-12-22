@@ -18,6 +18,7 @@ import {
   BANGLADESH_HACKATHONS,
   splitHackathonsByDate,
   type HackathonCategory,
+  type HackathonEvent,
   type HackathonMode,
 } from "@/lib/hackathons-data";
 import { getDhakaIsoDate } from "@/lib/timezone";
@@ -44,11 +45,17 @@ function formatEventDate(start: string, end?: string): string {
   return end && end !== start ? `${fmt(start)} – ${fmt(end)}` : fmt(start);
 }
 
-export function HackathonsClient({ initialTodayIso }: { initialTodayIso?: string }) {
+export function HackathonsClient({
+  initialTodayIso,
+  events = BANGLADESH_HACKATHONS,
+}: {
+  initialTodayIso?: string;
+  events?: HackathonEvent[];
+}) {
   const [todayIso, setTodayIso] = useState<string>(initialTodayIso || "2026-12-16");
   const initialSplit = useMemo(
-    () => splitHackathonsByDate(BANGLADESH_HACKATHONS, initialTodayIso || "2026-12-16"),
-    [initialTodayIso]
+    () => splitHackathonsByDate(events, initialTodayIso || "2026-12-16"),
+    [events, initialTodayIso]
   );
   const [tab, setTab] = useState<"upcoming" | "past">(
     initialSplit.upcoming.length > 0 ? "upcoming" : "past"
@@ -66,8 +73,8 @@ export function HackathonsClient({ initialTodayIso }: { initialTodayIso?: string
   }, []);
 
   const { upcoming, past } = useMemo(
-    () => splitHackathonsByDate(BANGLADESH_HACKATHONS, todayIso),
-    [todayIso]
+    () => splitHackathonsByDate(events, todayIso),
+    [events, todayIso]
   );
 
   const list = tab === "upcoming" ? upcoming : past;

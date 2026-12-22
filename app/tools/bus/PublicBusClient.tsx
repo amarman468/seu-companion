@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Bus, Clock, MapPin, Navigation, Search, Radio, ArrowRight, X } from "lucide-react";
-import { SEU_BUS_SCHEDULES } from "@/lib/bus-schedules";
+import { SEU_BUS_SCHEDULES, type BusRoute } from "@/lib/bus-schedules";
 
 function getBadgeInk(hex: string): string {
   const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
@@ -26,15 +26,18 @@ const LiveRouteMap = dynamic(() => import("@/components/Map"), {
 
 export function PublicBusClient({
   activeBusCount = 0,
+  routes = SEU_BUS_SCHEDULES,
 }: {
   activeBusCount?: number;
+  routes?: BusRoute[];
 }) {
-  const [activeRouteId, setActiveRouteId] = useState(SEU_BUS_SCHEDULES[0].id);
+  const safeRoutes = routes.length > 0 ? routes : SEU_BUS_SCHEDULES;
+  const [activeRouteId, setActiveRouteId] = useState(safeRoutes[0].id);
   const [stopQuery, setStopQuery] = useState("");
 
   const activeRoute = useMemo(
-    () => SEU_BUS_SCHEDULES.find((r) => r.id === activeRouteId) ?? SEU_BUS_SCHEDULES[0],
-    [activeRouteId]
+    () => safeRoutes.find((r) => r.id === activeRouteId) ?? safeRoutes[0],
+    [safeRoutes, activeRouteId]
   );
 
   const routePolyline = useMemo(
@@ -50,7 +53,7 @@ export function PublicBusClient({
     const q = stopQuery.trim().toLowerCase();
     if (!q) return [];
     const results: Array<{ routeId: string; routeName: string; color: string; stopName: string; time: string }> = [];
-    for (const r of SEU_BUS_SCHEDULES) {
+    for (const r of safeRoutes) {
       for (const s of r.stops) {
         if (
           s.name.toLowerCase().includes(q) ||
@@ -67,7 +70,7 @@ export function PublicBusClient({
       }
     }
     return results.slice(0, 12);
-  }, [stopQuery]);
+  }, [safeRoutes, stopQuery]);
 
   return (
     <div className="space-y-6">
@@ -157,7 +160,7 @@ export function PublicBusClient({
 
       {/* Route Selector Pills */}
       <div className="flex flex-wrap gap-2">
-        {SEU_BUS_SCHEDULES.map((route) => {
+        {safeRoutes.map((route) => {
           const active = route.id === activeRoute.id;
           return (
             <button

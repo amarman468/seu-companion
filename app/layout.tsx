@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { SITE_URL } from "@/lib/constants";
+import { getLiveAppSettings } from "@/lib/site-config";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -127,7 +128,8 @@ const structuredData = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const siteSettings = await getLiveAppSettings();
   return (
     <html
       lang="en"
@@ -145,7 +147,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
-        <Providers>{children}</Providers>
+        <Providers siteSettings={siteSettings}>{children}</Providers>
       </body>
     </html>
   );

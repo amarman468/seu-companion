@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
 import { z } from "zod";
 
@@ -136,6 +137,10 @@ export async function sendChatMessage(raw: { room: string; content: string }) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (!(await isFeatureEnabledForRole("uniChat", authRes.user.role))) {
+      return { error: "UniChat posting is temporarily paused by the administrator." };
+    }
 
     const parsed = sendSchema.safeParse(raw);
     if (!parsed.success) {

@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider, useSession } from "next-auth/react";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "@/components/ThemeProvider";
+import { SiteBanner, MaintenanceGate } from "@/components/SiteBanner";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
+import { DEFAULT_APP_SETTINGS, type AppSettings } from "@/lib/site-config-types";
 
 const LazyCommandPalette = dynamic(
   () => import("@/components/CommandPalette").then((m) => m.CommandPalette),
@@ -31,11 +33,13 @@ function isFloatingAiHiddenRoute(pathname: string | null): boolean {
   );
 }
 
-function DeferredGlobalWidgets() {
+function DeferredGlobalWidgets({ floatingAiEnabled }: { floatingAiEnabled: boolean }) {
   const pathname = usePathname();
+  const { data: session } = useSession();
+  const isAdmin = (session?.user as { role?: string } | undefined)?.role === "ADMIN";
   const [paletteMounted, setPaletteMounted] = useState(false);
   const [aiReady, setAiReady] = useState(false);
-  const hideAiWidget = isFloatingAiHiddenRoute(pathname);
+  const hideAiWidget = isFloatingAiHiddenRoute(pathname) || (!floatingAiEnabled && !isAdmin);
 
   // Only download & mount the 30-icon CommandPalette chunk on first Ctrl+K / Search click
   useEffect(() => {
@@ -101,13 +105,28 @@ function ThemeAwareToaster() {
   );
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  children,
+  siteSettings = DEFAULT_APP_SETTINGS,
+}: {
+  children: React.ReactNode;
+  siteSettings?: AppSettings;
+}) {
+  const floatingAiEnabled =
+    siteSettings.features.floatingAiWidget && siteSettings.features.aiChat;
+
   return (
     <SessionProvider>
       <MotionConfig reducedMotion="user">
         <ThemeProvider>
-          {children}
-          <DeferredGlobalWidgets />
+          <SiteBanner banner={siteSettings.banner} />
+          <MaintenanceGate
+            maintenanceMode={siteSettings.maintenanceMode}
+            maintenanceMessage={siteSettings.maintenanceMessage}
+          >
+            {children}
+            <DeferredGlobalWidgets floatingAiEnabled={floatingAiEnabled} />
+          </MaintenanceGate>
           <ThemeAwareToaster />
         </ThemeProvider>
       </MotionConfig>

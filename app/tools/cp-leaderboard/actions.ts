@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { headers } from "next/headers";
 import { revalidatePath, unstable_cache, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
@@ -419,6 +420,10 @@ export async function linkCodeforcesHandle(raw: unknown) {
           ? "An active SEU Student Pass is required to link your Codeforces handle. Activate your pass at /activate."
           : "Please sign in with an active SEU Student Pass to link your Codeforces handle.",
     };
+  }
+
+  if (!(await isFeatureEnabledForRole("cpLeaderboard", guard.user.role))) {
+    return { error: "CP Leaderboard handle linking is temporarily paused by the administrator." };
   }
 
   const rl = await checkPersistentRateLimit(`cp-link:${guard.user.id}`, {

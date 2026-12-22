@@ -5,6 +5,7 @@ import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { formatDhakaDate } from "@/lib/timezone";
 import { FORUM_TAGS } from "@/lib/constants";
 
@@ -76,6 +77,10 @@ export async function createPost(data: z.infer<typeof createPostSchema>) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (!(await isFeatureEnabledForRole("forum", authRes.user.role))) {
+      return { error: "Forum posting is temporarily paused by the administrator." };
+    }
 
     const parsed = createPostSchema.safeParse(data);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message || "Invalid post data" };

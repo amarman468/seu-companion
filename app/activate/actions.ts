@@ -8,12 +8,14 @@ import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import {
   computeNextExpiryDate,
-  getMembershipPlans,
-  getPaymentChannels,
   normalizeAccessCode,
   normalizeTrxId,
   type PlanCode,
 } from "@/lib/membership";
+import {
+  getLiveMembershipPlansAndChannels,
+  isFeatureEnabledForRole,
+} from "@/lib/site-config";
 import { formatDhakaDate } from "@/lib/timezone";
 
 export interface PaymentHistoryItem {
@@ -124,6 +126,14 @@ export async function submitMembershipPayment(rawInput: {
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) return { success: false, error: guard.error };
 
+  const paymentsEnabled = await isFeatureEnabledForRole("paymentSubmissions", guard.user.role);
+  if (!paymentsEnabled) {
+    return {
+      success: false,
+      error: "Payment submissions are temporarily paused by the administrator. Please check back soon or redeem an Access Code.",
+    };
+  }
+
   const rl = await checkPersistentRateLimit(`membership-pay:${guard.user.id}`, {
     maxRequests: 5,
     windowSeconds: 900,
@@ -143,7 +153,7 @@ export async function submitMembershipPayment(rawInput: {
     return { success: false, error: parsed.error.issues[0]?.message || "Invalid payment details" };
   }
 
-  const channels = getPaymentChannels();
+  const { plans, channels } = await getLiveMembershipPlansAndChannels();
   if (parsed.data.method === "BKASH_MANUAL" && !channels.bkashNumber) {
     return {
       success: false,
@@ -164,7 +174,6 @@ export async function submitMembershipPayment(rawInput: {
     };
   }
 
-  const plans = getMembershipPlans();
   const plan = plans[parsed.data.planCode];
   const normalizedTrx = normalizeTrxId(parsed.data.trxId);
   const cleanPhone = parsed.data.senderPhone.replace(/\s+/g, "");
@@ -242,6 +251,14 @@ export async function submitMembershipPayment(rawInput: {
 export async function redeemAccessCode(rawCode: string) {
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) return { success: false, error: guard.error };
+
+  const paymentsEnabled = await isFeatureEnabledForRole("paymentSubmissions", guard.user.role);
+  if (!paymentsEnabled) {
+    return {
+      success: false,
+      error: "Payment submissions are temporarily paused by the administrator. Please check back soon or redeem an Access Code.",
+    };
+  }
 
   const reqHeaders = await headers();
   const clientIp = resolveClientIp(reqHeaders) || "unknown";

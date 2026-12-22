@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { z } from "zod";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { revalidatePath } from "next/cache";
 import { normalizeDisplayCourseCode } from "@/lib/course-faculty-utils";
 
@@ -94,6 +95,10 @@ export async function createResource(rawData: z.infer<typeof createResourceSchem
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (!(await isFeatureEnabledForRole("resources", authRes.user.role))) {
+      return { error: "Resource uploads are temporarily paused by the administrator." };
+    }
 
     const parsed = createResourceSchema.safeParse(rawData);
     if (!parsed.success) {

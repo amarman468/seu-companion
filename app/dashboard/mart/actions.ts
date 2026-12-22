@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { formatDhakaDate } from "@/lib/timezone";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { revalidatePath, updateTag } from "next/cache";
@@ -128,6 +129,10 @@ export async function createMarketplaceItem(raw: unknown) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (!(await isFeatureEnabledForRole("campusMart", authRes.user.role))) {
+      return { error: "Campus Mart listings are temporarily paused by the administrator." };
+    }
 
     const parsed = createItemSchema.safeParse(raw);
     if (!parsed.success) {

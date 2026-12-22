@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import { getLiveAppSettings } from "@/lib/site-config";
 import { CODESHARE_LANGUAGES } from "./constants";
 
 const VALID_LANG_IDS = new Set<string>(CODESHARE_LANGUAGES.map((l) => l.id));
@@ -40,6 +41,11 @@ export async function createCodeSnippetAction(
   raw: z.input<typeof createSnippetSchema>
 ): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   try {
+    const settings = await getLiveAppSettings();
+    if (!settings.features.codeShare) {
+      return { ok: false, error: "CodeShare creation is temporarily paused by the administrator." };
+    }
+
     const parsed = createSnippetSchema.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message || "Invalid snippet input" };

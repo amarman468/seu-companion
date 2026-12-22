@@ -438,12 +438,21 @@ function getNoticeDhakaIso(iso: string): string {
 export function SeuHubClient({
   noticesData,
   calendarData,
+  campusGuide,
   initialTodayIso,
 }: {
   noticesData: OfficialSeuNoticesPayload;
   calendarData: OfficialSeuCalendarPayload;
+  campusGuide?: {
+    places: CampusPlace[];
+    clubs: SeuClubInfo[];
+    faqs: SeuPolicyFaqItem[];
+  };
   initialTodayIso?: string;
 }) {
+  const campusPlaces = campusGuide?.places ?? SEU_CAMPUS_PLACES;
+  const campusClubs = campusGuide?.clubs ?? SEU_CLUBS;
+  const policyFaqs = campusGuide?.faqs ?? SEU_POLICY_FAQ;
   const parsedInit = useMemo(() => {
     if (initialTodayIso && /^\d{4}-\d{2}-\d{2}$/.test(initialTodayIso)) {
       const [y, m] = initialTodayIso.split("-").map(Number);
@@ -500,7 +509,7 @@ export function SeuHubClient({
 
   const filteredPlaces = useMemo(() => {
     const q = roomSearch.trim().toLowerCase();
-    return SEU_CAMPUS_PLACES.filter((p) => {
+    return campusPlaces.filter((p) => {
       if (roomCategory !== "All" && p.category !== roomCategory) return false;
       if (!q) return true;
       return (
@@ -510,11 +519,11 @@ export function SeuHubClient({
         p.description.toLowerCase().includes(q)
       );
     });
-  }, [roomCategory, roomSearch]);
+  }, [campusPlaces, roomCategory, roomSearch]);
 
   const filteredClubs = useMemo(() => {
     const q = clubSearch.trim().toLowerCase();
-    return SEU_CLUBS.filter((c) => {
+    return campusClubs.filter((c) => {
       if (clubCategory !== "All" && c.category !== clubCategory) return false;
       if (!q) return true;
       return (
@@ -524,16 +533,16 @@ export function SeuHubClient({
         c.activities.some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [clubCategory, clubSearch]);
+  }, [campusClubs, clubCategory, clubSearch]);
 
   const filteredFaq = useMemo(() => {
     const q = faqSearch.trim().toLowerCase();
-    return SEU_POLICY_FAQ.filter((f) => {
+    return policyFaqs.filter((f) => {
       if (faqCategory !== "All" && f.category !== faqCategory) return false;
       if (!q) return true;
       return f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q);
     });
-  }, [faqCategory, faqSearch]);
+  }, [policyFaqs, faqCategory, faqSearch]);
 
   const calendarTopRef = useRef<HTMLDivElement | null>(null);
 
@@ -843,8 +852,8 @@ export function SeuHubClient({
             { key: "portals", label: "Portals", icon: Globe },
             { key: "contacts", label: `Contacts (${CONTACTS.length})`, icon: Phone },
             { key: "campus", label: "Campus & Rooms", icon: Building2 },
-            { key: "clubs", label: `Clubs (${SEU_CLUBS.length})`, icon: Users },
-            { key: "faq", label: `Policy FAQ (${SEU_POLICY_FAQ.length})`, icon: HelpCircle },
+            { key: "clubs", label: `Clubs (${campusClubs.length})`, icon: Users },
+            { key: "faq", label: `Policy FAQ (${policyFaqs.length})`, icon: HelpCircle },
           ] as const
         ).map((item) => (
           <button

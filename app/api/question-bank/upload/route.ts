@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { stripImageMetadata } from "@/lib/image";
 import { deleteStoredFile, isPrivateStorageReady, putPrivateFile } from "@/lib/storage";
@@ -72,6 +73,13 @@ export async function POST(req: NextRequest) {
     const guard = await requireStudentOrAdmin();
     if (!guard.ok) {
       return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+
+    if (!(await isFeatureEnabledForRole("questionBank", guard.user.role))) {
+      return NextResponse.json(
+        { error: "Question Bank uploads are temporarily paused by the administrator." },
+        { status: 503 }
+      );
     }
 
     const rl = await checkPersistentRateLimit(`qbank-upload:${guard.user.id}`, {

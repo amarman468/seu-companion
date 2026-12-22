@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
+import { isFeatureEnabledForRole } from "@/lib/site-config";
 import {
   generatePhoneChallenge,
   maskPhoneNumber,
@@ -259,6 +260,10 @@ export async function upsertBloodDonor(raw: unknown) {
           ? "An active SEU Student Pass is required to register as a blood donor. Activate your pass at /activate."
           : "Please sign in with an active SEU Student Pass to register as a donor.",
     };
+  }
+
+  if (!(await isFeatureEnabledForRole("bloodDonors", guard.user.role))) {
+    return { error: "Blood Donor registrations are temporarily paused by the administrator." };
   }
 
   const rl = await checkPersistentRateLimit(`blood-donor:${guard.user.id}`, {
