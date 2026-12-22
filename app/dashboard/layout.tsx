@@ -95,6 +95,7 @@ export default function DashboardLayout({
     (session?.user as { hasActiveMembership?: boolean } | undefined)?.hasActiveMembership ?? true;
   const isDriverRole = userRole === "DRIVER";
   const isDriverPortal = isDriverPortalPath(pathname);
+  const isFullBleedChat = pathname === "/dashboard/chat";
 
   // Reset avatar fallback flag whenever the user uploads a new avatar URL
   useEffect(() => {
@@ -475,11 +476,15 @@ export default function DashboardLayout({
         </header>
 
         <main
-          className={`flex-1 min-w-0 pt-3.5 sm:pt-5 lg:pt-6 pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.25rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] lg:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] print:p-0 ${
-            isDriverPortal
-              ? "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
-              : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-6"
-          }`}
+          className={
+            isFullBleedChat
+              ? "flex-1 min-w-0 min-h-0 p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:pb-[calc(3rem+env(safe-area-inset-bottom,0px))] lg:pb-0 print:p-0"
+              : `flex-1 min-w-0 pt-3.5 sm:pt-5 lg:pt-6 pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.25rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] lg:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] print:p-0 ${
+                  isDriverPortal
+                    ? "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+                    : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-6"
+                }`
+          }
         >
           {children}
         </main>

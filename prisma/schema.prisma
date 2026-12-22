@@ -55,6 +55,7 @@ model User {
   questionPapers     QuestionPaper[]
   chatMessages       CampusChatMessage[]
   chatLikes          CampusChatLike[]
+  chatStates         CampusChatState[]
   marketplaceItems   MarketplaceItem[]
   siteConfigUpdates  SiteConfig[]        @relation("SiteConfigUpdatedBy")
   adminAuditLogs     AdminAuditLog[]     @relation("AdminAuditLogs")
@@ -654,18 +655,24 @@ model CodeSnippet {
 // ─── UniChat (Campus Live Lounge) ───────────────────────────
 
 model CampusChatMessage {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  room      String   @default("general")
-  content   String   @db.Text
-  likes     Int      @default(0)
-  isDeleted Boolean  @default(false)
-  createdAt DateTime @default(now())
+  room      String    @default("general")
+  content   String    @db.Text
+  replyToId String?
+  likes     Int       @default(0)
+  isPinned  Boolean   @default(false)
+  editedAt  DateTime?
+  isDeleted Boolean   @default(false)
+  createdAt DateTime  @default(now())
 
-  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replyTo CampusChatMessage?  @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies CampusChatMessage[] @relation("ChatReplies")
   likedBy CampusChatLike[]
 
   @@index([room, isDeleted, createdAt])
+  @@index([room, isPinned, isDeleted])
   @@index([isDeleted, createdAt])
   @@index([userId, createdAt])
 }
@@ -674,13 +681,30 @@ model CampusChatLike {
   id        String   @id @default(cuid())
   messageId String
   userId    String
+  emoji     String   @default("❤️")
   createdAt DateTime @default(now())
 
   message CampusChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([messageId, userId])
+  @@unique([messageId, userId, emoji])
+  @@index([messageId, emoji])
   @@index([userId])
+}
+
+model CampusChatState {
+  id          String    @id @default(cuid())
+  userId      String
+  room        String
+  lastReadAt  DateTime  @default(now())
+  typingUntil DateTime?
+  lastSeenAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, room])
+  @@index([room, typingUntil])
+  @@index([lastSeenAt])
 }
 
 // ─── SEU Campus Mart (Products & Student Shops) ─────────────

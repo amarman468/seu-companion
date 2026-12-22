@@ -2,112 +2,263 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
-  MessageSquareHeart,
-  Send,
-  Heart,
-  Trash2,
-  RefreshCw,
-  Users,
   Hash,
+  ArrowLeft,
+  Search,
+  Users,
+  Pin,
+  Volume2,
+  VolumeX,
+  ArrowDown,
+  Loader2,
+  X,
+  MessageSquareHeart,
   ShieldCheck,
-  Sparkles,
+  ChevronUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   getChatMessages,
+  loadOlderChatMessages,
   sendChatMessage,
-  toggleChatLike,
+  editChatMessage,
+  toggleChatReaction,
+  togglePinChatMessage,
+  setChatTyping,
+  searchChatMessages,
   deleteChatMessage,
+  type ActiveMemberDto,
   type ChatMessageDto,
+  type RoomSummaryDto,
 } from "./actions";
+import {
+  UNICHAT_ROOMS,
+  computeMessageGroupFlags,
+  type AllowedChatReaction,
+  type UniChatRoomId,
+} from "@/lib/unichat-utils";
+import { ChatSidebar } from "./_components/ChatSidebar";
+import { MessageBubble, type RenderChatMessage } from "./_components/MessageBubble";
+import { MessageComposer } from "./_components/MessageComposer";
 
-const ROOMS = [
-  { id: "general", label: "General", desc: "Campus hangouts, bus updates & daily SEU chat" },
-  { id: "academics", label: "Academics", desc: "Course help, advising tips & project partners" },
-  { id: "exams", label: "Exams", desc: "Midterm/Final prep, seat plans & revision tips" },
-  { id: "tech", label: "Tech & CSE", desc: "Coding, labs, CP contests & hackathons" },
-  { id: "business", label: "BBA & Career", desc: "Internships, case competitions & BBA discussions" },
-] as const;
+const SOUND_PREF_KEY = "seu_unichat_sound_v1";
 
-type RoomId = (typeof ROOMS)[number]["id"];
+function playIncomingPop() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.13);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 250);
+  } catch {
+    // Ignore autoplay restriction
+  }
+}
 
 export default function UniChatPage() {
-  const [activeRoom, setActiveRoom] = useState<RoomId>("general");
-  const [messages, setMessages] = useState<ChatMessageDto[]>([]);
-  const [activeCount, setActiveCount] = useState(1);
-  const [roomCounts, setRoomCounts] = useState<Record<RoomId, number>>({
-    general: 0,
-    academics: 0,
-    exams: 0,
-    tech: 0,
-    business: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState("");
+  const [activeRoom, setActiveRoom] = useState<UniChatRoomId>("general");
+  const [mobileView, setMobileView] = useState<"chat" | "list">("chat");
+  const [rightPanel, setRightPanel] = useState<"none" | "members" | "search">("none");
 
-  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const [messages, setMessages] = useState<RenderChatMessage[]>([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [pinnedMessage, setPinnedMessage] = useState<ChatMessageDto | null>(null);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [activeMembers, setActiveMembers] = useState<ActiveMemberDto[]>([]);
+  const [activeCount, setActiveCount] = useState(1);
+  const [roomSummaries, setRoomSummaries] = useState<RoomSummaryDto[]>([]);
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    name: string;
+    isAdmin: boolean;
+  }>({ id: "", name: "You", isAdmin: false });
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [replyingTo, setReplyingTo] = useState<RenderChatMessage | null>(null);
+  const [editingMsg, setEditingMsg] = useState<RenderChatMessage | null>(null);
+  const [openActionsId, setOpenActionsId] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [newIncomingCount, setNewIncomingCount] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+
+  // In-room search
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ChatMessageDto[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const shouldScrollOnNextRenderRef = useRef(true);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const shouldScrollBottomRef = useRef(true);
   const roomReqIdRef = useRef(0);
-  const activeRoomRef = useRef<RoomId>(activeRoom);
+  const activeRoomRef = useRef<UniChatRoomId>(activeRoom);
   const pendingMutationsRef = useRef(0);
-  const likingIdsRef = useRef<Set<string>>(new Set());
+  const reactingKeysRef = useRef<Set<string>>(new Set());
+  const lastNewestIdRef = useRef<string | null>(null);
+  const lastTypingPingRef = useRef<number>(0);
+  const typingStopTimerRef = useRef<number | null>(null);
+  const soundEnabledRef = useRef(false);
 
   useEffect(() => {
     activeRoomRef.current = activeRoom;
   }, [activeRoom]);
 
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SOUND_PREF_KEY);
+      if (saved === "1") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSoundEnabled(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SOUND_PREF_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      if (next) playIncomingPop();
+      toast.success(next ? "Chat sound enabled" : "Chat sound muted");
+      return next;
+    });
+  };
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: smooth ? "smooth" : "auto",
+    });
+    setNewIncomingCount(0);
+    setIsNearBottom(true);
+  }, []);
+
   const loadRoom = useCallback(
-    async (room: RoomId, opts?: { silent?: boolean; forceScroll?: boolean }) => {
+    async (room: UniChatRoomId, opts?: { silent?: boolean; forceScroll?: boolean }) => {
       if (opts?.silent && pendingMutationsRef.current > 0) return;
       const reqId = ++roomReqIdRef.current;
-      if (!opts?.silent) setIsRefreshing(true);
       try {
-        const res = await getChatMessages(room);
+        const res = await getChatMessages(room, { markRead: true });
         if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return;
         if (res.data) {
           const container = scrollContainerRef.current;
-          const isNearBottom = container
-            ? container.scrollHeight - container.scrollTop - container.clientHeight < 96
+          const nearBottom = container
+            ? container.scrollHeight - container.scrollTop - container.clientHeight < 110
             : true;
-          if (opts?.forceScroll || isNearBottom) {
-            shouldScrollOnNextRenderRef.current = true;
+
+          const incoming = res.data.messages;
+          const newest = incoming[incoming.length - 1];
+          const prevNewestId = lastNewestIdRef.current;
+
+          if (
+            opts?.silent &&
+            prevNewestId &&
+            newest &&
+            newest.id !== prevNewestId &&
+            !newest.isMine
+          ) {
+            if (soundEnabledRef.current) playIncomingPop();
+            if (!nearBottom) {
+              const prevIdx = incoming.findIndex((m) => m.id === prevNewestId);
+              const added =
+                prevIdx >= 0
+                  ? incoming.slice(prevIdx + 1).filter((m) => !m.isMine).length
+                  : 1;
+              if (added > 0) setNewIncomingCount((c) => c + added);
+            }
           }
-          setMessages(res.data.messages);
+          if (newest) lastNewestIdRef.current = newest.id;
+
+          if (opts?.forceScroll || nearBottom) {
+            shouldScrollBottomRef.current = true;
+            setNewIncomingCount(0);
+          }
+
+          setMessages((prev) => {
+            // Preserve any failed optimistic bubbles and any loaded older messages
+            const failedOptimistic = prev.filter((m) => m.deliveryStatus === "failed");
+            if (!opts?.silent || prev.length <= incoming.length) {
+              return [...incoming, ...failedOptimistic];
+            }
+            const incomingIds = new Set(incoming.map((m) => m.id));
+            const oldestIncomingIso = incoming[0]?.createdAtIso;
+            const preservedOlder = oldestIncomingIso
+              ? prev.filter(
+                  (m) =>
+                    !m.deliveryStatus &&
+                    !incomingIds.has(m.id) &&
+                    m.createdAtIso < oldestIncomingIso
+                )
+              : [];
+            return [...preservedOlder, ...incoming, ...failedOptimistic];
+          });
+
+          setHasMoreOlder((prev) => (opts?.silent ? prev : res.data!.hasMoreOlder));
+          setPinnedMessage(res.data.pinnedMessage);
+          setTypingUsers(res.data.typingUsers);
+          setActiveMembers(res.data.activeMembers);
           setActiveCount(res.data.activeCount);
-          setRoomCounts(res.data.roomCounts);
+          setRoomSummaries(res.data.roomSummaries);
+          setCurrentUser(res.data.currentUser);
           setError("");
         } else if (res.error) {
           setError(res.error);
         }
       } catch {
         if (reqId === roomReqIdRef.current && !opts?.silent) {
-          setError("Could not refresh UniChat. Check your connection.");
+          setError("Could not connect to UniChat. Check your connection.");
         }
       } finally {
         if (reqId === roomReqIdRef.current) {
           setIsLoading(false);
-          setIsRefreshing(false);
         }
       }
     },
     []
   );
 
+  // Room initialization + fast 3-second active-tab sync
   useEffect(() => {
-    shouldScrollOnNextRenderRef.current = true;
+    lastNewestIdRef.current = null;
+    shouldScrollBottomRef.current = true;
     const init = window.setTimeout(() => {
-      void loadRoom(activeRoom, { silent: true, forceScroll: true });
+      void loadRoom(activeRoom, { forceScroll: true });
     }, 0);
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void loadRoom(activeRoom, { silent: true });
       }
-    }, 8_000);
+    }, 3_000);
 
     return () => {
       window.clearTimeout(init);
@@ -116,92 +267,292 @@ export default function UniChatPage() {
   }, [activeRoom, loadRoom]);
 
   useEffect(() => {
-    if (shouldScrollOnNextRenderRef.current && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-      shouldScrollOnNextRenderRef.current = false;
+    if (shouldScrollBottomRef.current) {
+      shouldScrollBottomRef.current = false;
+      scrollToBottom(false);
     }
-  }, [messages]);
+  }, [messages, scrollToBottom]);
 
-  const handleSend = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const content = draft.trim();
-    if (!content || isSending) return;
+  // Debounced in-room search
+  useEffect(() => {
+    if (rightPanel !== "search") return;
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      const t = window.setTimeout(() => setSearchResults([]), 0);
+      return () => window.clearTimeout(t);
+    }
+    const timer = window.setTimeout(() => {
+      setIsSearching(true);
+      searchChatMessages(activeRoom, q)
+        .then((res) => {
+          if (res.data) setSearchResults(res.data);
+        })
+        .finally(() => setIsSearching(false));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [activeRoom, rightPanel, searchQuery]);
 
-    const targetRoom = activeRoom;
-    setIsSending(true);
-    pendingMutationsRef.current += 1;
+  const handleLoadOlder = async () => {
+    if (loadingOlder || !hasMoreOlder || messages.length === 0) return;
+    const oldest = messages.find((m) => !m.deliveryStatus);
+    if (!oldest) return;
+
+    const container = scrollContainerRef.current;
+    const prevScrollHeight = container?.scrollHeight ?? 0;
+
+    setLoadingOlder(true);
     try {
-      const res = await sendChatMessage({ room: targetRoom, content });
-      if (res.success && res.data) {
-        setDraft("");
-        if (activeRoomRef.current === targetRoom) {
-          shouldScrollOnNextRenderRef.current = true;
-          setMessages((prev) =>
-            prev.some((m) => m.id === res.data!.id) ? prev : [...prev, res.data!]
-          );
-        }
-        setRoomCounts((prev) => ({
-          ...prev,
-          [targetRoom]: (prev[targetRoom] || 0) + 1,
-        }));
-      } else {
-        toast.error(res.error || "Failed to send message.");
+      const res = await loadOlderChatMessages(activeRoom, oldest.createdAtIso);
+      if (res.data) {
+        const older = res.data.messages;
+        setHasMoreOlder(res.data.hasMoreOlder);
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const uniqueOlder = older.filter((m) => !existingIds.has(m.id));
+          return [...uniqueOlder, ...prev];
+        });
+        window.requestAnimationFrame(() => {
+          if (container) {
+            container.scrollTop = container.scrollHeight - prevScrollHeight;
+          }
+        });
       }
-    } catch {
-      toast.error("Network error while sending message.");
     } finally {
-      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
-      setIsSending(false);
+      setLoadingOlder(false);
     }
   };
 
-  const handleToggleLike = async (messageId: string) => {
-    if (likingIdsRef.current.has(messageId)) return;
-    likingIdsRef.current.add(messageId);
+  const handleTypingActivity = useCallback(
+    (hasText: boolean) => {
+      const now = Date.now();
+      if (typingStopTimerRef.current) {
+        window.clearTimeout(typingStopTimerRef.current);
+      }
+      if (!hasText) {
+        lastTypingPingRef.current = 0;
+        void setChatTyping(activeRoom, false);
+        return;
+      }
+      if (now - lastTypingPingRef.current > 3_000) {
+        lastTypingPingRef.current = now;
+        void setChatTyping(activeRoom, true);
+      }
+      typingStopTimerRef.current = window.setTimeout(() => {
+        lastTypingPingRef.current = 0;
+        void setChatTyping(activeRoomRef.current, false);
+      }, 4_500);
+    },
+    [activeRoom]
+  );
+
+  const handleSendOrEdit = async () => {
+    const content = draft.trim();
+    if (!content) return;
+
+    // Inline Edit Flow
+    if (editingMsg) {
+      const targetId = editingMsg.id;
+      const prevContent = editingMsg.content;
+      setDraft("");
+      setEditingMsg(null);
+      pendingMutationsRef.current += 1;
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === targetId ? { ...m, content, editedAtIso: new Date().toISOString() } : m
+        )
+      );
+
+      try {
+        const res = await editChatMessage({ messageId: targetId, content });
+        if (res.success && res.data) {
+          setMessages((prev) => prev.map((m) => (m.id === targetId ? res.data! : m)));
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === targetId ? { ...m, content: prevContent } : m))
+          );
+          toast.error(res.error || "Could not edit message.");
+        }
+      } catch {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === targetId ? { ...m, content: prevContent } : m))
+        );
+        toast.error("Network error while editing message.");
+      } finally {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      }
+      return;
+    }
+
+    // 0ms Optimistic Send Flow
+    const targetRoom = activeRoom;
+    const replySnapshot = replyingTo;
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const now = new Date();
+    const optimistic: RenderChatMessage = {
+      id: tempId,
+      tempClientId: tempId,
+      deliveryStatus: "sending",
+      room: targetRoom,
+      content,
+      likes: 0,
+      likedByMe: false,
+      reactions: [],
+      replyTo: replySnapshot
+        ? {
+            id: replySnapshot.id,
+            authorName: replySnapshot.authorName,
+            content: replySnapshot.content.slice(0, 140),
+            isDeleted: false,
+          }
+        : null,
+      isPinned: false,
+      editedAtIso: null,
+      canDelete: true,
+      canEdit: true,
+      canPin: currentUser.isAdmin,
+      isMine: true,
+      authorId: currentUser.id || "me",
+      authorName: currentUser.name || "You",
+      authorAvatarUrl: currentUser.id ? `/api/avatar/${currentUser.id}` : null,
+      authorDept: null,
+      authorBatch: null,
+      isAdmin: currentUser.isAdmin,
+      timeLabel: now.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }),
+      dateLabel: now.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }),
+      createdAtIso: now.toISOString(),
+    };
+
+    setDraft("");
+    setReplyingTo(null);
+    lastTypingPingRef.current = 0;
+    shouldScrollBottomRef.current = true;
+    setMessages((prev) => [...prev, optimistic]);
     pendingMutationsRef.current += 1;
-    // Optimistic update
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === messageId
-          ? {
-              ...m,
-              likedByMe: !m.likedByMe,
-              likes: m.likedByMe ? Math.max(0, m.likes - 1) : m.likes + 1,
-            }
-          : m
-      )
-    );
+
     try {
-      const res = await toggleChatLike(messageId);
+      const res = await sendChatMessage({
+        room: targetRoom,
+        content,
+        replyToId: replySnapshot?.id ?? null,
+      });
+      if (res.success && res.data) {
+        const real = res.data;
+        lastNewestIdRef.current = real.id;
+        if (activeRoomRef.current === targetRoom) {
+          setMessages((prev) => prev.map((m) => (m.id === tempId ? real : m)));
+        }
+        setRoomSummaries((prev) =>
+          prev.map((s) =>
+            s.id === targetRoom
+              ? {
+                  ...s,
+                  messageCount: s.messageCount + 1,
+                  lastMessageText: real.content.slice(0, 72),
+                  lastMessageAuthor: real.authorName,
+                  lastMessageAtIso: real.createdAtIso,
+                }
+              : s
+          )
+        );
+      } else {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === tempId ? { ...m, deliveryStatus: "failed" } : m))
+        );
+        toast.error(res.error || "Failed to send message.");
+      }
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, deliveryStatus: "failed" } : m))
+      );
+      toast.error("Network error while sending message.");
+    } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+    }
+  };
+
+  const handleRetryFailed = (failedMsg: RenderChatMessage) => {
+    setMessages((prev) => prev.filter((m) => m.id !== failedMsg.id));
+    setDraft(failedMsg.content);
+    textareaRef.current?.focus();
+  };
+
+  const handleReact = async (messageId: string, emoji: AllowedChatReaction) => {
+    const lockKey = `${messageId}:${emoji}`;
+    if (reactingKeysRef.current.has(lockKey)) return;
+    reactingKeysRef.current.add(lockKey);
+    pendingMutationsRef.current += 1;
+
+    // Optimistic reaction update
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const exists = m.reactions.find((r) => r.emoji === emoji);
+        let nextReactions = m.reactions;
+        if (exists) {
+          if (exists.reactedByMe) {
+            nextReactions =
+              exists.count <= 1
+                ? m.reactions.filter((r) => r.emoji !== emoji)
+                : m.reactions.map((r) =>
+                    r.emoji === emoji ? { ...r, count: r.count - 1, reactedByMe: false } : r
+                  );
+          } else {
+            nextReactions = m.reactions.map((r) =>
+              r.emoji === emoji ? { ...r, count: r.count + 1, reactedByMe: true } : r
+            );
+          }
+        } else {
+          nextReactions = [...m.reactions, { emoji, count: 1, reactedByMe: true }];
+        }
+        return { ...m, reactions: nextReactions };
+      })
+    );
+
+    try {
+      const res = await toggleChatReaction(messageId, emoji);
       if ("success" in res && res.success) {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === messageId
-              ? { ...m, likes: res.likes, likedByMe: res.likedByMe }
+              ? { ...m, likes: res.likes, likedByMe: res.likedByMe, reactions: res.reactions }
               : m
           )
         );
       } else {
-        toast.error("error" in res && res.error ? res.error : "Could not update reaction.");
+        toast.error("error" in res && res.error ? res.error : "Reaction failed.");
         void loadRoom(activeRoomRef.current, { silent: true });
       }
     } catch {
       void loadRoom(activeRoomRef.current, { silent: true });
     } finally {
-      likingIdsRef.current.delete(messageId);
+      reactingKeysRef.current.delete(lockKey);
       pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
   };
 
-  const handleDelete = async (messageId: string) => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm("Remove this message from UniChat?")
-    ) {
-      return;
+  const handlePin = async (messageId: string) => {
+    const res = await togglePinChatMessage(messageId);
+    if (res.success) {
+      toast.success(res.isPinned ? "Message pinned to channel" : "Message unpinned");
+      void loadRoom(activeRoomRef.current, { silent: false });
+    } else {
+      toast.error(res.error || "Could not update pin");
     }
+  };
+
+  const handleDelete = async (messageId: string) => {
+    if (!window.confirm("Remove this message from UniChat?")) return;
     const targetRoom = activeRoom;
-    let removedMsg: ChatMessageDto | undefined;
+    let removedMsg: RenderChatMessage | undefined;
     setMessages((prev) => {
       removedMsg = prev.find((m) => m.id === messageId);
       return prev.filter((m) => m.id !== messageId);
@@ -210,10 +561,7 @@ export default function UniChatPage() {
     try {
       const res = await deleteChatMessage(messageId);
       if (res.success) {
-        setRoomCounts((prev) => ({
-          ...prev,
-          [targetRoom]: Math.max(0, (prev[targetRoom] || 1) - 1),
-        }));
+        if (pinnedMessage?.id === messageId) setPinnedMessage(null);
         toast.success("Message removed");
       } else {
         if (removedMsg && activeRoomRef.current === targetRoom) {
@@ -241,275 +589,471 @@ export default function UniChatPage() {
     }
   };
 
-  const currentRoomMeta = ROOMS.find((r) => r.id === activeRoom) || ROOMS[0];
+  const jumpToMessage = (messageId: string) => {
+    const el = document.getElementById(`chat-msg-${messageId}`);
+    if (!el) {
+      toast.info("Original message is earlier in history — tap 'Load earlier messages' above.");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedId(messageId);
+    window.setTimeout(() => {
+      setHighlightedId((cur) => (cur === messageId ? null : cur));
+    }, 1800);
+  };
+
+  const handleSelectRoom = (room: UniChatRoomId) => {
+    if (room !== activeRoom) {
+      setIsLoading(true);
+      setMessages([]);
+      setPinnedMessage(null);
+      setTypingUsers([]);
+      setReplyingTo(null);
+      setEditingMsg(null);
+      setOpenActionsId(null);
+      setNewIncomingCount(0);
+      setActiveRoom(room);
+    }
+    setMobileView("chat");
+  };
+
+  const handleMentionMember = (memberName: string) => {
+    const handle = memberName.trim().split(/\s+/)[0].replace(/[^A-Za-z0-9_.-]/g, "");
+    if (!handle) return;
+    setDraft((prev) => `${prev ? `${prev} ` : ""}@${handle} `);
+    setMobileView("chat");
+    window.setTimeout(() => textareaRef.current?.focus(), 40);
+  };
+
+  const currentRoomMeta = UNICHAT_ROOMS.find((r) => r.id === activeRoom) || UNICHAT_ROOMS[0];
+  const otherRoomsUnread = roomSummaries
+    .filter((s) => s.id !== activeRoom)
+    .reduce((sum, s) => sum + s.unreadCount, 0);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <MessageSquareHeart className="w-6 h-6 text-accent" />
-              UniChat
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <Users className="w-3 h-3" />
-              {activeCount} active
-            </span>
-          </div>
-          <p className="text-text-secondary text-sm mt-0.5">
-            Live SEU student lounge — auto-syncs every 8 seconds across campus rooms.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadRoom(activeRoom, { forceScroll: true })}
-          disabled={isRefreshing}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card border border-border text-xs font-semibold text-text-secondary hover:text-text-primary hover:border-accent/40 transition-all self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+    <div className="h-[calc(100dvh-3.75rem-4rem-env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:h-[calc(100dvh-3.75rem-3rem-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-3.75rem)] w-full flex overflow-hidden bg-bg-dark">
+      {/* Left Channels Rail (Always visible on desktop; full-screen toggle on mobile) */}
+      <div
+        className={`${
+          mobileView === "list" ? "flex w-full" : "hidden"
+        } lg:flex lg:w-auto h-full min-h-0`}
+      >
+        <ChatSidebar
+          activeRoom={activeRoom}
+          roomSummaries={roomSummaries}
+          activeMembers={activeMembers}
+          activeCount={activeCount}
+          onSelectRoom={handleSelectRoom}
+          onMentionMember={handleMentionMember}
+        />
       </div>
 
-      {/* Room Switcher */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {ROOMS.map((room) => {
-          const active = room.id === activeRoom;
-          return (
+      {/* Center Active Conversation Stage */}
+      <section
+        className={`${
+          mobileView === "chat" ? "flex" : "hidden"
+        } lg:flex flex-1 min-w-0 min-h-0 flex-col bg-bg-dark relative`}
+      >
+        {/* Sticky Chat Top Header */}
+        <header className="px-3 sm:px-4 h-14 border-b border-border/80 bg-bg-sidebar/80 backdrop-blur-md flex items-center justify-between gap-2 flex-shrink-0 z-10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Mobile Back to Rooms button */}
             <button
-              key={room.id}
               type="button"
-              onClick={() => {
-                if (room.id !== activeRoom) {
-                  setIsLoading(true);
-                  setActiveRoom(room.id);
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-all ${
-                active
-                  ? "bg-primary/15 border-primary/40 text-primary dark:text-accent shadow-sm"
-                  : "bg-bg-card border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+              onClick={() => setMobileView("list")}
+              aria-label="Back to campus rooms"
+              className="lg:hidden relative p-2 -ml-1 rounded-xl text-text-secondary hover:text-text-primary hover:bg-bg-card flex-shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+              {otherRoomsUnread > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-danger" />
+              )}
+            </button>
+
+            <div
+              className={`w-9 h-9 rounded-2xl bg-gradient-to-br ${currentRoomMeta.accent} text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm`}
+            >
+              <Hash className="w-4 h-4 stroke-[2.5]" />
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-text-primary truncate">
+                  {currentRoomMeta.label}
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex-shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  {activeCount}
+                </span>
+              </div>
+              <p className="text-[11px] text-text-muted truncate">{currentRoomMeta.desc}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <button
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? "Mute chat sound" : "Enable chat sound"}
+              aria-label={soundEnabled ? "Mute chat sound" : "Enable chat sound"}
+              className={`p-2 rounded-xl transition-colors ${
+                soundEnabled
+                  ? "text-accent bg-accent/10"
+                  : "text-text-muted hover:text-text-primary hover:bg-bg-card"
               }`}
             >
-              <Hash className="w-3.5 h-3.5 opacity-75" />
-              {room.label}
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
-                  active ? "bg-primary/20 text-primary dark:text-accent" : "bg-bg-dark/60 text-text-muted"
-                }`}
-              >
-                {roomCounts[room.id] ?? 0}
-              </span>
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
-          );
-        })}
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="p-3 rounded-xl bg-danger/10 border border-danger/20 text-danger text-xs"
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Main Chat Window */}
-      <div className="glass-card flex flex-col overflow-hidden h-[calc(100dvh-18rem)] min-h-[420px] max-h-[680px]">
-        {/* Room Banner */}
-        <div className="px-4 py-3 border-b border-border/70 bg-bg-dark/35 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-text-primary flex items-center gap-1.5">
-              <Hash className="w-4 h-4 text-accent" />
-              {currentRoomMeta.label}
-            </p>
-            <p className="text-[11px] text-text-muted truncate">{currentRoomMeta.desc}</p>
+            <button
+              type="button"
+              onClick={() =>
+                setRightPanel((p) => (p === "search" ? "none" : "search"))
+              }
+              title="Search messages in channel"
+              aria-label="Search messages in channel"
+              className={`p-2 rounded-xl transition-colors ${
+                rightPanel === "search"
+                  ? "text-accent bg-accent/10"
+                  : "text-text-muted hover:text-text-primary hover:bg-bg-card"
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setRightPanel((p) => (p === "members" ? "none" : "members"))
+              }
+              title="Online & active members"
+              aria-label="Online and active members"
+              className={`p-2 rounded-xl transition-colors ${
+                rightPanel === "members"
+                  ? "text-accent bg-accent/10"
+                  : "text-text-muted hover:text-text-primary hover:bg-bg-card"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+            </button>
           </div>
-          <span className="text-[11px] text-text-muted hidden sm:inline-flex items-center gap-1 flex-shrink-0">
-            <Sparkles className="w-3 h-3 text-accent" />
-            Be respectful · SEU Students only
-          </span>
-        </div>
+        </header>
+
+        {/* Pinned Message Banner */}
+        {pinnedMessage && (
+          <div className="px-3.5 py-2 border-b border-amber-500/20 bg-amber-500/10 flex items-center justify-between gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpToMessage(pinnedMessage.id)}
+              className="flex items-center gap-2 min-w-0 text-left flex-1"
+            >
+              <Pin className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mr-1.5">
+                  Pinned
+                </span>
+                <span className="text-xs text-text-primary truncate inline-block max-w-full align-bottom">
+                  {pinnedMessage.content}
+                </span>
+              </div>
+            </button>
+            {currentUser.isAdmin && (
+              <button
+                type="button"
+                onClick={() => void handlePin(pinnedMessage.id)}
+                className="text-[11px] font-semibold text-text-muted hover:text-text-primary flex-shrink-0 px-2 py-0.5 rounded-lg hover:bg-bg-card"
+              >
+                Unpin
+              </button>
+            )}
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mx-3 mt-2 p-2.5 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs flex-shrink-0"
+          >
+            {error}
+          </div>
+        )}
 
         {/* Messages Feed */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3"
+          onScroll={() => {
+            const el = scrollContainerRef.current;
+            if (!el) return;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 110;
+            setIsNearBottom(near);
+            if (near) setNewIncomingCount(0);
+          }}
+          onClick={(e) => {
+            if (e.target === scrollContainerRef.current) setOpenActionsId(null);
+          }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-3"
         >
+          {/* Load Earlier History Button */}
+          {hasMoreOlder && !isLoading && (
+            <div className="flex justify-center pb-3">
+              <button
+                type="button"
+                disabled={loadingOlder}
+                onClick={() => void handleLoadOlder()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-bg-card border border-border text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:border-accent/50 transition-colors disabled:opacity-50"
+              >
+                {loadingOlder ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
+                {loadingOlder ? "Loading earlier..." : "Load earlier messages"}
+              </button>
+            </div>
+          )}
+
           {isLoading ? (
-            <div className="space-y-3 animate-pulse">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-bg-card-hover flex-shrink-0" />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="h-3.5 w-32 rounded bg-bg-card-hover" />
-                    <div className="h-10 w-3/4 rounded-xl bg-bg-card-hover/70" />
-                  </div>
+            <div className="space-y-4 py-2 animate-pulse">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className={`flex items-end gap-2.5 ${i % 3 === 1 ? "flex-row-reverse" : ""}`}
+                >
+                  {i % 3 !== 1 && <div className="w-8 h-8 rounded-full bg-bg-card flex-shrink-0" />}
+                  <div
+                    className={`h-11 rounded-2xl bg-bg-card ${
+                      i % 2 === 0 ? "w-56 sm:w-72" : "w-40 sm:w-52"
+                    }`}
+                  />
                 </div>
               ))}
             </div>
           ) : messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-12 px-4">
-              <div className="w-12 h-12 rounded-2xl bg-accent/15 text-accent flex items-center justify-center mb-3">
-                <MessageSquareHeart className="w-6 h-6" />
+            <div className="h-full flex flex-col items-center justify-center text-center px-4 py-12">
+              <div
+                className={`w-14 h-14 rounded-3xl bg-gradient-to-br ${currentRoomMeta.accent} text-slate-950 flex items-center justify-center mb-3 shadow-md`}
+              >
+                <MessageSquareHeart className="w-7 h-7" />
               </div>
-              <p className="text-sm font-semibold text-text-primary">
-                No messages in #{currentRoomMeta.label} yet
+              <p className="text-sm font-bold text-text-primary">
+                Welcome to #{currentRoomMeta.label}
               </p>
-              <p className="text-xs text-text-muted mt-1 max-w-sm">
-                Start the conversation! Ask about courses, exam rooms, campus buses, or say salam to fellow SEU students.
+              <p className="text-xs text-text-muted mt-1 max-w-xs leading-relaxed">
+                {currentRoomMeta.desc}. Say salam, drop a question, or mention classmates with @.
               </p>
             </div>
           ) : (
-            messages.map((msg, idx) => {
-              const showDateDivider = idx === 0 || messages[idx - 1].dateLabel !== msg.dateLabel;
-              return (
-              <div key={msg.id} className="space-y-2.5">
-                {showDateDivider && (
-                  <div className="flex items-center gap-3 py-1">
-                    <div className="flex-1 h-px bg-border/60" />
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted px-2 py-0.5 rounded-full bg-bg-dark/50 border border-border/60">
-                      {msg.dateLabel}
-                    </span>
-                    <div className="flex-1 h-px bg-border/60" />
-                  </div>
-                )}
-              <div
-                className={`flex items-start gap-2.5 sm:gap-3 group ${
-                  msg.isMine ? "flex-row-reverse" : ""
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
-                    msg.isAdmin
-                      ? "bg-amber-500 text-slate-950"
-                      : msg.isMine
-                        ? "bg-accent text-slate-950"
-                        : "bg-primary text-white"
-                  }`}
-                >
-                  {msg.authorName[0]?.toUpperCase() || "S"}
-                </div>
-
-                <div
-                  className={`max-w-[82%] sm:max-w-[75%] space-y-1 ${
-                    msg.isMine ? "items-end flex flex-col" : ""
-                  }`}
-                >
-                  <div
-                    className={`flex flex-wrap items-center gap-1.5 text-[11px] ${
-                      msg.isMine ? "justify-end" : ""
-                    }`}
-                  >
-                    <span className="font-semibold text-text-primary">{msg.authorName}</span>
-                    {msg.isAdmin && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
-                        <ShieldCheck className="w-2.5 h-2.5" />
-                        Admin
-                      </span>
+            <div className="max-w-4xl mx-auto pb-2">
+              {messages.map((msg, idx) => {
+                const flags = computeMessageGroupFlags(messages, idx);
+                return (
+                  <div key={msg.id}>
+                    {flags.showDateDivider && (
+                      <div className="flex items-center justify-center my-4">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted px-3 py-1 rounded-full bg-bg-card/90 border border-border/70 shadow-xs">
+                          {msg.dateLabel}
+                        </span>
+                      </div>
                     )}
-                    {msg.authorDept && (
-                      <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary dark:text-accent text-[10px] font-semibold">
-                        {msg.authorDept}
-                      </span>
-                    )}
-                    {msg.authorBatch && (
-                      <span className="text-[10px] text-text-muted">B{msg.authorBatch}</span>
-                    )}
-                    <span className="text-[10px] text-text-muted font-mono">
-                      {msg.timeLabel}
-                    </span>
+                    <MessageBubble
+                      msg={msg}
+                      flags={flags}
+                      isHighlighted={highlightedId === msg.id}
+                      isActionsOpen={openActionsId === msg.id}
+                      onToggleActions={(id) =>
+                        setOpenActionsId((cur) => (cur === id ? null : id))
+                      }
+                      onReply={(target) => {
+                        setEditingMsg(null);
+                        setReplyingTo(target);
+                        textareaRef.current?.focus();
+                      }}
+                      onEdit={(target) => {
+                        setReplyingTo(null);
+                        setEditingMsg(target);
+                        setDraft(target.content);
+                        textareaRef.current?.focus();
+                      }}
+                      onReact={(id, emoji) => void handleReact(id, emoji)}
+                      onPin={(id) => void handlePin(id)}
+                      onDelete={(id) => void handleDelete(id)}
+                      onRetry={handleRetryFailed}
+                      onJumpToMessage={jumpToMessage}
+                    />
                   </div>
-
-                  <div
-                    className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words border ${
-                      msg.isMine
-                        ? "bg-primary/15 border-primary/30 text-text-primary rounded-tr-sm"
-                        : "bg-bg-card border-border text-text-primary rounded-tl-sm"
-                    }`}
-                  >
-                    {msg.content}
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 pt-0.5 ${
-                      msg.isMine ? "justify-end" : ""
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleLike(msg.id)}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-all ${
-                        msg.likedByMe
-                          ? "bg-rose-500/15 border-rose-500/35 text-rose-600 dark:text-rose-400"
-                          : "bg-transparent border-transparent text-text-muted hover:text-rose-500 hover:bg-rose-500/10"
-                      }`}
-                      aria-label={msg.likedByMe ? "Unlike message" : "Like message"}
-                    >
-                      <Heart
-                        className={`w-3 h-3 ${msg.likedByMe ? "fill-current" : ""}`}
-                      />
-                      {msg.likes > 0 && <span className="tabular-nums">{msg.likes}</span>}
-                    </button>
-
-                    {msg.canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(msg.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
-                        aria-label="Delete message"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
-          <div ref={listEndRef} />
         </div>
 
-        {/* Sticky Message Composer */}
-        <form
-          onSubmit={handleSend}
-          className="p-3 sm:p-4 border-t border-border/70 bg-bg-dark/40 flex items-end gap-2.5"
-        >
-          <div className="flex-1 min-w-0 relative">
-            <textarea
-              rows={1}
-              maxLength={600}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSend();
-                }
-              }}
-              placeholder={`Message #${currentRoomMeta.label}... (Enter to send, Shift+Enter for new line)`}
-              className="w-full px-3.5 py-2.5 pr-14 rounded-xl bg-bg-card border border-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent resize-none max-h-28"
-            />
-            <span className="absolute right-3 bottom-2.5 text-[10px] font-mono text-text-muted">
-              {draft.length}/600
-            </span>
-          </div>
+        {/* Floating Scroll-to-Bottom / Unread New Messages Pill */}
+        {!isNearBottom && (
           <button
-            type="submit"
-            disabled={isSending || !draft.trim()}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm inline-flex items-center gap-1.5 hover:shadow-lg hover:shadow-amber-500/20 transition-all disabled:opacity-50 flex-shrink-0"
+            type="button"
+            onClick={() => scrollToBottom(true)}
+            className="absolute right-4 bottom-24 z-20 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-bg-card border border-border shadow-lg text-xs font-bold text-text-primary hover:border-accent transition-transform active:scale-95"
           >
-            <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">{isSending ? "Sending..." : "Send"}</span>
+            {newIncomingCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">
+                {newIncomingCount} new
+              </span>
+            )}
+            <ArrowDown className="w-4 h-4 text-accent" />
           </button>
-        </form>
-      </div>
+        )}
+
+        {/* Live Typing Indicator Strip */}
+        <div className="h-6 px-4 flex items-center flex-shrink-0 bg-bg-dark/80">
+          {typingUsers.length > 0 && (
+            <div className="inline-flex items-center gap-2 text-[11px] text-text-secondary">
+              <span className="inline-flex items-center gap-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce [animation-delay:0ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce [animation-delay:150ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce [animation-delay:300ms]" />
+              </span>
+              <span>
+                <strong>
+                  {typingUsers.length === 1
+                    ? typingUsers[0]
+                    : `${typingUsers.slice(0, 2).join(", ")}${
+                        typingUsers.length > 2 ? ` +${typingUsers.length - 2}` : ""
+                      }`}
+                </strong>{" "}
+                {typingUsers.length === 1 ? "is" : "are"} typing...
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Messenger Composer */}
+        <MessageComposer
+          roomLabel={currentRoomMeta.label}
+          draft={draft}
+          onDraftChange={setDraft}
+          replyingTo={replyingTo}
+          editingMsg={editingMsg}
+          onCancelReplyOrEdit={() => {
+            if (editingMsg) setDraft("");
+            setEditingMsg(null);
+            setReplyingTo(null);
+          }}
+          activeMembers={activeMembers}
+          onSubmit={() => void handleSendOrEdit()}
+          onTypingActivity={handleTypingActivity}
+          textareaRef={textareaRef}
+        />
+      </section>
+
+      {/* Right Context Drawer: In-Channel Search OR Active Members */}
+      {rightPanel !== "none" && (
+        <aside className="fixed inset-y-0 right-0 z-40 w-80 max-w-[88vw] lg:static lg:w-72 border-l border-border bg-bg-sidebar flex flex-col min-h-0 shadow-2xl lg:shadow-none">
+          <div className="h-14 px-3.5 border-b border-border flex items-center justify-between gap-2 flex-shrink-0">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-text-primary flex items-center gap-1.5">
+              {rightPanel === "search" ? (
+                <>
+                  <Search className="w-3.5 h-3.5 text-accent" /> Search #{currentRoomMeta.label}
+                </>
+              ) : (
+                <>
+                  <Users className="w-3.5 h-3.5 text-emerald-500" /> Active Members ({activeMembers.length})
+                </>
+              )}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setRightPanel("none")}
+              aria-label="Close panel"
+              className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {rightPanel === "search" ? (
+            <div className="flex-1 min-h-0 flex flex-col p-3 gap-3">
+              <input
+                type="search"
+                autoFocus
+                enterKeyHint="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search keywords or student name..."
+                className="w-full rounded-xl bg-bg-input border border-border px-3 py-2 text-base sm:text-xs text-text-primary focus:outline-none focus:border-accent"
+              />
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2">
+                {isSearching ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-text-muted">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Searching...
+                  </div>
+                ) : searchQuery.trim().length < 2 ? (
+                  <p className="text-xs text-text-muted text-center py-6">
+                    Type at least 2 characters to search messages in #{currentRoomMeta.label}.
+                  </p>
+                ) : searchResults.length === 0 ? (
+                  <p className="text-xs text-text-muted text-center py-6">No matching messages.</p>
+                ) : (
+                  searchResults.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        jumpToMessage(m.id);
+                        if (window.innerWidth < 1024) setRightPanel("none");
+                      }}
+                      className="w-full text-left p-2.5 rounded-xl bg-bg-card border border-border hover:border-accent/50 transition-colors space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-text-primary truncate">{m.authorName}</span>
+                        <span className="text-[10px] text-text-muted font-mono flex-shrink-0">
+                          {m.dateLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-text-secondary line-clamp-2">{m.content}</p>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-1.5">
+              {activeMembers.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    handleMentionMember(m.name);
+                    if (window.innerWidth < 1024) setRightPanel("none");
+                  }}
+                  className="w-full text-left p-2 rounded-xl hover:bg-bg-card flex items-center gap-2.5 transition-colors"
+                >
+                  <div className="relative w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center overflow-hidden flex-shrink-0">
+                    {m.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      m.name[0]?.toUpperCase() || "S"
+                    )}
+                    <span
+                      className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-bg-sidebar ${
+                        m.isOnline ? "bg-emerald-500" : "bg-slate-400"
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-text-primary truncate flex items-center gap-1">
+                      <span className="truncate">{m.name}</span>
+                      {m.isAdmin && <ShieldCheck className="w-3 h-3 text-amber-500 flex-shrink-0" />}
+                    </div>
+                    <div className="text-[10px] text-text-muted truncate">
+                      {m.dept || "SEU"} {m.batch ? `· Batch ${m.batch}` : ""} ·{" "}
+                      {m.isOnline ? "Online" : "Active recently"}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
+      )}
     </div>
   );
 }
