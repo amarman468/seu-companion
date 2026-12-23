@@ -28,6 +28,7 @@ const CAMPUS_CLOUD_LINKS: readonly FooterLinkItem[] = [
   { href: "/tools/seu-hub?tab=campus", label: "Campus Rooms, Clubs & Prayer Times", slug: "seu-hub" },
   { href: "/tools/bus", label: "Bus Routes & Map", slug: "bus" },
   { href: "/dashboard/question-bank", label: "SEU Past Question Bank", feature: "questionBank" },
+  { href: "/dashboard/to-let", label: "Campus To-Let & Roommates", feature: "toLet" },
   { href: "/dashboard/exams", label: "Exam Routine (AI OCR)" },
   { href: "/dashboard/resume", label: "ATS Resume Studio (Cloud)" },
   { href: "/tools/hackathons", label: "Bangladesh Hackathons", slug: "hackathons" },

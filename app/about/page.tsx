@@ -29,7 +29,7 @@ const ABOUT_PILLARS = [
     icon: KeyRound,
     iconAccent: "from-indigo-400 to-violet-500",
     title: "SEU Student Pass",
-    desc: "Activate a Student Pass via bKash, Nagad, or Access Code for cloud sync, 10-screenshot UMS OCR, AI Study Studio, live bus GPS, and ATS resumes.",
+    desc: "Activate a Student Pass via bKash, Nagad, or Access Code for cloud sync, 10-screenshot UMS OCR, AI Study Studio, Campus To-Let, live bus GPS, and ATS resumes.",
   },
 ] as const;
 

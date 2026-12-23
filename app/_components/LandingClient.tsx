@@ -31,6 +31,7 @@ import {
   Rocket,
   Sparkles,
   LayoutDashboard,
+  Home,
 } from "lucide-react";
 import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
 import type { FeatureFlagKey } from "@/lib/site-config-types";
@@ -184,6 +185,14 @@ export function LandingClient() {
     if (item.feature && features[item.feature] === false) return false;
     return true;
   });
+  const showToLetShowcase =
+    features.toLet !== false && !ui.pageOverrides["/dashboard/to-let"]?.isHiddenInNav;
+  const compactColSpan =
+    visibleShowcaseCompact.length === 1
+      ? "md:col-span-6"
+      : visibleShowcaseCompact.length === 2
+        ? "md:col-span-3"
+        : "md:col-span-2";
 
   const demoAtt = calculateAttendance(demoAttended, demoTotal, 75);
   const demoBill = calculateSeuTuition({
@@ -199,7 +208,7 @@ export function LandingClient() {
     "Your entire SEU semester, unified in one fast workspace.";
   const subheadline =
     ui.brand.landingSubheadline.trim() ||
-    "Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and 20-program curricula for Southeast University students. Upgrade with a Student Pass for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, and live bus GPS.";
+    "Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and 20-program curricula for Southeast University students. Upgrade with a Student Pass for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, Campus To-Let, and live bus GPS.";
   const primaryCta = ui.brand.landingPrimaryCta.trim() || "Open Free Toolkit";
   const secondaryCta = ui.brand.landingSecondaryCta.trim() || "Activate Student Pass";
   const secondaryCtaHref = isAuthenticated
@@ -693,42 +702,129 @@ export function LandingClient() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-            {visibleShowcaseLarge.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="md:col-span-3 studio-card p-5 sm:p-6 flex flex-col justify-between gap-5 group"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div
-                      className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${item.iconAccent} text-slate-950 flex items-center justify-center shadow-xs flex-shrink-0`}
-                    >
-                      <item.icon className="w-5 h-5" />
+            {visibleShowcaseLarge.map((item, idx) => {
+              const isOddTail =
+                visibleShowcaseLarge.length % 2 === 1 && idx === visibleShowcaseLarge.length - 1;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`${isOddTail ? "md:col-span-6" : "md:col-span-3"} studio-card p-5 sm:p-6 flex flex-col justify-between gap-5 group`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${item.iconAccent} text-slate-950 flex items-center justify-center shadow-xs flex-shrink-0`}
+                      >
+                        <item.icon className="w-5 h-5" />
+                      </div>
+                      <span className="studio-pill text-[11px]">{item.tag}</span>
                     </div>
-                    <span className="studio-pill text-[11px]">{item.tag}</span>
+                    <div className="space-y-1.5">
+                      <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary group-hover:text-accent transition-colors duration-150">
+                        {ui.pageOverrides[item.href]?.customTitle?.trim() || item.title}
+                      </h3>
+                      <p className="text-sm text-text-secondary leading-relaxed">
+                        {ui.pageOverrides[item.href]?.customSubtitle?.trim() || item.description}
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary group-hover:text-accent transition-colors duration-150">
-                      {ui.pageOverrides[item.href]?.customTitle?.trim() || item.title}
-                    </h3>
-                    <p className="text-sm text-text-secondary leading-relaxed">
-                      {ui.pageOverrides[item.href]?.customSubtitle?.trim() || item.description}
-                    </p>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
+                    {item.cta}
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
+                  </span>
+                </Link>
+              );
+            })}
+
+            {showToLetShowcase && (
+              <Link
+                href="/dashboard/to-let"
+                className="md:col-span-6 studio-card p-5 sm:p-6 group block"
+              >
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+                  <div className="lg:col-span-7 flex flex-col justify-between gap-5 min-w-0">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-xs flex-shrink-0">
+                          <Home className="w-5 h-5" />
+                        </div>
+                        <span className="studio-pill text-[11px] border-accent/30 bg-accent/10 text-[var(--gradient-text-start)] dark:text-accent">
+                          New · Student Housing
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="text-base sm:text-lg font-bold tracking-tight text-text-primary group-hover:text-accent transition-colors duration-150">
+                          {ui.pageOverrides["/dashboard/to-let"]?.customTitle?.trim() ||
+                            "Campus To-Let & Roommate Finder"}
+                        </h3>
+                        <p className="text-sm text-text-secondary leading-relaxed max-w-2xl">
+                          {ui.pageOverrides["/dashboard/to-let"]?.customSubtitle?.trim() ||
+                            "Find or post verified SEU student seats, single rooms, sublets, full flats, and roommate openings around Tejgaon, Nakhalpara, Farmgate & Niketan. Filter by rent, gender preference, commute distance, and amenities with up to 4 private room photos."}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
+                      Open Campus To-Let
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
+                    </span>
+                  </div>
+
+                  <div className="lg:col-span-5 grid grid-cols-2 gap-2.5">
+                    <div className="p-3.5 rounded-xl bg-bg-input/80 border border-border/80 min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-text-muted font-bold truncate">
+                        Listing Types
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-text-primary mt-1 truncate">
+                        6 Categories
+                      </p>
+                      <p className="text-[11px] text-text-secondary mt-0.5 truncate">
+                        Seat · Room · Sublet · Flat
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-bg-input/80 border border-border/80 min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-text-muted font-bold truncate">
+                        Campus Zones
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-text-primary mt-1 truncate">
+                        15+ Areas
+                      </p>
+                      <p className="text-[11px] text-text-secondary mt-0.5 truncate">
+                        Tejgaon · Farmgate · Niketan
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-bg-input/80 border border-border/80 min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-text-muted font-bold truncate">
+                        Private Media
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-text-primary mt-1 truncate">
+                        Up to 4 Photos
+                      </p>
+                      <p className="text-[11px] text-text-secondary mt-0.5 truncate">
+                        SEU Student Pass gated
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-bg-input/80 border border-border/80 min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-text-muted font-bold truncate">
+                        Smart Matching
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-text-primary mt-1 truncate">
+                        Offering &amp; Wanted
+                      </p>
+                      <p className="text-[11px] text-text-secondary mt-0.5 truncate">
+                        Rent · Gender · Amenities
+                      </p>
+                    </div>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gradient-text-start)] dark:text-accent">
-                  {item.cta}
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-150" />
-                </span>
               </Link>
-            ))}
+            )}
 
             {visibleShowcaseCompact.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="md:col-span-2 studio-card p-5 flex flex-col justify-between gap-4 group"
+                className={`${compactColSpan} studio-card p-5 flex flex-col justify-between gap-4 group`}
               >
                 <div className="space-y-2.5">
                   <div

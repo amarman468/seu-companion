@@ -665,7 +665,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
       "Independent student-built academic workspace for Southeast University (Permanent Campus, Tejgaon, Dhaka).",
     landingHeadline: "Your entire SEU semester, unified in one fast workspace.",
     landingSubheadline:
-      "13 free zero-login calculators & campus tools, plus the SEU Student Pass for cloud routine sync, Question Bank, UniChat, Exam OCR, ATS Resume Studio & Live Bus GPS.",
+      "13 free zero-login calculators & campus tools, plus the SEU Student Pass for cloud routine sync, Question Bank, UniChat, Campus To-Let, Exam OCR, ATS Resume Studio & Live Bus GPS.",
     landingPrimaryCta: "Open Free Toolkit",
     landingSecondaryCta: "Activate Student Pass",
   },

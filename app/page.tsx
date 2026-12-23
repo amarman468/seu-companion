@@ -7,7 +7,7 @@ import { LandingClient } from "./_components/LandingClient";
 export const metadata: Metadata = buildPageMetadata({
   title: "SEU Companion — All-in-One Student Hub for Southeast University",
   description:
-    "13 free zero-login student tools + SEU Student Pass for Past Question Bank, UniChat, Campus Mart, Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Live Bus GPS & Live SEU Faculty Reviews.",
+    "13 free zero-login student tools + SEU Student Pass for Past Question Bank, UniChat, Campus Mart, Campus To-Let, Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Live Bus GPS & Live SEU Faculty Reviews.",
   path: "/",
   absoluteTitle: true,
 });
