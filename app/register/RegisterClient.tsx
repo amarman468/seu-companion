@@ -3,8 +3,13 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { signIn, getSession } from "next-auth/react";
 import { ACTIVATE_PATH, getSafeCallbackUrl } from "@/lib/role-access";
+import {
+  extractSeuStudentId,
+  isSeuStudentEmail,
+  SEU_STUDENT_EMAIL_ERROR,
+} from "@/lib/seu-identity";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -21,6 +26,7 @@ import {
   Sparkles,
   Wrench,
   PauseCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { SEU_PROGRAMS } from "@/lib/constants";
 import { useUiConfig } from "@/components/studio/StudioContext";
@@ -29,9 +35,13 @@ import { registerUser } from "./actions";
 function RegisterForm({
   googleEnabled,
   registrationsEnabled,
+  freeFirstSemesterEnabled,
+  semesterDurationDays,
 }: {
   googleEnabled: boolean;
   registrationsEnabled: boolean;
+  freeFirstSemesterEnabled: boolean;
+  semesterDurationDays: number;
 }) {
   const ui = useUiConfig();
   const siteName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim();
@@ -39,12 +49,32 @@ function RegisterForm({
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [emailInput, setEmailInput] = useState("");
+  const [studentIdInput, setStudentIdInput] = useState("");
   const router = useRouter();
   const searchParams = useSearchParams();
   const safeCallbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
+  const dashboardTarget = safeCallbackUrl || "/dashboard";
   const activateTarget = safeCallbackUrl
     ? `${ACTIVATE_PATH}?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
     : ACTIVATE_PATH;
+
+  const handleEmailChange = (value: string) => {
+    setEmailInput(value);
+    const derived = extractSeuStudentId(value);
+    if (derived) {
+      setStudentIdInput(derived);
+    }
+  };
+
+  const handleStudentIdChange = (value: string) => {
+    const digitsOnly = value.replace(/\D/g, "").slice(0, 16);
+    setStudentIdInput(digitsOnly);
+    const trimmedEmail = emailInput.trim().toLowerCase();
+    if (!trimmedEmail || trimmedEmail.endsWith("@seu.edu.bd")) {
+      setEmailInput(digitsOnly ? `${digitsOnly}@seu.edu.bd` : "");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -53,7 +83,21 @@ function RegisterForm({
 
     const formData = new FormData(e.currentTarget);
     const email = (formData.get("email") as string)?.trim().toLowerCase();
+    const submittedId = (formData.get("studentId") as string)?.trim();
     const password = formData.get("password") as string;
+
+    if (!isSeuStudentEmail(email)) {
+      setError(SEU_STUDENT_EMAIL_ERROR);
+      setIsLoading(false);
+      return;
+    }
+
+    const expectedId = extractSeuStudentId(email);
+    if (expectedId && submittedId && submittedId !== expectedId) {
+      setError(`Student ID must match your SEU email ID (${expectedId}).`);
+      setIsLoading(false);
+      return;
+    }
 
     try {
       const result = await registerUser(formData);
@@ -76,7 +120,16 @@ function RegisterForm({
             : "/login?registered=1"
         );
       } else {
-        router.push(activateTarget);
+        let session = await getSession();
+        if (!session?.user) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          session = await getSession();
+        }
+        const destination =
+          result.freeFirstSemesterGranted || session?.user?.hasActiveMembership
+            ? dashboardTarget
+            : activateTarget;
+        router.push(destination);
         router.refresh();
       }
     } catch {
@@ -173,12 +226,25 @@ function RegisterForm({
               )}
             </div>
             <p className="text-xs sm:text-[13px] text-text-muted mt-1 leading-relaxed">
-              {ui.brand.tagline ? `${ui.brand.tagline} · ` : ""}
-              Activate your Student Dashboard Pass via bKash, Nagad, or Access Code.
+              {freeFirstSemesterEnabled
+                ? `Official id@seu.edu.bd students get their 1st semester (${semesterDurationDays} days) completely free. Renew afterwards via bKash, Nagad, or Access Code.`
+                : "Register with your official id@seu.edu.bd email to activate your Student Dashboard Pass via bKash, Nagad, or Access Code."}
             </p>
           </div>
 
           <div className="p-5 sm:p-7 bg-bg-card/85">
+            {freeFirstSemesterEnabled && (
+              <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs flex items-start gap-2.5 leading-relaxed">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>
+                  <strong>1st Semester Free:</strong> New{" "}
+                  <code className="font-mono font-semibold">id@seu.edu.bd</code> sign-ups unlock
+                  all Student Pass studios free for {semesterDurationDays} days (1st semester
+                  only).
+                </span>
+              </div>
+            )}
+
             {error && (
               <div
                 role="alert"
@@ -193,7 +259,7 @@ function RegisterForm({
               <>
                 <button
                   type="button"
-                  onClick={() => signIn("google", { redirectTo: activateTarget })}
+                  onClick={() => signIn("google", { redirectTo: dashboardTarget })}
                   className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-bg-input border border-border hover:border-border-hover hover:bg-bg-card-hover text-text-primary text-sm font-semibold transition-colors duration-150 mb-4"
                 >
                   <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -214,7 +280,7 @@ function RegisterForm({
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                     />
                   </svg>
-                  Sign up with Google
+                  Sign up with SEU Google (id@seu.edu.bd)
                 </button>
                 <div className="relative my-4 flex items-center gap-3">
                   <div className="border-t border-border/80 flex-1" />
@@ -253,7 +319,7 @@ function RegisterForm({
                   htmlFor="email"
                   className="block text-xs font-semibold text-text-secondary mb-1.5"
                 >
-                  Email Address
+                  SEU Student Email (id@seu.edu.bd)
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
@@ -265,10 +331,16 @@ function RegisterForm({
                     autoCapitalize="none"
                     autoCorrect="off"
                     required
-                    placeholder="you@seu.edu.bd"
-                    className="studio-input w-full pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm"
+                    value={emailInput}
+                    onChange={(e) => handleEmailChange(e.target.value)}
+                    placeholder="2021110000123@seu.edu.bd"
+                    className="studio-input w-full pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm font-mono"
                   />
                 </div>
+                <p className="mt-1 text-[11px] text-text-muted">
+                  Only official numeric <span className="font-mono">id@seu.edu.bd</span> student
+                  emails are accepted.
+                </p>
               </div>
 
               <div>
@@ -286,6 +358,8 @@ function RegisterForm({
                     type="text"
                     inputMode="numeric"
                     required
+                    value={studentIdInput}
+                    onChange={(e) => handleStudentIdChange(e.target.value)}
                     placeholder="e.g. 2021110000123"
                     className="studio-input w-full pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm font-mono tabular-nums"
                   />
@@ -386,7 +460,9 @@ function RegisterForm({
                   <div className="w-5 h-5 border-2 border-current/30 border-t-current rounded-full animate-spin" />
                 ) : (
                   <>
-                    Continue to Pass Activation
+                    {freeFirstSemesterEnabled
+                      ? "Start Free 1st Semester"
+                      : "Continue to Pass Activation"}
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -429,15 +505,21 @@ function RegisterForm({
 export default function RegisterClient({
   googleEnabled,
   registrationsEnabled = true,
+  freeFirstSemesterEnabled = true,
+  semesterDurationDays = 120,
 }: {
   googleEnabled: boolean;
   registrationsEnabled?: boolean;
+  freeFirstSemesterEnabled?: boolean;
+  semesterDurationDays?: number;
 }) {
   return (
     <Suspense fallback={<div className="min-h-dvh" />}>
       <RegisterForm
         googleEnabled={googleEnabled}
         registrationsEnabled={registrationsEnabled}
+        freeFirstSemesterEnabled={freeFirstSemesterEnabled}
+        semesterDurationDays={semesterDurationDays}
       />
     </Suspense>
   );

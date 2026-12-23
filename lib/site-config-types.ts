@@ -151,6 +151,7 @@ export function mergeAppSettings(raw: unknown): AppSettings {
 export const membershipConfigSchema = z.object({
   semesterPriceBdt: z.number().int().min(1).max(100_000),
   semesterDurationDays: z.number().int().min(1).max(1095),
+  freeFirstSemesterEnabled: z.boolean().default(true),
   semesterName: z.string().trim().min(2).max(60),
   semesterBadge: z.string().trim().max(30),
   semesterDescription: z.string().trim().max(260),
@@ -174,6 +175,7 @@ export function getDefaultMembershipConfig(): MembershipConfig {
   return {
     semesterPriceBdt: plans.SEMESTER.priceBdt,
     semesterDurationDays: plans.SEMESTER.durationDays ?? 120,
+    freeFirstSemesterEnabled: true,
     semesterName: plans.SEMESTER.name,
     semesterBadge: plans.SEMESTER.badge,
     semesterDescription: plans.SEMESTER.description,

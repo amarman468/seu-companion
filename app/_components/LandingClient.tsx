@@ -303,6 +303,11 @@ export function LandingClient() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success flex-shrink-0" />
+                1st semester free with{" "}
+                <span className="font-mono font-semibold text-text-secondary">id@seu.edu.bd</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success flex-shrink-0" />
                 <span className="font-mono tabular-nums font-semibold text-text-secondary">
                   3
                 </span>{" "}
@@ -865,9 +870,11 @@ export function LandingClient() {
                 <span className="font-mono tabular-nums font-semibold text-text-primary">
                   {toolCount}
                 </span>{" "}
-                public tools free with no sign-in required, or activate the SEU Student Pass for
-                Question Bank, UniChat, Campus Mart, Campus To-Let, Exam Routine OCR, ATS Resume
-                Studio, Advising Solver, AI Study Studio, and Live Bus GPS.
+                public tools free with no sign-in required, or sign in with your official{" "}
+                <span className="font-mono font-semibold text-text-primary">id@seu.edu.bd</span>{" "}
+                email to get your 1st semester free — unlocking Question Bank, UniChat, Campus
+                Mart, Campus To-Let, Exam Routine OCR, ATS Resume Studio, Advising Solver, AI Study
+                Studio, and Live Bus GPS.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">

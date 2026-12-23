@@ -240,6 +240,35 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
                       className="studio-input w-full px-3 py-2 text-base sm:text-xs"
                     />
                   </div>
+                  <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-text-primary">
+                        Free 1st Semester for New Students (id@seu.edu.bd)
+                      </p>
+                      <p className="text-[11px] text-text-muted leading-snug">
+                        New sign-ups receive 1 free semester ({config.semesterDurationDays}d) once;
+                        renewal required after expiry.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={config.freeFirstSemesterEnabled}
+                      onClick={() =>
+                        setConfig((p) => ({
+                          ...p,
+                          freeFirstSemesterEnabled: !p.freeFirstSemesterEnabled,
+                        }))
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border flex-shrink-0 transition-colors ${
+                        config.freeFirstSemesterEnabled
+                          ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
+                          : "bg-bg-card border-border text-text-muted hover:text-text-primary"
+                      }`}
+                    >
+                      {config.freeFirstSemesterEnabled ? "ON · 1st Sem Free" : "OFF · Paid Upfront"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Lifetime Plan */}

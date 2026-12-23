@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getSession } from "next-auth/react";
 import { ACTIVATE_PATH, getHomePathForRole, getSafeCallbackUrl } from "@/lib/role-access";
+import { SEU_STUDENT_EMAIL_ERROR } from "@/lib/seu-identity";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -26,6 +27,9 @@ function mapAuthErrorCode(code: string | null): string {
     case "AccountSuspended":
     case "account_suspended":
       return "Your account has been suspended. Please contact SEU Companion administration.";
+    case "SeuEmailRequired":
+    case "seu_student_email_required":
+      return SEU_STUDENT_EMAIL_ERROR;
     case "RegistrationsPaused":
     case "registrations_paused":
       return "New student registrations are temporarily paused by Campus Admin. Existing accounts can still sign in.";
@@ -47,7 +51,15 @@ function mapAuthErrorCode(code: string | null): string {
   }
 }
 
-function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
+function LoginForm({
+  googleEnabled,
+  freeFirstSemesterEnabled,
+  semesterDurationDays,
+}: {
+  googleEnabled: boolean;
+  freeFirstSemesterEnabled: boolean;
+  semesterDurationDays: number;
+}) {
   const ui = useUiConfig();
   const siteName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim();
 
@@ -158,6 +170,25 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
           </div>
 
           <div className="p-5 sm:p-7 bg-bg-card/85">
+            <div className="mb-4 p-3 rounded-xl bg-accent/10 border border-accent/25 text-xs text-text-secondary leading-relaxed">
+              <span className="font-semibold text-text-primary">SEU students:</span> sign in with
+              your official{" "}
+              <code className="px-1 py-0.5 rounded bg-bg-input border border-border/80 font-mono text-[11px] text-text-primary">
+                id@seu.edu.bd
+              </code>{" "}
+              email.
+              {freeFirstSemesterEnabled && (
+                <>
+                  {" "}
+                  Every new sign-up gets the{" "}
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    1st semester ({semesterDurationDays} days) free
+                  </strong>
+                  .
+                </>
+              )}
+            </div>
+
             {justRegistered && !displayedError && (
               <div
                 role="status"
@@ -203,7 +234,7 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                     />
                   </svg>
-                  Continue with Google
+                  Continue with SEU Google
                 </button>
                 <div className="relative my-4 flex items-center gap-3">
                   <div className="border-t border-border/80 flex-1" />
@@ -233,7 +264,7 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
                     autoCapitalize="none"
                     autoCorrect="off"
                     required
-                    placeholder="you@seu.edu.bd"
+                    placeholder="2021110000123@seu.edu.bd"
                     className="studio-input w-full pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm"
                   />
                 </div>
@@ -302,7 +333,7 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               }
               className="text-accent hover:text-accent-glow font-semibold transition-colors duration-150"
             >
-              Get Student Pass
+              {freeFirstSemesterEnabled ? "Start Free 1st Semester" : "Get Student Pass"}
             </Link>
           </p>
           <div>
@@ -320,10 +351,22 @@ function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   );
 }
 
-export default function LoginClient({ googleEnabled }: { googleEnabled: boolean }) {
+export default function LoginClient({
+  googleEnabled,
+  freeFirstSemesterEnabled = true,
+  semesterDurationDays = 120,
+}: {
+  googleEnabled: boolean;
+  freeFirstSemesterEnabled?: boolean;
+  semesterDurationDays?: number;
+}) {
   return (
     <Suspense fallback={<div className="min-h-dvh" />}>
-      <LoginForm googleEnabled={googleEnabled} />
+      <LoginForm
+        googleEnabled={googleEnabled}
+        freeFirstSemesterEnabled={freeFirstSemesterEnabled}
+        semesterDurationDays={semesterDurationDays}
+      />
     </Suspense>
   );
 }

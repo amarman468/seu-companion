@@ -89,7 +89,7 @@ describe("2026 Audit Hardening Regression Suite", () => {
         role: "STUDENT",
         isBanned: false,
         name: "Student",
-        email: "student@seu.edu.bd",
+        email: "2021110000123@seu.edu.bd",
         membershipStatus: "ACTIVE",
         membershipExpiresAt: null,
       });
@@ -123,7 +123,7 @@ describe("2026 Audit Hardening Regression Suite", () => {
         role: "STUDENT",
         isBanned: true,
         name: "Banned Student",
-        email: "banned@seu.edu.bd",
+        email: "2021110000124@seu.edu.bd",
         membershipStatus: "ACTIVE",
         membershipExpiresAt: null,
       });
@@ -137,13 +137,28 @@ describe("2026 Audit Hardening Regression Suite", () => {
         role: "STUDENT",
         isBanned: false,
         name: "Unpaid Student",
-        email: "unpaid@seu.edu.bd",
+        email: "2021110000125@seu.edu.bd",
         membershipStatus: "UNPAID",
         membershipExpiresAt: null,
       });
       const unpaidRes = await requireStudentOrAdmin();
       expect(unpaidRes.ok).toBe(false);
       if (!unpaidRes.ok) expect(unpaidRes.status).toBe(402);
+
+      // Non-id@seu.edu.bd student account is rejected with 403 even if ACTIVE
+      mockAuth.mockResolvedValueOnce({ user: { id: STUDENT_ID } });
+      mockUserFindUnique.mockResolvedValueOnce({
+        id: STUDENT_ID,
+        role: "STUDENT",
+        isBanned: false,
+        name: "Personal Gmail Student",
+        email: "personal@gmail.com",
+        membershipStatus: "ACTIVE",
+        membershipExpiresAt: null,
+      });
+      const nonSeuRes = await requireStudentOrAdmin();
+      expect(nonSeuRes.ok).toBe(false);
+      if (!nonSeuRes.ok) expect(nonSeuRes.status).toBe(403);
     });
   });
 
@@ -181,7 +196,12 @@ describe("2026 Audit Hardening Regression Suite", () => {
 
     it("rejects non-admin callers on admin user operations", async () => {
       mockAuth.mockResolvedValue({ user: { id: STUDENT_ID, role: "STUDENT" } });
-      mockUserFindUnique.mockResolvedValueOnce({ id: STUDENT_ID, role: "STUDENT", isBanned: false });
+      mockUserFindUnique.mockResolvedValueOnce({
+        id: STUDENT_ID,
+        role: "STUDENT",
+        email: "2021110000123@seu.edu.bd",
+        isBanned: false,
+      });
 
       const res = await adminResetUserPassword(PEER_ADMIN_ID, "NewStrongPass123!");
       expect(res.success).toBe(false);

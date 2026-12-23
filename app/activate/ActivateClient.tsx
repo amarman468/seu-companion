@@ -272,9 +272,9 @@ export function ActivateClient({
                 <Link href="/tools" className="text-accent font-semibold hover:underline">
                   /tools
                 </Link>{" "}
-                are 100% free forever with no sign-in needed. Activate your Student Pass below to
-                unlock cloud sync, AI Study Studio, UMS screenshot OCR, Exam Routine, and ATS
-                Resume Studio.
+                are 100% free forever with no sign-in needed. New{" "}
+                <span className="font-mono text-text-primary">id@seu.edu.bd</span> sign-ups get
+                their 1st semester free — renew for your next semester or upgrade to Lifetime below.
               </p>
             </div>
           </div>
@@ -298,6 +298,11 @@ export function ActivateClient({
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold text-[11px]">
                 <Clock className="w-3.5 h-3.5" />
                 Verification Pending
+              </span>
+            ) : snapshot.membershipExpiresLabel ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/12 border border-danger/25 text-danger font-semibold text-[11px] font-mono tabular-nums">
+                <AlertCircle className="w-3.5 h-3.5" />
+                Expired on {snapshot.membershipExpiresLabel}
               </span>
             ) : (
               <span className="studio-pill">Pass Inactive</span>

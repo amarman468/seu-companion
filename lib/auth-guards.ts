@@ -2,6 +2,7 @@ import "server-only";
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { hasActiveMembership } from "@/lib/membership";
+import { canRoleUseEmail, SEU_STUDENT_EMAIL_ERROR } from "@/lib/seu-identity";
 import { getLiveAppSettings } from "@/lib/site-config";
 import type { MembershipStatus, Role } from "@prisma/client";
 
@@ -40,6 +41,10 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
 
   if (!user || user.isBanned) {
     return { ok: false, status: 403, error: "Account is unavailable or suspended" };
+  }
+
+  if (!canRoleUseEmail(user.role, user.email)) {
+    return { ok: false, status: 403, error: SEU_STUDENT_EMAIL_ERROR };
   }
 
   if (user.role !== "ADMIN") {

@@ -112,6 +112,21 @@ export function computeNextExpiryDate(
   return new Date(baseMs + safeDays * 24 * 60 * 60 * 1000);
 }
 
+/**
+ * Computes the complimentary 1st-semester expiry date granted once to brand-new
+ * student accounts signing up with their official `id@seu.edu.bd` email.
+ */
+export function computeFreeFirstSemesterExpiry(
+  semesterDurationDays: number = 120,
+  now: Date = new Date()
+): Date {
+  const safeDays =
+    Number.isFinite(semesterDurationDays) && semesterDurationDays >= 1
+      ? Math.min(365, Math.floor(semesterDurationDays))
+      : 120;
+  return new Date(now.getTime() + safeDays * 24 * 60 * 60 * 1000);
+}
+
 export function normalizeTrxId(raw: string): string {
   return raw.trim().replace(/\s+/g, "").toUpperCase();
 }

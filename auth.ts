@@ -1,5 +1,6 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import type { Provider } from "next-auth/providers";
+import type { Adapter } from "next-auth/adapters";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
@@ -7,7 +8,16 @@ import bcrypt from "bcryptjs";
 import prisma from "@/lib/prisma";
 import { headers } from "next/headers";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { hasActiveMembership } from "@/lib/membership";
+import {
+  computeFreeFirstSemesterExpiry,
+  hasActiveMembership,
+} from "@/lib/membership";
+import {
+  canRoleUseEmail,
+  extractSeuStudentId,
+  isSeuStudentEmail,
+  normalizeSeuEmail,
+} from "@/lib/seu-identity";
 
 class BannedAccountError extends CredentialsSignin {
   code = "account_suspended";
@@ -15,6 +25,10 @@ class BannedAccountError extends CredentialsSignin {
 
 class RateLimitedError extends CredentialsSignin {
   code = "rate_limited";
+}
+
+class SeuStudentEmailRequiredError extends CredentialsSignin {
+  code = "seu_student_email_required";
 }
 
 // Precomputed valid bcrypt cost-12 hash used to equalize response time when a user does not exist.
@@ -47,6 +61,11 @@ const providers: Provider[] = [
         Google({
           clientId: process.env.GOOGLE_CLIENT_ID,
           clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          authorization: {
+            params: {
+              prompt: "select_account",
+            },
+          },
         }),
       ]
     : []),
@@ -102,6 +121,10 @@ const providers: Provider[] = [
         throw new BannedAccountError();
       }
 
+      if (!canRoleUseEmail(user.role, user.email)) {
+        throw new SeuStudentEmailRequiredError();
+      }
+
       return user;
     },
   }),
@@ -109,8 +132,57 @@ const providers: Provider[] = [
 
 const RECHECK_INTERVAL_MS = 30_000;
 
+function createSeuPrismaAdapter(): Adapter {
+  const baseAdapter = PrismaAdapter(prisma);
+  return {
+    ...baseAdapter,
+    async createUser(data) {
+      const normalizedEmail = normalizeSeuEmail(data.email || "");
+      if (!isSeuStudentEmail(normalizedEmail)) {
+        throw new Error("SEU_STUDENT_EMAIL_REQUIRED");
+      }
+
+      const studentId = extractSeuStudentId(normalizedEmail);
+      let freeFirstSemesterEnabled = true;
+      let semesterDurationDays = 120;
+      try {
+        const { getLiveMembershipConfig } = await import("@/lib/site-config");
+        if (typeof getLiveMembershipConfig === "function") {
+          const cfg = await getLiveMembershipConfig();
+          freeFirstSemesterEnabled = Boolean(cfg.freeFirstSemesterEnabled);
+          semesterDurationDays = cfg.semesterDurationDays;
+        }
+      } catch {
+        // Fall back cleanly to free 1st semester defaults (120 days)
+      }
+
+      const membershipExpiresAt = freeFirstSemesterEnabled
+        ? computeFreeFirstSemesterExpiry(semesterDurationDays)
+        : null;
+
+      return prisma.user.create({
+        data: {
+          name: data.name ?? null,
+          email: normalizedEmail,
+          emailVerified: data.emailVerified ?? null,
+          image: data.image ?? null,
+          studentId,
+          membershipStatus: freeFirstSemesterEnabled ? "ACTIVE" : "UNPAID",
+          membershipExpiresAt,
+        },
+      });
+    },
+    async getUserByEmail(email) {
+      const normalized = normalizeSeuEmail(email);
+      return prisma.user.findFirst({
+        where: { email: { equals: normalized, mode: "insensitive" } },
+      });
+    },
+  };
+}
+
 export const { handlers, auth } = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  adapter: createSeuPrismaAdapter(),
   session: { strategy: "jwt", maxAge: 14 * 24 * 60 * 60 },
   secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
   trustHost: Boolean(
@@ -121,38 +193,71 @@ export const { handlers, auth } = NextAuth({
   pages: { signIn: "/login", error: "/login" },
   providers,
   callbacks: {
-    async signIn({ user, account }) {
-      // Block banned accounts & enforce registrations pause before issuing an OAuth session token.
+    async signIn({ user, account, profile }) {
+      // Block banned accounts, enforce id@seu.edu.bd for students, and enforce registrations pause on OAuth.
       if (account?.provider && account.provider !== "credentials") {
         const lookupId = user.id;
-        const lookupEmail = user.email?.trim().toLowerCase();
-        if (lookupId || lookupEmail) {
-          const existing = await prisma.user.findFirst({
-            where: {
-              OR: [
-                ...(lookupId ? [{ id: lookupId }] : []),
-                ...(lookupEmail
-                  ? [{ email: { equals: lookupEmail, mode: "insensitive" as const } }]
-                  : []),
-              ],
-            },
-            select: { isBanned: true },
-          });
-          if (existing?.isBanned) {
-            return "/login?error=AccountSuspended";
+        const lookupEmail = user.email ? normalizeSeuEmail(user.email) : "";
+        if (!lookupId && !lookupEmail) {
+          return "/login?error=SeuEmailRequired";
+        }
+
+        const existing = await prisma.user.findFirst({
+          where: {
+            OR: [
+              ...(lookupId ? [{ id: lookupId }] : []),
+              ...(lookupEmail
+                ? [{ email: { equals: lookupEmail, mode: "insensitive" as const } }]
+                : []),
+            ],
+          },
+          select: { id: true, role: true, isBanned: true, email: true },
+        });
+
+        if (existing?.isBanned) {
+          return "/login?error=AccountSuspended";
+        }
+
+        if (existing) {
+          if (!canRoleUseEmail(existing.role, existing.email)) {
+            return "/login?error=SeuEmailRequired";
           }
-          if (!existing) {
-            try {
-              const { getLiveAppSettings } = await import("@/lib/site-config");
-              if (typeof getLiveAppSettings === "function") {
-                const appSettings = await getLiveAppSettings();
-                if (!appSettings.features.registrations) {
-                  return "/login?error=RegistrationsPaused";
-                }
-              }
-            } catch {
-              // Fail open only if config loader unavailable in non-runtime tests
+          return true;
+        }
+
+        // Brand-new OAuth sign-up (always STUDENT): must use verified id@seu.edu.bd email.
+        if (!lookupEmail || !isSeuStudentEmail(lookupEmail)) {
+          return "/login?error=SeuEmailRequired";
+        }
+
+        if (
+          profile &&
+          "email_verified" in profile &&
+          profile.email_verified === false
+        ) {
+          return "/login?error=Verification";
+        }
+
+        try {
+          const { getLiveAppSettings } = await import("@/lib/site-config");
+          if (typeof getLiveAppSettings === "function") {
+            const appSettings = await getLiveAppSettings();
+            if (!appSettings.features.registrations) {
+              return "/login?error=RegistrationsPaused";
             }
+          }
+        } catch {
+          // Fail open only if config loader unavailable in non-runtime tests
+        }
+
+        const extractedStudentId = extractSeuStudentId(lookupEmail);
+        if (extractedStudentId) {
+          const existingByStudentId = await prisma.user.findUnique({
+            where: { studentId: extractedStudentId },
+            select: { id: true },
+          });
+          if (existingByStudentId) {
+            return "/login?error=OAuthAccountNotLinked";
           }
         }
       }
@@ -191,6 +296,7 @@ export const { handlers, auth } = NextAuth({
           dbUser = await prisma.user.findUnique({
             where: { id: userId },
             select: {
+              email: true,
               role: true,
               image: true,
               isBanned: true,
@@ -210,7 +316,7 @@ export const { handlers, auth } = NextAuth({
           return token;
         }
 
-        if (!dbUser || dbUser.isBanned) {
+        if (!dbUser || dbUser.isBanned || !canRoleUseEmail(dbUser.role, dbUser.email)) {
           return null;
         }
 

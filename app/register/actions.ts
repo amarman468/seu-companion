@@ -7,12 +7,24 @@ import { z } from "zod";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import { SEU_PROGRAMS, SEU_DEPARTMENTS } from "@/lib/constants";
 import { isGoogleOAuthConfigured } from "@/auth";
-import { getLiveAppSettings } from "@/lib/site-config";
+import { getLiveAppSettings, getLiveMembershipConfig } from "@/lib/site-config";
+import { computeFreeFirstSemesterExpiry } from "@/lib/membership";
+import {
+  extractSeuStudentId,
+  isSeuStudentEmail,
+  SEU_STUDENT_EMAIL_ERROR,
+} from "@/lib/seu-identity";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
-  email: z.string().trim().toLowerCase().email("Invalid email address").max(254),
-  studentId: z.string().trim().min(1, "Student ID is required").max(40, "Student ID is too long"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Invalid email address")
+    .max(254)
+    .refine((val) => isSeuStudentEmail(val), SEU_STUDENT_EMAIL_ERROR),
+  studentId: z.string().trim().max(40, "Student ID is too long").optional().default(""),
   department: z.string().trim().min(1, "Program / Department is required"),
   batch: z.string().trim().min(1, "Batch is required").max(20, "Batch is too long"),
   password: z.string().min(8, "Password must be at least 8 characters").max(128, "Password is too long"),
@@ -56,7 +68,18 @@ export async function registerUser(formData: FormData) {
       return { error: parsed.error.issues[0].message };
     }
 
-    const { name, email, studentId, department, batch, password } = parsed.data;
+    const { name, email, studentId: submittedStudentId, department, batch, password } = parsed.data;
+
+    const extractedStudentId = extractSeuStudentId(email);
+    if (!extractedStudentId) {
+      return { error: SEU_STUDENT_EMAIL_ERROR };
+    }
+    if (submittedStudentId && submittedStudentId !== extractedStudentId) {
+      return {
+        error: `Student ID must match your SEU email ID (${extractedStudentId}).`,
+      };
+    }
+    const studentId = extractedStudentId;
 
     // Resolve program ID or department code to departmentCode
     const matchedProgram = SEU_PROGRAMS.find((p) => p.id === department);
@@ -81,9 +104,20 @@ export async function registerUser(formData: FormData) {
       return { error: "User with this email or Student ID already exists" };
     }
 
-    const dept = await prisma.department.findUnique({
-      where: { code: resolvedDeptCode },
-    });
+    const [dept, membershipConfig] = await Promise.all([
+      prisma.department.findUnique({
+        where: { code: resolvedDeptCode },
+      }),
+      getLiveMembershipConfig().catch(() => ({
+        freeFirstSemesterEnabled: true,
+        semesterDurationDays: 120,
+      })),
+    ]);
+
+    const freeFirstSemesterGranted = Boolean(membershipConfig.freeFirstSemesterEnabled);
+    const membershipExpiresAt = freeFirstSemesterGranted
+      ? computeFreeFirstSemesterExpiry(membershipConfig.semesterDurationDays)
+      : null;
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
@@ -95,10 +129,12 @@ export async function registerUser(formData: FormData) {
         passwordHash: hashedPassword,
         batch,
         departmentId: dept?.id ?? null,
+        membershipStatus: freeFirstSemesterGranted ? "ACTIVE" : "UNPAID",
+        membershipExpiresAt,
       },
     });
 
-    return { success: true };
+    return { success: true, freeFirstSemesterGranted };
   } catch (error: unknown) {
     console.error("Registration error:", error);
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
