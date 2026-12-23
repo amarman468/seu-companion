@@ -29,6 +29,7 @@ import {
   Monitor,
   MessageSquare,
   ShoppingBag,
+  Home,
   FolderArchive,
   Star,
   Wrench,
@@ -83,6 +84,7 @@ const DASHBOARD_QUICK_ACTION_OPTIONS = [
   { id: "question-bank", label: "Question Bank", desc: "Past mid & final papers", icon: FolderArchive },
   { id: "chat", label: "UniChat", desc: "Live SEU student rooms", icon: MessageSquareHeart },
   { id: "mart", label: "Campus Mart", desc: "Buy, sell & student shops", icon: ShoppingBag },
+  { id: "to-let", label: "Campus To-Let", desc: "Seats, rooms & roommates", icon: Home },
   { id: "ai", label: "AI Assistant", desc: "Instant study tutoring", icon: Bot },
   { id: "exams", label: "Exam Routine", desc: "AI OCR & clash checker", icon: CalendarCheck },
   { id: "faculty", label: "Faculty Reviews", desc: "Ratings & teaching notes", icon: Star },
@@ -1798,6 +1800,158 @@ export function DesignStudioTab() {
                         modules: {
                           ...prev.modules,
                           mart: { ...prev.modules.mart, disclaimerNotice: e.target.value },
+                        },
+                      }))
+                    }
+                    className="studio-input w-full px-3 py-2 text-base sm:text-xs"
+                  />
+                </div>
+              </div>
+            </StudioSection>
+
+            {/* Campus To-Let Policy */}
+            <StudioSection
+              title="Campus To-Let"
+              subtitle="Housing listing quota, photo cap, pre-approval mode & safety notice on /dashboard/to-let."
+              badge={<Home className="w-4 h-4 text-accent" />}
+            >
+              <div className="space-y-3.5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Max Active Posts / Student (1 – 20)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={config.modules.toLet.maxActiveListingsPerUser || ""}
+                      onChange={(e) => {
+                        const raw = Number.parseInt(e.target.value, 10);
+                        setConfig((prev) => ({
+                          ...prev,
+                          modules: {
+                            ...prev.modules,
+                            toLet: {
+                              ...prev.modules.toLet,
+                              maxActiveListingsPerUser: Number.isFinite(raw) ? raw : 0,
+                            },
+                          },
+                        }));
+                      }}
+                      onBlur={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          modules: {
+                            ...prev.modules,
+                            toLet: {
+                              ...prev.modules.toLet,
+                              maxActiveListingsPerUser: Math.max(
+                                1,
+                                Math.min(20, prev.modules.toLet.maxActiveListingsPerUser || 1)
+                              ),
+                            },
+                          },
+                        }))
+                      }
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                      Max Photos / Listing (1 – 4)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={4}
+                      value={config.modules.toLet.maxPhotosPerListing || ""}
+                      onChange={(e) => {
+                        const raw = Number.parseInt(e.target.value, 10);
+                        setConfig((prev) => ({
+                          ...prev,
+                          modules: {
+                            ...prev.modules,
+                            toLet: {
+                              ...prev.modules.toLet,
+                              maxPhotosPerListing: Number.isFinite(raw) ? raw : 0,
+                            },
+                          },
+                        }));
+                      }}
+                      onBlur={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          modules: {
+                            ...prev.modules,
+                            toLet: {
+                              ...prev.modules.toLet,
+                              maxPhotosPerListing: Math.max(
+                                1,
+                                Math.min(4, prev.modules.toLet.maxPhotosPerListing || 1)
+                              ),
+                            },
+                          },
+                        }))
+                      }
+                      className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={config.modules.toLet.requireApproval}
+                  onClick={() =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      modules: {
+                        ...prev.modules,
+                        toLet: {
+                          ...prev.modules.toLet,
+                          requireApproval: !prev.modules.toLet.requireApproval,
+                        },
+                      },
+                    }))
+                  }
+                  className="w-full text-left p-3 rounded-xl border border-border/80 bg-bg-input/50 hover:border-border-hover transition-colors flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-text-primary">
+                      Require Admin Approval Before Going Live
+                    </div>
+                    <div className="text-[11px] text-text-muted">
+                      Hold new student To-Let posts in the Moderation Queue until approved.
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      config.modules.toLet.requireApproval
+                        ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                        : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                    }`}
+                  >
+                    {config.modules.toLet.requireApproval ? "PRE-APPROVAL" : "INSTANT"}
+                  </span>
+                </button>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+                    Housing Safety Notice (optional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    value={config.modules.toLet.safetyNotice}
+                    placeholder="e.g. Visit rooms in person and verify NID/landlord agreement before paying any advance."
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        modules: {
+                          ...prev.modules,
+                          toLet: { ...prev.modules.toLet, safetyNotice: e.target.value },
                         },
                       }))
                     }

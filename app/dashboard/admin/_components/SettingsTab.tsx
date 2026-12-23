@@ -37,6 +37,7 @@ const FEATURE_LABELS: Array<{ key: FeatureFlagKey; label: string; desc: string }
   { key: "questionBank", label: "Question Bank Uploads", desc: "Allow students to upload exam papers & notes" },
   { key: "uniChat", label: "UniChat Posting", desc: "Allow sending messages in live campus lounge rooms" },
   { key: "campusMart", label: "Campus Mart Listings", desc: "Allow creating new student marketplace listings" },
+  { key: "toLet", label: "Campus To-Let Listings", desc: "Allow posting student seats, rooms, flats & roommate requests" },
   { key: "forum", label: "Forum Posting", desc: "Allow publishing new student forum discussions" },
   { key: "resources", label: "Resource Submissions", desc: "Allow submitting external study resource links" },
   { key: "codeShare", label: "CodeShare Creation", desc: "Allow creating new temporary lab code snippets" },

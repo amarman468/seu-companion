@@ -41,6 +41,7 @@ const DASHBOARD_BENEFITS = [
   "AI Study Studio (PDF Slide Analysis + Interactive Smart Quizzes)",
   "Cloud CGPA Sync, UMS Transcript OCR & What-If Simulator",
   "Live Driver GPS Bus Tracker & Crowdsourced Campus Updates",
+  "Campus To-Let & Roommate Finder (Verified SEU Seats, Rooms & Flats with Photos)",
   "Live SEU Faculty Directory & Course Reviews, Student Forum & Study Resource Library",
   "Blood Donor Registration & Codeforces CP Leaderboard Verification",
 ];

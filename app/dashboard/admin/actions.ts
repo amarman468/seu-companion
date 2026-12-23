@@ -148,6 +148,7 @@ export async function getModerationQueue() {
       unapprovedResources,
       unapprovedQuestions,
       unapprovedMartItems,
+      flaggedOrPendingToLets,
     ] = await Promise.all([
       prisma.facultyReview.findMany({
         where: { OR: [{ isApproved: false }, { isFlagged: true }] },
@@ -179,6 +180,16 @@ export async function getModerationQueue() {
       prisma.marketplaceItem.findMany({
         where: { isApproved: false },
         include: { seller: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      prisma.toLetListing.findMany({
+        where: { OR: [{ isApproved: false }, { isFlagged: true }] },
+        include: {
+          poster: { select: { id: true, name: true } },
+          flags: { orderBy: { createdAt: "desc" }, take: 1, select: { reason: true } },
+          _count: { select: { flags: true } },
+        },
         orderBy: { createdAt: "desc" },
         take: 100,
       }),
@@ -238,6 +249,21 @@ export async function getModerationQueue() {
         flagReason: "Pending approval",
         date: formatDhakaDate(m.createdAt),
         content: `${m.category} · ${m.condition} — ${m.description}`,
+        status: "pending" as const,
+      })),
+      ...flaggedOrPendingToLets.map((t) => ({
+        id: `tolet-${t.id}`,
+        type: "tolet" as const,
+        title: `Campus To-Let (${t.area}): ${t.title} (৳${t.rentBdt}/mo)`,
+        author: t.poster.name || "Unknown",
+        authorId: t.poster.id,
+        flagReason: t.isFlagged
+          ? t.flags[0]?.reason
+            ? `Flagged (${t._count.flags}): ${t.flags[0].reason}`
+            : `Flagged by ${t._count.flags || 1} student(s)`
+          : "Pending approval",
+        date: formatDhakaDate(t.createdAt),
+        content: `${t.listingMode} · ${t.propertyType} · ${t.genderPreference} — ${t.description}`,
         status: "pending" as const,
       })),
     ];
@@ -445,6 +471,28 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
       } else {
         await prisma.marketplaceItem.delete({ where: { id } });
       }
+    } else if (type === "tolet") {
+      if (inputResult.data.action === "approved") {
+        await prisma.$transaction([
+          prisma.toLetListing.update({
+            where: { id },
+            data: { isApproved: true, isFlagged: false },
+          }),
+          prisma.toLetFlag.deleteMany({ where: { listingId: id } }),
+        ]);
+      } else {
+        const existing = await prisma.toLetListing.findUnique({
+          where: { id },
+          select: { photos: { select: { storageKey: true } } },
+        });
+        await prisma.toLetListing.delete({ where: { id } });
+        const keys = (existing?.photos ?? [])
+          .map((p) => p.storageKey)
+          .filter((key): key is string => Boolean(key));
+        if (keys.length > 0) {
+          await Promise.allSettled(keys.map((key) => deleteStoredFile(key)));
+        }
+      }
     } else {
       return { success: false, error: "Unsupported moderation item type" };
     }
@@ -455,6 +503,8 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
       updateTag(CACHE_TAGS.questionBank);
     } else if (type === "mart") {
       updateTag(CACHE_TAGS.campusMart);
+    } else if (type === "tolet") {
+      updateTag(CACHE_TAGS.toLet);
     }
     revalidatePath("/dashboard/admin");
     revalidatePath("/dashboard/faculty");
@@ -462,6 +512,7 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
     revalidatePath("/dashboard/resources");
     revalidatePath("/dashboard/question-bank");
     revalidatePath("/dashboard/mart");
+    revalidatePath("/dashboard/to-let");
     await recordAdminAudit({
       adminId: authCheck.session!.user.id,
       action: `moderation.${type}.${inputResult.data.action}`,

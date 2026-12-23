@@ -21,6 +21,7 @@ import {
   FolderArchive,
   MessageSquareHeart,
   ShoppingBag,
+  Home,
   Code2,
   Building2,
   SlidersHorizontal,
@@ -71,6 +72,14 @@ const ALL_QUICK_ACTIONS = [
     label: "Campus Mart",
     desc: "Buy, sell & student shops",
     color: "#f97316",
+  },
+  {
+    id: "to-let",
+    href: "/dashboard/to-let",
+    icon: Home,
+    label: "Campus To-Let",
+    desc: "Seats, rooms & roommates",
+    color: "#10b981",
   },
   {
     id: "ai",

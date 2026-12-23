@@ -7,6 +7,7 @@ import {
   Star,
   FolderArchive,
   ShoppingBag,
+  Home,
   BookOpen,
   MessageSquareHeart,
   Code2,
@@ -27,6 +28,7 @@ import {
   deleteAdminQuestionPaper,
   deleteAdminResource,
   deleteAdminReview,
+  deleteAdminToLetListing,
   editAdminChatMessage,
   getAdminCommunityContent,
   purgeDeletedChatMessages,
@@ -38,6 +40,7 @@ import {
   updateAdminQuestionPaper,
   updateAdminResource,
   updateAdminReview,
+  updateAdminToLetListing,
   type AdminContentKind,
 } from "../actions/content";
 import { StudioEmptyState, StudioToolbar } from "@/components/studio/StudioUI";
@@ -47,6 +50,7 @@ const CONTENT_TABS: Array<{ id: AdminContentKind; label: string; icon: typeof Me
   { id: "reviews", label: "Faculty Reviews", icon: Star },
   { id: "questions", label: "Question Bank", icon: FolderArchive },
   { id: "mart", label: "Campus Mart", icon: ShoppingBag },
+  { id: "tolet", label: "Campus To-Let", icon: Home },
   { id: "resources", label: "Resources", icon: BookOpen },
   { id: "chat", label: "UniChat", icon: MessageSquareHeart },
   { id: "codeshare", label: "CodeShare", icon: Code2 },
@@ -329,6 +333,43 @@ export function ContentBrowserTab() {
                     </>
                   )}
 
+                  {kind === "tolet" && (
+                    <>
+                      <div className="text-xs sm:text-[13px] font-bold text-text-primary flex flex-wrap items-center gap-2">
+                        <span>{String(row.title)}</span>
+                        <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                          {Number(row.rentBdt) === 0
+                            ? "Negotiable"
+                            : `৳${Number(row.rentBdt).toLocaleString()}/mo`}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-bg-input border border-border text-text-secondary text-[10px] font-bold">
+                          {row.listingMode === "WANTED" ? "WANTED" : "TO-LET"}
+                        </span>
+                        {Boolean(row.isBooked) && (
+                          <span className="px-2 py-0.5 rounded-full bg-bg-input border border-border text-text-secondary text-[10px] font-bold">
+                            BOOKED
+                          </span>
+                        )}
+                        {Boolean(row.isFlagged) && (
+                          <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-700 dark:text-red-300 text-[10px] font-bold">
+                            FLAGGED ({String(row.flagsCount || 1)})
+                          </span>
+                        )}
+                        {!isApproved && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                            HIDDEN
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-text-muted">
+                        {String(row.area)} · {String(row.propertyType)} · {String(row.genderPreference)} ·{" "}
+                        <span className="font-mono tabular-nums">{String(row.photosCount)} photo(s)</span> ·
+                        Poster: {String(row.poster)} ·{" "}
+                        <span className="font-mono tabular-nums">{String(row.createdAt)}</span>
+                      </div>
+                    </>
+                  )}
+
                   {kind === "resources" && (
                     <>
                       <div className="text-xs sm:text-[13px] font-bold text-text-primary flex flex-wrap items-center gap-2">
@@ -558,6 +599,83 @@ export function ContentBrowserTab() {
                         }}
                         className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
                         aria-label="Delete Campus Mart listing"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+
+                  {kind === "tolet" && (
+                    <>
+                      {Boolean(row.isFlagged) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              id,
+                              () =>
+                                updateAdminToLetListing(id, {
+                                  isFlagged: false,
+                                  isApproved: true,
+                                }),
+                              "Flag cleared & listing approved."
+                            )
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Clear Flag
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction(
+                            id,
+                            () =>
+                              updateAdminToLetListing(id, {
+                                isBooked: !Boolean(row.isBooked),
+                              }),
+                            row.isBooked ? "Marked available." : "Marked booked."
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+                      >
+                        {row.isBooked ? "Mark Active" : "Mark Booked"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction(
+                            id,
+                            () => updateAdminToLetListing(id, { isApproved: !isApproved }),
+                            isApproved ? "To-Let hidden." : "To-Let approved."
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+                      >
+                        {isApproved ? "Hide" : "Approve"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Permanently delete this Campus To-Let listing and its stored photos?"
+                            )
+                          ) {
+                            void runAction(
+                              id,
+                              () => deleteAdminToLetListing(id),
+                              "To-Let listing deleted."
+                            );
+                          }
+                        }}
+                        className="p-1.5 rounded-lg border border-red-500/25 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                        aria-label="Delete Campus To-Let listing"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

@@ -89,6 +89,10 @@ function makeCustomConfig(overrides?: Partial<UiConfig>): UiConfig {
         ...DEFAULT_UI_CONFIG.modules.mart,
         ...(overrides?.modules?.mart ?? {}),
       },
+      toLet: {
+        ...DEFAULT_UI_CONFIG.modules.toLet,
+        ...(overrides?.modules?.toLet ?? {}),
+      },
       questionBank: {
         ...DEFAULT_UI_CONFIG.modules.questionBank,
         ...(overrides?.modules?.questionBank ?? {}),
@@ -107,9 +111,9 @@ function makeCustomConfig(overrides?: Partial<UiConfig>): UiConfig {
 }
 
 describe("UI Studio Config Schema & mergeUiConfig", () => {
-  it("exposes 6 accent presets and 31 managed pages in catalog", () => {
+  it("exposes 6 accent presets and 32 managed pages in catalog", () => {
     expect(UI_ACCENT_PRESETS).toHaveLength(6);
-    expect(MANAGED_PAGES_CATALOG).toHaveLength(31);
+    expect(MANAGED_PAGES_CATALOG).toHaveLength(32);
   });
 
   it("returns DEFAULT_UI_CONFIG for null, undefined, primitives, and empty object", () => {

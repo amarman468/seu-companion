@@ -35,6 +35,7 @@ import {
   FolderArchive,
   MessageSquareHeart,
   ShoppingBag,
+  Home,
   EyeOff,
   type LucideIcon,
 } from "lucide-react";
@@ -169,6 +170,14 @@ const navItems: readonly NavItem[] = [
     group: "COMMUNITY",
     accent: "from-orange-400 to-amber-500",
     feature: "campusMart",
+  },
+  {
+    href: "/dashboard/to-let",
+    label: "Campus To-Let",
+    icon: Home,
+    group: "COMMUNITY",
+    accent: "from-emerald-400 to-teal-500",
+    feature: "toLet",
   },
   {
     href: "/dashboard/forum",

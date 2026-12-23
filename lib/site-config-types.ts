@@ -39,6 +39,7 @@ export const featureFlagsSchema = z.object({
   floatingAiWidget: z.boolean(),
   uniChat: z.boolean(),
   campusMart: z.boolean(),
+  toLet: z.boolean(),
   questionBank: z.boolean(),
   forum: z.boolean(),
   resources: z.boolean(),
@@ -99,6 +100,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     floatingAiWidget: true,
     uniChat: true,
     campusMart: true,
+    toLet: true,
     questionBank: true,
     forum: true,
     resources: true,
@@ -547,6 +549,7 @@ export const MANAGED_PAGES_CATALOG: readonly ManagedPageCatalogEntry[] = [
   { path: "/dashboard/resources", group: "Academics", defaultTitle: "Study Resources", defaultSubtitle: "Curated slides, lab manuals, books, and lecture sheets." },
   { path: "/dashboard/chat", group: "Community", defaultTitle: "UniChat", defaultSubtitle: "Real-time SEU campus channels and department rooms." },
   { path: "/dashboard/mart", group: "Community", defaultTitle: "Campus Mart", defaultSubtitle: "Buy, sell, and discover student-run campus shops safely." },
+  { path: "/dashboard/to-let", group: "Community", defaultTitle: "Campus To-Let", defaultSubtitle: "Verified student seats, rooms, sublets, flats & roommates near SEU Tejgaon." },
   { path: "/dashboard/forum", group: "Community", defaultTitle: "Student Forum", defaultSubtitle: "Department discussions, advising Q&A, and peer help." },
   { path: "/dashboard/faculty", group: "Community", defaultTitle: "Faculty Reviews", defaultSubtitle: "Student ratings, grading insights, and teaching style reviews." },
   { path: "/dashboard/events", group: "Community", defaultTitle: "Campus Events", defaultSubtitle: "Workshops, club fests, seminars, and SEU calendar events." },
@@ -620,6 +623,12 @@ export const uiConfigSchema = z.object({
     mart: z.object({
       maxActiveListingsPerUser: z.number().int().min(1).max(50),
       disclaimerNotice: z.string().trim().max(240),
+    }),
+    toLet: z.object({
+      maxActiveListingsPerUser: z.number().int().min(1).max(20),
+      maxPhotosPerListing: z.number().int().min(1).max(4),
+      requireApproval: z.boolean(),
+      safetyNotice: z.string().trim().max(240),
     }),
     questionBank: z.object({
       maxFilesPerSubmission: z.number().int().min(1).max(10),
@@ -695,6 +704,13 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
     mart: {
       maxActiveListingsPerUser: 12,
       disclaimerNotice: "",
+    },
+    toLet: {
+      maxActiveListingsPerUser: 5,
+      maxPhotosPerListing: 4,
+      requireApproval: false,
+      safetyNotice:
+        "Visit rooms in person and verify NID/landlord agreement before paying any advance.",
     },
     questionBank: {
       maxFilesPerSubmission: 5,
@@ -773,6 +789,12 @@ export function mergeUiConfig(raw: unknown): UiConfig {
         ...DEFAULT_UI_CONFIG.modules.mart,
         ...(rawModules.mart && typeof rawModules.mart === "object"
           ? (rawModules.mart as Record<string, unknown>)
+          : {}),
+      },
+      toLet: {
+        ...DEFAULT_UI_CONFIG.modules.toLet,
+        ...(rawModules.toLet && typeof rawModules.toLet === "object"
+          ? (rawModules.toLet as Record<string, unknown>)
           : {}),
       },
       questionBank: {

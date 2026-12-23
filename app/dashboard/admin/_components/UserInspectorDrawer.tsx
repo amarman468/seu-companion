@@ -49,6 +49,7 @@ interface UserDetail {
     facultyReviews: number;
     questionPapers: number;
     marketplaceItems: number;
+    toLetListings?: number;
     chatMessages: number;
     classSchedules: number;
     assignments: number;
@@ -279,6 +280,7 @@ export function UserInspectorDrawer({
                     ["Reviews", detail._count.facultyReviews],
                     ["Q-Papers", detail._count.questionPapers],
                     ["Mart", detail._count.marketplaceItems],
+                    ["To-Let", detail._count.toLetListings ?? 0],
                     ["UniChat", detail._count.chatMessages],
                     ["Replies", detail._count.comments],
                   ].map(([label, count]) => (

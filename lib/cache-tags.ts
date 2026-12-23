@@ -10,6 +10,7 @@ export const CACHE_TAGS = {
   courseFaculty: "course-faculty",
   questionBank: "question-bank",
   campusMart: "campus-mart",
+  toLet: "to-let",
   siteConfig: "site-config",
   busSchedules: "bus-schedules",
   hackathons: "hackathons",

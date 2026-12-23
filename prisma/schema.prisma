@@ -59,6 +59,8 @@ model User {
   chatLikes          CampusChatLike[]
   chatStates         CampusChatState[]
   marketplaceItems   MarketplaceItem[]
+  toLetListings      ToLetListing[]
+  toLetFlags         ToLetFlag[]
   siteConfigUpdates  SiteConfig[]        @relation("SiteConfigUpdatedBy")
   adminAuditLogs     AdminAuditLog[]     @relation("AdminAuditLogs")
 
@@ -741,6 +743,74 @@ model MarketplaceItem {
   @@index([isApproved, isSold, createdAt])
   @@index([category, isApproved])
   @@index([sellerId, isSold])
+}
+
+// ─── SEU Campus To-Let & Roommate Finder ────────────────────
+
+model ToLetListing {
+  id                String   @id @default(cuid())
+  posterId          String
+  listingMode       String   @default("OFFERING") // "OFFERING" | "WANTED"
+  propertyType      String   @default("Seat")     // "Seat" | "Single Room" | "Shared Room" | "Sublet" | "Full Flat" | "Hostel"
+  genderPreference  String   @default("Male")     // "Male" | "Female" | "Family" | "Any"
+  title             String
+  description       String   @db.Text
+  area              String
+  addressHint       String?
+  distanceToCampus  String?
+  rentBdt           Int
+  advanceBdt        Int?
+  utilitiesIncluded Boolean  @default(false)
+  availableFrom     String
+  seatsCount        Int      @default(1)
+  amenities         String[] @default([])
+  contactInfo       String
+  isBooked          Boolean  @default(false)
+  isApproved        Boolean  @default(true)
+  isFlagged         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  poster User         @relation(fields: [posterId], references: [id], onDelete: Cascade)
+  photos ToLetPhoto[]
+  flags  ToLetFlag[]
+
+  @@index([isApproved, isBooked, createdAt])
+  @@index([listingMode, area, isApproved])
+  @@index([genderPreference, isApproved])
+  @@index([posterId, isBooked])
+  @@index([isFlagged, isApproved])
+}
+
+model ToLetPhoto {
+  id         String   @id @default(cuid())
+  listingId  String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String?
+  data       Bytes?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  listing ToLetListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, sortOrder])
+  @@index([storageKey])
+}
+
+model ToLetFlag {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  listing ToLetListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+  @@index([listingId])
 }
 
 // ─── Super-Admin Control Plane (Site Config & Audit Log) ────

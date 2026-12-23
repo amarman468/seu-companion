@@ -65,6 +65,7 @@ export async function getAdminUserDetail(userId: string) {
             facultyReviews: true,
             questionPapers: true,
             marketplaceItems: true,
+            toLetListings: true,
             chatMessages: true,
             classSchedules: true,
             assignments: true,
@@ -232,6 +233,7 @@ export async function deleteAdminUser(userId: string) {
         image: true,
         busSessions: { select: { validationPhotoUrl: true } },
         questionPapers: { select: { files: { select: { storageKey: true } } } },
+        toLetListings: { select: { photos: { select: { storageKey: true } } } },
       },
     });
     if (!target) return { success: false, error: "User not found" };
@@ -252,6 +254,11 @@ export async function deleteAdminUser(userId: string) {
     for (const qp of target.questionPapers) {
       for (const f of qp.files) {
         if (f.storageKey) keysToClean.push(f.storageKey);
+      }
+    }
+    for (const tl of target.toLetListings ?? []) {
+      for (const p of tl.photos ?? []) {
+        if (p.storageKey) keysToClean.push(p.storageKey);
       }
     }
 

@@ -17,6 +17,7 @@ export type AdminContentKind =
   | "reviews"
   | "questions"
   | "mart"
+  | "tolet"
   | "resources"
   | "chat"
   | "codeshare";
@@ -202,6 +203,52 @@ export async function getAdminCommunityContent(
           isSold: m.isSold,
           isApproved: m.isApproved,
           createdAt: formatDhakaDate(m.createdAt),
+        })),
+      };
+    }
+
+    if (kind === "tolet") {
+      const where = search
+        ? {
+            OR: [
+              { title: { contains: search, mode: "insensitive" as const } },
+              { area: { contains: search, mode: "insensitive" as const } },
+              { propertyType: { contains: search, mode: "insensitive" as const } },
+              { description: { contains: search, mode: "insensitive" as const } },
+              { poster: { name: { contains: search, mode: "insensitive" as const } } },
+            ],
+          }
+        : {};
+      const [rows, total] = await Promise.all([
+        prisma.toLetListing.findMany({
+          where,
+          include: {
+            poster: { select: { name: true } },
+            _count: { select: { photos: true, flags: true } },
+          },
+          orderBy: [{ isFlagged: "desc" }, { createdAt: "desc" }],
+          take: 80,
+        }),
+        prisma.toLetListing.count({ where }),
+      ]);
+      return {
+        success: true,
+        total,
+        data: rows.map((t) => ({
+          id: t.id,
+          title: t.title,
+          listingMode: t.listingMode,
+          propertyType: t.propertyType,
+          genderPreference: t.genderPreference,
+          area: t.area,
+          rentBdt: t.rentBdt,
+          poster: t.poster.name || "Student",
+          photosCount: t._count.photos,
+          flagsCount: t._count.flags,
+          isBooked: t.isBooked,
+          isApproved: t.isApproved,
+          isFlagged: t.isFlagged,
+          createdAt: formatDhakaDate(t.createdAt),
         })),
       };
     }
@@ -582,6 +629,82 @@ export async function deleteAdminMartItem(id: string) {
     return { success: true };
   } catch {
     return { success: false, error: "Failed to delete listing." };
+  }
+}
+
+export async function updateAdminToLetListing(
+  id: string,
+  raw: { isApproved?: boolean; isBooked?: boolean; isFlagged?: boolean }
+) {
+  const authCheck = await requireAdmin();
+  if (!authCheck.ok) return { success: false, error: authCheck.error };
+  if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid listing ID" };
+
+  const parsed = z
+    .object({
+      isApproved: z.boolean().optional(),
+      isBooked: z.boolean().optional(),
+      isFlagged: z.boolean().optional(),
+    })
+    .safeParse(raw);
+  if (!parsed.success) return { success: false, error: "Invalid To-Let update" };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.toLetListing.update({ where: { id }, data: parsed.data });
+      if (parsed.data.isFlagged === false) {
+        await tx.toLetFlag.deleteMany({ where: { listingId: id } });
+      }
+    });
+    safeRevalidateTag(CACHE_TAGS.toLet);
+    revalidatePath("/dashboard/to-let");
+    revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.user.id,
+      action: "content.tolet.update",
+      targetType: "ToLetListing",
+      targetId: id,
+      summary: `Updated Campus To-Let listing ${id} (${JSON.stringify(parsed.data)})`,
+    });
+    return { success: true };
+  } catch {
+    return { success: false, error: "Failed to update To-Let listing." };
+  }
+}
+
+export async function deleteAdminToLetListing(id: string) {
+  const authCheck = await requireAdmin();
+  if (!authCheck.ok) return { success: false, error: authCheck.error };
+  if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid listing ID" };
+
+  try {
+    const existing = await prisma.toLetListing.findUnique({
+      where: { id },
+      select: { id: true, title: true, photos: { select: { storageKey: true } } },
+    });
+    if (!existing) return { success: false, error: "Listing not found." };
+
+    await prisma.toLetListing.delete({ where: { id } });
+    const keys = existing.photos
+      .map((p) => p.storageKey)
+      .filter((k): k is string => Boolean(k));
+    if (keys.length > 0) {
+      await Promise.allSettled(keys.map((k) => deleteStoredFile(k)));
+    }
+
+    safeRevalidateTag(CACHE_TAGS.toLet);
+    revalidatePath("/dashboard/to-let");
+    revalidatePath("/dashboard/admin");
+    await recordAdminAudit({
+      adminId: authCheck.user.id,
+      action: "content.tolet.delete",
+      targetType: "ToLetListing",
+      targetId: id,
+      summary: `Deleted Campus To-Let listing "${existing.title}" (${keys.length} photo blob(s) cleaned)`,
+    });
+    return { success: true };
+  } catch {
+    return { success: false, error: "Failed to delete To-Let listing." };
   }
 }
 

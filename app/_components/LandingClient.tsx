@@ -688,7 +688,7 @@ export function LandingClient() {
             </h2>
             <p className="text-sm text-text-secondary leading-relaxed">
               One cloud workspace for advising schedules, AI study sessions, past question papers,
-              UniChat rooms, Campus Mart, and real-time Dhaka shuttle tracking.
+              UniChat rooms, Campus Mart, Campus To-Let, and real-time Dhaka shuttle tracking.
             </p>
           </div>
 
@@ -770,8 +770,8 @@ export function LandingClient() {
                   {toolCount}
                 </span>{" "}
                 public tools free with no sign-in required, or activate the SEU Student Pass for
-                Question Bank, UniChat, Campus Mart, Exam Routine OCR, ATS Resume Studio, Advising
-                Solver, AI Study Studio, and Live Bus GPS.
+                Question Bank, UniChat, Campus Mart, Campus To-Let, Exam Routine OCR, ATS Resume
+                Studio, Advising Solver, AI Study Studio, and Live Bus GPS.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">

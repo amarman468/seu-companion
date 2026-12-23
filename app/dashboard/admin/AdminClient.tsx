@@ -65,7 +65,7 @@ import {
 
 interface ModerationItem {
   id: string;
-  type: "review" | "post" | "resource" | "question" | "mart";
+  type: "review" | "post" | "resource" | "question" | "mart" | "tolet";
   title: string;
   author: string;
   authorId: string;
@@ -705,7 +705,7 @@ export default function AdminDashboardPage() {
         icon={<ShieldAlert className="w-5 h-5" />}
         iconAccent="from-amber-400 to-amber-500"
         title="Super-Admin Control Plane"
-        subtitle="Control theme, branding, all 31 page overrides, module policies, feature toggles, pass pricing, official SEU data, and live moderation from one console."
+        subtitle="Control theme, branding, all 32 page overrides, module policies, feature toggles, pass pricing, official SEU data, and live moderation from one console."
         badge={<span className="studio-pill">SEU System Admin</span>}
         statusPill={
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap">
@@ -1035,7 +1035,7 @@ export default function AdminDashboardPage() {
               Content Moderation Queue ({moderationItems.length})
             </h2>
             <div className="text-xs text-text-muted">
-              Flagged faculty reviews, pending posts, resources, question papers, and mart listings
+              Flagged reviews &amp; To-Let posts, plus pending posts, resources, question papers, and mart listings
             </div>
           </div>
 
@@ -1062,7 +1062,9 @@ export default function AdminDashboardPage() {
                                 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                                 : item.type === "mart"
                                   ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                                  : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                  : item.type === "tolet"
+                                    ? "bg-teal-500/20 text-teal-700 dark:text-teal-300"
+                                    : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                         }`}
                       >
                         {item.type}
