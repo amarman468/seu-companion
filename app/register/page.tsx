@@ -6,7 +6,7 @@ import RegisterClient from "./RegisterClient";
 export const metadata: Metadata = {
   title: "Create Account",
   description:
-    "Create your SEU Companion student account with your official id@seu.edu.bd email and get your 1st semester free.",
+    "Join SEU Companion with your verified id@seu.edu.bd SEU Google Workspace account and get your 1st semester free.",
   robots: { index: false, follow: false },
 };
 

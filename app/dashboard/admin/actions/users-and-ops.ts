@@ -190,6 +190,12 @@ export async function adminResetUserPassword(userId: string, newPassword: string
     if (existing.role === "ADMIN") {
       return { success: false, error: "Cannot reset another administrator's password from this panel." };
     }
+    if (existing.role === "STUDENT") {
+      return {
+        success: false,
+        error: "Student accounts sign in via verified SEU Google Workspace (id@seu.edu.bd) and do not use passwords.",
+      };
+    }
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
