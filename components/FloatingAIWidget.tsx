@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -35,6 +35,13 @@ const QUICK_PROMPTS = [
   "How do tuition waivers & 40/30/30 installments work?",
 ];
 
+const PAID_QUICK_PROMPTS = [
+  "What are my upcoming classes, exams & pending assignments?",
+  "Check live SEU shuttle bus locations right now",
+  "Which blood donors are currently available?",
+  "Show latest SEU notices, deadlines & today's prayer times",
+];
+
 const HIDDEN_PREFIXES = [
   "/dashboard/ai",
   "/dashboard/chat",
@@ -45,76 +52,106 @@ const HIDDEN_PREFIXES = [
   "/activate",
 ];
 
-const markdownComponents = {
-  p: ({ children }: { children?: React.ReactNode }) => (
-    <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
-  ),
-  ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>
-  ),
-  ol: ({ children }: { children?: React.ReactNode }) => (
-    <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
-  ),
-  li: ({ children }: { children?: React.ReactNode }) => <li className="leading-relaxed">{children}</li>,
-  h1: ({ children }: { children?: React.ReactNode }) => (
-    <h1 className="text-sm font-bold mb-1.5 text-text-primary">{children}</h1>
-  ),
-  h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-xs font-bold mb-1.5 text-text-primary">{children}</h2>
-  ),
-  h3: ({ children }: { children?: React.ReactNode }) => (
-    <h3 className="text-xs font-bold mb-1 text-text-primary">{children}</h3>
-  ),
-  strong: ({ children }: { children?: React.ReactNode }) => (
-    <strong className="font-semibold text-text-primary">{children}</strong>
-  ),
-  code: ({ children, className }: { children?: React.ReactNode; className?: string }) =>
-    className ? (
-      <code className="block overflow-x-auto rounded-lg bg-bg-sidebar p-2.5 text-[11px] font-mono text-text-primary my-2 border border-border">
-        {children}
-      </code>
-    ) : (
-      <code className="px-1 py-0.5 rounded bg-bg-sidebar font-mono text-[11px] text-accent border border-border/60">
-        {children}
-      </code>
+function createMarkdownComponents(onNavigateInternal: () => void) {
+  return {
+    p: ({ children }: { children?: React.ReactNode }) => (
+      <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
     ),
-  table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="overflow-x-auto my-2">
-      <table className="w-full text-[11px] border-collapse border border-border">{children}</table>
-    </div>
-  ),
-  th: ({ children }: { children?: React.ReactNode }) => (
-    <th className="border border-border bg-bg-sidebar px-2 py-1 text-left font-semibold">{children}</th>
-  ),
-  td: ({ children }: { children?: React.ReactNode }) => (
-    <td className="border border-border px-2 py-1">{children}</td>
-  ),
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
-    const safeExternal = href && /^https?:\/\//i.test(href);
-    const safeInternal = href && href.startsWith("/") && !href.startsWith("//");
-    if (safeExternal) {
-      return (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-accent underline hover:text-accent-glow break-all"
-        >
+    ul: ({ children }: { children?: React.ReactNode }) => (
+      <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>
+    ),
+    ol: ({ children }: { children?: React.ReactNode }) => (
+      <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
+    ),
+    li: ({ children }: { children?: React.ReactNode }) => <li className="leading-relaxed">{children}</li>,
+    h1: ({ children }: { children?: React.ReactNode }) => (
+      <h1 className="text-sm font-bold mb-1.5 text-text-primary">{children}</h1>
+    ),
+    h2: ({ children }: { children?: React.ReactNode }) => (
+      <h2 className="text-xs font-bold mb-1.5 text-text-primary">{children}</h2>
+    ),
+    h3: ({ children }: { children?: React.ReactNode }) => (
+      <h3 className="text-xs font-bold mb-1 text-text-primary">{children}</h3>
+    ),
+    strong: ({ children }: { children?: React.ReactNode }) => (
+      <strong className="font-semibold text-text-primary">{children}</strong>
+    ),
+    code: ({ children, className }: { children?: React.ReactNode; className?: string }) =>
+      className ? (
+        <code className="block overflow-x-auto rounded-lg bg-bg-sidebar p-2.5 text-[11px] font-mono text-text-primary my-2 border border-border">
           {children}
-        </a>
-      );
-    }
-    if (safeInternal) {
-      return (
-        <Link href={href} className="text-accent underline hover:text-accent-glow">
+        </code>
+      ) : (
+        <code className="px-1 py-0.5 rounded bg-bg-sidebar font-mono text-[11px] text-accent border border-border/60">
           {children}
-        </Link>
-      );
-    }
-    return <span>{children}</span>;
-  },
-  img: () => null,
-};
+        </code>
+      ),
+    table: ({ children }: { children?: React.ReactNode }) => (
+      <div className="overflow-x-auto my-2">
+        <table className="w-full text-[11px] border-collapse border border-border">{children}</table>
+      </div>
+    ),
+    th: ({ children }: { children?: React.ReactNode }) => (
+      <th className="border border-border bg-bg-sidebar px-2 py-1 text-left font-semibold">{children}</th>
+    ),
+    td: ({ children }: { children?: React.ReactNode }) => (
+      <td className="border border-border px-2 py-1">{children}</td>
+    ),
+    a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
+      const safeInternal = (() => {
+        if (
+          typeof href !== "string" ||
+          !href.startsWith("/") ||
+          href.startsWith("//") ||
+          /[\u0000-\u0020\\]/.test(href)
+        ) {
+          return false;
+        }
+        try {
+          return new URL(href, "https://seu.local").origin === "https://seu.local";
+        } catch {
+          return false;
+        }
+      })();
+      if (safeInternal && href) {
+        return (
+          <Link
+            href={href}
+            onClick={onNavigateInternal}
+            className="text-accent underline hover:text-accent-glow break-words"
+          >
+            {children}
+          </Link>
+        );
+      }
+      const safeExternal = (() => {
+        if (!href) return null;
+        try {
+          const parsed = new URL(href);
+          return parsed.protocol === "https:" || parsed.protocol === "http:"
+            ? parsed.toString()
+            : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (safeExternal) {
+        return (
+          <a
+            href={safeExternal}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent underline hover:text-accent-glow break-all"
+          >
+            {children}
+          </a>
+        );
+      }
+      return <span>{children}</span>;
+    },
+    img: () => null,
+  };
+}
 
 export function FloatingAIWidget() {
   const pathname = usePathname();
@@ -124,6 +161,7 @@ export function FloatingAIWidget() {
   const brandFullName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim() || "SEU Companion";
 
   const [open, setOpen] = useState(false);
+  const markdownComponents = useMemo(() => createMarkdownComponents(() => setOpen(false)), []);
   const [hasUnread, setHasUnread] = useState(false);
   const [messages, setMessages] = useState<MiniMessage[]>([]);
   const [input, setInput] = useState("");
@@ -263,6 +301,7 @@ export function FloatingAIWidget() {
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
+          source: "widget",
           stream: true,
           messages: rawHistory,
         }),
@@ -486,8 +525,9 @@ export function FloatingAIWidget() {
                       </span>
                     </div>
                     <p>
-                      Grounded in {brandPrefix} grading, 75% attendance, waivers, bus routes &amp; coursework.
-                      For unlimited chat, PDF slide uploads &amp; Smart Quizzes,{" "}
+                      {hasActivePass
+                        ? `Read-only access to your routine, exams, CGPA, live buses, blood donors, shared resources, notices, To-Let, and Campus Mart. Zero edits, full privacy. For unlimited chat, PDF slide uploads & Smart Quizzes,`
+                        : `Grounded in ${brandPrefix} grading, 75% attendance, waivers, bus routes & coursework. For unlimited chat, PDF slide uploads & Smart Quizzes,`}{" "}
                       <Link
                         href={
                           status === "authenticated"
@@ -508,7 +548,7 @@ export function FloatingAIWidget() {
                     <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                       Suggested prompts
                     </p>
-                    {QUICK_PROMPTS.map((q) => (
+                    {(hasActivePass ? PAID_QUICK_PROMPTS : QUICK_PROMPTS).map((q) => (
                       <button
                         key={q}
                         type="button"

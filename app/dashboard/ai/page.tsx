@@ -3,6 +3,7 @@
 import { Suspense, useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -24,6 +25,7 @@ import {
   Lock,
   MessageSquare,
   BrainCircuit,
+  ShieldCheck,
 } from "lucide-react";
 import { usePageOverride } from "@/components/studio/StudioContext";
 import { StudioEmptyState, StudioPageHeader } from "@/components/studio/StudioUI";
@@ -55,42 +57,42 @@ interface Message {
 const SUGGESTIONS = [
   {
     icon: FileText,
-    label: "Summarize Notes",
-    prompt: "Summarize the key concepts from my uploaded notes",
+    label: "My Schedule & CGPA",
+    prompt: "Show my upcoming classes, exam schedule with seat numbers, pending assignments, and current CGPA.",
   },
   {
     icon: BookOpen,
-    label: "Generate Flashcards",
-    prompt: "Create flashcards for the topic of Data Structures — Binary Trees",
+    label: "Live Bus & Blood Donors",
+    prompt: "Check live SEU shuttle bus locations right now and tell me which O+ blood donors are available.",
   },
   {
     icon: HelpCircle,
-    label: "Explain a Topic",
-    prompt: "Explain the concept of polymorphism in OOP with examples",
+    label: "Past Papers & Resources",
+    prompt: "Find approved CSE past question papers, shared notes, and latest SEU notices.",
   },
   {
     icon: Zap,
-    label: "Quiz Me",
-    prompt: "Generate 5 MCQ questions on Database Normalization (1NF, 2NF, 3NF)",
+    label: "Summarize & Study",
+    prompt: "Summarize the key concepts from my uploaded notes or explain polymorphism in OOP with examples.",
   },
 ];
 
 const QUICK_STARTER_PILLS = [
   {
-    label: "SEU Grading Policy",
-    prompt: "Explain Southeast University grading scale, probation rules, and retake GPA calculation.",
+    label: "Campus To-Let & Mart",
+    prompt: "Show available To-Let seats near campus and books listed in Campus Mart.",
   },
   {
-    label: "Midterm Study Plan",
-    prompt: "Build a 5-day midterm exam revision schedule with active recall blocks.",
+    label: "Today's Prayer & Notices",
+    prompt: "What are today's prayer times at SEU campus and the latest official notices?",
   },
   {
-    label: "Big-O Cheat Sheet",
-    prompt: "Give me a concise table of time & space complexities for common data structures and sorting algorithms.",
+    label: "SEU Grading & Waivers",
+    prompt: "Explain Southeast University grading scale, 75% attendance, probation rules, and tuition waivers.",
   },
   {
-    label: "Debug My Code",
-    prompt: "I want to debug a C++/Java program. Ask me to paste the code and error message.",
+    label: "Quiz Me (DBMS)",
+    prompt: "Generate 5 MCQ questions on Database Normalization (1NF, 2NF, 3NF).",
   },
 ];
 
@@ -300,6 +302,7 @@ function AIAssistantContent() {
         signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          source: "studio",
           fileBase64: userMessage.attachment?.base64,
           // Trim oldest turns so total payload always stays under the server 32k character cap
           messages: trimHistoryToBudget(nextHistory),
@@ -394,11 +397,11 @@ function AIAssistantContent() {
         icon={<Bot className="w-5 h-5" />}
         iconAccent="from-violet-400 to-purple-500"
         title="AI Study Studio"
-        subtitle="Gemini AI grounded in SEU rules · Interactive Smart Quizzes & Note Explanations"
+        subtitle="Read-only campus & personal AI · Routine, exams, CGPA, buses, resources & study help"
         statusPill={
           <span className="studio-pill text-[10px]">
-            <Sparkles className="w-3 h-3 text-violet-500 dark:text-violet-400" />
-            SEU Grounded
+            <ShieldCheck className="w-3 h-3 text-violet-500 dark:text-violet-400" />
+            Read-Only · Private
           </span>
         }
         actions={
@@ -594,6 +597,35 @@ function AIAssistantContent() {
                               unwrapDisallowed
                               components={{
                                 a: ({ href, children }) => {
+                                  const isSafeInternal = (() => {
+                                    if (
+                                      typeof href !== "string" ||
+                                      !href.startsWith("/") ||
+                                      href.startsWith("//") ||
+                                      /[\u0000-\u0020\\]/.test(href)
+                                    ) {
+                                      return false;
+                                    }
+                                    try {
+                                      return (
+                                        new URL(href, "https://seu.local").origin ===
+                                        "https://seu.local"
+                                      );
+                                    } catch {
+                                      return false;
+                                    }
+                                  })();
+                                  if (isSafeInternal && href) {
+                                    // Safe internal app citation
+                                    return (
+                                      <Link
+                                        href={href}
+                                        className="text-accent underline underline-offset-2 hover:opacity-85 transition-opacity duration-150 break-words"
+                                      >
+                                        {children}
+                                      </Link>
+                                    );
+                                  }
                                   const safeHref = (() => {
                                     if (!href) return null;
                                     try {
@@ -844,7 +876,7 @@ function AIAssistantContent() {
                       e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
                     }}
                     onKeyDown={handleKeyDown}
-                    placeholder="Ask anything about your SEU courses, notes, or exams..."
+                    placeholder="Ask about your classes, CGPA, live buses, blood donors, notes, or upload slides..."
                     rows={1}
                     className="w-full min-w-0 resize-none bg-transparent px-3.5 py-2.5 pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none max-h-32 leading-snug"
                     style={{

@@ -1484,7 +1484,9 @@ export async function getLiveSeuAiContext(timeoutMs = 1500): Promise<string> {
         const dateTag = Number.isNaN(parsedDate.getTime())
           ? "Undated"
           : getDhakaIsoDate(parsedDate);
-        return `  - [${dateTag}] ${n.title.slice(0, 140)} (${n.url})`;
+        const safeTitle = n.title.replace(/[<>]/g, " ").slice(0, 140);
+        const safeUrl = n.url.replace(/[<>]/g, "");
+        return `  - [${dateTag}] ${safeTitle} (${safeUrl})`;
       })
       .join("\n");
 
