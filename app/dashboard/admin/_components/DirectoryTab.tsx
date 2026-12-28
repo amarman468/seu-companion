@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Building2,
   BookOpen,
@@ -94,6 +95,26 @@ export function DirectoryTab() {
   const [mergeSource, setMergeSource] = useState<FacultyRow | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState("");
   const [newCourseMapByFac, setNewCourseMapByFac] = useState<Record<string, string>>({});
+
+  const hasOpenModal = Boolean(editDept || editCourse || editFaculty || mergeSource);
+
+  useEffect(() => {
+    if (!hasOpenModal) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditDept(null);
+        setEditCourse(null);
+        setEditFaculty(null);
+        setMergeSource(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [hasOpenModal]);
 
   const loadDepts = async () => {
     const res = await getAdminDepartments();
@@ -672,14 +693,24 @@ export function DirectoryTab() {
 
       {/* Dept Modal */}
       {editDept && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-md w-full overflow-hidden flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditDept(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editDept.id ? "Edit Department" : "Add Department"}
+            className="modal-surface max-w-md w-full overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editDept.id ? "Edit Department" : "Add Department"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditDept(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -747,14 +778,24 @@ export function DirectoryTab() {
 
       {/* Course Modal */}
       {editCourse && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-md w-full overflow-hidden flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditCourse(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editCourse.id ? "Edit Course" : "Add Course"}
+            className="modal-surface max-w-md w-full overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editCourse.id ? "Edit Course" : "Add Course"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditCourse(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -840,14 +881,24 @@ export function DirectoryTab() {
 
       {/* Faculty Modal */}
       {editFaculty && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditFaculty(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editFaculty.id ? "Edit Faculty" : "Add Faculty"}
+            className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editFaculty.id ? "Edit Faculty" : "Add Faculty"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditFaculty(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -974,12 +1025,22 @@ export function DirectoryTab() {
 
       {/* Merge Duplicate Faculty Modal */}
       {mergeSource && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-md w-full overflow-hidden flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setMergeSource(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Merge Duplicate Faculty"
+            className="modal-surface max-w-md w-full overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">Merge Duplicate Faculty</h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setMergeSource(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >

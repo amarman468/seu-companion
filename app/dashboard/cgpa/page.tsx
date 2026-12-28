@@ -83,6 +83,7 @@ export default function CGPAPage() {
   );
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const bannerTimerRef = React.useRef<number | null>(null);
+  const editVersionRef = React.useRef(0);
 
   const loadData = React.useCallback(async () => {
     setIsLoadingData(true);
@@ -102,6 +103,7 @@ export default function CGPAPage() {
       }
       setWhatIfMode(false);
       setWhatIfSnapshot(null);
+      editVersionRef.current += 1;
       setHasUnsavedChanges(false);
       if (semRes.student) {
         setStudentInfo(semRes.student);
@@ -176,7 +178,7 @@ export default function CGPAPage() {
   }, [showExportModal]);
 
   const toggleWhatIfMode = () => {
-    if (isReadOnly || Boolean(loadError) || isLoadingData) return;
+    if (isReadOnly || isSaving || Boolean(loadError) || isLoadingData) return;
     if (!whatIfMode) {
       // Deep snapshot real semesters so hypothetical edits can be discarded cleanly
       setWhatIfSnapshot(JSON.parse(JSON.stringify(semesters)) as Semester[]);
@@ -228,6 +230,7 @@ export default function CGPAPage() {
       })),
     }));
 
+    const saveVersion = editVersionRef.current;
     setIsSaving(true);
     setStatusBanner(null);
     try {
@@ -235,9 +238,9 @@ export default function CGPAPage() {
       if (res.error) {
         setStatusBanner({ type: "error", text: res.error });
       } else {
-        setWhatIfMode(false);
-      setWhatIfSnapshot(null);
-      setHasUnsavedChanges(false);
+        if (editVersionRef.current === saveVersion) {
+          setHasUnsavedChanges(false);
+        }
         setStatusBanner({ type: "success", text: "Grades saved successfully!" });
         if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = window.setTimeout(() => {
@@ -428,6 +431,7 @@ export default function CGPAPage() {
           return next;
         });
 
+        editVersionRef.current += 1;
         setHasUnsavedChanges(true);
         setStatusBanner({
           type: "success",
@@ -457,7 +461,10 @@ export default function CGPAPage() {
       isOpen: true,
     };
     setSemesters((prev) => [...prev, newSemester]);
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const addCourse = (semesterId: string) => {
@@ -481,13 +488,19 @@ export default function CGPAPage() {
           : s
       )
     );
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const updateSemesterName = (semesterId: string, name: string) => {
     if (isReadOnly) return;
     setSemesters((prev) => prev.map((s) => (s.id === semesterId ? { ...s, name } : s)));
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const updateCourse = (
@@ -514,7 +527,10 @@ export default function CGPAPage() {
           : s
       )
     );
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const deleteCourse = (semesterId: string, courseId: string) => {
@@ -526,13 +542,19 @@ export default function CGPAPage() {
           : s
       )
     );
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const deleteSemester = (semesterId: string) => {
     if (isReadOnly) return;
     setSemesters((prev) => prev.filter((s) => s.id !== semesterId));
-    if (!whatIfMode) setHasUnsavedChanges(true);
+    if (!whatIfMode) {
+      editVersionRef.current += 1;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const toggleSemester = (semesterId: string) => {
@@ -620,9 +642,15 @@ export default function CGPAPage() {
 
             <button
               type="button"
-              disabled={isReadOnly}
+              disabled={isReadOnly || isSaving || Boolean(loadError) || isLoadingData}
               onClick={toggleWhatIfMode}
-              title={isReadOnly ? "Workspace is read-only" : "Simulate hypothetical grades"}
+              title={
+                isReadOnly
+                  ? "Workspace is read-only"
+                  : isSaving
+                    ? "Wait for save to finish"
+                    : "Simulate hypothetical grades"
+              }
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                 whatIfMode
                   ? "bg-accent/15 text-accent border-accent/35"

@@ -2,6 +2,7 @@
 
 import crypto from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth-guards";
@@ -24,6 +25,104 @@ import {
 } from "@/lib/seu-live-sync";
 
 const HTTPS_URL_RE = /^https:\/\//i;
+const ADMIN_OVERRIDE_SOURCE = "admin:override";
+
+function isValidNoticesPayload(val: unknown): val is OfficialSeuNoticesPayload {
+  return Boolean(
+    val &&
+      typeof val === "object" &&
+      Array.isArray((val as OfficialSeuNoticesPayload).items) &&
+      (val as OfficialSeuNoticesPayload).items.length > 0
+  );
+}
+
+function isValidCalendarPayload(val: unknown): val is OfficialSeuCalendarPayload {
+  return Boolean(
+    val &&
+      typeof val === "object" &&
+      Array.isArray((val as OfficialSeuCalendarPayload).items) &&
+      (val as OfficialSeuCalendarPayload).items.length > 0
+  );
+}
+
+function isValidTuitionPayload(val: unknown): val is OfficialSeuTuitionPayload {
+  return Boolean(
+    val &&
+      typeof val === "object" &&
+      Array.isArray((val as OfficialSeuTuitionPayload).programs) &&
+      (val as OfficialSeuTuitionPayload).programs.length > 0
+  );
+}
+
+type SnapshotMutationResult<T, M = undefined> =
+  | { ok: true; payload: T; meta: M }
+  | { ok: false; error: string };
+
+async function mutateSeuSnapshotInTx<T extends { syncedAt: string }, M = undefined>(
+  key: string,
+  section: "notices" | "calendar" | "tuition",
+  fallbackLoader: () => Promise<T>,
+  isValidPayload: (val: unknown) => val is T,
+  mutate: (current: T) => SnapshotMutationResult<T, M>
+): Promise<SnapshotMutationResult<T, M>> {
+  if (typeof prisma.$transaction === "function") {
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "key" FROM "SeuSyncSnapshot" WHERE "key" = ${key} FOR UPDATE
+      `;
+      const row = await tx.seuSyncSnapshot.findUnique({
+        where: { key },
+        select: { payload: true },
+      });
+      const current: T =
+        row?.payload && isValidPayload(row.payload)
+          ? row.payload
+          : await fallbackLoader();
+
+      const result = mutate(current);
+      if (!result.ok) {
+        return result;
+      }
+
+      const parsedSyncedAt = new Date(result.payload.syncedAt);
+      const syncedAt = Number.isNaN(parsedSyncedAt.getTime()) ? new Date() : parsedSyncedAt;
+      const serialized = JSON.parse(JSON.stringify(result.payload)) as Prisma.InputJsonValue;
+
+      await tx.seuSyncSnapshot.upsert({
+        where: { key },
+        create: {
+          key,
+          payload: serialized,
+          sourceUrl: ADMIN_OVERRIDE_SOURCE,
+          syncedAt,
+        },
+        update: {
+          payload: serialized,
+          sourceUrl: ADMIN_OVERRIDE_SOURCE,
+          syncedAt,
+        },
+      });
+
+      return result;
+    });
+  }
+
+  // Fallback for test environments mocking Prisma without $transaction
+  const current = await fallbackLoader();
+  const result = mutate(current);
+  if (!result.ok) {
+    return result;
+  }
+  await persistOfficialSeuSnapshots(
+    section === "notices"
+      ? { notices: result.payload as unknown as OfficialSeuNoticesPayload }
+      : section === "calendar"
+        ? { calendar: result.payload as unknown as OfficialSeuCalendarPayload }
+        : { tuition: result.payload as unknown as OfficialSeuTuitionPayload },
+    { isAdminOverride: true }
+  );
+  return result;
+}
 
 const noticeInputSchema = z.object({
   id: z.string().trim().max(200).optional(),
@@ -194,7 +293,6 @@ export async function upsertSeuNotice(raw: unknown) {
   }
 
   try {
-    const current = await getOfficialSeuNotices();
     const d = parsed.data;
     const id = d.id?.trim() || `admin-notice-${crypto.randomBytes(4).toString("hex")}`;
     const slug = slugifyTitle(d.title);
@@ -211,33 +309,45 @@ export async function upsertSeuNotice(raw: unknown) {
       imageUrl: d.imageUrl || null,
     };
 
-    const existingIdx = current.items.findIndex((item) => item.id === id);
-    const nextItems =
-      existingIdx >= 0
-        ? current.items.map((item, idx) => (idx === existingIdx ? nextItem : item))
-        : [nextItem, ...current.items];
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.notices,
+      "notices",
+      getOfficialSeuNotices,
+      isValidNoticesPayload,
+      (current) => {
+        const existingIdx = current.items.findIndex((item) => item.id === id);
+        const nextItems =
+          existingIdx >= 0
+            ? current.items.map((item, idx) => (idx === existingIdx ? nextItem : item))
+            : [nextItem, ...current.items];
 
-    nextItems.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+        nextItems.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 
-    const nextPayload: OfficialSeuNoticesPayload = {
-      ...current,
-      items: nextItems.slice(0, 200),
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
+        const nextPayload: OfficialSeuNoticesPayload = {
+          ...current,
+          items: nextItems.slice(0, 200),
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: { isUpdate: existingIdx >= 0 } };
+      }
+    );
 
-    await persistOfficialSeuSnapshots({ notices: nextPayload }, { isAdminOverride: true });
+    if (!result.ok) {
+      return { success: false, error: result.error };
+    }
+
     bustSeuSectionCaches("notices");
     await recordAdminAudit({
       adminId: authCheck.user.id,
-      action: existingIdx >= 0 ? "seu.notice.update" : "seu.notice.create",
+      action: result.meta.isUpdate ? "seu.notice.update" : "seu.notice.create",
       targetType: "SeuSyncSnapshot",
       targetId: id,
-      summary: `${existingIdx >= 0 ? "Updated" : "Added"} SEU notice: ${d.title.slice(0, 120)}`,
+      summary: `${result.meta.isUpdate ? "Updated" : "Added"} SEU notice: ${d.title.slice(0, 120)}`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to save SEU notice:", err);
     return { success: false, error: "Failed to save SEU notice." };
@@ -250,35 +360,46 @@ export async function deleteSeuNotice(id: string) {
   if (!id || id.length > 200) return { success: false, error: "Invalid notice ID" };
 
   try {
-    const current = await getOfficialSeuNotices();
-    const target = current.items.find((n) => n.id === id);
-    if (!target) {
-      return { success: false, error: "Notice not found in snapshot." };
-    }
-    const nextItems = current.items.filter((n) => n.id !== id);
-    if (nextItems.length === 0) {
-      return { success: false, error: "Keep at least one notice in the snapshot." };
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.notices,
+      "notices",
+      getOfficialSeuNotices,
+      isValidNoticesPayload,
+      (current) => {
+        const target = current.items.find((n) => n.id === id);
+        if (!target) {
+          return { ok: false, error: "Notice not found in snapshot." };
+        }
+        const nextItems = current.items.filter((n) => n.id !== id);
+        if (nextItems.length === 0) {
+          return { ok: false, error: "Keep at least one notice in the snapshot." };
+        }
+
+        const nextPayload: OfficialSeuNoticesPayload = {
+          ...current,
+          items: nextItems,
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: { deletedTitle: target.title } };
+      }
+    );
+
+    if (!result.ok) {
+      return { success: false, error: result.error };
     }
 
-    const nextPayload: OfficialSeuNoticesPayload = {
-      ...current,
-      items: nextItems,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
-
-    await persistOfficialSeuSnapshots({ notices: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("notices");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "seu.notice.delete",
       targetType: "SeuSyncSnapshot",
       targetId: id,
-      summary: `Deleted SEU notice: ${(target?.title || id).slice(0, 120)}`,
+      summary: `Deleted SEU notice: ${(result.meta.deletedTitle || id).slice(0, 120)}`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to delete SEU notice:", err);
     return { success: false, error: "Failed to delete notice." };
@@ -298,7 +419,6 @@ export async function upsertSeuCalendarEvent(raw: unknown) {
   }
 
   try {
-    const current = await getOfficialSeuCalendar();
     const d = parsed.data;
     const id = d.id?.trim() || `admin-cal-${crypto.randomBytes(4).toString("hex")}`;
 
@@ -316,31 +436,43 @@ export async function upsertSeuCalendarEvent(raw: unknown) {
       critical: Boolean(d.critical),
     };
 
-    const existingIdx = current.items.findIndex((item) => item.id === id);
-    const nextItems =
-      existingIdx >= 0
-        ? current.items.map((item, idx) => (idx === existingIdx ? nextItem : item))
-        : [nextItem, ...current.items];
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.calendar,
+      "calendar",
+      getOfficialSeuCalendar,
+      isValidCalendarPayload,
+      (current) => {
+        const existingIdx = current.items.findIndex((item) => item.id === id);
+        const nextItems =
+          existingIdx >= 0
+            ? current.items.map((item, idx) => (idx === existingIdx ? nextItem : item))
+            : [nextItem, ...current.items];
 
-    const nextPayload: OfficialSeuCalendarPayload = {
-      ...current,
-      items: nextItems.slice(0, 350),
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
+        const nextPayload: OfficialSeuCalendarPayload = {
+          ...current,
+          items: nextItems.slice(0, 350),
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: { isUpdate: existingIdx >= 0 } };
+      }
+    );
 
-    await persistOfficialSeuSnapshots({ calendar: nextPayload }, { isAdminOverride: true });
+    if (!result.ok) {
+      return { success: false, error: result.error };
+    }
+
     bustSeuSectionCaches("calendar");
     await recordAdminAudit({
       adminId: authCheck.user.id,
-      action: existingIdx >= 0 ? "seu.calendar.update" : "seu.calendar.create",
+      action: result.meta.isUpdate ? "seu.calendar.update" : "seu.calendar.create",
       targetType: "SeuSyncSnapshot",
       targetId: id,
-      summary: `${existingIdx >= 0 ? "Updated" : "Added"} SEU calendar event (${d.system}): ${d.title.slice(0, 120)}`,
+      summary: `${result.meta.isUpdate ? "Updated" : "Added"} SEU calendar event (${d.system}): ${d.title.slice(0, 120)}`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to save SEU calendar event:", err);
     return { success: false, error: "Failed to save calendar event." };
@@ -353,35 +485,46 @@ export async function deleteSeuCalendarEvent(id: string) {
   if (!id || id.length > 200) return { success: false, error: "Invalid event ID" };
 
   try {
-    const current = await getOfficialSeuCalendar();
-    const target = current.items.find((e) => e.id === id);
-    if (!target) {
-      return { success: false, error: "Calendar event not found in snapshot." };
-    }
-    const nextItems = current.items.filter((e) => e.id !== id);
-    if (nextItems.length === 0) {
-      return { success: false, error: "Keep at least one calendar event in the snapshot." };
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.calendar,
+      "calendar",
+      getOfficialSeuCalendar,
+      isValidCalendarPayload,
+      (current) => {
+        const target = current.items.find((e) => e.id === id);
+        if (!target) {
+          return { ok: false, error: "Calendar event not found in snapshot." };
+        }
+        const nextItems = current.items.filter((e) => e.id !== id);
+        if (nextItems.length === 0) {
+          return { ok: false, error: "Keep at least one calendar event in the snapshot." };
+        }
+
+        const nextPayload: OfficialSeuCalendarPayload = {
+          ...current,
+          items: nextItems,
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: { deletedTitle: target.title } };
+      }
+    );
+
+    if (!result.ok) {
+      return { success: false, error: result.error };
     }
 
-    const nextPayload: OfficialSeuCalendarPayload = {
-      ...current,
-      items: nextItems,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
-
-    await persistOfficialSeuSnapshots({ calendar: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("calendar");
     await recordAdminAudit({
       adminId: authCheck.user.id,
       action: "seu.calendar.delete",
       targetType: "SeuSyncSnapshot",
       targetId: id,
-      summary: `Deleted SEU calendar event: ${(target?.title || id).slice(0, 120)}`,
+      summary: `Deleted SEU calendar event: ${(result.meta.deletedTitle || id).slice(0, 120)}`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to delete calendar event:", err);
     return { success: false, error: "Failed to delete calendar event." };
@@ -398,33 +541,44 @@ export async function upsertSeuTuitionProgram(raw: unknown) {
   }
 
   try {
-    const current = await getOfficialSeuTuition();
     const prog: OfficialProgramTuition = parsed.data;
-    const existingIdx = current.programs.findIndex((p) => p.id === prog.id);
-    const nextPrograms =
-      existingIdx >= 0
-        ? current.programs.map((p, idx) => (idx === existingIdx ? prog : p))
-        : [...current.programs, prog];
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.tuition,
+      "tuition",
+      getOfficialSeuTuition,
+      isValidTuitionPayload,
+      (current) => {
+        const existingIdx = current.programs.findIndex((p) => p.id === prog.id);
+        const nextPrograms =
+          existingIdx >= 0
+            ? current.programs.map((p, idx) => (idx === existingIdx ? prog : p))
+            : [...current.programs, prog];
 
-    const nextPayload: OfficialSeuTuitionPayload = {
-      ...current,
-      programs: nextPrograms.slice(0, 60),
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
+        const nextPayload: OfficialSeuTuitionPayload = {
+          ...current,
+          programs: nextPrograms.slice(0, 60),
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: { isUpdate: existingIdx >= 0 } };
+      }
+    );
 
-    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
+    if (!result.ok) {
+      return { success: false, error: result.error };
+    }
+
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
-      action: existingIdx >= 0 ? "seu.tuition.update" : "seu.tuition.create",
+      action: result.meta.isUpdate ? "seu.tuition.update" : "seu.tuition.create",
       targetType: "SeuSyncSnapshot",
       targetId: prog.id,
-      summary: `${existingIdx >= 0 ? "Updated" : "Added"} tuition rate for ${prog.shortLabel} (৳${prog.perCreditFee}/cr)`,
+      summary: `${result.meta.isUpdate ? "Updated" : "Added"} tuition rate for ${prog.shortLabel} (৳${prog.perCreditFee}/cr)`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to save tuition program:", err);
     return { success: false, error: "Failed to save tuition program." };
@@ -434,27 +588,39 @@ export async function upsertSeuTuitionProgram(raw: unknown) {
 export async function deleteSeuTuitionProgram(id: string) {
   const authCheck = await requireAdmin();
   if (!authCheck.ok) return { success: false, error: authCheck.error };
+  if (!id || id.length > 60) return { success: false, error: "Invalid program ID" };
 
   try {
-    const current = await getOfficialSeuTuition();
-    const target = current.programs.find((p) => p.id === id);
-    if (!target) {
-      return { success: false, error: "Tuition program not found in snapshot." };
-    }
-    const nextPrograms = current.programs.filter((p) => p.id !== id);
-    if (nextPrograms.length < 6) {
-      return { success: false, error: "At least 6 programs must remain in the tuition snapshot." };
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.tuition,
+      "tuition",
+      getOfficialSeuTuition,
+      isValidTuitionPayload,
+      (current) => {
+        const target = current.programs.find((p) => p.id === id);
+        if (!target) {
+          return { ok: false, error: "Tuition program not found in snapshot." };
+        }
+        const nextPrograms = current.programs.filter((p) => p.id !== id);
+        if (nextPrograms.length < 6) {
+          return { ok: false, error: "At least 6 programs must remain in the tuition snapshot." };
+        }
+
+        const nextPayload: OfficialSeuTuitionPayload = {
+          ...current,
+          programs: nextPrograms,
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: undefined };
+      }
+    );
+
+    if (!result.ok) {
+      return { success: false, error: result.error };
     }
 
-    const nextPayload: OfficialSeuTuitionPayload = {
-      ...current,
-      programs: nextPrograms,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
-
-    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -464,7 +630,7 @@ export async function deleteSeuTuitionProgram(id: string) {
       summary: `Deleted tuition program: ${id}`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to delete tuition program:", err);
     return { success: false, error: "Failed to delete tuition program." };
@@ -487,17 +653,28 @@ export async function updateSeuAdmissionFeesAndWaivers(raw: {
   }
 
   try {
-    const current = await getOfficialSeuTuition();
-    const nextPayload: OfficialSeuTuitionPayload = {
-      ...current,
-      admissionFees: parsed.data.admissionFees,
-      waiverSlabs: parsed.data.waiverSlabs,
-      syncedAt: new Date().toISOString(),
-      isLive: true,
-      dataSource: "database",
-    };
+    const result = await mutateSeuSnapshotInTx(
+      SEU_SNAPSHOT_KEYS.tuition,
+      "tuition",
+      getOfficialSeuTuition,
+      isValidTuitionPayload,
+      (current) => {
+        const nextPayload: OfficialSeuTuitionPayload = {
+          ...current,
+          admissionFees: parsed.data.admissionFees,
+          waiverSlabs: parsed.data.waiverSlabs,
+          syncedAt: new Date().toISOString(),
+          isLive: true,
+          dataSource: "database",
+        };
+        return { ok: true, payload: nextPayload, meta: undefined };
+      }
+    );
 
-    await persistOfficialSeuSnapshots({ tuition: nextPayload }, { isAdminOverride: true });
+    if (!result.ok) {
+      return { success: false, error: result.error };
+    }
+
     bustSeuSectionCaches("tuition");
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -507,7 +684,7 @@ export async function updateSeuAdmissionFeesAndWaivers(raw: {
       summary: `Updated SEU admission fees (${parsed.data.admissionFees.length}) and waiver slabs (${parsed.data.waiverSlabs.length})`,
     });
 
-    return { success: true, data: nextPayload };
+    return { success: true, data: result.payload };
   } catch (err) {
     console.error("Failed to update admission fees & waivers:", err);
     return { success: false, error: "Failed to update admission fees & waivers." };

@@ -761,6 +761,32 @@ export interface ExamRoutineExportItem {
   faculty: string;
 }
 
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, radius);
+    return;
+  }
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
 export function downloadExamRoutinePng(
   exams: ExamRoutineExportItem[],
   title = "SEU Exam Routine"
@@ -816,8 +842,7 @@ export function downloadExamRoutinePng(
     ctx.fillStyle = "rgba(26, 35, 50, 0.92)";
     ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(pad, y, width - pad * 2, rowH, 12);
+    drawRoundedRectPath(ctx, pad, y, width - pad * 2, rowH, 12);
     ctx.fill();
     ctx.stroke();
 
@@ -871,6 +896,21 @@ export function downloadExamRoutinePng(
   ctx.fillStyle = "#64748b";
   ctx.font = "500 12px Inter, system-ui, sans-serif";
   ctx.fillText("Generated free with SEU Companion", pad, height - pad + 4);
+
+  if (typeof canvas.toBlob === "function") {
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.download = "SEU_Exam_Routine.png";
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }, "image/png");
+    return;
+  }
 
   const link = document.createElement("a");
   link.download = "SEU_Exam_Routine.png";

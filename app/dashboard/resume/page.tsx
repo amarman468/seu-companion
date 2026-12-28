@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
+import { ServerMaintenanceView } from "@/components/ServerMaintenanceView";
 import { getStudentResume } from "./actions";
 import { EMPTY_RESUME } from "@/lib/resume-utils";
 import { ResumeStudioClient } from "./ResumeStudioClient";
@@ -17,6 +18,9 @@ export const metadata: Metadata = {
 export default async function DashboardResumePage() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) {
+    if (guard.status === 503) {
+      return <ServerMaintenanceView message={guard.error} />;
+    }
     if (guard.status === 402) redirect("/activate");
     if (guard.status === 403) {
       if (guard.error.includes("Driver")) redirect(DRIVER_PORTAL_PATH);

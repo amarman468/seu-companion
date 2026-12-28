@@ -297,6 +297,11 @@ export function ExamRoutineStudioClient({
       .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
   }, [exams, filterInput, courseChips, statusTab, mounted]);
 
+  const totalExamDateCount = useMemo(
+    () => new Set(exams.map((ex) => ex.date)).size,
+    [exams]
+  );
+
   const groupedByDate = useMemo(() => {
     const map = new Map<string, ExamItem[]>();
     for (const ex of filteredFlat) {
@@ -729,7 +734,11 @@ export function ExamRoutineStudioClient({
         .slice(0, 100);
 
       if (rows.length === 0) {
-        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        try {
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
         setLegacyCount(0);
         return;
       }
@@ -739,7 +748,11 @@ export function ExamRoutineStudioClient({
         toast.error(res.error);
       } else if (res.data) {
         setExams(res.data);
-        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        try {
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
         setLegacyCount(0);
         toast.success(`Synced ${res.added} local exam(s) to your cloud account!`);
       }
@@ -925,7 +938,7 @@ export function ExamRoutineStudioClient({
             iconClassName="bg-amber-500/12 text-amber-600 dark:text-amber-400"
             label="Scheduled Exams"
             value={exams.length}
-            hint={`${groupedByDate.length} exam ${groupedByDate.length === 1 ? "date" : "dates"}`}
+            hint={`${totalExamDateCount} exam ${totalExamDateCount === 1 ? "date" : "dates"}`}
           />
           <StudioStatCard
             icon={<Clock className="w-5 h-5" />}
@@ -984,7 +997,11 @@ export function ExamRoutineStudioClient({
             <button
               type="button"
               onClick={() => {
-                localStorage.removeItem(LEGACY_STORAGE_KEY);
+                try {
+                  localStorage.removeItem(LEGACY_STORAGE_KEY);
+                } catch {
+                  // Ignore storage errors
+                }
                 setLegacyCount(0);
               }}
               className="text-xs text-text-muted hover:text-text-primary transition-colors"

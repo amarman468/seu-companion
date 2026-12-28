@@ -1,9 +1,14 @@
 "use server";
 
+import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { requireStudentOrAdmin } from "@/lib/auth-guards";
+import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { assertPageWritable, isFeatureEnabledForRole } from "@/lib/site-config";
+import {
+  assertPageWritable,
+  getLiveAppSettings,
+  isFeatureEnabledForRole,
+} from "@/lib/site-config";
 import {
   generatePhoneChallenge,
   maskPhoneNumber,
@@ -111,12 +116,56 @@ function parseStrictDonationDate(raw?: string): { ok: true; date: Date | null } 
   return { ok: true, date: candidate };
 }
 
+async function resolveLivePublicRole(): Promise<string | null> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return null;
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { role: true, isBanned: true },
+    });
+    if (!dbUser || dbUser.isBanned) return null;
+    return dbUser.role;
+  } catch {
+    return null;
+  }
+}
+
+async function checkBloodDonorsPublicAccess(): Promise<string | null> {
+  const role = await resolveLivePublicRole();
+  if (role === "ADMIN") return null;
+
+  try {
+    if (typeof getLiveAppSettings === "function") {
+      const settings = await getLiveAppSettings();
+      if (settings?.maintenanceMode) {
+        return (
+          settings.maintenanceMessage ||
+          "SEU Companion is undergoing scheduled maintenance. Please check back shortly."
+        );
+      }
+      if (settings?.features?.bloodDonors === false) {
+        return "SEU Blood Donor Directory is temporarily paused by the administrator.";
+      }
+    }
+  } catch {
+    // Graceful fallback if site-config is mocked/unavailable
+  }
+
+  return null;
+}
+
 /**
  * Returns public donor cards WITHOUT raw phone numbers (masked server-side).
  * Raw phones are only ever delivered via `revealDonorPhone` after passing a
  * server-signed math challenge + persistent IP rate limit.
  */
 export async function getBloodDonors() {
+  const accessErr = await checkBloodDonorsPublicAccess();
+  if (accessErr) {
+    return { error: accessErr, data: [] as PublicBloodDonor[] };
+  }
+
   try {
     const cached = await getCachedPublicBloodDonors();
     const formatted: PublicBloodDonor[] = cached.map((d) => ({
@@ -132,6 +181,11 @@ export async function getBloodDonors() {
 }
 
 export async function createPhoneChallenge(donorId: string) {
+  const accessErr = await checkBloodDonorsPublicAccess();
+  if (accessErr) {
+    return { error: accessErr };
+  }
+
   if (!donorId || typeof donorId !== "string" || donorId.length > 64) {
     return { error: "Invalid donor identifier" };
   }
@@ -159,6 +213,11 @@ export async function revealDonorPhone(raw: unknown): Promise<{
   error?: string;
   retryable?: boolean;
 }> {
+  const accessErr = await checkBloodDonorsPublicAccess();
+  if (accessErr) {
+    return { error: accessErr, retryable: false };
+  }
+
   const parsed = revealSchema.safeParse(raw);
   if (!parsed.success) {
     return { error: "Invalid verification submission.", retryable: true };
@@ -228,7 +287,7 @@ export async function revealDonorPhone(raw: unknown): Promise<{
 }
 
 export async function getMyDonorProfile() {
-  const guard = await requireStudentOrAdmin();
+  const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) return { data: null };
   try {
     const mine = await prisma.bloodDonor.findUnique({
@@ -251,14 +310,92 @@ export async function getMyDonorProfile() {
   }
 }
 
+/**
+ * Unconditional privacy opt-out helper: lets any student (including expired/unpaid pass holders
+ * or during read-only mode) immediately mark their existing donor profile unavailable so their
+ * contact number is hidden from the public directory.
+ */
+export async function pauseMyDonorAvailability() {
+  const guard = await requireStudentOrAdminAllowUnpaid();
+  if (!guard.ok) {
+    return { error: guard.status === 503 ? guard.error : "Unauthorized" };
+  }
+
+  const rl = await checkPersistentRateLimit(`blood-donor:${guard.user.id}`, {
+    maxRequests: 10,
+    windowSeconds: 3600,
+  });
+  if (!rl.success) return { error: "Too many updates. Please try again later." };
+
+  try {
+    const existing = await prisma.bloodDonor.findUnique({
+      where: { userId: guard.user.id },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { error: "No donor profile found to update." };
+    }
+    await prisma.bloodDonor.update({
+      where: { userId: guard.user.id },
+      data: { isAvailable: false },
+    });
+    updateTag(CACHE_TAGS.bloodDonors);
+    revalidatePath("/tools/blood-donors");
+    return { success: true };
+  } catch (err) {
+    console.error("Failed to pause donor availability:", err);
+    return { error: "Failed to update donor availability" };
+  }
+}
+
 export async function upsertBloodDonor(raw: unknown) {
-  const guard = await requireStudentOrAdmin();
+  const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) {
     return {
       error:
-        guard.status === 402
-          ? "An active SEU Student Pass is required to register as a blood donor. Activate your pass at /activate."
-          : "Please sign in with an active SEU Student Pass to register as a donor.",
+        guard.status === 503
+          ? guard.error
+          : "Please sign in with an SEU Student account to manage your donor profile.",
+    };
+  }
+
+  // Expired/unpaid students who ALREADY have a donor profile may always opt out by toggling isAvailable: false
+  const wantsOptOutOnly =
+    Boolean(raw) &&
+    typeof raw === "object" &&
+    (raw as { isAvailable?: unknown }).isAvailable === false;
+
+  if (!guard.user.hasActiveMembership) {
+    if (wantsOptOutOnly) {
+      const existing = await prisma.bloodDonor.findUnique({
+        where: { userId: guard.user.id },
+        select: { id: true },
+      });
+      if (existing) {
+        const rl = await checkPersistentRateLimit(`blood-donor:${guard.user.id}`, {
+          maxRequests: 10,
+          windowSeconds: 3600,
+        });
+        if (!rl.success) return { error: "Too many updates. Please try again later." };
+
+        try {
+          await prisma.bloodDonor.update({
+            where: { userId: guard.user.id },
+            data: { isAvailable: false },
+          });
+          updateTag(CACHE_TAGS.bloodDonors);
+          revalidatePath("/tools/blood-donors");
+          return { success: true };
+        } catch (err) {
+          console.error("Failed to pause donor availability:", err);
+          return { error: "Failed to update donor availability" };
+        }
+      }
+    }
+
+    return {
+      error:
+        "An active SEU Student Pass is required to register or edit your blood donor profile. Activate your pass at /activate.",
     };
   }
 
@@ -328,8 +465,8 @@ export async function upsertBloodDonor(raw: unknown) {
 }
 
 export async function removeMyDonorProfile() {
-  const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { error: "Unauthorized" };
+  const guard = await requireStudentOrAdminAllowUnpaid();
+  if (!guard.ok) return { error: guard.status === 503 ? guard.error : "Unauthorized" };
 
   const rl = await checkPersistentRateLimit(`blood-donor-del:${guard.user.id}`, {
     maxRequests: 10,

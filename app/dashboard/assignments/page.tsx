@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -49,6 +49,8 @@ export default function AssignmentsPage() {
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [errorMsg, setErrorMsg] = useState("");
   const [modalError, setModalError] = useState("");
+  const fetchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
     if (!showAddModal) return;
@@ -67,8 +69,10 @@ export default function AssignmentsPage() {
   }, [showAddModal, isSubmitting]);
 
   const fetchAssignments = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const res = await getAssignments();
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
       if (res.data) {
         setAssignments(res.data as Assignment[]);
         setErrorMsg("");
@@ -76,17 +80,22 @@ export default function AssignmentsPage() {
         setErrorMsg(res.error);
       }
     } catch {
-      setErrorMsg("Failed to load assignments. Please refresh.");
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setErrorMsg("Failed to load assignments. Please refresh.");
+      }
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
+    const seq = ++fetchSeqRef.current;
     getAssignments()
       .then((res) => {
-        if (cancelled) return;
+        if (!mountedRef.current || seq !== fetchSeqRef.current) return;
         if (res.data) {
           setAssignments(res.data as Assignment[]);
           setErrorMsg("");
@@ -95,13 +104,17 @@ export default function AssignmentsPage() {
         }
       })
       .catch(() => {
-        if (!cancelled) setErrorMsg("Failed to load assignments. Please refresh.");
+        if (mountedRef.current && seq === fetchSeqRef.current) {
+          setErrorMsg("Failed to load assignments. Please refresh.");
+        }
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (mountedRef.current && seq === fetchSeqRef.current) {
+          setIsLoading(false);
+        }
       });
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -160,14 +173,39 @@ export default function AssignmentsPage() {
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (isReadOnly || busyIds.has(id)) return;
+    let removedItem: Assignment | undefined;
+    let removedIndex = -1;
+    setAssignments((prev) => {
+      removedIndex = prev.findIndex((a) => a.id === id);
+      removedItem = removedIndex >= 0 ? prev[removedIndex] : undefined;
+      return prev.filter((a) => a.id !== id);
+    });
     setBusyIds((prev) => new Set(prev).add(id));
+
+    const restoreDeletedCard = () => {
+      if (!removedItem) return;
+      const itemToRestore = removedItem;
+      setAssignments((prev) => {
+        if (prev.some((a) => a.id === itemToRestore.id)) return prev;
+        const next = [...prev];
+        const insertIdx =
+          removedIndex >= 0 && removedIndex <= next.length ? removedIndex : next.length;
+        next.splice(insertIdx, 0, itemToRestore);
+        return next;
+      });
+    };
+
     try {
       const res = await deleteAssignment(id);
       if (res.success) {
         window.dispatchEvent(new Event("seu:assignments-updated"));
         void fetchAssignments();
-      } else setErrorMsg(res.error || "Failed to delete assignment");
+      } else {
+        restoreDeletedCard();
+        setErrorMsg(res.error || "Failed to delete assignment");
+      }
     } catch {
+      restoreDeletedCard();
       setErrorMsg("Network error while deleting assignment");
     } finally {
       setBusyIds((prev) => {

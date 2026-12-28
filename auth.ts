@@ -42,7 +42,7 @@ class StudentGoogleOnlyError extends CredentialsSignin {
 const DUMMY_PASSWORD_HASH =
   "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 
-// Extend NextAuth types to include role & membership fields on session.user
+// Extend NextAuth types to include role, membership & sessionVersion fields on session.user
 declare module "next-auth" {
   interface Session {
     user: {
@@ -54,6 +54,7 @@ declare module "next-auth" {
       membershipStatus: string;
       membershipExpiresAt?: string | null;
       hasActiveMembership: boolean;
+      sessionVersion?: number;
     };
   }
 }
@@ -78,21 +79,31 @@ export async function authorizeCredentials(
   if (normalizedEmail.length > 254 || credentials.password.length > 128) return null;
 
   const requestHeaders = await headers();
-  const clientIp = resolveClientIp(requestHeaders) || "unknown";
+  const resolvedIp = resolveClientIp(requestHeaders);
 
-  const ipLimit = await checkPersistentRateLimit(`login-ip:${clientIp}`, {
-    maxRequests: 30,
-    windowSeconds: 15 * 60,
-  });
-  // Scope per-account attempts by (ip, email) so an attacker from one IP cannot lock out a victim globally.
-  const pairLimit = await checkPersistentRateLimit(
-    `login-pair:${clientIp}:${normalizedEmail}`,
-    {
-      maxRequests: 10,
+  const rateLimitChecks = [
+    checkPersistentRateLimit(`login-acct:${normalizedEmail}`, {
+      maxRequests: 50,
       windowSeconds: 15 * 60,
-    }
-  );
-  if (!ipLimit.success || !pairLimit.success) {
+    }),
+  ];
+
+  if (resolvedIp !== null) {
+    rateLimitChecks.push(
+      checkPersistentRateLimit(`login-ip:${resolvedIp}`, {
+        maxRequests: 30,
+        windowSeconds: 15 * 60,
+      }),
+      // Scope per-account attempts by (ip, email) so an attacker from one IP cannot lock out a victim globally.
+      checkPersistentRateLimit(`login-pair:${resolvedIp}:${normalizedEmail}`, {
+        maxRequests: 10,
+        windowSeconds: 15 * 60,
+      })
+    );
+  }
+
+  const rateLimitResults = await Promise.all(rateLimitChecks);
+  if (rateLimitResults.some((limit) => !limit.success)) {
     throw new RateLimitedError();
   }
 
@@ -105,8 +116,8 @@ export async function authorizeCredentials(
   const isValidPassword = await bcrypt.compare(credentials.password, hashToCheck);
 
   // Students must use verified SEU Google Workspace OAuth — never password login.
-  // Throwing StudentGoogleOnlyError for both existing STUDENT rows and non-existent
-  // id@seu.edu.bd emails avoids account enumeration while giving students clear guidance.
+  // Throwing StudentGoogleOnlyError only for id@seu.edu.bd emails (whether existing or not)
+  // and returning null for non-SEU emails avoids legacy personal-email account enumeration.
   if (!user) {
     if (isSeuStudentEmail(normalizedEmail)) {
       throw new StudentGoogleOnlyError();
@@ -115,7 +126,10 @@ export async function authorizeCredentials(
   }
 
   if (!canRoleUsePasswordAuth(user.role)) {
-    throw new StudentGoogleOnlyError();
+    if (isSeuStudentEmail(normalizedEmail)) {
+      throw new StudentGoogleOnlyError();
+    }
+    return null;
   }
 
   if (!user.passwordHash || !isValidPassword) {
@@ -159,10 +173,71 @@ const providers: Provider[] = [
 
 const RECHECK_INTERVAL_MS = 30_000;
 
+function extractEmailFromIdToken(idToken: string): string | null {
+  const parts = idToken.split(".");
+  if (parts.length < 2 || !parts[1]) return null;
+  try {
+    const decoded = Buffer.from(parts[1], "base64url").toString("utf8");
+    const payload = JSON.parse(decoded) as { email?: unknown };
+    return typeof payload.email === "string" && payload.email.trim()
+      ? payload.email
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createSeuPrismaAdapter(): Adapter {
   const baseAdapter = PrismaAdapter(prisma);
   return {
     ...baseAdapter,
+    async linkAccount(account) {
+      if (!account.userId) {
+        throw new Error("OAUTH_ACCOUNT_LINK_DENIED");
+      }
+
+      const targetUser = await prisma.user.findUnique({
+        where: { id: account.userId },
+        select: {
+          id: true,
+          role: true,
+          email: true,
+          isBanned: true,
+          accounts: {
+            where: { provider: account.provider },
+            select: { providerAccountId: true },
+          },
+        },
+      });
+
+      if (
+        !targetUser ||
+        targetUser.isBanned ||
+        targetUser.role === "ADMIN" ||
+        targetUser.role === "DRIVER" ||
+        !isSeuStudentEmail(targetUser.email) ||
+        (targetUser.accounts ?? []).some(
+          (a) => a.providerAccountId !== account.providerAccountId
+        )
+      ) {
+        throw new Error("OAUTH_ACCOUNT_LINK_DENIED");
+      }
+
+      if (account.provider === "google" && typeof account.id_token === "string") {
+        const tokenEmail = extractEmailFromIdToken(account.id_token);
+        if (
+          !tokenEmail ||
+          normalizeSeuEmail(tokenEmail) !== normalizeSeuEmail(targetUser.email)
+        ) {
+          throw new Error("OAUTH_ACCOUNT_LINK_DENIED");
+        }
+      }
+
+      if (typeof baseAdapter.linkAccount !== "function") {
+        throw new Error("OAUTH_ACCOUNT_LINK_DENIED");
+      }
+      await baseAdapter.linkAccount(account);
+    },
     async createUser(data) {
       const normalizedEmail = normalizeSeuEmail(data.email || "");
       if (!isSeuStudentEmail(normalizedEmail)) {
@@ -170,6 +245,17 @@ export function createSeuPrismaAdapter(): Adapter {
       }
 
       const studentId = extractSeuStudentId(normalizedEmail);
+      let safeStudentId = studentId;
+      if (studentId && typeof prisma.user.findUnique === "function") {
+        const clash = await prisma.user.findUnique({
+          where: { studentId },
+          select: { id: true },
+        });
+        if (clash) {
+          safeStudentId = null;
+        }
+      }
+
       let freeFirstSemesterEnabled = true;
       let semesterDurationDays = 120;
       try {
@@ -193,7 +279,7 @@ export function createSeuPrismaAdapter(): Adapter {
           email: normalizedEmail,
           emailVerified: data.emailVerified ?? new Date(),
           image: data.image ?? null,
-          studentId,
+          studentId: safeStudentId,
           membershipStatus: freeFirstSemesterEnabled ? "ACTIVE" : "UNPAID",
           membershipExpiresAt,
         },
@@ -250,6 +336,42 @@ export async function handleOAuthSignIn({
     return "/login?error=Verification";
   }
 
+  const existingLink = account.providerAccountId
+    ? await prisma.account.findUnique({
+        where: {
+          provider_providerAccountId: {
+            provider: account.provider,
+            providerAccountId: account.providerAccountId,
+          },
+        },
+        include: {
+          user: {
+            select: { id: true, role: true, isBanned: true, email: true },
+          },
+        },
+      })
+    : null;
+
+  if (existingLink?.user) {
+    if (existingLink.user.isBanned) {
+      return "/login?error=AccountSuspended";
+    }
+    if (
+      existingLink.user.role === "ADMIN" ||
+      existingLink.user.role === "DRIVER"
+    ) {
+      return true;
+    }
+    if (
+      !isSeuStudentEmail(lookupEmail) ||
+      !isGoogleProfileVerifiedForSeu(profile) ||
+      normalizeSeuEmail(existingLink.user.email) !== lookupEmail
+    ) {
+      return "/login?error=OAuthAccountNotLinked";
+    }
+    return true;
+  }
+
   const matchingUsers = await prisma.user.findMany({
     where: {
       OR: [
@@ -265,18 +387,30 @@ export async function handleOAuthSignIn({
       studentId: true,
       passwordHash: true,
       name: true,
+      accounts: { select: { id: true } },
     },
   });
 
   const emailMatch = matchingUsers.find(
     (u) => normalizeSeuEmail(u.email) === lookupEmail
   );
-  const studentIdMatch = extractedStudentId
+  const rawStudentIdMatch = extractedStudentId
     ? matchingUsers.find((u) => u.studentId === extractedStudentId)
     : undefined;
+  const studentIdMatch =
+    !emailMatch &&
+    rawStudentIdMatch &&
+    rawStudentIdMatch.role === "STUDENT" &&
+    !rawStudentIdMatch.isBanned &&
+    Array.isArray(rawStudentIdMatch.accounts) &&
+    rawStudentIdMatch.accounts.length === 0 &&
+    Boolean(rawStudentIdMatch.passwordHash) &&
+    !isSeuStudentEmail(rawStudentIdMatch.email)
+      ? rawStudentIdMatch
+      : undefined;
   const existing = emailMatch ?? studentIdMatch ?? null;
   const studentIdOwnedByOtherRow = Boolean(
-    existing && studentIdMatch && studentIdMatch.id !== existing.id
+    existing && rawStudentIdMatch && rawStudentIdMatch.id !== existing.id
   );
 
   if (existing?.isBanned) {
@@ -286,19 +420,11 @@ export async function handleOAuthSignIn({
   // Privileged accounts (ADMIN / DRIVER) never auto-link via email; they must
   // either already have this exact OAuth account linked or use password sign-in.
   if (existing && (existing.role === "ADMIN" || existing.role === "DRIVER")) {
-    if (!account.providerAccountId) {
-      return "/login?error=OAuthAccountNotLinked";
-    }
-    const linkedAccount = await prisma.account.findUnique({
-      where: {
-        provider_providerAccountId: {
-          provider: account.provider,
-          providerAccountId: account.providerAccountId,
-        },
-      },
-      select: { userId: true },
-    });
-    if (!linkedAccount || linkedAccount.userId !== existing.id) {
+    if (
+      !account.providerAccountId ||
+      !existingLink ||
+      existingLink.userId !== existing.id
+    ) {
       return "/login?error=OAuthAccountNotLinked";
     }
     return true;
@@ -320,21 +446,11 @@ export async function handleOAuthSignIn({
       const providerAccountId = account.providerAccountId;
       const provider = account.provider;
 
-      const linkedAccount = await prisma.account.findUnique({
-        where: {
-          provider_providerAccountId: {
-            provider,
-            providerAccountId,
-          },
-        },
-        select: { userId: true },
-      });
-
-      if (linkedAccount && linkedAccount.userId !== existing.id) {
+      if (existingLink && existingLink.userId !== existing.id) {
         return "/login?error=OAuthAccountNotLinked";
       }
 
-      if (!linkedAccount) {
+      if (!existingLink) {
         // Verified SEU Google Workspace proves authoritative mailbox ownership:
         // atomically replace any stale OAuth links, link this verified Google account to
         // the legacy STUDENT record, clear any legacy passwordHash, and bump sessionVersion.
@@ -452,6 +568,8 @@ export const { handlers, auth } = NextAuth({
           membershipStatus,
           membershipExpiresAt
         );
+        session.user.sessionVersion =
+          typeof token.sv === "number" ? token.sv : undefined;
       }
       return session;
     },
@@ -496,8 +614,9 @@ export const { handlers, auth } = NextAuth({
 
         if (
           !user &&
-          typeof token.sv === "number" &&
-          dbUser.sessionVersion !== token.sv
+          (typeof token.sv === "number"
+            ? dbUser.sessionVersion !== token.sv
+            : dbUser.sessionVersion > 0)
         ) {
           return null;
         }

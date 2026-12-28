@@ -263,7 +263,10 @@ export function DesignStudioTab() {
       const exists = prev.dashboardHome.defaultQuickActionIds.includes(actionId);
       const nextIds = exists
         ? prev.dashboardHome.defaultQuickActionIds.filter((id) => id !== actionId)
-        : [...prev.dashboardHome.defaultQuickActionIds, actionId].slice(0, 12);
+        : [...prev.dashboardHome.defaultQuickActionIds, actionId].slice(
+            0,
+            DASHBOARD_QUICK_ACTION_OPTIONS.length
+          );
       return {
         ...prev,
         dashboardHome: {
@@ -313,6 +316,17 @@ export function DesignStudioTab() {
             Math.min(50, Math.round(config.modules.mart.maxActiveListingsPerUser || 12))
           ),
         },
+        toLet: {
+          ...config.modules.toLet,
+          maxActiveListingsPerUser: Math.max(
+            1,
+            Math.min(20, Math.round(config.modules.toLet.maxActiveListingsPerUser || 5))
+          ),
+          maxPhotosPerListing: Math.max(
+            1,
+            Math.min(4, Math.round(config.modules.toLet.maxPhotosPerListing || 4))
+          ),
+        },
         questionBank: {
           ...config.modules.questionBank,
           maxFilesPerSubmission: Math.max(
@@ -341,7 +355,7 @@ export function DesignStudioTab() {
     if (
       typeof window !== "undefined" &&
       !window.confirm(
-        "Reset Theme, Brand Copy, Dashboard Home, Module Policies, and ALL 31 Page Overrides back to Studio defaults?"
+        `Reset Theme, Brand Copy, Dashboard Home, Module Policies, and ALL ${MANAGED_PAGES_CATALOG.length} Page Overrides back to Studio defaults?`
       )
     ) {
       return;
@@ -1151,10 +1165,10 @@ export function DesignStudioTab() {
 
           <StudioSection
             title="Default Quick Action Shortcuts"
-            subtitle="Pick which of the 12 workspace shortcuts are pinned by default for students on /dashboard."
+            subtitle={`Pick which of the ${DASHBOARD_QUICK_ACTION_OPTIONS.length} workspace shortcuts are pinned by default for students on /dashboard.`}
             badge={
               <span className="studio-pill font-mono tabular-nums">
-                {config.dashboardHome.defaultQuickActionIds.length} / 12 pinned
+                {config.dashboardHome.defaultQuickActionIds.length} / {DASHBOARD_QUICK_ACTION_OPTIONS.length} pinned
               </span>
             }
             actions={
@@ -1237,7 +1251,7 @@ export function DesignStudioTab() {
         </div>
       )}
 
-      {/* ═══════════════ SUB-VIEW C: ALL PAGES CONTROL (31 PAGES) ═══════════════ */}
+      {/* ═══════════════ SUB-VIEW C: ALL PAGES CONTROL ═══════════════ */}
       {subView === "pages" && (
         <div className="space-y-4">
           {/* Summary Stats */}
@@ -1279,7 +1293,7 @@ export function DesignStudioTab() {
                 type="text"
                 value={pageSearch}
                 onChange={(e) => setPageSearch(e.target.value)}
-                placeholder="Search any of the 31 pages by route, title, or notice..."
+                placeholder={`Search any of the ${MANAGED_PAGES_CATALOG.length} pages by route, title, or notice...`}
                 className="studio-input w-full pl-9 pr-8 py-2 text-base sm:text-xs"
               />
               {pageSearch && (

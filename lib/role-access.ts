@@ -23,11 +23,22 @@ export function getSafeCallbackUrl(raw: string | null | undefined): string | nul
   } catch {
     return null;
   }
-  if (parsed.origin !== "https://seu.local") {
+  if (
+    parsed.origin !== "https://seu.local" ||
+    !parsed.pathname.startsWith("/") ||
+    parsed.pathname.startsWith("//")
+  ) {
     return null;
   }
 
   const normalizedPath = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  try {
+    if (new URL(normalizedPath, "https://seu.local").origin !== "https://seu.local") {
+      return null;
+    }
+  } catch {
+    return null;
+  }
   if (normalizedPath === "/activate?renew=1") {
     return normalizedPath;
   }

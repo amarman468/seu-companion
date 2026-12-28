@@ -6,6 +6,7 @@ import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { isFeatureEnabledForRole, getLiveUiConfig } from "@/lib/site-config";
 import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
@@ -38,6 +39,7 @@ function isSafePublicHttpsUrl(val: string): boolean {
   try {
     const parsed = new URL(val);
     if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
     const host = parsed.hostname.toLowerCase();
     if (
       !host ||
@@ -108,11 +110,18 @@ export async function getMarketplaceItems() {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("campusMart", authRes.user.role))
+    ) {
+      return { error: "Campus Mart is temporarily paused by the administrator." };
+    }
+
     const userId = authRes.user.id;
     const isAdmin = authRes.user.role === "ADMIN";
 
     const items = await prisma.marketplaceItem.findMany({
-      where: { isApproved: true },
+      where: { isApproved: true, seller: { isBanned: false } },
       orderBy: [{ isSold: "asc" }, { createdAt: "desc" }],
       take: 200,
       include: {
@@ -306,9 +315,19 @@ export async function toggleMarketplaceSold(id: string, nextSold?: boolean) {
           data: { isSold: targetSold },
           select: { isSold: true },
         });
-        return { isSold: updated.isSold };
+        return { isSold: updated.isSold, sellerId: existing.sellerId };
       });
       if ("error" in txRes && txRes.error) return { error: txRes.error };
+      if (isAdmin && txRes.sellerId !== authRes.user.id) {
+        await recordAdminAudit({
+          adminId: authRes.user.id,
+          action: "MART_ADMIN_TOGGLE_SOLD",
+          targetType: "MarketplaceItem",
+          targetId: parsedId.data,
+          summary: `Marked Campus Mart listing ${txRes.isSold ? "sold" : "available"}`,
+          metadata: { sellerId: txRes.sellerId, isSold: txRes.isSold },
+        });
+      }
       updateTag(CACHE_TAGS.campusMart);
       revalidatePath("/dashboard/mart");
       return { success: true, isSold: txRes.isSold };
@@ -329,6 +348,17 @@ export async function toggleMarketplaceSold(id: string, nextSold?: boolean) {
       data: { isSold: targetSold },
       select: { isSold: true },
     });
+
+    if (isAdmin && existing.sellerId !== authRes.user.id) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "MART_ADMIN_TOGGLE_SOLD",
+        targetType: "MarketplaceItem",
+        targetId: existing.id,
+        summary: `Marked Campus Mart listing ${updated.isSold ? "sold" : "available"}`,
+        metadata: { sellerId: existing.sellerId, isSold: updated.isSold },
+      });
+    }
 
     updateTag(CACHE_TAGS.campusMart);
     revalidatePath("/dashboard/mart");
@@ -375,6 +405,16 @@ export async function deleteMarketplaceItem(id: string) {
     }
 
     await prisma.marketplaceItem.delete({ where: { id: existing.id } });
+    if (isAdmin && existing.sellerId !== authRes.user.id) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "MART_ADMIN_DELETE_ITEM",
+        targetType: "MarketplaceItem",
+        targetId: existing.id,
+        summary: `Deleted Campus Mart listing by user ${existing.sellerId}`,
+        metadata: { sellerId: existing.sellerId },
+      });
+    }
     updateTag(CACHE_TAGS.campusMart);
     revalidatePath("/dashboard/mart");
     return { success: true };

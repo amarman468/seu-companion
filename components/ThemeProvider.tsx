@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { Moon, Sun } from "lucide-react";
 import { useUiConfig } from "@/components/studio/StudioContext";
 
@@ -125,7 +126,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       );
 
       const transition = doc.startViewTransition(() => {
-        setTheme(next);
+        flushSync(() => {
+          setTheme(next);
+        });
       });
 
       transition.ready

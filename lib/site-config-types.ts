@@ -57,7 +57,7 @@ export const safeLinkSchema = z
   .trim()
   .max(300)
   .refine(
-    (v) => !v || (v.startsWith("/") && !v.startsWith("//")) || /^https:\/\//i.test(v),
+    (v) => !v || /^\/(?![/\\])/.test(v) || /^https:\/\//i.test(v),
     "Link must be a relative /path or https:// URL"
   );
 
@@ -164,7 +164,14 @@ export const membershipConfigSchema = z.object({
   nagadNumber: z.string().trim().max(30),
   nagadType: z.string().trim().max(30),
   supportWhatsapp: z.string().trim().max(40),
-  supportEmail: z.string().trim().max(120),
+  supportEmail: z
+    .string()
+    .trim()
+    .max(120)
+    .refine(
+      (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      "Invalid support email format"
+    ),
 });
 
 export type MembershipConfig = z.infer<typeof membershipConfigSchema>;
@@ -614,7 +621,7 @@ export const uiConfigSchema = z.object({
     showOfficialNotices: z.boolean(),
     showQuickActions: z.boolean(),
     groupedSidebar: z.boolean(),
-    defaultQuickActionIds: z.array(z.string().trim().min(1).max(40)).max(12),
+    defaultQuickActionIds: z.array(z.string().trim().min(1).max(40)).max(16),
   }),
   modules: z.object({
     forum: z.object({

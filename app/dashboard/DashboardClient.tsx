@@ -36,7 +36,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import type { OfficialSeuNotice } from "@/lib/seu-live-sync";
 import { PrayerTimesCard } from "@/components/PrayerTimesCard";
-import { useUiConfig, usePageOverride } from "@/components/studio/StudioContext";
+import { useUiConfig, usePageOverride, useSiteFeatures } from "@/components/studio/StudioContext";
 import {
   StudioPageHeader,
   StudioStatCard,
@@ -154,6 +154,18 @@ const ALL_QUICK_ACTIONS = [
     color: "#a855f7",
   },
 ] as const;
+
+const QUICK_ACTION_FEATURE_KEYS: Partial<
+  Record<string, keyof ReturnType<typeof useSiteFeatures>>
+> = {
+  "question-bank": "questionBank",
+  chat: "uniChat",
+  mart: "campusMart",
+  "to-let": "toLet",
+  ai: "aiChat",
+  bus: "busLiveTracking",
+  codeshare: "codeShare",
+};
 
 const DEFAULT_PINNED_IDS: string[] = [
   "question-bank",
@@ -298,9 +310,13 @@ export default function DashboardClient({
 }) {
   const router = useRouter();
   const ui = useUiConfig();
+  const features = useSiteFeatures();
   const page = usePageOverride("/dashboard");
   const assignmentsPage = usePageOverride("/dashboard/assignments");
   const quickTaskDisabled = page.isReadOnlyForUser || assignmentsPage.isReadOnlyForUser;
+  const showForumKpi =
+    page.isAdmin ||
+    (features.forum !== false && !ui.pageOverrides["/dashboard/forum"]?.isHiddenInNav);
 
   const [nowDate, setNowDate] = useState<Date | null>(() =>
     initialNowIso ? new Date(initialNowIso) : null
@@ -375,16 +391,18 @@ export default function DashboardClient({
   );
 
   const isActionAllowed = useCallback(
-    (href: string) => {
+    (id: string, href: string) => {
       if (page.isAdmin) return true;
+      const featureKey = QUICK_ACTION_FEATURE_KEYS[id];
+      if (featureKey && features[featureKey] === false) return false;
       const basePath = href.split("?")[0];
       return !ui.pageOverrides[basePath]?.isHiddenInNav;
     },
-    [page.isAdmin, ui.pageOverrides]
+    [page.isAdmin, features, ui.pageOverrides]
   );
 
   const allowedQuickActions = useMemo(
-    () => ALL_QUICK_ACTIONS.filter((a) => isActionAllowed(a.href)),
+    () => ALL_QUICK_ACTIONS.filter((a) => isActionAllowed(a.id, a.href)),
     [isActionAllowed]
   );
 
@@ -469,7 +487,8 @@ export default function DashboardClient({
       const graceRemainingSec = Math.max(0, Math.min(15 * 60 - elapsedSec, remainingSec));
       const graceMin = Math.floor(graceRemainingSec / 60);
       const graceSec = graceRemainingSec % 60;
-      const nextAfterActive = parsedSlots.find((s) => s.startSec >= active.endSec)?.slot ?? null;
+      const nextAfterActive =
+        parsedSlots.find((s) => s.slot.id !== active.slot.id && s.startSec > nowSec)?.slot ?? null;
       return {
         mode: "ongoing" as const,
         slot: active.slot,
@@ -725,7 +744,11 @@ export default function DashboardClient({
       )}
 
       {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div
+        className={`grid grid-cols-2 ${
+          showForumKpi ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        } gap-3 sm:gap-4`}
+      >
         <Link href="/dashboard/routine" className="block min-w-0 group">
           <StudioStatCard
             className="studio-card-interactive h-full"
@@ -763,16 +786,18 @@ export default function DashboardClient({
           />
         </Link>
 
-        <Link href="/dashboard/forum" className="block min-w-0 group">
-          <StudioStatCard
-            className="studio-card-interactive h-full"
-            icon={<MessageSquare className="w-5 h-5" />}
-            iconClassName="bg-violet-500/12 text-violet-600 dark:text-violet-400"
-            label="Forum Posts"
-            value={stats?.forumPosts ?? 0}
-            hint="Discussions started"
-          />
-        </Link>
+        {showForumKpi && (
+          <Link href="/dashboard/forum" className="block min-w-0 group">
+            <StudioStatCard
+              className="studio-card-interactive h-full"
+              icon={<MessageSquare className="w-5 h-5" />}
+              iconClassName="bg-violet-500/12 text-violet-600 dark:text-violet-400"
+              label="Forum Posts"
+              value={stats?.forumPosts ?? 0}
+              hint="Discussions started"
+            />
+          </Link>
+        )}
       </div>
 
       {/* Today's Classes Schedule */}
@@ -996,7 +1021,7 @@ export default function DashboardClient({
               <button
                 type="button"
                 onClick={openQuickTaskModal}
-                disabled={page.isReadOnlyForUser}
+                disabled={quickTaskDisabled}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-accent transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1290,7 +1315,7 @@ export default function DashboardClient({
                 </button>
                 <button
                   type="submit"
-                  disabled={isAddingTask || !taskTitle.trim() || page.isReadOnlyForUser}
+                  disabled={isAddingTask || !taskTitle.trim() || quickTaskDisabled}
                   className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm hover:brightness-105 transition-[filter,opacity] duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isAddingTask ? "Saving..." : "Add Task"}

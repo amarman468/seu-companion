@@ -1,10 +1,14 @@
 # Silent background auto-sync runner for SEU Companion (Windows Task Scheduler).
 # Runs from your Dhaka network where seu.edu.bd responds with HTTP 200:
 #   1. Fetches live Notices, Trimester + Bi-Semester Calendar, and Tuition from seu.edu.bd.
-#   2. Updates local Postgres + records/seu-live-snapshot.json (only if real content changed).
-#   3. If CRON_SECRET is set in .env, pushes straight to Production Postgres + busts Vercel ISR.
-#   4. If snapshot content changed on branch master with no other staged changes, commits & pushes
-#      records/seu-live-snapshot.json so Vercel deploys the updated snapshot automatically.
+#   2. If CRON_SECRET is set in .env, pushes straight to Production Postgres + busts Vercel ISR.
+#   3. Updates local Postgres + records/seu-live-snapshot.json (only if real content changed).
+#   4. Git commit & push is strictly opt-in via `-CommitSnapshot` (default: disabled), and refuses
+#      to push if local master/main is ahead of origin with unrelated commits.
+
+param(
+    [switch]$CommitSnapshot = $false
+)
 
 $ErrorActionPreference = "Continue"
 
@@ -20,28 +24,34 @@ function Write-Log([string]$Message) {
     Add-Content -Path $LogFile -Value "[$ts] $Message" -Encoding UTF8
 }
 
-# Prevent overlapping scheduled runs from corrupting git index or logs
-if (Test-Path $LockFile) {
-    $lockAgeMin = ((Get-Date) - (Get-Item $LockFile).LastWriteTime).TotalMinutes
-    if ($lockAgeMin -lt 20) {
-        Write-Log "Another auto-sync instance is already running; skipping."
-        exit 0
-    }
-    Remove-Item -Path $LockFile -Force -ErrorAction SilentlyContinue
+# Acquire an exclusive OS-level file lock so concurrent scheduled runs cannot race
+$LockHandle = $null
+try {
+    $LockHandle = [System.IO.File]::Open(
+        $LockFile,
+        [System.IO.FileMode]::OpenOrCreate,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
+    $pidBytes = [System.Text.Encoding]::UTF8.GetBytes("$PID`n")
+    $LockHandle.SetLength(0)
+    $LockHandle.Write($pidBytes, 0, $pidBytes.Length)
+    $LockHandle.Flush()
+} catch [System.IO.IOException] {
+    Write-Log "Another auto-sync instance holds the lock ($LockFile); skipping."
+    exit 0
 }
-Set-Content -Path $LockFile -Value $PID -Encoding UTF8
-
-# Keep log file compact (~500 lines max)
-if (Test-Path $LogFile) {
-    $lines = Get-Content -Path $LogFile -ErrorAction SilentlyContinue
-    if ($lines -and $lines.Count -gt 500) {
-        $lines | Select-Object -Last 300 | Set-Content -Path $LogFile -Encoding UTF8
-    }
-}
-
-Write-Log "Starting SEU Companion auto-sync..."
 
 try {
+    # Keep log file compact (~500 lines max)
+    if (Test-Path $LogFile) {
+        $lines = Get-Content -Path $LogFile -ErrorAction SilentlyContinue
+        if ($lines -and $lines.Count -gt 500) {
+            $lines | Select-Object -Last 300 | Set-Content -Path $LogFile -Encoding UTF8
+        }
+    }
+
+    Write-Log "Starting SEU Companion auto-sync..."
     Set-Location -Path $RepoDir
 
     $syncOutput = & npm.cmd run sync:seu -- --only-if-changed --push-if-secret 2>&1
@@ -65,11 +75,16 @@ try {
     $snapshotChanged = ($diffExit -eq 1)
 
     if (-not $snapshotChanged) {
-        Write-Log "Auto-sync complete (no snapshot changes to commit)."
+        Write-Log "Auto-sync complete (no snapshot changes)."
         exit 0
     }
 
-    # Safety guard: only auto-commit/push if on master/main with no other staged or unstaged tracked edits
+    if (-not $CommitSnapshot) {
+        Write-Log "Auto-sync complete (snapshot updated locally; pass -CommitSnapshot to opt into git commit/push)."
+        exit 0
+    }
+
+    # Safety guards: only auto-commit/push if on master/main with clean tree and zero unrelated ahead commits
     $rawBranch = & git rev-parse --abbrev-ref HEAD 2>$null
     $branch = if ($rawBranch) { ([string]$rawBranch).Trim() } else { "" }
     & git diff --cached --quiet
@@ -87,6 +102,23 @@ try {
     }
     if ($hasOtherUnstagedChanges) {
         Write-Log "Snapshot updated locally, skipping git push (other tracked files have unstaged changes)."
+        exit 0
+    }
+
+    & git fetch origin $branch --quiet 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "git fetch origin $branch failed; refusing to auto-commit/push."
+        exit 0
+    }
+    $aheadRaw = & git rev-list --count "origin/$branch..HEAD" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "Could not check commits ahead of origin/$branch; refusing to auto-commit/push."
+        exit 0
+    }
+    $aheadCount = 0
+    [void][int]::TryParse(([string]$aheadRaw).Trim(), [ref]$aheadCount)
+    if ($aheadCount -gt 0) {
+        Write-Log "Local '$branch' is ahead of origin/$branch by $aheadCount unpushed commit(s); refusing to push unrelated commits."
         exit 0
     }
 
@@ -113,6 +145,14 @@ try {
         exit $LASTEXITCODE
     }
 
+    $postRebaseAheadRaw = & git rev-list --count "origin/$branch..HEAD" 2>$null
+    $postRebaseAhead = 0
+    [void][int]::TryParse(([string]$postRebaseAheadRaw).Trim(), [ref]$postRebaseAhead)
+    if ($LASTEXITCODE -ne 0 -or $postRebaseAhead -ne 1) {
+        Write-Log "Expected exactly 1 snapshot commit ahead of origin/$branch after rebase (found $postRebaseAhead); refusing to push."
+        exit 0
+    }
+
     $pushOut = & git push origin $branch 2>&1
     foreach ($line in $pushOut) {
         if ($line) { Write-Log "  $line" }
@@ -128,5 +168,9 @@ try {
     Write-Log "Unhandled error: $($_.Exception.Message)"
     exit 1
 } finally {
+    if ($null -ne $LockHandle) {
+        try { $LockHandle.Close() } catch {}
+        try { $LockHandle.Dispose() } catch {}
+    }
     Remove-Item -Path $LockFile -Force -ErrorAction SilentlyContinue
 }

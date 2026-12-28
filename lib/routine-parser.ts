@@ -154,8 +154,29 @@ function extractSlots(cell: string): ParsedSlot[] {
   while ((match = TABLE_SLOT_RE.exec(cell)) !== null) {
     const day = DAY_ALIASES[match[1].toUpperCase()];
     if (!day) continue;
-    const start = normaliseClock(match[2]);
-    const end = normaliseClock(match[3]);
+    let rawStart = match[2].trim();
+    const rawEnd = match[3].trim();
+    const startHasMeridiem = /[AP]M\s*$/i.test(rawStart);
+    const endMeridiemMatch = rawEnd.match(/([AP]M)\s*$/i);
+    if (!startHasMeridiem && endMeridiemMatch) {
+      const endMeridiem = endMeridiemMatch[1].toUpperCase();
+      const startHourMatch = rawStart.match(/^(\d{1,2})[:.]/);
+      const endHourMatch = rawEnd.match(/^(\d{1,2})[:.]/);
+      const sh = startHourMatch ? parseInt(startHourMatch[1], 10) : Number.NaN;
+      const eh = endHourMatch ? parseInt(endHourMatch[1], 10) : Number.NaN;
+      if (sh >= 1 && sh <= 12) {
+        if (endMeridiem === "AM") {
+          rawStart = `${rawStart} AM`;
+        } else {
+          // Preserve morning-to-noon (7..11 -> 12) and morning-to-early-afternoon (7..11 -> 1..sh-1) as AM
+          const isMorningCrossingNoon =
+            sh >= 7 && sh <= 11 && (eh === 12 || (eh >= 1 && eh < sh));
+          rawStart = `${rawStart} ${isMorningCrossingNoon ? "AM" : "PM"}`;
+        }
+      }
+    }
+    const start = normaliseClock(rawStart);
+    const end = normaliseClock(rawEnd);
     if (!start || !end) continue;
     let endMin = end.minutes;
     let endText = end.text;

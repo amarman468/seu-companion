@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { formatDhakaDate } from "@/lib/timezone";
 import { checkPersistentRateLimit } from "@/lib/rate-limit";
 import { deleteStoredFile } from "@/lib/storage";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { stripCourseSectionSuffix } from "@/lib/course-faculty-utils";
 import {
   assertPageWritable,
@@ -211,6 +212,8 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
       where,
       select: {
         id: true,
+        uploaderId: true,
+        courseCode: true,
         files: { select: { storageKey: true } },
       },
     });
@@ -218,6 +221,21 @@ export async function deleteQuestionPaper(id: string): Promise<{ ok: boolean; er
 
     const deleted = await prisma.questionPaper.deleteMany({ where: { id: existing.id } });
     if (deleted.count === 0) return { ok: false, error: "Question paper not found or unauthorized" };
+
+    if (
+      guard.user.role === "ADMIN" &&
+      existing.uploaderId &&
+      existing.uploaderId !== guard.user.id
+    ) {
+      await recordAdminAudit({
+        adminId: guard.user.id,
+        action: "QBANK_ADMIN_DELETE_PAPER",
+        targetType: "QuestionPaper",
+        targetId: existing.id,
+        summary: `Deleted Question Bank paper${existing.courseCode ? ` (${existing.courseCode})` : ""}`,
+        metadata: { uploaderId: existing.uploaderId, courseCode: existing.courseCode ?? null },
+      });
+    }
 
     const storageKeys = existing.files
       .map((f) => f.storageKey)

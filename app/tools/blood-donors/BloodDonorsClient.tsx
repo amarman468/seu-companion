@@ -30,6 +30,7 @@ import { usePageOverride } from "@/components/studio/StudioContext";
 import {
   getBloodDonors,
   getMyDonorProfile,
+  pauseMyDonorAvailability,
   upsertBloodDonor,
   removeMyDonorProfile,
   createPhoneChallenge,
@@ -71,6 +72,8 @@ export function BloodDonorsClient({
   const isUnpaidStudent =
     status === "authenticated" && userRole === "STUDENT" && !hasActiveMembership;
   const isDriver = status === "authenticated" && userRole === "DRIVER";
+  const canCheckMyProfile = canVolunteer || isUnpaidStudent;
+  const isFormReadOnly = isLocked || isUnpaidStudent;
 
   const [donors, setDonors] = useState<PublicBloodDonor[]>(initialDonors);
   const [loadError, setLoadError] = useState<string | null>(initialError);
@@ -145,7 +148,7 @@ export function BloodDonorsClient({
   }, [captchaDonor, formOpen, saving, verifying]);
 
   useEffect(() => {
-    if (!canVolunteer) return;
+    if (!canCheckMyProfile) return;
     getMyDonorProfile()
       .then((res) => {
         if (res.data) {
@@ -160,7 +163,7 @@ export function BloodDonorsClient({
         }
       })
       .catch(() => {});
-  }, [canVolunteer]);
+  }, [canCheckMyProfile]);
 
   const toggleGroup = (g: string) => {
     setSelectedGroups((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
@@ -272,10 +275,37 @@ export function BloodDonorsClient({
     }
   };
 
+  const handlePauseAvailability = async () => {
+    setSaving(true);
+    setFormStatus("");
+    try {
+      const res = await pauseMyDonorAvailability();
+      if (res.error) {
+        setFormStatus(res.error);
+        toast.error(res.error);
+      } else {
+        setIsAvailable(false);
+        toast.success("Marked your donor profile as unavailable. Your number is now hidden.");
+        const refreshed = await getBloodDonors();
+        if (!refreshed.error || refreshed.data.length > 0) setDonors(refreshed.data);
+        setLoadError(refreshed.error ?? null);
+      }
+    } catch {
+      setFormStatus("Network error updating availability.");
+      toast.error("Network error updating availability.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveDonor = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLocked) {
-      toast.error("Donor registrations are currently read-only.");
+    if (isFormReadOnly) {
+      toast.error(
+        isUnpaidStudent
+          ? "Renew your Student Pass to edit details, or use the opt-out controls below."
+          : "Donor registrations are currently read-only."
+      );
       return;
     }
     setSaving(true);
@@ -355,13 +385,25 @@ export function BloodDonorsClient({
         }
         actions={
           isDriver ? undefined : isUnpaidStudent ? (
-            <Link
-              href="/activate?callbackUrl=%2Ftools%2Fblood-donors"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
-            >
-              <Crown className="w-3.5 h-3.5 flex-shrink-0" />
-              Activate Student Pass
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasProfile && (
+                <button
+                  type="button"
+                  onClick={() => setFormOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-danger/35 bg-danger/10 text-danger text-xs font-semibold hover:bg-danger/15 transition-colors whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
+                  Manage / Opt Out
+                </button>
+              )}
+              <Link
+                href="/activate?callbackUrl=%2Ftools%2Fblood-donors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5 flex-shrink-0" />
+                Activate Student Pass
+              </Link>
+            </div>
           ) : isLocked ? (
             canVolunteer && hasProfile ? (
               <button
@@ -729,6 +771,33 @@ export function BloodDonorsClient({
               </button>
             </div>
 
+            {isUnpaidStudent && hasProfile && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-text-secondary space-y-2">
+                <p>
+                  Your SEU Student Pass is currently inactive. You can still{" "}
+                  <strong className="text-text-primary">mark yourself unavailable</strong> (hides
+                  your phone immediately) or{" "}
+                  <strong className="text-text-primary">permanently opt out</strong> without
+                  renewing.
+                </p>
+                {isAvailable ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handlePauseAvailability}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/25 transition-colors disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {saving ? "Updating..." : "Mark Myself Unavailable"}
+                  </button>
+                ) : (
+                  <p className="text-[11px] font-semibold text-success">
+                    Currently marked unavailable — your phone number is hidden.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2.5 items-end">
               <label className="min-[400px]:col-span-2 block min-w-0">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
@@ -737,7 +806,7 @@ export function BloodDonorsClient({
                 <input
                   type="text"
                   required
-                  disabled={isLocked}
+                  disabled={isFormReadOnly}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="studio-input mt-1 w-full min-w-0 px-3 py-2 text-base sm:text-xs"
@@ -749,7 +818,7 @@ export function BloodDonorsClient({
                 </span>
                 <select
                   value={bloodGroup}
-                  disabled={isLocked}
+                  disabled={isFormReadOnly}
                   onChange={(e) => setBloodGroup(e.target.value as (typeof BLOOD_GROUPS)[number])}
                   className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs"
                 >
@@ -769,7 +838,7 @@ export function BloodDonorsClient({
               <input
                 type="tel"
                 required
-                disabled={isLocked}
+                disabled={isFormReadOnly}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+8801XXXXXXXXX"
@@ -784,7 +853,7 @@ export function BloodDonorsClient({
                 </span>
                 <select
                   value={department}
-                  disabled={isLocked}
+                  disabled={isFormReadOnly}
                   onChange={(e) => setDepartment(e.target.value)}
                   className="studio-input mt-1 w-full min-w-0 px-2.5 py-2 text-base sm:text-xs"
                 >
@@ -801,7 +870,7 @@ export function BloodDonorsClient({
                 </span>
                 <input
                   type="text"
-                  disabled={isLocked}
+                  disabled={isFormReadOnly}
                   value={batch}
                   onChange={(e) => setBatch(e.target.value)}
                   placeholder="e.g. 64"
@@ -817,7 +886,7 @@ export function BloodDonorsClient({
               <input
                 type="date"
                 max={maxDateIso}
-                disabled={isLocked}
+                disabled={isFormReadOnly}
                 value={lastDonateDate}
                 onChange={(e) => setLastDonateDate(e.target.value)}
                 className="studio-input mt-1 w-full px-3 py-2 text-base sm:text-xs font-mono"
@@ -827,13 +896,27 @@ export function BloodDonorsClient({
             <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer select-none">
               <input
                 type="checkbox"
-                disabled={isLocked}
+                disabled={isFormReadOnly}
                 checked={isAvailable}
                 onChange={(e) => setIsAvailable(e.target.checked)}
                 className="accent-amber-500"
               />
               Currently available to donate
             </label>
+
+            {isLocked && !isUnpaidStudent && hasProfile && isAvailable && (
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80 text-xs">
+                <span className="text-text-secondary">Need to hide your number while read-only?</span>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handlePauseAvailability}
+                  className="px-2.5 py-1 rounded-lg border border-border bg-bg-card text-text-primary font-semibold hover:border-accent transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  Mark Unavailable
+                </button>
+              </div>
+            )}
 
             {formStatus && <p className="text-xs text-danger">{formStatus}</p>}
 
@@ -871,21 +954,31 @@ export function BloodDonorsClient({
               ) : (
                 <span />
               )}
-              <button
-                type="submit"
-                disabled={saving || isLocked}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 text-white text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLocked ? (
-                  <>
-                    <Lock className="w-3.5 h-3.5" /> Read-Only
-                  </>
-                ) : saving ? (
-                  "Saving..."
-                ) : (
-                  "Save Profile"
-                )}
-              </button>
+              {isUnpaidStudent ? (
+                <Link
+                  href="/activate?callbackUrl=%2Ftools%2Fblood-donors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  Renew to Edit
+                </Link>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={saving || isLocked}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 text-white text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isLocked ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" /> Read-Only
+                    </>
+                  ) : saving ? (
+                    "Saving..."
+                  ) : (
+                    "Save Profile"
+                  )}
+                </button>
+              )}
             </div>
           </form>
         </div>

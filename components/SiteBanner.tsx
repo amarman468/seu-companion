@@ -65,7 +65,10 @@ export function SiteBanner({ banner }: { banner: AppSettings["banner"] }) {
         ? AlertTriangle
         : Info;
 
-  const isExternal = Boolean(banner.href && /^https:\/\//i.test(banner.href));
+  const rawHref = banner.href?.trim() || "";
+  const isExternal = /^https:\/\//i.test(rawHref);
+  const isSafeInternal = /^\/(?![/\\])/.test(rawHref);
+  const safeHref = isExternal || isSafeInternal ? rawHref : "";
 
   return (
     <div
@@ -78,10 +81,10 @@ export function SiteBanner({ banner }: { banner: AppSettings["banner"] }) {
           <Icon className="w-3.5 h-3.5 flex-shrink-0" />
           <span>{banner.message}</span>
         </span>
-        {banner.href &&
+        {safeHref &&
           (isExternal ? (
             <a
-              href={banner.href}
+              href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors duration-150 ${ctaStyles}`}
@@ -91,7 +94,7 @@ export function SiteBanner({ banner }: { banner: AppSettings["banner"] }) {
             </a>
           ) : (
             <Link
-              href={banner.href}
+              href={safeHref}
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors duration-150 ${ctaStyles}`}
             >
               {banner.ctaLabel || "Open"}

@@ -3,37 +3,57 @@ import Link from "next/link";
 import { GraduationCap, ShieldCheck, Layers, KeyRound, ArrowRight, Info } from "lucide-react";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { buildPageMetadata } from "@/lib/seo";
+import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
+import { getLiveAppSettings, getLiveUiConfig } from "@/lib/site-config";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "About SEU Companion",
-  description:
-    "Learn about SEU Companion — the student-built academic & campus platform for Southeast University (SEU), Dhaka, with 13 free public tools and a Cloud Student Pass.",
+  description: `Learn about SEU Companion — the student-built academic & campus platform for Southeast University (SEU), Dhaka, with ${PUBLIC_TOOLS.length} free public tools and a Cloud Student Pass.`,
   path: "/about",
 });
 
-const ABOUT_PILLARS = [
-  {
-    icon: Layers,
-    iconAccent: "from-amber-400 to-amber-500",
-    title: "13 Free Public Tools",
-    desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, CodeShare, BD Hackathon Tracker, SEU Quick Hub & Campus Guide, bus map, and 20 curricula—always free with no login.",
-  },
-  {
-    icon: ShieldCheck,
-    iconAccent: "from-emerald-400 to-teal-500",
-    title: "Privacy-First",
-    desc: "Public calculators run locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
-  },
-  {
-    icon: KeyRound,
-    iconAccent: "from-indigo-400 to-violet-500",
-    title: "SEU Student Pass",
-    desc: "Activate a Student Pass via bKash, Nagad, or Access Code for cloud sync, 10-screenshot UMS OCR, AI Study Studio, Campus To-Let, live bus GPS, and ATS resumes.",
-  },
-] as const;
+const TOOL_FEATURE_FLAGS: Partial<Record<string, FeatureFlagKey>> = {
+  "blood-donors": "bloodDonors",
+  "cp-leaderboard": "cpLeaderboard",
+  codeshare: "codeShare",
+};
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const [ui, appSettings] = await Promise.all([
+    getLiveUiConfig(),
+    getLiveAppSettings(),
+  ]);
+  const hiddenSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
+  const visibleToolCount = PUBLIC_TOOLS.filter((tool) => {
+    if (hiddenSlugs.has(tool.slug)) return false;
+    if (ui.pageOverrides[tool.path]?.isHiddenInNav) return false;
+    const flag = TOOL_FEATURE_FLAGS[tool.slug];
+    if (flag && appSettings.features[flag] === false) return false;
+    return true;
+  }).length;
+
+  const aboutPillars = [
+    {
+      icon: Layers,
+      iconAccent: "from-amber-400 to-amber-500",
+      title: `${visibleToolCount} Free Public ${visibleToolCount === 1 ? "Tool" : "Tools"}`,
+      desc: "CGPA, 75% attendance, tuition estimator, marks target, cover page PDFs, CodeShare, BD Hackathon Tracker, SEU Quick Hub & Campus Guide, bus map, and 20 curricula—always free with no login.",
+    },
+    {
+      icon: ShieldCheck,
+      iconAccent: "from-emerald-400 to-teal-500",
+      title: "Privacy-First",
+      desc: "Public calculators run locally with zero login; blood donor phone numbers are protected behind server-verified human checks.",
+    },
+    {
+      icon: KeyRound,
+      iconAccent: "from-indigo-400 to-violet-500",
+      title: "SEU Student Pass",
+      desc: "Activate a Student Pass via bKash, Nagad, or Access Code for cloud sync, 10-screenshot UMS OCR, AI Study Studio, Campus To-Let, live bus GPS, and ATS resumes.",
+    },
+  ] as const;
+
   return (
     <div className="relative isolate min-h-dvh flex flex-col bg-bg-dark text-text-primary">
       <div
@@ -63,9 +83,12 @@ export default function AboutPage() {
             </div>
             <p className="text-sm sm:text-[15px] text-text-secondary leading-relaxed max-w-3xl">
               SEU Companion is an independent, student-built web platform created to simplify daily
-              academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All 13 core
-              calculators, cover page PDFs, CodeShare, SEU Quick Hub &amp; Campus Guide, bus maps,
-              and academic references stay free without sign-in, supported by the SEU Student
+              academic life at Southeast University (Permanent Campus, Tejgaon, Dhaka). All{" "}
+              <span className="font-mono tabular-nums font-semibold text-text-primary">
+                {visibleToolCount}
+              </span>{" "}
+              core calculators, cover page PDFs, CodeShare, SEU Quick Hub &amp; Campus Guide, bus
+              maps, and academic references stay free without sign-in, supported by the SEU Student
               Dashboard Pass.
             </p>
           </div>
@@ -73,7 +96,7 @@ export default function AboutPage() {
 
         {/* Core Pillars */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {ABOUT_PILLARS.map((item) => (
+          {aboutPillars.map((item) => (
             <div key={item.title} className="studio-card p-5 space-y-3">
               <div
                 className={`w-10 h-10 rounded-xl bg-gradient-to-br ${item.iconAccent} text-slate-950 flex items-center justify-center shadow-xs`}
@@ -125,7 +148,7 @@ export default function AboutPage() {
                 href="/tools"
                 className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-xs hover:opacity-95 transition-opacity duration-150"
               >
-                Explore All 13 Tools <ArrowRight className="w-3.5 h-3.5" />
+                Explore All {visibleToolCount} Tools <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <Link
                 href="/privacy"

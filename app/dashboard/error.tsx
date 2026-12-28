@@ -34,9 +34,9 @@ export default function DashboardError({
           <span className="studio-pill font-mono uppercase tracking-wider text-[11px] text-danger">
             Dashboard Error
           </span>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
             Something went wrong
-          </h2>
+          </h1>
           <p className="text-text-secondary text-sm leading-relaxed">
             We ran into an unexpected error while loading this dashboard view.
           </p>

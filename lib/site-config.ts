@@ -262,8 +262,12 @@ export function revalidateSiteConfigKey(key: SiteConfigKey): void {
   try {
     if (key === SITE_CONFIG_KEYS.appSettings) {
       revalidatePath("/", "layout");
+      revalidatePath("/login");
+      revalidatePath("/register");
     } else if (key === SITE_CONFIG_KEYS.membershipConfig) {
       revalidatePath("/activate");
+      revalidatePath("/login");
+      revalidatePath("/register");
       revalidatePath("/tools/course-catalog");
       revalidatePath("/dashboard/admin");
       revalidatePath("/");

@@ -26,27 +26,136 @@ function normalizeRateLimitKey(identifier: string): string {
   return `${identifier.slice(0, 120)}:${hash}`;
 }
 
+function parseIpv4Octets(input: string): [number, number, number, number] | null {
+  const parts = input.split(".");
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    if (part.length > 1 && part.startsWith("0")) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    octets.push(n);
+  }
+  return [octets[0], octets[1], octets[2], octets[3]];
+}
+
+function normalizeIpv6Address(raw: string): string | null {
+  let addr = raw.trim();
+  // Strip optional bracketed IPv6 host + port (e.g. "[2001:db8::1]:443")
+  if (addr.startsWith("[")) {
+    const closeIdx = addr.indexOf("]");
+    if (closeIdx === -1) return null;
+    const rest = addr.slice(closeIdx + 1);
+    if (rest && !/^:\d{1,5}$/.test(rest)) return null;
+    addr = addr.slice(1, closeIdx);
+  }
+  // Strip optional zone index (e.g. "fe80::1%eth0")
+  const zoneIdx = addr.indexOf("%");
+  if (zoneIdx !== -1) {
+    addr = addr.slice(0, zoneIdx);
+  }
+
+  // Valid IPv6 must contain at least two colons
+  const firstColon = addr.indexOf(":");
+  if (firstColon === -1 || addr.indexOf(":", firstColon + 1) === -1) {
+    return null;
+  }
+
+  const doubleColonParts = addr.split("::");
+  if (doubleColonParts.length > 2) return null;
+
+  const parseSide = (side: string, allowTrailingIpv4: boolean): number[] | null => {
+    if (side === "") return [];
+    const tokens = side.split(":");
+    const groups: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (allowTrailingIpv4 && i === tokens.length - 1 && token.includes(".")) {
+        const octets = parseIpv4Octets(token);
+        if (!octets) return null;
+        groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+        continue;
+      }
+      if (!/^[0-9a-fA-F]{1,4}$/.test(token)) return null;
+      groups.push(Number.parseInt(token, 16));
+    }
+    return groups;
+  };
+
+  let fullGroups: number[];
+  if (doubleColonParts.length === 2) {
+    const [leftStr, rightStr] = doubleColonParts;
+    const left = parseSide(leftStr, false);
+    const right = parseSide(rightStr, true);
+    if (!left || !right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    fullGroups = [...left, ...new Array<number>(missing).fill(0), ...right];
+  } else {
+    const parsed = parseSide(addr, true);
+    if (!parsed || parsed.length !== 8) return null;
+    fullGroups = parsed;
+  }
+
+  // IPv4-mapped IPv6 (::ffff:a.b.c.d or 0:0:0:0:0:ffff:x:y) -> extract canonical IPv4
+  if (
+    fullGroups[0] === 0 &&
+    fullGroups[1] === 0 &&
+    fullGroups[2] === 0 &&
+    fullGroups[3] === 0 &&
+    fullGroups[4] === 0 &&
+    fullGroups[5] === 0xffff
+  ) {
+    const hi = fullGroups[6];
+    const lo = fullGroups[7];
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
+
+  // Normalize to canonical /64 prefix so rotating IPv6 /128 host bits cannot bypass rate limits
+  const prefix = fullGroups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":");
+  return `${prefix}::/64`;
+}
+
+function normalizeClientIp(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes(":")) {
+    return normalizeIpv6Address(trimmed) ?? trimmed;
+  }
+  return trimmed;
+}
+
 /**
  * Extracts a client IP address from trusted proxy headers.
  * - On Vercel: uses the non-spoofable `x-vercel-forwarded-for` header.
  * - Outside Vercel: honors explicit `TRUST_PROXY_IP_HEADER` (e.g. `cf-connecting-ip`,
  *   `x-real-ip`) or `TRUST_CLOUDFLARE=1`; in production, only trusts `x-forwarded-for`
  *   when `TRUST_X_FORWARDED_FOR=1` is explicitly set.
+ * - Normalizes IPv6 addresses to their canonical `/64` prefix and unwraps IPv4-mapped IPv6.
  */
 export function resolveClientIp(reqHeaders: { get(name: string): string | null }): string | null {
   if (process.env.VERCEL) {
-    return reqHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim() || null;
+    return normalizeClientIp(
+      reqHeaders.get("x-vercel-forwarded-for")?.split(",").at(-1)
+    );
   }
 
   const configuredHeader = process.env.TRUST_PROXY_IP_HEADER?.trim().toLowerCase();
   if (configuredHeader) {
-    const val = reqHeaders.get(configuredHeader)?.split(",").at(-1)?.trim();
+    const val = normalizeClientIp(
+      reqHeaders.get(configuredHeader)?.split(",").at(-1)
+    );
     if (val) return val;
   }
 
   const trustCf = process.env.TRUST_CLOUDFLARE?.trim().toLowerCase();
   if (trustCf === "1" || trustCf === "true") {
-    const cfIp = reqHeaders.get("cf-connecting-ip")?.trim();
+    const cfIp = normalizeClientIp(reqHeaders.get("cf-connecting-ip"));
     if (cfIp) return cfIp;
   }
 
@@ -54,7 +163,7 @@ export function resolveClientIp(reqHeaders: { get(name: string): string | null }
     return null;
   }
 
-  return reqHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
+  return normalizeClientIp(reqHeaders.get("x-forwarded-for")?.split(",").at(-1));
 }
 
 /** Atomic database-backed limiter shared across serverless instances. Fail closed on DB errors. */

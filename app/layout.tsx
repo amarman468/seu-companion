@@ -3,7 +3,15 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { SITE_URL } from "@/lib/constants";
+import { PUBLIC_TOOLS } from "@/lib/seo";
 import { getLiveAppSettings, getLiveUiConfig } from "@/lib/site-config";
+
+function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+}
 
 const inter = Inter({
   variable: "--font-inter",
@@ -36,7 +44,7 @@ export const metadata: Metadata = {
     template: "%s | SEU Companion",
   },
   description:
-    "Student companion app for Southeast University (SEU), Dhaka. 13 free instant tools (CGPA, attendance, tuition, cover page PDF, CodeShare, Hackathons BD, SEU Quick Hub & Campus Guide, bus map, all-department course catalog) plus the SEU Student Pass for Question Bank, UniChat, Campus Mart, Advising OCR, Exam Routine, ATS Resume Studio, AI Study Studio & live bus GPS.",
+    `Student companion app for Southeast University (SEU), Dhaka. ${PUBLIC_TOOLS.length} free instant tools (CGPA, attendance, tuition, cover page PDF, CodeShare, Hackathons BD, SEU Quick Hub & Campus Guide, bus map, all-department course catalog) plus the SEU Student Pass for Question Bank, UniChat, Campus Mart, Campus To-Let, Advising OCR, Exam Routine, ATS Resume Studio, AI Study Studio & live bus GPS.`,
   applicationName: "SEU Companion",
   keywords: [
     "SEU Companion",
@@ -48,6 +56,7 @@ export const metadata: Metadata = {
     "SEU cover page generator",
     "SEU bus tracker",
     "SEU bus routes",
+    "SEU Campus To-Let",
     "Southeast University Dhaka",
     "student app",
   ],
@@ -72,7 +81,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "SEU Companion — All-in-One Student Hub for Southeast University",
     description:
-      "13 free zero-login student tools + SEU Student Pass for Question Bank, UniChat, Campus Mart, Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & Live SEU Faculty Reviews.",
+      `${PUBLIC_TOOLS.length} free zero-login student tools + SEU Student Pass for Question Bank, UniChat, Campus Mart, Campus To-Let, Advising Planner, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio, Smart Quizzes, Live Bus GPS & Live SEU Faculty Reviews.`,
     url: SITE_URL,
     siteName: "SEU Companion",
     locale: "en_US",
@@ -82,7 +91,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "SEU Companion — Southeast University Student Hub",
     description:
-      "13 free SEU tools (CGPA, 75% attendance, tuition, cover page PDF, CodeShare, SEU Hub & Campus Guide, bus map) + SEU Student Pass for Question Bank, UniChat, AI Study Studio, UMS OCR, Exam Routine & ATS Resume Builder.",
+      `${PUBLIC_TOOLS.length} free SEU tools (CGPA, 75% attendance, tuition, cover page PDF, CodeShare, SEU Hub & Campus Guide, bus map) + SEU Student Pass for Question Bank, UniChat, Campus To-Let, AI Study Studio, UMS OCR, Exam Routine & ATS Resume Builder.`,
   },
 };
 
@@ -95,7 +104,7 @@ const structuredData = {
       name: "SEU Companion",
       url: SITE_URL,
       description:
-        "Student-built academic and campus utility platform for Southeast University (SEU) students in Dhaka, Bangladesh, with 13 free public tools and a Cloud Student Pass.",
+        `Student-built academic and campus utility platform for Southeast University (SEU) students in Dhaka, Bangladesh, with ${PUBLIC_TOOLS.length} free public tools and a Cloud Student Pass.`,
     },
     {
       "@type": "WebSite",
@@ -154,7 +163,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
         />
         <Providers siteSettings={siteSettings} uiConfig={uiConfig}>
           {children}

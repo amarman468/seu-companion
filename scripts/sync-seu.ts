@@ -42,6 +42,19 @@ interface SnapshotFileShape {
   tuition?: OfficialSeuTuitionPayload | null;
 }
 
+interface RemotePushResponseShape {
+  ok?: boolean;
+  error?: string;
+  noticesSaved?: boolean;
+  calendarSaved?: boolean;
+  tuitionSaved?: boolean;
+  sections?: {
+    notices?: string;
+    calendar?: string;
+    tuition?: string;
+  };
+}
+
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
@@ -96,44 +109,8 @@ async function main() {
 
   const anyDataChanged = noticesChanged || calendarChanged || tuitionChanged;
 
-  if (!onlyIfChanged || anyDataChanged) {
-    const nextSnapshot: SnapshotFileShape = {
-      generatedAt: new Date().toISOString(),
-      notices: notices
-        ? noticesChanged || !existing.notices
-          ? { ...notices, isLive: false, dataSource: "snapshot" }
-          : existing.notices
-        : (existing.notices ?? null),
-      calendar: calendar
-        ? calendarChanged || !existing.calendar
-          ? { ...calendar, isLive: false, dataSource: "snapshot" }
-          : existing.calendar
-        : (existing.calendar ?? null),
-      tuition: tuition
-        ? tuitionChanged || !existing.tuition
-          ? { ...tuition, isLive: false, dataSource: "snapshot" }
-          : existing.tuition
-        : (existing.tuition ?? null),
-    };
-
-    fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
-    fs.writeFileSync(snapshotPath, JSON.stringify(nextSnapshot, null, 2) + "\n", "utf8");
-    console.log(
-      `[sync:seu] Updated ${path.relative(process.cwd(), snapshotPath)} (changed: notices=${noticesChanged}, calendar=${calendarChanged}, tuition=${tuitionChanged})`
-    );
-  } else {
-    console.log("[sync:seu] No content changes detected; keeping existing snapshot file untouched.");
-  }
-
-  if (!skipDb && (!onlyIfChanged || anyDataChanged)) {
-    const saved = await persistOfficialSeuSnapshots({ notices, calendar, tuition });
-    console.log(
-      `[sync:seu] Database snapshot upsert: notices=${saved.noticesSaved}, calendar=${saved.calendarSaved}, tuition=${saved.tuitionSaved}`
-    );
-  } else if (!skipDb) {
-    console.log("[sync:seu] Skipping local DB upsert (--only-if-changed and no content diff).");
-  }
-
+  // Execute remote push BEFORE advancing the local snapshot file so failed pushes are never masked
+  // on subsequent `--only-if-changed` runs.
   const secret = process.env.CRON_SECRET?.trim();
   if ((shouldPush || (pushIfSecret && secret)) && (forcePush || !onlyIfChanged || anyDataChanged)) {
     const baseUrl = (process.env.SEU_SYNC_URL || "https://seu-companion.vercel.app").replace(
@@ -175,11 +152,104 @@ async function main() {
       console.error(`[sync:seu] Remote push failed (HTTP ${res.status}): ${bodyText}`);
       process.exit(1);
     }
+
+    let parsedJson: RemotePushResponseShape | null = null;
+    try {
+      parsedJson = JSON.parse(bodyText) as RemotePushResponseShape;
+    } catch {
+      console.error(`[sync:seu] Remote push returned invalid JSON: ${bodyText}`);
+      process.exit(1);
+    }
+
+    if (!parsedJson || parsedJson.ok !== true) {
+      console.error(`[sync:seu] Remote push did not report ok=true: ${bodyText}`);
+      process.exit(1);
+    }
+
+    const requestedSections = [
+      {
+        name: "notices",
+        requested: Boolean(notices && notices.items.length > 0),
+        savedFlag: parsedJson.noticesSaved,
+        status: parsedJson.sections?.notices,
+      },
+      {
+        name: "calendar",
+        requested: Boolean(calendar && calendar.items.length > 0),
+        savedFlag: parsedJson.calendarSaved,
+        status: parsedJson.sections?.calendar,
+      },
+      {
+        name: "tuition",
+        requested: Boolean(tuition && tuition.programs.length >= 6),
+        savedFlag: parsedJson.tuitionSaved,
+        status: parsedJson.sections?.tuition,
+      },
+    ];
+
+    const unconfirmed = requestedSections.filter((s) => {
+      if (!s.requested) return false;
+      if (s.status) {
+        return s.status !== "saved" && s.status !== "skipped_admin_override";
+      }
+      return s.savedFlag !== true;
+    });
+
+    if (unconfirmed.length > 0) {
+      console.error(
+        `[sync:seu] Remote push failed to confirm section(s): ${unconfirmed
+          .map((s) => `${s.name}=${s.status ?? String(s.savedFlag)}`)
+          .join(", ")} (response: ${bodyText})`
+      );
+      process.exit(1);
+    }
+
     console.log(`[sync:seu] Remote push succeeded (${baseUrl}): ${bodyText}`);
   } else if (shouldPush || (pushIfSecret && secret)) {
     console.log("[sync:seu] Skipping remote push (--only-if-changed and no content diff).");
   } else if (pushIfSecret) {
-    console.log("[sync:seu] CRON_SECRET not set; skipping direct API push (will sync via git snapshot if changed).");
+    console.log("[sync:seu] CRON_SECRET not set; skipping direct API push.");
+  }
+
+  if (!skipDb && (!onlyIfChanged || anyDataChanged)) {
+    const saved = await persistOfficialSeuSnapshots(
+      { notices, calendar, tuition },
+      { respectAdminOverride: true }
+    );
+    console.log(
+      `[sync:seu] Database snapshot upsert: notices=${saved.noticesSaved}, calendar=${saved.calendarSaved}, tuition=${saved.tuitionSaved}`
+    );
+  } else if (!skipDb) {
+    console.log("[sync:seu] Skipping local DB upsert (--only-if-changed and no content diff).");
+  }
+
+  if (!onlyIfChanged || anyDataChanged) {
+    const nextSnapshot: SnapshotFileShape = {
+      generatedAt: new Date().toISOString(),
+      notices: notices
+        ? noticesChanged || !existing.notices
+          ? { ...notices, isLive: false, dataSource: "snapshot" }
+          : existing.notices
+        : (existing.notices ?? null),
+      calendar: calendar
+        ? calendarChanged || !existing.calendar
+          ? { ...calendar, isLive: false, dataSource: "snapshot" }
+          : existing.calendar
+        : (existing.calendar ?? null),
+      tuition: tuition
+        ? tuitionChanged || !existing.tuition
+          ? { ...tuition, isLive: false, dataSource: "snapshot" }
+          : existing.tuition
+        : (existing.tuition ?? null),
+    };
+
+    fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
+    fs.writeFileSync(snapshotPath, JSON.stringify(nextSnapshot, null, 2) + "\n", "utf8");
+    console.log(
+      `[sync:seu] Updated ${path.relative(process.cwd(), snapshotPath)} (changed: notices=${noticesChanged}, calendar=${calendarChanged}, tuition=${tuitionChanged})`
+    );
+  } else {
+    console.log("[sync:seu] No content changes detected; keeping existing snapshot file untouched.");
   }
 
   if (!skipDb) {

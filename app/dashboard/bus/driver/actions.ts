@@ -34,8 +34,13 @@ async function isBusTrackingEnabled(role: string): Promise<boolean> {
   return isFeatureEnabledForRole("busLiveTracking", role);
 }
 const UNVERIFIED_SESSION_TTL_MS = 10 * 60 * 1000; // 10 minutes to upload photo
-const STALE_BROADCAST_TTL_MS = 30 * 60 * 1000; // 30 minutes without GPS ping
+const STALE_BROADCAST_TTL_MS = 15 * 60 * 1000; // 15 minutes without GPS ping
 const MAX_LOCATIONS_RETAINED_PER_SESSION = 50;
+const DHAKA_LAT_MIN = 23.45;
+const DHAKA_LAT_MAX = 24.15;
+const DHAKA_LNG_MIN = 90.1;
+const DHAKA_LNG_MAX = 90.7;
+const MAX_BUS_SPEED_MPS = 35; // ~126 km/h
 const cuidSchema = z.string().cuid();
 
 function isWithinCampusHours(): boolean {
@@ -77,26 +82,20 @@ function canControlSession(
 }
 
 async function cleanupStaleSessionsForRoute(routeId: string) {
-  const now = Date.now();
-  const unverifiedCutoff = new Date(now - UNVERIFIED_SESSION_TTL_MS);
-  const staleCutoff = new Date(now - STALE_BROADCAST_TTL_MS);
-
   const sessions = await prisma.busSession.findMany({
     where: { routeId },
     include: {
       locations: {
         orderBy: { timestamp: "desc" },
         take: 1,
+        select: { timestamp: true },
       },
     },
+    take: 50,
   });
 
   for (const s of sessions) {
-    const isUnverifiedExpired = !s.isActive && s.createdAt < unverifiedCutoff;
-    const lastActivity = s.locations[0]?.timestamp ?? s.createdAt;
-    const isStaleActive = s.isActive && lastActivity < staleCutoff;
-
-    if (isUnverifiedExpired || isStaleActive) {
+    if (isSessionExpiredOrStale(s)) {
       // Delete DB row first so we never leave a live row pointing to a deleted photo.
       const deleted = await prisma.busSession
         .delete({ where: { id: s.id } })
@@ -107,6 +106,38 @@ async function cleanupStaleSessionsForRoute(routeId: string) {
       }
     }
   }
+}
+
+async function hasActiveTripOnAnotherRoute(
+  driverId: string,
+  routeId: string,
+  excludeSessionId?: string
+): Promise<boolean> {
+  const activeTrips = await prisma.busSession.findMany({
+    where: {
+      driverId,
+      isActive: true,
+      routeId: { not: routeId },
+      ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+    },
+    include: {
+      locations: {
+        orderBy: { timestamp: "desc" },
+        take: 1,
+        select: { timestamp: true },
+      },
+    },
+    take: 20,
+  });
+
+  for (const s of activeTrips) {
+    if (isSessionExpiredOrStale(s)) {
+      await expireBusSession(s);
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 export async function createBusSession(routeId: string) {
@@ -144,6 +175,16 @@ export async function createBusSession(routeId: string) {
       return {
         success: false,
         error: "Driver portal is only available between 6:00 AM and 11:00 PM (BST)",
+      };
+    }
+
+    if (
+      authRes.user.role === "DRIVER" &&
+      (await hasActiveTripOnAnotherRoute(authRes.user.id, routeId))
+    ) {
+      return {
+        success: false,
+        error: "You already have an active trip on another route. Please end your current trip first.",
       };
     }
 
@@ -240,6 +281,16 @@ export async function uploadValidationPhoto(
 
     if (session.isActive || session.validationPhotoUrl) {
       return { success: false, error: "Trip photo has already been verified for this session" };
+    }
+
+    if (
+      authRes.user.role === "DRIVER" &&
+      (await hasActiveTripOnAnotherRoute(authRes.user.id, session.routeId, session.id))
+    ) {
+      return {
+        success: false,
+        error: "You already have an active trip on another route. Please end your current trip first.",
+      };
     }
 
     await cleanupStaleSessionsForRoute(session.routeId);
@@ -347,12 +398,13 @@ export async function broadcastLocation(
       typeof driverToken !== "string" ||
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
-      latitude < -90 ||
-      latitude > 90 ||
-      longitude < -180 ||
-      longitude > 180
+      (latitude === 0 && longitude === 0) ||
+      latitude < DHAKA_LAT_MIN ||
+      latitude > DHAKA_LAT_MAX ||
+      longitude < DHAKA_LNG_MIN ||
+      longitude > DHAKA_LNG_MAX
     ) {
-      return { success: false, error: "Invalid GPS coordinates" };
+      return { success: false, error: "Invalid GPS coordinates (must be within Greater Dhaka)" };
     }
 
     if (!isWithinCampusHours()) {
@@ -373,13 +425,8 @@ export async function broadcastLocation(
       },
     });
 
-    if (!session || !session.isActive || !session.validationPhotoUrl) {
+    if (!session) {
       return { success: false, error: "Session is inactive or unverified" };
-    }
-
-    if (isSessionExpiredOrStale(session)) {
-      await expireBusSession(session);
-      return { success: false, error: "Session expired due to inactivity. Please start a new trip." };
     }
 
     if (!canControlSession(session, authRes.user)) {
@@ -388,6 +435,15 @@ export async function broadcastLocation(
 
     if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
       return { success: false, error: "Unauthorized driver token" };
+    }
+
+    if (!session.isActive || !session.validationPhotoUrl) {
+      return { success: false, error: "Session is inactive or unverified" };
+    }
+
+    if (isSessionExpiredOrStale(session)) {
+      await expireBusSession(session);
+      return { success: false, error: "Session expired due to inactivity. Please start a new trip." };
     }
 
     // Rate-limit only after session + HMAC verification succeeds
@@ -400,7 +456,9 @@ export async function broadcastLocation(
     }
 
     const safeSpeed =
-      speed != null && Number.isFinite(speed) && speed >= 0 && speed <= 250 ? speed : null;
+      speed != null && Number.isFinite(speed) && speed >= 0 && speed <= MAX_BUS_SPEED_MPS
+        ? speed
+        : null;
     const safeHeading =
       heading != null && Number.isFinite(heading) && heading >= 0 && heading <= 360
         ? heading
@@ -492,6 +550,10 @@ export async function verifyBusSession(sessionId: string, driverToken: string) {
     const authRes = await requireDriverOrAdmin();
     if (!authRes.ok) return { success: false };
 
+    if (!(await isBusTrackingEnabled(authRes.user.role))) {
+      return { success: false };
+    }
+
     if (!cuidSchema.safeParse(sessionId).success || typeof driverToken !== "string" || !driverToken) {
       return { success: false };
     }
@@ -510,16 +572,16 @@ export async function verifyBusSession(sessionId: string, driverToken: string) {
       return { success: false };
     }
 
-    if (isSessionExpiredOrStale(session)) {
-      await expireBusSession(session);
-      return { success: false };
-    }
-
     if (!canControlSession(session, authRes.user)) {
       return { success: false };
     }
 
     if (!verifyDriverToken(session.id, session.routeId, driverToken, session.driverId ?? "")) {
+      return { success: false };
+    }
+
+    if (isSessionExpiredOrStale(session)) {
+      await expireBusSession(session);
       return { success: false };
     }
 

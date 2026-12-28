@@ -1,6 +1,6 @@
 "use server";
 
-import { randomBytes } from "crypto";
+import { randomInt } from "crypto";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
@@ -35,10 +35,9 @@ const createSnippetSchema = z.object({
 const SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 function generateSlug(length = 7): string {
-  const bytes = randomBytes(length);
   let out = "";
   for (let i = 0; i < length; i++) {
-    out += SLUG_ALPHABET[bytes[i] % SLUG_ALPHABET.length];
+    out += SLUG_ALPHABET[randomInt(0, SLUG_ALPHABET.length)];
   }
   return out;
 }
@@ -48,11 +47,37 @@ export async function createCodeSnippetAction(
 ): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   try {
     let role: string | null = null;
+    let isBanned = false;
     try {
       const session = await auth();
-      role = (session?.user as { role?: string } | undefined)?.role ?? null;
+      if (session?.user?.id) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: { role: true, isBanned: true },
+        });
+        if (dbUser) {
+          isBanned = dbUser.isBanned;
+          role = dbUser.isBanned ? null : dbUser.role;
+        }
+      }
     } catch {
       // Public CodeShare works without a session even if auth() fails outside request context
+    }
+
+    if (isBanned) {
+      return { ok: false, error: "Account is unavailable or suspended." };
+    }
+
+    if (role !== "ADMIN" && typeof getLiveAppSettings === "function") {
+      const appSettings = await getLiveAppSettings();
+      if (appSettings?.maintenanceMode) {
+        return {
+          ok: false,
+          error:
+            appSettings.maintenanceMessage ||
+            "SEU Companion is undergoing scheduled maintenance. Please check back shortly.",
+        };
+      }
     }
 
     const featureEnabled =

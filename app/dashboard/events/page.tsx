@@ -24,6 +24,16 @@ import {
 } from "@/components/studio/StudioUI";
 import { getEvents, type UnifiedCampusEvent } from "./actions";
 
+function isSafeHttpsUrl(raw?: string | null): raw is string {
+  if (!raw || !/^https:\/\//i.test(raw.trim())) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function getTypeClasses(type: string) {
   if (type === "URGENT") {
     return {
@@ -317,9 +327,9 @@ export default function EventsPage() {
                   </div>
 
                   <div className="flex sm:flex-col gap-2 flex-shrink-0">
-                    {event.externalUrl && (
+                    {isSafeHttpsUrl(event.externalUrl) && (
                       <a
-                        href={event.externalUrl}
+                        href={event.externalUrl.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-bg-sidebar/70 border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"

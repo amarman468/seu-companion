@@ -39,6 +39,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const dailyLimitResult = await checkPersistentRateLimit(
+      `ai-extract-routine-daily:${guard.user.id}`,
+      {
+        maxRequests: 60,
+        windowSeconds: 86_400,
+      }
+    );
+
+    if (!dailyLimitResult.success) {
+      return NextResponse.json(
+        {
+          error: `Daily Routine OCR limit reached. Try again in ${Math.ceil(dailyLimitResult.resetInSeconds / 60)} minutes.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const body = await readJsonBody(req, 4_300_000);
     if (!body.ok) {
       return NextResponse.json({ error: body.status === 413 ? "Request body too large" : "Invalid JSON body" }, { status: body.status });

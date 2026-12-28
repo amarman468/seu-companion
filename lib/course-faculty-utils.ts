@@ -395,7 +395,35 @@ export function canSafelyUpgradeInitials(
   incomingInitials: string
 ): boolean {
   const next = normalizeInitialsToken(incomingInitials);
-  if (!next) return false;
+  if (!next || /\d/.test(next) || !/^[A-Z]{2,6}$/.test(next)) return false;
+
+  const nameWords = String(facultyName || "")
+    .toUpperCase()
+    .split(/[\s.'-]+/)
+    .map((w) => w.replace(/[^A-Z]/g, ""))
+    .filter(Boolean);
+  if (nameWords.length === 0) return false;
+
+  // Verify the incoming UMS code starts with an actual word initial and all its letters
+  // appear in order across the faculty's name words (blocking garbage/numeric initials).
+  let startOffset = -1;
+  let runningOffset = 0;
+  for (const w of nameWords) {
+    if (w[0] === next[0]) {
+      startOffset = runningOffset;
+      break;
+    }
+    runningOffset += w.length;
+  }
+  if (startOffset === -1) return false;
+
+  const joinedName = nameWords.join("");
+  let searchFrom = startOffset;
+  for (const ch of next) {
+    const idx = joinedName.indexOf(ch, searchFrom);
+    if (idx === -1) return false;
+    searchFrom = idx + 1;
+  }
 
   const existing = (existingInitials || "").trim().toUpperCase();
   if (!existing) return true;
@@ -414,14 +442,5 @@ export function canSafelyUpgradeInitials(
     existing === rawAcronym.slice(0, 3) ||
     existing === strippedAcronym ||
     existing === strippedAcronym.slice(0, 3);
-  if (!existingLooksSeeded) return false;
-
-  // Verify the incoming UMS code starts with an actual word initial from the faculty's name
-  const wordInitials = new Set(
-    String(facultyName || "")
-      .split(/[\s.-]+/)
-      .filter((w) => /^[A-Za-z]/.test(w))
-      .map((w) => w[0].toUpperCase())
-  );
-  return wordInitials.has(next[0]);
+  return existingLooksSeeded;
 }

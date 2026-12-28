@@ -372,7 +372,7 @@ export function SettingsTab() {
 
       {/* Feature Flags */}
       <StudioSection
-        title="Feature Toggles (13 Modules)"
+        title={`Feature Toggles (${FEATURE_LABELS.length} Modules)`}
         subtitle="Pause any module instantly during exam peaks, spam waves, or maintenance."
         badge={
           <span className="studio-pill font-mono tabular-nums">

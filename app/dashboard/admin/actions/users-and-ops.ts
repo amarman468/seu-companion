@@ -10,6 +10,7 @@ import { deleteStoredFile } from "@/lib/storage";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { formatDhakaDate, formatDhakaTime, getDhakaIsoDate } from "@/lib/timezone";
 import { recalculateFacultyRating } from "@/lib/faculty-rating";
+import { extractSeuStudentId } from "@/lib/seu-identity";
 import { isGoogleOAuthConfigured } from "@/auth";
 
 const cuidSchema = z.string().cuid();
@@ -123,11 +124,30 @@ export async function updateAdminUser(userId: string, raw: unknown) {
   try {
     const existing = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, role: true },
+      select: { id: true, email: true, role: true, studentId: true },
     });
     if (!existing) return { success: false, error: "User not found" };
+    if (existing.role === "ADMIN" && existing.id !== authCheck.user.id) {
+      return { success: false, error: "Cannot modify another administrator's account." };
+    }
 
     const d = parsed.data;
+    if (existing.role === "STUDENT") {
+      const expectedStudentId = extractSeuStudentId(existing.email);
+      const requestedStudentId = d.studentId?.trim() || null;
+      const isAllowedStudentId =
+        requestedStudentId === null ||
+        requestedStudentId === existing.studentId ||
+        (expectedStudentId !== null && requestedStudentId === expectedStudentId);
+      if (!isAllowedStudentId) {
+        return {
+          success: false,
+          error: expectedStudentId
+            ? `Student ID must match the verified SEU email (${expectedStudentId}) or be left blank.`
+            : "Cannot assign a custom Student ID to a student account without a verified id@seu.edu.bd email.",
+        };
+      }
+    }
     let expiresDate: Date | null = null;
     if (d.membershipExpiresIso && d.membershipExpiresIso.length === 10) {
       const [yStr, mStr, dayStr] = d.membershipExpiresIso.split("-");
@@ -319,11 +339,19 @@ export async function deleteAdminUser(userId: string) {
     revalidatePath("/dashboard/faculty");
     revalidatePath("/dashboard/forum");
     revalidatePath("/dashboard/chat");
+    revalidatePath("/dashboard/to-let");
+    revalidatePath("/dashboard/mart");
+    revalidatePath("/dashboard/question-bank");
+    revalidatePath("/dashboard/resources");
+    revalidatePath("/dashboard/bus");
+    revalidatePath("/tools/blood-donors");
+    revalidatePath("/tools/cp-leaderboard");
     safeRevalidateTag(CACHE_TAGS.bloodDonors);
     safeRevalidateTag(CACHE_TAGS.cpLeaderboard);
     safeRevalidateTag(CACHE_TAGS.faculty);
     safeRevalidateTag(CACHE_TAGS.questionBank);
     safeRevalidateTag(CACHE_TAGS.campusMart);
+    safeRevalidateTag(CACHE_TAGS.toLet);
 
     await recordAdminAudit({
       adminId: authCheck.user.id,
@@ -421,7 +449,7 @@ export async function getAdminAnnouncementsDetailed() {
         title: a.title,
         content: a.content,
         type: a.type as "GENERAL" | "EVENT" | "URGENT",
-        eventDateIso: a.eventDate ? a.eventDate.toISOString().slice(0, 10) : "",
+        eventDateIso: a.eventDate ? getDhakaIsoDate(a.eventDate) : "",
         date: formatDhakaDate(a.createdAt),
       })),
     };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useDeferredValue } from "react";
+import { useState, useEffect, useMemo, useDeferredValue, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Star,
@@ -152,6 +152,7 @@ export default function FacultyPage() {
   });
   const [newFacError, setNewFacError] = useState("");
   const [isAddingFac, setIsAddingFac] = useState(false);
+  const pendingPrefillRef = useRef<{ facultyId: string; courseCode: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,11 +176,15 @@ export default function FacultyPage() {
   const selectedFacultyId = selectedFaculty?.id ?? null;
 
   useEffect(() => {
-    // Reset draft review form whenever switching faculty members
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShowReviewForm(false);
+    const prefill =
+      selectedFacultyId && pendingPrefillRef.current?.facultyId === selectedFacultyId
+        ? pendingPrefillRef.current
+        : null;
+    pendingPrefillRef.current = null;
+    // Reset draft review form whenever switching faculty members (preserving "Add & Review" prefill)
+    setShowReviewForm(Boolean(prefill));
     setReviewForm({
-      courseCode: "",
+      courseCode: prefill?.courseCode ?? "",
       teachingQuality: 0,
       gradingFairness: 0,
       helpfulness: 0,
@@ -421,11 +426,22 @@ export default function FacultyPage() {
         setFaculty(refreshed.data);
         const found = refreshed.data.find((f) => f.id === res.faculty.id);
         if (found) {
-          setSelectedFaculty(found);
-          if (addedCourseCode) {
-            setReviewForm((prev) => ({ ...prev, courseCode: addedCourseCode }));
+          if (found.id === selectedFaculty?.id) {
+            setReviewForm({
+              courseCode: addedCourseCode,
+              teachingQuality: 0,
+              gradingFairness: 0,
+              helpfulness: 0,
+              reviewText: "",
+            });
+            setShowReviewForm(true);
+          } else {
+            pendingPrefillRef.current = {
+              facultyId: found.id,
+              courseCode: addedCourseCode,
+            };
+            setSelectedFaculty(found);
           }
-          setShowReviewForm(true);
         }
       }
     } catch {

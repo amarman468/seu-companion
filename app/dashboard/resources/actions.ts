@@ -13,25 +13,42 @@ const cuidSchema = z.string().cuid();
 const deptFilterSchema = z.string().trim().max(20).optional();
 const fileTypeFilterSchema = z.enum(["all", "pdf", "doc", "video", "link"]).optional();
 
-function isSafeReadResourceUrl(rawUrl: string): boolean {
-  if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) {
+function isPrivateOrLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !h ||
+    h === "localhost" ||
+    h.endsWith(".localhost") ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    !h.includes(".") ||
+    h.includes(":")
+  ) {
     return true;
   }
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:";
-  } catch {
-    return false;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) {
+    return true;
   }
+  return false;
 }
 
 function isSafeSubmittedHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:";
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (isPrivateOrLoopbackHost(parsed.hostname)) return false;
+    return true;
   } catch {
     return false;
   }
+}
+
+function isSafeReadResourceUrl(rawUrl: string): boolean {
+  if (/^\/uploads\/[a-zA-Z0-9/_.-]+$/.test(rawUrl) && !rawUrl.includes("..")) {
+    return true;
+  }
+  return isSafeSubmittedHttpsUrl(rawUrl);
 }
 
 export interface GetResourcesParams {
@@ -49,6 +66,13 @@ export async function getResources(
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("resources", authRes.user.role))
+    ) {
+      return { error: "Study Resources is temporarily paused by the administrator." };
+    }
 
     const params: GetResourcesParams =
       typeof departmentOrParams === "string"
@@ -80,6 +104,13 @@ export async function getResources(
 
     const rawQuery = params.query?.trim().slice(0, 100);
     if (rawQuery) {
+      const searchRl = await checkPersistentRateLimit(`resources-search:${authRes.user.id}`, {
+        maxRequests: 60,
+        windowSeconds: 60,
+      });
+      if (!searchRl.success) {
+        return { error: "Too many search requests. Please try again shortly." };
+      }
       whereClause.OR = [
         { title: { contains: rawQuery, mode: "insensitive" } },
         { courseCode: { contains: rawQuery, mode: "insensitive" } },
@@ -221,6 +252,13 @@ export async function downloadResource(id: string) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("resources", authRes.user.role))
+    ) {
+      return { error: "Study Resources is temporarily paused by the administrator." };
+    }
+
     const parsedId = cuidSchema.safeParse(id);
     if (!parsedId.success) return { error: "Resource not found" };
 
@@ -247,7 +285,7 @@ export async function downloadResource(id: string) {
       revalidatePath("/dashboard/resources");
     }
 
-    return { success: true };
+    return { success: true, counted: rl.success };
   } catch {
     return { error: "Failed to process download" };
   }

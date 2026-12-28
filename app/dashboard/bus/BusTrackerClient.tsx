@@ -93,6 +93,7 @@ export default function BusTrackerClient({
   const [isReporting, setIsReporting] = useState(false);
   const requestSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const pollInFlightRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -151,17 +152,47 @@ export default function BusTrackerClient({
 
   useEffect(() => {
     if (activeTab !== "tracker" || isTrackingPaused) return;
-    const initialTimer = window.setTimeout(() => {
-      void fetchUpdates();
-    }, 0);
-    const interval = setInterval(() => void fetchUpdates(), 8000);
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        void runPoll();
+      }, delayMs);
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
+      if (pollInFlightRef.current) {
+        scheduleNext(8000);
+        return;
+      }
+      pollInFlightRef.current = true;
+      try {
+        await fetchUpdates();
+      } finally {
+        pollInFlightRef.current = false;
+        scheduleNext(8000);
+      }
+    };
+
+    scheduleNext(0);
     const onVisible = () => {
-      if (!document.hidden) void fetchUpdates();
+      if (!document.hidden && !cancelled) {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        void runPoll();
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      window.clearTimeout(initialTimer);
-      clearInterval(interval);
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [activeTab, fetchUpdates, isTrackingPaused]);
@@ -203,10 +234,25 @@ export default function BusTrackerClient({
 
   const activeRoute =
     effectiveRoutes.find((r) => r.id === activeRouteId) ?? effectiveRoutes[0];
-  const selectedTrackerRoute =
-    trackerRouteId === "all"
-      ? null
-      : effectiveRoutes.find((r) => r.id === trackerRouteId) ?? null;
+  const selectedTrackerRoute = useMemo(
+    () =>
+      trackerRouteId === "all"
+        ? null
+        : effectiveRoutes.find((r) => r.id === trackerRouteId) ?? null,
+    [trackerRouteId, effectiveRoutes]
+  );
+
+  const routePolyline = useMemo(
+    () =>
+      selectedTrackerRoute
+        ? {
+            id: selectedTrackerRoute.id,
+            color: selectedTrackerRoute.color,
+            stops: selectedTrackerRoute.stops,
+          }
+        : null,
+    [selectedTrackerRoute]
+  );
 
   const filteredUpdates =
     trackerRouteId === "all"
@@ -466,15 +512,7 @@ export default function BusTrackerClient({
               <div className="relative">
                 <Map
                   locations={filteredUpdates}
-                  routePolyline={
-                    selectedTrackerRoute
-                      ? {
-                          id: selectedTrackerRoute.id,
-                          color: selectedTrackerRoute.color,
-                          stops: selectedTrackerRoute.stops,
-                        }
-                      : null
-                  }
+                  routePolyline={routePolyline}
                   showLocateMe
                 />
 

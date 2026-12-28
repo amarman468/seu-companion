@@ -240,7 +240,6 @@ export function calculateEarnedCredits(
 
   for (const c of effective) {
     const key = normalizeCourseKey(c.courseName);
-    if (key) seenKeys.add(key);
     const normalized = c.grade?.trim().toUpperCase();
     if (
       normalized === "F" ||
@@ -250,6 +249,7 @@ export function calculateEarnedCredits(
     ) {
       continue;
     }
+    if (key) seenKeys.add(key);
     total += Math.max(0, c.credits);
   }
 

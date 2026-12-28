@@ -84,10 +84,10 @@ const STUDIO_SHOWCASE_LARGE: ReadonlyArray<{
     href: "/dashboard/ai",
     icon: Bot,
     iconAccent: "from-violet-400 to-purple-500",
-    tag: "AI Tutor",
-    title: "AI Study Studio & Interactive Smart Quizzes",
+    tag: "Live Campus AI",
+    title: "AI Study Studio & Read-Only Live Campus AI",
     description:
-      "Gemini AI grounded in SEU academic rules, your CGPA, and your routine. Upload lecture slides or PDFs to get clear explanations and generate interactive graded MCQ quizzes with saved score history.",
+      "AI tutor grounded in SEU academic rules plus read-only live campus data (notices, faculty, rooms, bus routes) and your own CGPA, routine, exams & deadlines. Upload lecture slides or PDFs for explanations and graded MCQ quizzes.",
     cta: "Open AI Study Studio",
     feature: "aiChat",
   },
@@ -152,7 +152,11 @@ const STUDIO_SHOWCASE_COMPACT: ReadonlyArray<{
   },
 ];
 
-export function LandingClient() {
+export function LandingClient({
+  freeFirstSemesterEnabled = true,
+}: {
+  freeFirstSemesterEnabled?: boolean;
+}) {
   const ui = useUiConfig();
   const features = useSiteFeatures();
   const { data: session, status } = useSession();
@@ -206,9 +210,10 @@ export function LandingClient() {
   const headline =
     ui.brand.landingHeadline.trim() ||
     "Your entire SEU semester, unified in one fast workspace.";
-  const subheadline =
-    ui.brand.landingSubheadline.trim() ||
-    "Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and 20-program curricula for Southeast University students. Upgrade with a Student Pass for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, Campus To-Let, and live bus GPS.";
+  const rawSubheadline = ui.brand.landingSubheadline.trim();
+  const subheadline = rawSubheadline
+    ? rawSubheadline.replace(/^13(?=\s+free\b)/i, String(toolCount))
+    : "Instant CGPA, 75% attendance, tuition waiver, PDF cover page, bus map, and 20-program curricula for Southeast University students. Upgrade with a Student Pass for UMS screenshot OCR, AI Study Studio, ATS Resume Builder, Campus To-Let, and live bus GPS.";
   const primaryCta = ui.brand.landingPrimaryCta.trim() || "Open Free Toolkit";
   const secondaryCta = ui.brand.landingSecondaryCta.trim() || "Activate Student Pass";
   const secondaryCtaHref = isAuthenticated
@@ -303,16 +308,18 @@ export function LandingClient() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success flex-shrink-0" />
-                1st semester free with{" "}
+                {freeFirstSemesterEnabled ? "1st semester free with " : "Verified sign-in with "}
                 <span className="font-mono font-semibold text-text-secondary">id@seu.edu.bd</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success flex-shrink-0" />
-                <span className="font-mono tabular-nums font-semibold text-text-secondary">
-                  3
-                </span>{" "}
-                daily guest AI chats
-              </span>
+              {features.aiChat && features.floatingAiWidget && (
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success flex-shrink-0" />
+                  <span className="font-mono tabular-nums font-semibold text-text-secondary">
+                    3
+                  </span>{" "}
+                  daily guest AI chats
+                </span>
+              )}
             </div>
           </div>
 
@@ -872,9 +879,12 @@ export function LandingClient() {
                 </span>{" "}
                 public tools free with no sign-in required, or sign in with your official{" "}
                 <span className="font-mono font-semibold text-text-primary">id@seu.edu.bd</span>{" "}
-                email to get your 1st semester free — unlocking Question Bank, UniChat, Campus
-                Mart, Campus To-Let, Exam Routine OCR, ATS Resume Studio, Advising Solver, AI Study
-                Studio, and Live Bus GPS.
+                email{" "}
+                {freeFirstSemesterEnabled
+                  ? "to get your 1st semester free — unlocking"
+                  : "to activate your Student Pass — unlocking"}{" "}
+                Question Bank, UniChat, Campus Mart, Campus To-Let, Exam Routine OCR, ATS Resume
+                Studio, Advising Solver, AI Study Studio, and Live Bus GPS.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-1">

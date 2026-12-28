@@ -405,10 +405,7 @@ export async function buildPaidUserBaselineContext(
           where: { id: userId },
           select: {
             name: true,
-            email: true,
-            studentId: true,
             batch: true,
-            role: true,
             membershipStatus: true,
             membershipExpiresAt: true,
             department: { select: { code: true, name: true } },
@@ -511,8 +508,6 @@ export async function buildPaidUserBaselineContext(
       profile: profile
         ? {
             name: profile.name || "Student",
-            email: profile.email,
-            studentId: profile.studentId,
             batch: profile.batch,
             department: profile.department
               ? `${profile.department.code} (${profile.department.name})`
@@ -2284,6 +2279,7 @@ export async function buildIntentMatchedFallbackContext(params: {
   userRole: string | null;
   appSettings: AppSettings;
   timeoutMs?: number;
+  excludePersonal?: boolean;
 }): Promise<string> {
   const prompt = params.userPrompt || "";
   const lower = prompt.toLowerCase();
@@ -2313,6 +2309,7 @@ export async function buildIntentMatchedFallbackContext(params: {
     enqueue("search_blood_donors", detectedBloodGroup ? { bloodGroup: detectedBloodGroup } : {});
   }
   if (
+    !params.excludePersonal &&
     /\b(?:my|amar)\s+(?:\S+\s+){0,3}(?:profile|grade|grades|cgpa|gpa|routine|class|classes|exam|exams|seat|assignment|assignments|resume|cv|quiz|quizzes|pass|payment|payments|upload|uploads|post|posts|listing|listings)\b|\bstudent\s+pass\s+status\b/.test(
       lower
     )

@@ -394,8 +394,8 @@ export function UserInspectorDrawer({
                 </button>
               </StudioSection>
 
-              {/* Password Reset (hidden for peer ADMIN accounts) */}
-              {(isSelf || detail.role !== "ADMIN") && (
+              {/* Password Reset (DRIVER accounts only) */}
+              {detail.role === "DRIVER" && (
                 <StudioSection
                   title="Admin Password Reset"
                   badge={

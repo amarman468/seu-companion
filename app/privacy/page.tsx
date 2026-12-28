@@ -76,57 +76,78 @@ export default function PrivacyPage() {
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">2.</span>
-              <span>Optional Cloud Accounts &amp; Studios</span>
+              <span>Cloud Accounts, Authentication &amp; Private Storage</span>
             </h2>
             <p>
-              When you create an account and activate a Student Pass, we store your name, email,
-              hashed password (bcrypt), optional SEU student ID/department/batch, payment
-              verification metadata (sender number and TrxID), and the content you explicitly save
-              in your Cloud Dashboard—including your Class Routine, Cloud Exam Routine, Cloud ATS
-              Resume, CGPA transcript records, quiz attempts, assignments, Past Question Bank
-              uploads (images/PDFs), UniChat messages, Campus Mart listings and seller contact
-              details, faculty reviews, and forum posts. Passwords are never stored in plaintext,
-              and you can delete your own uploads, chat messages, marketplace listings, saved
-              resumes, and exam records directly from their studios at any time.
+              Student cloud accounts authenticate exclusively through official Southeast University
+              Google Workspace OAuth (
+              <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
+                id@seu.edu.bd
+              </code>
+              ); we do not collect or store passwords for student accounts. Salted bcrypt password
+              hashes (never plaintext) are stored solely for Campus Admin and Bus Driver portal
+              accounts. When you use a Student Pass, we store your name, SEU email, optional SEU
+              student ID/department/batch, payment verification metadata (sender number and TrxID),
+              and the content you explicitly save in your Cloud Dashboard—including your Class
+              Routine, Cloud Exam Routine, Cloud ATS Resume, CGPA transcript records, quiz attempts,
+              assignments, Past Question Bank uploads (images/PDFs), UniChat messages, Campus Mart
+              listings and seller contact details, Campus To-Let housing/roommate listings, contact
+              details, and room photos, faculty reviews, and forum posts. Uploaded Past Question
+              Bank files and Campus To-Let room photos are stored in private Vercel Blob storage and
+              delivered exclusively through authenticated, Student-Pass-gated server proxy routes
+              rather than public buckets. You can delete your own uploads, chat messages,
+              marketplace listings, Campus To-Let listings and photos, saved resumes, and exam
+              records directly from their studios at any time.
             </p>
           </section>
 
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">3.</span>
-              <span>Blood Donor Phone Protection</span>
+              <span>Blood Donor Phone Protection &amp; Community Opt-Out</span>
             </h2>
             <p>
               Voluntary blood donor phone numbers are never embedded in public HTML responses.
               Numbers remain masked server-side, cannot be revealed while a donor marks themselves
-              unavailable, and are only disclosed after passing a rate-limited, server-signed human
-              verification check. Donors may update availability or opt out and permanently delete
-              their donor profile at any time.
+              unavailable or is within the 90-day recovery window, and are only disclosed after
+              passing a rate-limited, server-signed human verification check. Voluntary Blood Donors
+              and Codeforces CP Leaderboard participants retain an unconditional right to mark
+              themselves unavailable or permanently delete/unlink their listing at any time—even
+              after a Student Pass expires or when a directory is temporarily set to read-only.
             </p>
           </section>
 
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">4.</span>
-              <span>AI Study Assistant, Resume Polish &amp; OCR Uploads</span>
+              <span>AI Study Assistant, Live Personal Context, Resume Polish &amp; OCR Uploads</span>
             </h2>
             <p>
+              AI requests are processed through Google Gemini as our primary provider, with
+              automatic fallback to configured NVIDIA NIM, OpenRouter, or OpenAI endpoints when
+              needed for reliability. In the authenticated Student Pass AI Study Studio chat, our
+              server may share concise, read-only snapshots of your own SEU Companion context (such
+              as your saved class routine, upcoming exams, CGPA summary, and pending assignments)
+              alongside live public SEU campus data strictly so the assistant can answer your
+              planning and study questions; guest AI chats never receive personal account data.
               Prompts, resume text submitted to the AI Resume Polisher, and optional PDF/image
               screenshots uploaded to the AI Study Studio or UMS/Exam OCR extractors are transmitted
-              to our configured AI provider strictly to generate your response and are not
-              permanently stored as raw image or document files on disk.
+              strictly to generate your response and are not permanently stored as raw image or
+              document files on disk.
             </p>
           </section>
 
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">5.</span>
-              <span>Data Removal</span>
+              <span>Data Removal &amp; Unconditional Opt-Out</span>
             </h2>
             <p>
               You can clear local tool data anytime using each tool&apos;s Reset button or your
-              browser settings, and opt out of Blood Donor or CP Leaderboard listings directly from
-              their respective pages.
+              browser settings, delete your saved dashboard records, Question Bank papers, Campus
+              Mart posts, and Campus To-Let listings/photos directly from their studios, and
+              unconditionally opt out of or remove your Blood Donor profile or CP Leaderboard handle
+              from their respective pages at any time—whether or not your Student Pass is active.
             </p>
           </section>
         </div>

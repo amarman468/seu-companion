@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
-import { ParsedSection, ParsedSlot, timeToMinutes } from "@/lib/routine-parser";
+import {
+  checkSlotsConflict,
+  ParsedSection,
+  ParsedSlot,
+  timeToMinutes,
+} from "@/lib/routine-parser";
 import { WEEK_DAYS } from "@/lib/routine-ranking";
 import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
@@ -73,6 +78,7 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
     const cleanCode = normalizeCourseCodeKey(courseCode);
     const cleanSec = sectionNum.trim().replace(/[^A-Za-z0-9_-]/g, "").toUpperCase();
     if (!cleanCode || !cleanSec) {
@@ -96,6 +102,22 @@ export function SectionEditor({ initialSection, onSave, onClose }: SectionEditor
         endMin,
         room: sl.room.trim() || "TBA",
       });
+    }
+
+    if (parsedSlots.length === 0) {
+      setFormError("At least one class slot is required.");
+      return;
+    }
+
+    for (let i = 0; i < parsedSlots.length; i++) {
+      for (let j = i + 1; j < parsedSlots.length; j++) {
+        if (checkSlotsConflict(parsedSlots[i], parsedSlots[j])) {
+          setFormError(
+            `Slots #${i + 1} and #${j + 1} overlap on ${parsedSlots[i].day} (${parsedSlots[i].startTime}–${parsedSlots[i].endTime} vs ${parsedSlots[j].startTime}–${parsedSlots[j].endTime}).`
+          );
+          return;
+        }
+      }
     }
 
     const initials = (facultyInitials.trim() || "TBA").toUpperCase();

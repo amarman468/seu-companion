@@ -94,7 +94,7 @@ export async function saveStudentResume(input: {
   }
 
   const rl = await checkPersistentRateLimit(`resume-save:${guard.user.id}`, {
-    maxRequests: 90,
+    maxRequests: 240,
     windowSeconds: 3600,
   });
   if (!rl.success) {

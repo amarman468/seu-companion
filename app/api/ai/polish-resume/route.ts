@@ -8,6 +8,10 @@ import { assertAiRouteAllowed, isTimeoutError, resolveLiveAiModels } from "@/lib
 
 export const maxDuration = 60;
 
+function escapeXmlInput(value: string): string {
+  return value.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
 const polishSchema = z.object({
   fieldType: z.enum(["summary", "project", "experience"]),
   text: z.string().trim().min(8, "Enter at least a short draft to polish").max(1500),
@@ -59,6 +63,8 @@ export async function POST(req: NextRequest) {
     }
 
     const { fieldType, text, context } = parsed.data;
+    const safeContext = context ? escapeXmlInput(context) : "";
+    const safeText = escapeXmlInput(text);
     const roleHint =
       fieldType === "summary"
         ? "Rewrite this into a sharp, 2-3 sentence ATS-friendly student professional summary (no first-person 'I', no fluff, clear skills and focus)."
@@ -80,7 +86,7 @@ export async function POST(req: NextRequest) {
           role: "user",
           parts: [
             {
-              text: `${context ? `<context>\n${context}\n</context>\n` : ""}<draft>\n${text}\n</draft>`,
+              text: `${safeContext ? `<context>\n${safeContext}\n</context>\n` : ""}<draft>\n${safeText}\n</draft>`,
             },
           ],
         },

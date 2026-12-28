@@ -306,8 +306,23 @@ export function exportRoutinePng(
     .map((s) => s.id.replace(/[^A-Za-z0-9._-]/g, ""))
     .join("_")
     .slice(0, 80);
+  const fileName = `seu-routine-${safeName || "schedule"}.png`;
+  if (typeof canvas.toBlob === "function") {
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.download = fileName;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }, "image/png");
+    return;
+  }
   const link = document.createElement("a");
-  link.download = `seu-routine-${safeName || "schedule"}.png`;
+  link.download = fileName;
   link.href = canvas.toDataURL("image/png");
   document.body.appendChild(link);
   link.click();

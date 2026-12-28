@@ -30,6 +30,13 @@ export async function getPosts() {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("forum", authRes.user.role))
+    ) {
+      return { error: "Student Forum is temporarily paused by the administrator." };
+    }
+
     const userId = authRes.user.id;
 
     const posts = await prisma.post.findMany({
@@ -160,6 +167,13 @@ export async function getPost(postId: string) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("forum", authRes.user.role))
+    ) {
+      return { error: "Student Forum is temporarily paused by the administrator." };
+    }
+
     const parsedId = cuidSchema.safeParse(postId);
     if (!parsedId.success) return { error: "Post not found" };
     const userId = authRes.user.id;
@@ -258,6 +272,13 @@ export async function getMorePostComments(postId: string, cursorId: string) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("forum", authRes.user.role))
+    ) {
+      return { error: "Student Forum is temporarily paused by the administrator." };
+    }
 
     const parsedPostId = cuidSchema.safeParse(postId);
     const parsedCursor = cuidSchema.safeParse(cursorId);

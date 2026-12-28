@@ -74,8 +74,8 @@
   --gradient-text-end: #2dd4bf;
 }
 :root.light[data-accent="emerald"] {
-  --brand-accent: #047857;
-  --brand-accent-glow: #059669;
+  --brand-accent: #065f46;
+  --brand-accent-glow: #047857;
   --gradient-text-start: #065f46;
   --gradient-text-end: #047857;
 }
@@ -100,9 +100,9 @@
   --gradient-text-end: #38bdf8;
 }
 :root.light[data-accent="cyan"] {
-  --brand-accent: #0369a1;
-  --brand-accent-glow: #0284c7;
-  --gradient-text-start: #0e7490;
+  --brand-accent: #075985;
+  --brand-accent-glow: #0369a1;
+  --gradient-text-start: #075985;
   --gradient-text-end: #0369a1;
 }
 

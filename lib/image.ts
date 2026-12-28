@@ -50,6 +50,7 @@ export function detectImageType(buffer: Buffer): AllowedImageType | null {
 
 const PNG_METADATA_CHUNKS = new Set(["eXIf", "tEXt", "iTXt", "zTXt", "tIME"]);
 const WEBP_METADATA_CHUNKS = new Set(["EXIF", "XMP "]);
+const ALLOWED_GIF_APP_EXTENSIONS = new Set(["NETSCAPE2.0", "ANIMEXTS1.0"]);
 
 function stripJpegMetadata(buffer: Buffer): Buffer {
   if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return buffer;
@@ -203,28 +204,163 @@ function stripWebpMetadata(buffer: Buffer): Buffer {
   return Buffer.concat([header, ...keptChunks]);
 }
 
+function skipGifSubBlocks(buffer: Buffer, startOffset: number): number {
+  let pos = startOffset;
+  while (pos < buffer.length) {
+    const subLen = buffer[pos];
+    pos += 1;
+    if (subLen === 0) return pos;
+    if (pos + subLen > buffer.length) return -1;
+    pos += subLen;
+  }
+  return -1;
+}
+
+function stripGifMetadata(buffer: Buffer): Buffer {
+  // Header (6 bytes) + Logical Screen Descriptor (7 bytes)
+  if (buffer.length < 13) return buffer;
+  const header = buffer.toString("ascii", 0, 6);
+  if (header !== "GIF87a" && header !== "GIF89a") return buffer;
+
+  const lsdPacked = buffer[10];
+  const hasGct = (lsdPacked & 0x80) !== 0;
+  const gctSize = hasGct ? 3 * (1 << ((lsdPacked & 0x07) + 1)) : 0;
+  let offset = 13 + gctSize;
+  if (offset > buffer.length) return buffer;
+
+  const chunks: Buffer[] = [buffer.subarray(0, offset)];
+  let stripped = false;
+  let sawTrailer = false;
+
+  while (offset < buffer.length) {
+    const introducer = buffer[offset];
+
+    // Trailer (0x3B): end of GIF data stream
+    if (introducer === 0x3b) {
+      chunks.push(buffer.subarray(offset, offset + 1));
+      sawTrailer = true;
+      break;
+    }
+
+    // Image Descriptor (0x2C) + optional Local Color Table + Table-Based Image Data
+    if (introducer === 0x2c) {
+      const blockStart = offset;
+      if (offset + 10 > buffer.length) return buffer;
+      const imgPacked = buffer[offset + 9];
+      const hasLct = (imgPacked & 0x80) !== 0;
+      const lctSize = hasLct ? 3 * (1 << ((imgPacked & 0x07) + 1)) : 0;
+      offset += 10 + lctSize;
+      // LZW Minimum Code Size (1 byte)
+      if (offset + 1 > buffer.length) return buffer;
+      offset += 1;
+      const nextOffset = skipGifSubBlocks(buffer, offset);
+      if (nextOffset === -1) return buffer;
+      chunks.push(buffer.subarray(blockStart, nextOffset));
+      offset = nextOffset;
+      continue;
+    }
+
+    // Extension Introducer (0x21)
+    if (introducer === 0x21) {
+      const blockStart = offset;
+      if (offset + 2 > buffer.length) return buffer;
+      const label = buffer[offset + 1];
+      offset += 2;
+
+      // Graphic Control Extension (0xF9): preserve animation timing & transparency
+      if (label === 0xf9) {
+        if (offset >= buffer.length) return buffer;
+        const blockSize = buffer[offset];
+        if (offset + 1 + blockSize > buffer.length) return buffer;
+        const nextOffset = skipGifSubBlocks(buffer, offset + 1 + blockSize);
+        if (nextOffset === -1) return buffer;
+        chunks.push(buffer.subarray(blockStart, nextOffset));
+        offset = nextOffset;
+        continue;
+      }
+
+      // Comment Extension (0xFE): strip
+      if (label === 0xfe) {
+        const nextOffset = skipGifSubBlocks(buffer, offset);
+        if (nextOffset === -1) return buffer;
+        stripped = true;
+        offset = nextOffset;
+        continue;
+      }
+
+      // Plain Text Extension (0x01): strip
+      if (label === 0x01) {
+        if (offset >= buffer.length) return buffer;
+        const headerLen = buffer[offset];
+        if (offset + 1 + headerLen > buffer.length) return buffer;
+        const nextOffset = skipGifSubBlocks(buffer, offset + 1 + headerLen);
+        if (nextOffset === -1) return buffer;
+        stripped = true;
+        offset = nextOffset;
+        continue;
+      }
+
+      // Application Extension (0xFF): preserve only standard animation loop extensions
+      if (label === 0xff) {
+        if (offset >= buffer.length) return buffer;
+        const blockSize = buffer[offset];
+        if (offset + 1 + blockSize > buffer.length) return buffer;
+        const appId = buffer.toString("ascii", offset + 1, offset + 1 + blockSize);
+        let nextOffset = skipGifSubBlocks(buffer, offset + 1 + blockSize);
+        if (nextOffset === -1) return buffer;
+        // Handle Adobe XMP magic trailer's trailing second 0x00 byte if present
+        if (appId === "XMP DataXMP" && nextOffset < buffer.length && buffer[nextOffset] === 0x00) {
+          nextOffset += 1;
+        }
+        if (blockSize === 11 && ALLOWED_GIF_APP_EXTENSIONS.has(appId)) {
+          chunks.push(buffer.subarray(blockStart, nextOffset));
+        } else {
+          stripped = true;
+        }
+        offset = nextOffset;
+        continue;
+      }
+
+      // Unknown extension label — bail safely with original buffer
+      return buffer;
+    }
+
+    // Unexpected block introducer — bail safely with original buffer
+    return buffer;
+  }
+
+  if (!sawTrailer || !stripped) return buffer;
+  return Buffer.concat(chunks);
+}
+
 /**
- * Strips EXIF/XMP/IPTC/text/timestamp metadata from JPEG, PNG, and WebP buffers
- * so uploaded smartphone photos do not retain GPS coordinates or device metadata.
- * GIF buffers are returned unchanged.
+ * Strips EXIF/XMP/IPTC/text/comment/timestamp metadata from JPEG, PNG, WebP, and GIF buffers
+ * so uploaded smartphone photos and animated images do not retain GPS coordinates or device metadata.
  */
 export function stripImageMetadata(buffer: Buffer, contentType: AllowedImageType): Buffer {
   if (contentType === "image/jpeg") return stripJpegMetadata(buffer);
   if (contentType === "image/png") return stripPngMetadata(buffer);
   if (contentType === "image/webp") return stripWebpMetadata(buffer);
+  if (contentType === "image/gif") return stripGifMetadata(buffer);
   return buffer;
 }
 
-interface ParsedImage {
+export interface ParsedImage {
   buffer: Buffer;
   contentType: AllowedImageType;
 }
 
+export interface ParsedDataUriImage extends ParsedImage {
+  mimeType: AllowedImageType;
+  base64: string;
+  byteLength: number;
+}
+
 /**
- * Parse a `data:image/...;base64,...` URI, enforcing size and magic bytes.
+ * Parse a `data:image/...;base64,...` URI, enforcing size, magic bytes, and metadata stripping.
  * Returns null when the input is malformed, too large, or not an allowed type.
  */
-export function parseDataUriImage(input: string, maxBytes: number): ParsedImage | null {
+export function parseDataUriImage(input: string, maxBytes: number): ParsedDataUriImage | null {
   if (typeof input !== "string" || input.length === 0) return null;
   if (input.length > Math.ceil(maxBytes / 3) * 4 + 256) return null;
 
@@ -249,7 +385,14 @@ export function parseDataUriImage(input: string, maxBytes: number): ParsedImage 
   const detected = detectImageType(buffer);
   if (!detected || detected !== declaredType) return null;
 
-  return { buffer, contentType: detected };
+  const strippedBuffer = stripImageMetadata(buffer, detected);
+  return {
+    buffer: strippedBuffer,
+    contentType: detected,
+    mimeType: detected,
+    base64: strippedBuffer.toString("base64"),
+    byteLength: strippedBuffer.length,
+  };
 }
 
 /**

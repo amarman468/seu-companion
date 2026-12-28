@@ -15,6 +15,8 @@ import {
   hasActiveMembership,
   normalizeAccessCode,
 } from "@/lib/membership";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
+import { isSeuStudentEmail } from "@/lib/seu-identity";
 import crypto from "node:crypto";
 
 async function verifyAdmin() {
@@ -399,31 +401,7 @@ export async function moderateItem(itemKey: string, action: "approved" | "reject
           await tx.facultyReview.delete({ where: { id } });
         }
 
-        const stats = await tx.facultyReview.aggregate({
-          where: { facultyId: review.facultyId, isApproved: true },
-          _avg: {
-            teachingQuality: true,
-            gradingFairness: true,
-            helpfulness: true,
-          },
-          _count: { _all: true },
-        });
-
-        const count = stats._count._all;
-        const rawT = stats._avg.teachingQuality ?? 0;
-        const rawG = stats._avg.gradingFairness ?? 0;
-        const rawH = stats._avg.helpfulness ?? 0;
-
-        await tx.faculty.update({
-          where: { id: review.facultyId },
-          data: {
-            avgTeachingQuality: count > 0 ? Number(rawT.toFixed(1)) : 0,
-            avgGradingFairness: count > 0 ? Number(rawG.toFixed(1)) : 0,
-            avgHelpfulness: count > 0 ? Number(rawH.toFixed(1)) : 0,
-            overallRating: count > 0 ? Number(((rawT + rawG + rawH) / 3).toFixed(1)) : 0,
-            totalReviews: count,
-          },
-        });
+        await recalculateFacultyRating(tx, review.facultyId);
       });
     } else if (type === "post") {
       if (inputResult.data.action === "approved") {
@@ -746,7 +724,7 @@ export async function createDriverAccount(rawInput: {
         email: parsed.data.email,
         passwordHash,
         role: "DRIVER",
-        membershipStatus: "ACTIVE",
+        membershipStatus: "UNPAID",
       },
       select: {
         id: true,
@@ -812,6 +790,22 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
   }
 
   try {
+    const existing = await prisma.user.findUnique({
+      where: { id: parsed.data.userId },
+      select: { email: true, role: true },
+    });
+    if (!existing) return { success: false, error: "User not found" };
+    if (existing.role === "ADMIN") {
+      return { success: false, error: "Cannot change another administrator's role" };
+    }
+    if (parsed.data.role === "STUDENT" && !isSeuStudentEmail(existing.email)) {
+      return {
+        success: false,
+        error:
+          "Cannot assign STUDENT role: student accounts must use an official SEU student email (id@seu.edu.bd).",
+      };
+    }
+
     const updated = await prisma.user.updateMany({
       where: {
         id: parsed.data.userId,
@@ -819,16 +813,12 @@ export async function setUserRole(userId: string, role: "STUDENT" | "DRIVER") {
       },
       data: {
         role: parsed.data.role,
+        ...(parsed.data.role === "STUDENT" ? { passwordHash: null } : {}),
         sessionVersion: { increment: 1 },
       },
     });
 
     if (updated.count === 0) {
-      const existing = await prisma.user.findUnique({
-        where: { id: parsed.data.userId },
-        select: { role: true },
-      });
-      if (!existing) return { success: false, error: "User not found" };
       return { success: false, error: "Cannot change another administrator's role" };
     }
 
@@ -1028,18 +1018,28 @@ export async function reviewMembershipPayment(
       `;
       const payment = await tx.membershipPayment.findUnique({
         where: { id: parsed.data.paymentId },
-        include: {
-          user: {
-            select: {
-              id: true,
-              membershipStatus: true,
-              membershipExpiresAt: true,
-            },
-          },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          durationDays: true,
         },
       });
       if (!payment) throw new Error("PAYMENT_NOT_FOUND");
       if (payment.status !== "PENDING") throw new Error("ALREADY_REVIEWED");
+
+      await tx.$queryRaw`
+        SELECT "id" FROM "User" WHERE "id" = ${payment.userId} FOR UPDATE
+      `;
+      const freshUser = await tx.user.findUnique({
+        where: { id: payment.userId },
+        select: {
+          id: true,
+          membershipStatus: true,
+          membershipExpiresAt: true,
+        },
+      });
+      if (!freshUser) throw new Error("USER_NOT_FOUND");
 
       await tx.membershipPayment.update({
         where: { id: payment.id },
@@ -1052,12 +1052,16 @@ export async function reviewMembershipPayment(
       });
 
       if (parsed.data.decision === "APPROVED") {
-        // Never downgrade an existing active Lifetime pass to a finite expiry date
+        // Never downgrade an existing active Lifetime pass to a finite expiry date,
+        // and never extend stale expiry timestamps from non-ACTIVE statuses.
         const isAlreadyLifetime =
-          payment.user.membershipStatus === "ACTIVE" && payment.user.membershipExpiresAt === null;
+          freshUser.membershipStatus === "ACTIVE" && freshUser.membershipExpiresAt === null;
         const nextExpiry = isAlreadyLifetime
           ? null
-          : computeNextExpiryDate(payment.user.membershipExpiresAt, payment.durationDays);
+          : computeNextExpiryDate(
+              freshUser.membershipStatus === "ACTIVE" ? freshUser.membershipExpiresAt : null,
+              payment.durationDays
+            );
         await tx.user.update({
           where: { id: payment.userId },
           data: {
@@ -1065,9 +1069,9 @@ export async function reviewMembershipPayment(
             membershipExpiresAt: nextExpiry,
           },
         });
-      } else if (payment.user.membershipStatus === "PENDING") {
-        await tx.user.update({
-          where: { id: payment.userId },
+      } else {
+        await tx.user.updateMany({
+          where: { id: payment.userId, membershipStatus: "PENDING" },
           data: { membershipStatus: "UNPAID" },
         });
       }
@@ -1089,6 +1093,9 @@ export async function reviewMembershipPayment(
     }
     if (err instanceof Error && err.message === "PAYMENT_NOT_FOUND") {
       return { success: false, error: "Payment submission not found." };
+    }
+    if (err instanceof Error && err.message === "USER_NOT_FOUND") {
+      return { success: false, error: "User account for this payment no longer exists." };
     }
     console.error("Failed to review membership payment:", err);
     return { success: false, error: "Failed to review payment" };
@@ -1115,45 +1122,48 @@ export async function setStudentMembership(
   }
 
   try {
-    const target = await prisma.user.findUnique({
-      where: { id: parsed.data.userId },
-      select: { id: true, role: true, membershipStatus: true, membershipExpiresAt: true },
-    });
-    if (!target) return { success: false, error: "User not found" };
-    if (target.role !== "STUDENT") {
-      return { success: false, error: "Only STUDENT accounts have Student Pass billing." };
-    }
-
-    const isAlreadyLifetime =
-      target.membershipStatus === "ACTIVE" && target.membershipExpiresAt === null;
-
     const liveMembership = await getLiveMembershipConfig();
-    let nextStatus: "ACTIVE" | "UNPAID" = "ACTIVE";
-    let nextExpiry: Date | null = null;
-    if (parsed.data.action === "GRANT_SEMESTER") {
-      if (isAlreadyLifetime) {
-        return {
-          success: false,
-          error: "This student already holds a Lifetime Pass. Revoke first to change plan.",
-        };
-      }
-      nextExpiry = computeNextExpiryDate(
-        target.membershipExpiresAt,
-        liveMembership.semesterDurationDays
-      );
-    } else if (parsed.data.action === "GRANT_LIFETIME") {
-      nextExpiry = null;
-    } else {
-      nextStatus = "UNPAID";
-      nextExpiry = null;
-    }
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "User" WHERE "id" = ${parsed.data.userId} FOR UPDATE
+      `;
+      const target = await tx.user.findUnique({
+        where: { id: parsed.data.userId },
+        select: { id: true, role: true, membershipStatus: true, membershipExpiresAt: true },
+      });
+      if (!target) throw new Error("USER_NOT_FOUND");
+      if (target.role !== "STUDENT") throw new Error("NON_STUDENT");
 
-    await prisma.user.update({
-      where: { id: target.id },
-      data: {
-        membershipStatus: nextStatus,
-        membershipExpiresAt: nextExpiry,
-      },
+      const isAlreadyLifetime =
+        target.membershipStatus === "ACTIVE" && target.membershipExpiresAt === null;
+
+      let nextStatus: "ACTIVE" | "UNPAID" = "ACTIVE";
+      let nextExpiry: Date | null = null;
+      if (parsed.data.action === "GRANT_SEMESTER") {
+        if (isAlreadyLifetime) {
+          throw new Error("ALREADY_LIFETIME");
+        }
+        nextExpiry = computeNextExpiryDate(
+          target.membershipStatus === "ACTIVE" ? target.membershipExpiresAt : null,
+          liveMembership.semesterDurationDays
+        );
+      } else if (parsed.data.action === "GRANT_LIFETIME") {
+        nextExpiry = null;
+      } else {
+        nextStatus = "UNPAID";
+        nextExpiry = null;
+      }
+
+      await tx.user.update({
+        where: { id: target.id },
+        data: {
+          membershipStatus: nextStatus,
+          membershipExpiresAt: nextExpiry,
+          ...(parsed.data.action === "REVOKE" ? { sessionVersion: { increment: 1 } } : {}),
+        },
+      });
+
+      return { targetId: target.id, nextStatus, nextExpiry };
     });
 
     revalidatePath("/dashboard/admin");
@@ -1162,16 +1172,28 @@ export async function setStudentMembership(
       adminId: authCheck.session.user.id,
       action: `membership.${parsed.data.action.toLowerCase()}`,
       targetType: "User",
-      targetId: target.id,
-      summary: `Manual Student Pass update (${parsed.data.action}) for user ${target.id}`,
+      targetId: result.targetId,
+      summary: `Manual Student Pass update (${parsed.data.action}) for user ${result.targetId}`,
     });
     return {
       success: true,
-      membershipStatus: nextStatus,
-      hasActiveMembership: nextStatus === "ACTIVE",
-      membershipExpiresAt: nextExpiry ? formatDhakaDate(nextExpiry) : null,
+      membershipStatus: result.nextStatus,
+      hasActiveMembership: result.nextStatus === "ACTIVE",
+      membershipExpiresAt: result.nextExpiry ? formatDhakaDate(result.nextExpiry) : null,
     };
   } catch (err) {
+    if (err instanceof Error && err.message === "USER_NOT_FOUND") {
+      return { success: false, error: "User not found" };
+    }
+    if (err instanceof Error && err.message === "NON_STUDENT") {
+      return { success: false, error: "Only STUDENT accounts have Student Pass billing." };
+    }
+    if (err instanceof Error && err.message === "ALREADY_LIFETIME") {
+      return {
+        success: false,
+        error: "This student already holds a Lifetime Pass. Revoke first to change plan.",
+      };
+    }
     console.error("Failed to update student membership:", err);
     return { success: false, error: "Failed to update student pass" };
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -247,6 +247,18 @@ const mobileQuickTabs: readonly {
   { href: "/dashboard/ai", label: "AI", icon: Bot, feature: "aiChat" },
 ];
 
+const subscribeMobileViewport = (onStoreChange: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia("(max-width: 1023px)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+};
+
+const getMobileViewportSnapshot = () =>
+  typeof window !== "undefined" ? window.matchMedia("(max-width: 1023px)").matches : false;
+
+const getMobileViewportServerSnapshot = () => false;
+
 export default function DashboardLayout({
   children,
 }: {
@@ -261,10 +273,17 @@ export default function DashboardLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [pendingTasks, setPendingTasks] = useState(0);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const isMobileViewport = useSyncExternalStore(
+    subscribeMobileViewport,
+    getMobileViewportSnapshot,
+    getMobileViewportServerSnapshot
+  );
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const isAdmin = userRole === "ADMIN";
   const hasActivePass =
-    (session?.user as { hasActiveMembership?: boolean } | undefined)?.hasActiveMembership ?? true;
+    status === "authenticated"
+      ? Boolean((session?.user as { hasActiveMembership?: boolean } | undefined)?.hasActiveMembership)
+      : false;
   const isDriverRole = userRole === "DRIVER";
   const isDriverPortal = isDriverPortalPath(pathname);
   const isFullBleedChat = pathname === "/dashboard/chat";
@@ -275,9 +294,14 @@ export default function DashboardLayout({
     setAvatarFailed(false);
   }, [session?.user?.image]);
 
-  // Client-side safety net: keep DRIVER on Driver Portal, unpaid STUDENT on /activate,
-  // and non-ADMIN away from Admin Panel & Driver Portal
+  // Client-side safety net: redirect unauthenticated users to /login, keep DRIVER on Driver Portal,
+  // unpaid STUDENT on /activate, and non-ADMIN away from Admin Panel & Driver Portal
   useEffect(() => {
+    if (status === "unauthenticated") {
+      const callback = pathname ? `?callbackUrl=${encodeURIComponent(pathname)}` : "";
+      router.replace(`/login${callback}`);
+      return;
+    }
     if (isDriverRole && !isDriverPortal) {
       router.replace(DRIVER_PORTAL_PATH);
       return;
@@ -399,7 +423,13 @@ export default function DashboardLayout({
   if (isDriverRole || (isDriverPortal && status === "loading")) {
     return (
       <div className="min-h-dvh flex flex-col bg-bg-dark">
-        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/90 backdrop-blur-md sticky top-0 z-30">
+        <a
+          href="#main-content"
+          className="no-print sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[80] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-amber-400 focus:text-slate-950 focus:text-xs focus:font-bold focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
+        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/90 backdrop-blur-md sticky top-[var(--site-banner-h,0px)] z-30">
           <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-xs">
@@ -431,7 +461,10 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className="flex-1 min-w-0 pt-3.5 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))]">
+        <main
+          id="main-content"
+          className="flex-1 min-w-0 pt-3.5 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))]"
+        >
           {isDriverPortal ? children : null}
         </main>
       </div>
@@ -558,6 +591,12 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-dvh flex max-w-full bg-bg-dark">
+      <a
+        href="#main-content"
+        className="no-print sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[80] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-amber-400 focus:text-slate-950 focus:text-xs focus:font-bold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <AnimatePresence>
         {sidebarOpen && (
           <motion.div
@@ -572,9 +611,14 @@ export default function DashboardLayout({
       </AnimatePresence>
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 h-dvh z-[65] flex flex-col bg-bg-sidebar border-r border-border/80 transition-transform duration-200 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
+        aria-hidden={isMobileViewport && !sidebarOpen ? true : undefined}
+        className={`no-print fixed lg:sticky top-0 lg:top-[var(--site-banner-h,0px)] left-0 h-dvh lg:h-[calc(100dvh-var(--site-banner-h,0px))] z-[65] lg:z-30 flex flex-col bg-bg-sidebar border-r border-border/80 transition-[transform,visibility] duration-200 ease-[var(--ease-drawer)] lg:transition-none w-72 max-w-[85vw] pt-safe pb-safe pl-safe ${
           collapsed ? "lg:w-[72px]" : "lg:w-60 xl:w-64"
-        } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        } ${
+          sidebarOpen
+            ? "translate-x-0 visible"
+            : "-translate-x-full invisible lg:translate-x-0 lg:visible"
+        }`}
       >
         <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between px-3.5 border-b border-border/80 flex-shrink-0">
           <Link
@@ -622,7 +666,7 @@ export default function DashboardLayout({
                     />
                   )}
                   <div
-                    className={`px-2.5 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-text-muted/85 ${
+                    className={`px-2.5 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-text-muted ${
                       collapsed ? "lg:hidden" : ""
                     }`}
                   >
@@ -699,7 +743,7 @@ export default function DashboardLayout({
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-dvh print:block print:min-h-0">
-        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/88 backdrop-blur-md sticky top-0 z-30">
+        <header className="no-print pt-safe px-safe border-b border-border/80 bg-bg-dark/88 backdrop-blur-md sticky top-[var(--site-banner-h,0px)] z-30">
           <div className="h-14 [@media(max-height:480px)]:h-12 flex items-center justify-between gap-2 px-2.5 sm:px-4 lg:px-6">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <button
@@ -797,6 +841,7 @@ export default function DashboardLayout({
         </header>
 
         <main
+          id="main-content"
           className={
             isFullBleedChat
               ? "flex-1 min-w-0 min-h-0 p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:pb-[calc(3rem+env(safe-area-inset-bottom,0px))] lg:pb-0 print:p-0"

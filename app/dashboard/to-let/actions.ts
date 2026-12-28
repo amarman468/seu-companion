@@ -14,6 +14,7 @@ import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { formatDhakaDate } from "@/lib/timezone";
 import { deleteStoredFile } from "@/lib/storage";
+import { recordAdminAudit } from "@/lib/admin-audit";
 
 const cuidSchema = z.string().cuid();
 
@@ -219,9 +220,19 @@ export async function toggleToLetBooked(id: string, nextBooked?: boolean) {
           data: { isBooked: targetBooked },
           select: { isBooked: true },
         });
-        return { isBooked: updated.isBooked };
+        return { isBooked: updated.isBooked, posterId: existing.posterId };
       });
       if ("error" in txRes && txRes.error) return { error: txRes.error };
+      if (isAdmin && txRes.posterId !== authRes.user.id) {
+        await recordAdminAudit({
+          adminId: authRes.user.id,
+          action: "TOLET_ADMIN_TOGGLE_BOOKED",
+          targetType: "ToLetListing",
+          targetId: parsedId.data,
+          summary: `Marked To-Let listing ${txRes.isBooked ? "booked" : "available"}`,
+          metadata: { posterId: txRes.posterId, isBooked: txRes.isBooked },
+        });
+      }
       safeRevalidateTag(CACHE_TAGS.toLet);
       revalidatePath("/dashboard/to-let");
       return { success: true, isBooked: txRes.isBooked };
@@ -242,6 +253,17 @@ export async function toggleToLetBooked(id: string, nextBooked?: boolean) {
       data: { isBooked: targetBooked },
       select: { isBooked: true },
     });
+
+    if (isAdmin && existing.posterId !== authRes.user.id) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "TOLET_ADMIN_TOGGLE_BOOKED",
+        targetType: "ToLetListing",
+        targetId: existing.id,
+        summary: `Marked To-Let listing ${updated.isBooked ? "booked" : "available"}`,
+        metadata: { posterId: existing.posterId, isBooked: updated.isBooked },
+      });
+    }
 
     safeRevalidateTag(CACHE_TAGS.toLet);
     revalidatePath("/dashboard/to-let");
@@ -301,6 +323,17 @@ export async function deleteToLetListing(id: string) {
     }
 
     await prisma.toLetListing.delete({ where: { id: existing.id } });
+
+    if (isAdmin && existing.posterId !== authRes.user.id) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "TOLET_ADMIN_DELETE_LISTING",
+        targetType: "ToLetListing",
+        targetId: existing.id,
+        summary: `Deleted To-Let listing by user ${existing.posterId}`,
+        metadata: { posterId: existing.posterId },
+      });
+    }
 
     const keys = existing.photos
       .map((p) => p.storageKey)

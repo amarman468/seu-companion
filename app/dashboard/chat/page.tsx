@@ -18,9 +18,10 @@ import {
   Info,
   AlertTriangle,
   Sparkles,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
-import { usePageOverride } from "@/components/studio/StudioContext";
+import { usePageOverride, useSiteFeatures } from "@/components/studio/StudioContext";
 import {
   getChatMessages,
   loadOlderChatMessages,
@@ -72,6 +73,8 @@ function playIncomingPop() {
 
 export default function UniChatPage() {
   const page = usePageOverride("/dashboard/chat");
+  const features = useSiteFeatures();
+  const isUniChatPaused = features.uniChat === false && !page.isAdmin;
   const [activeRoom, setActiveRoom] = useState<string>("general");
   const [mobileView, setMobileView] = useState<"chat" | "list">("chat");
   const [rightPanel, setRightPanel] = useState<"none" | "members" | "search">("none");
@@ -129,6 +132,7 @@ export default function UniChatPage() {
   const typingStopTimerRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef(false);
+  const pollInFlightRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -187,13 +191,17 @@ export default function UniChatPage() {
   }, []);
 
   const loadRoom = useCallback(
-    async (room: string, opts?: { silent?: boolean; forceScroll?: boolean }) => {
-      if (opts?.silent && pendingMutationsRef.current > 0) return;
+    async (room: string, opts?: { silent?: boolean; forceScroll?: boolean }): Promise<boolean> => {
+      if (isUniChatPaused) return true;
+      if (opts?.silent && pendingMutationsRef.current > 0) return true;
       const reqId = ++roomReqIdRef.current;
       try {
-        const res = await getChatMessages(room, { markRead: true });
-        if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return;
-        if (opts?.silent && pendingMutationsRef.current > 0) return;
+        const res = await getChatMessages(room, {
+          markRead: true,
+          touchPresence: !opts?.silent,
+        });
+        if (reqId !== roomReqIdRef.current || activeRoomRef.current !== room) return true;
+        if (opts?.silent && pendingMutationsRef.current > 0) return true;
         if (res.data) {
           if (res.data.config) {
             setChatConfig(res.data.config);
@@ -266,24 +274,29 @@ export default function UniChatPage() {
           setRoomSummaries(res.data.roomSummaries);
           setCurrentUser(res.data.currentUser);
           setError("");
+          return true;
         } else if (res.error) {
           setError(res.error);
+          return false;
         }
+        return false;
       } catch {
         if (reqId === roomReqIdRef.current && !opts?.silent) {
           setError("Could not connect to UniChat. Check your connection.");
         }
+        return false;
       } finally {
         if (reqId === roomReqIdRef.current) {
           setIsLoading(false);
         }
       }
     },
-    []
+    [isUniChatPaused]
   );
 
   // Initial room load (only re-runs when active room changes)
   useEffect(() => {
+    if (isUniChatPaused) return;
     lastNewestIdRef.current = null;
     shouldScrollBottomRef.current = true;
     const init = window.setTimeout(() => {
@@ -293,21 +306,66 @@ export default function UniChatPage() {
     return () => {
       window.clearTimeout(init);
     };
-  }, [activeRoom, loadRoom]);
+  }, [activeRoom, isUniChatPaused, loadRoom]);
 
-  // Admin-configurable active-tab sync interval
+  // Admin-configurable active-tab sync loop with in-flight guard and error backoff
   useEffect(() => {
-    const pollMs = Math.max(2, Math.min(30, chatConfig.pollIntervalSeconds || 3)) * 1000;
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadRoom(activeRoom, { silent: true });
+    if (isUniChatPaused) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let consecutiveErrors = 0;
+    const basePollMs = Math.max(2, Math.min(30, chatConfig.pollIntervalSeconds || 3)) * 1000;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const delayMs =
+        consecutiveErrors > 0
+          ? Math.min(60_000, basePollMs * Math.pow(2, Math.min(consecutiveErrors, 4)))
+          : basePollMs;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        void runPoll();
+      }, delayMs);
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
+      if (document.visibilityState !== "visible" || pollInFlightRef.current) {
+        scheduleNext();
+        return;
       }
-    }, pollMs);
+      pollInFlightRef.current = true;
+      try {
+        const ok = await loadRoom(activeRoom, { silent: true });
+        consecutiveErrors = ok ? 0 : consecutiveErrors + 1;
+      } catch {
+        consecutiveErrors += 1;
+      } finally {
+        pollInFlightRef.current = false;
+        scheduleNext();
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !cancelled && !pollInFlightRef.current) {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        void runPoll();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      window.clearInterval(interval);
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [activeRoom, chatConfig.pollIntervalSeconds, loadRoom]);
+  }, [activeRoom, chatConfig.pollIntervalSeconds, isUniChatPaused, loadRoom]);
 
   useEffect(() => {
     if (shouldScrollBottomRef.current) {
@@ -719,6 +777,24 @@ export default function UniChatPage() {
   const otherRoomsUnread = roomSummaries
     .filter((s) => s.id !== activeRoom)
     .reduce((sum, s) => sum + s.unreadCount, 0);
+
+  if (isUniChatPaused) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16">
+        <div className="studio-card p-8 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/12 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-text-primary">
+            {page.resolveTitle("UniChat")} is Temporarily Paused
+          </h1>
+          <p className="text-sm text-text-secondary max-w-md mx-auto leading-relaxed">
+            Campus Admin has temporarily paused live campus chat channels. Check back shortly.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-[calc(100dvh-3.75rem-4rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-var(--site-banner-h,0px))] [@media(max-height:480px)]:h-[calc(100dvh-3.75rem-3rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-var(--site-banner-h,0px))] lg:h-[calc(100dvh-3.75rem-var(--site-banner-h,0px))] w-full flex overflow-hidden bg-bg-dark">

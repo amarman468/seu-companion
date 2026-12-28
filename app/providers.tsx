@@ -10,6 +10,7 @@ import { ThemeProvider, useTheme } from "@/components/ThemeProvider";
 import { SiteBanner, MaintenanceGate } from "@/components/SiteBanner";
 import { StudioProvider } from "@/components/studio/StudioContext";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette-trigger";
+import { isDriverPortalPath } from "@/lib/role-access";
 import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_UI_CONFIG,
@@ -49,14 +50,17 @@ function DeferredGlobalWidgets({
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const isAdmin = (session?.user as { role?: string } | undefined)?.role === "ADMIN";
+  const userRole = (session?.user as { role?: string } | undefined)?.role;
+  const isAdmin = userRole === "ADMIN";
+  const isDriverBlocked = userRole === "DRIVER" || isDriverPortalPath(pathname);
+  const allowQuickJump = showQuickJump && !isDriverBlocked;
   const [paletteMounted, setPaletteMounted] = useState(false);
   const [aiReady, setAiReady] = useState(false);
   const hideAiWidget = isFloatingAiHiddenRoute(pathname) || (!floatingAiEnabled && !isAdmin);
 
   // Only download & mount the CommandPalette chunk on first Ctrl+K / Search click
   useEffect(() => {
-    if (!showQuickJump || paletteMounted) return;
+    if (!allowQuickJump || paletteMounted) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -71,7 +75,7 @@ function DeferredGlobalWidgets({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(COMMAND_PALETTE_OPEN_EVENT, onOpen);
     };
-  }, [showQuickJump, paletteMounted]);
+  }, [allowQuickJump, paletteMounted]);
 
   // Defer FloatingAIWidget hydration until the browser is idle so initial paint stays fast
   // and skip loading the markdown/AI widget chunk entirely on hidden routes
@@ -91,7 +95,7 @@ function DeferredGlobalWidgets({
 
   return (
     <>
-      {showQuickJump && paletteMounted && <LazyCommandPalette initialOpen />}
+      {allowQuickJump && paletteMounted && <LazyCommandPalette initialOpen />}
       {aiReady && !hideAiWidget && <LazyFloatingAIWidget />}
     </>
   );
@@ -106,11 +110,11 @@ function ThemeAwareToaster() {
       position="top-right"
       closeButton
       offset={{
-        top: "calc(4.5rem + env(safe-area-inset-top, 0px))",
+        top: "calc(4.5rem + var(--site-banner-h, 0px) + env(safe-area-inset-top, 0px))",
         right: "calc(1rem + env(safe-area-inset-right, 0px))",
       }}
       mobileOffset={{
-        top: "calc(4rem + env(safe-area-inset-top, 0px))",
+        top: "calc(4rem + var(--site-banner-h, 0px) + env(safe-area-inset-top, 0px))",
         left: "calc(0.75rem + env(safe-area-inset-left, 0px))",
         right: "calc(0.75rem + env(safe-area-inset-right, 0px))",
       }}

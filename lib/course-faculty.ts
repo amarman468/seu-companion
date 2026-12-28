@@ -177,6 +177,67 @@ type FacultyIndexRow = {
   departments: Array<{ id: string; code: string }>;
 };
 
+const BANNED_AUTO_CREATE_WORDS = new Set([
+  "admin",
+  "administrator",
+  "adjunct",
+  "anonymous",
+  "class",
+  "course",
+  "demo",
+  "dummy",
+  "exam",
+  "faculty",
+  "fake",
+  "final",
+  "guest",
+  "http",
+  "https",
+  "instructor",
+  "lab",
+  "lecturer",
+  "midterm",
+  "none",
+  "null",
+  "professor",
+  "quiz",
+  "room",
+  "sample",
+  "schedule",
+  "section",
+  "seu",
+  "spam",
+  "staff",
+  "student",
+  "tba",
+  "tbd",
+  "teacher",
+  "test",
+  "testing",
+  "undefined",
+  "unknown",
+  "visiting",
+  "www",
+]);
+
+function isPlausibleAutoCreateFacultyName(name: string): boolean {
+  const trimmed = String(name || "").trim();
+  if (!trimmed || trimmed.length < 7 || trimmed.length > 80) return false;
+  if (/\d/.test(trimmed)) return false;
+  if (
+    /https?:\/\/|www\.|[@/\\<>{};=]|\b[a-z0-9-]+\.(?:com|net|org|edu|bd|io|gov|xyz|info)\b/i.test(
+      trimmed
+    )
+  ) {
+    return false;
+  }
+  const normalized = normalizeFacultyNameKey(trimmed);
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.some((w) => BANNED_AUTO_CREATE_WORDS.has(w))) return false;
+  const realAlphaWords = words.filter((w) => /^[a-z]{3,}$/.test(w));
+  return realAlphaWords.length >= 2;
+}
+
 /**
  * Ingests real SEU faculty details (`[GMRN] Gazi Maliha Raisa Noor`, `Dr. Name (MAI)`,
  * or full names / unambiguous initials) and course-faculty pairs discovered when students
@@ -339,17 +400,25 @@ export async function ingestCourseFacultyFromSchedules(
           enrichedFaculty++;
         }
       }
-    } else if (parsed.name && isEligibleForAutoCreateFaculty(parsed.name)) {
+    } else if (
+      parsed.name &&
+      isEligibleForAutoCreateFaculty(parsed.name) &&
+      isPlausibleAutoCreateFacultyName(parsed.name)
+    ) {
       const createRate = await checkPersistentRateLimit(`cf-auto-fac:${actorKey}`, {
-        maxRequests: 25,
+        maxRequests: 5,
         windowSeconds: 24 * 60 * 60,
       });
       if (createRate.success) {
         const deptId = await resolveDepartmentId(deptCode);
+        const safeInitials =
+          parsed.initials && canSafelyUpgradeInitials(parsed.name, null, parsed.initials)
+            ? parsed.initials
+            : null;
         const created = await prisma.faculty.create({
           data: {
             name: parsed.name,
-            initials: parsed.initials || null,
+            initials: safeInitials,
             designation: "Faculty Member",
             ...(deptId ? { departments: { connect: { id: deptId } } } : {}),
           },

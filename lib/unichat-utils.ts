@@ -163,7 +163,11 @@ export function tokenizeChatContent(content: string): MessageSegment[] {
         let isValidHttps = false;
         try {
           const parsed = new URL(cleanUrl);
-          isValidHttps = parsed.protocol === "https:" && parsed.hostname.includes(".");
+          isValidHttps =
+            parsed.protocol === "https:" &&
+            !parsed.username &&
+            !parsed.password &&
+            parsed.hostname.includes(".");
         } catch {
           isValidHttps = false;
         }

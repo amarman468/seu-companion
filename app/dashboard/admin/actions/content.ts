@@ -451,16 +451,31 @@ export async function updateAdminReview(
   if (!parsed.success) return { success: false, error: "Invalid review update" };
 
   try {
+    const review = await prisma.facultyReview.findUnique({
+      where: { id },
+      select: { facultyId: true },
+    });
+    if (!review) return { success: false, error: "Review not found." };
+
     await prisma.$transaction(async (tx) => {
-      const updated = await tx.facultyReview.update({
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${review.facultyId} FOR UPDATE`;
+      const current = await tx.facultyReview.findUnique({
+        where: { id },
+        select: { facultyId: true },
+      });
+      if (!current) throw new Error("REVIEW_NOT_FOUND");
+      if (current.facultyId !== review.facultyId) {
+        await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${current.facultyId} FOR UPDATE`;
+      }
+
+      await tx.facultyReview.update({
         where: { id },
         data: parsed.data,
-        select: { facultyId: true },
       });
       if (parsed.data.isFlagged === false) {
         await tx.reviewFlag.deleteMany({ where: { reviewId: id } });
       }
-      await recalculateFacultyRating(tx, updated.facultyId);
+      await recalculateFacultyRating(tx, current.facultyId);
     });
     safeRevalidateTag(CACHE_TAGS.faculty);
     revalidatePath("/dashboard/faculty");
@@ -473,7 +488,10 @@ export async function updateAdminReview(
       summary: `Updated faculty review ${id} (${JSON.stringify(parsed.data)})`,
     });
     return { success: true };
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === "REVIEW_NOT_FOUND") {
+      return { success: false, error: "Review not found." };
+    }
     return { success: false, error: "Failed to update review." };
   }
 }
@@ -484,12 +502,27 @@ export async function deleteAdminReview(id: string) {
   if (!cuidSchema.safeParse(id).success) return { success: false, error: "Invalid review ID" };
 
   try {
+    const review = await prisma.facultyReview.findUnique({
+      where: { id },
+      select: { facultyId: true },
+    });
+    if (!review) return { success: false, error: "Review not found." };
+
     await prisma.$transaction(async (tx) => {
-      const deleted = await tx.facultyReview.delete({
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${review.facultyId} FOR UPDATE`;
+      const current = await tx.facultyReview.findUnique({
         where: { id },
         select: { facultyId: true },
       });
-      await recalculateFacultyRating(tx, deleted.facultyId);
+      if (!current) throw new Error("REVIEW_NOT_FOUND");
+      if (current.facultyId !== review.facultyId) {
+        await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${current.facultyId} FOR UPDATE`;
+      }
+
+      await tx.facultyReview.delete({
+        where: { id },
+      });
+      await recalculateFacultyRating(tx, current.facultyId);
     });
     safeRevalidateTag(CACHE_TAGS.faculty);
     revalidatePath("/dashboard/faculty");
@@ -502,7 +535,10 @@ export async function deleteAdminReview(id: string) {
       summary: `Deleted faculty review ${id}`,
     });
     return { success: true };
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === "REVIEW_NOT_FOUND") {
+      return { success: false, error: "Review not found." };
+    }
     return { success: false, error: "Failed to delete review." };
   }
 }

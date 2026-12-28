@@ -414,19 +414,24 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
   }
 
   try {
-    const [source, target] = await Promise.all([
-      prisma.faculty.findUnique({
-        where: { id: sourceId },
-        include: { departments: { select: { id: true } } },
-      }),
-      prisma.faculty.findUnique({
-        where: { id: targetId },
-        include: { departments: { select: { id: true } } },
-      }),
-    ]);
-    if (!source || !target) return { success: false, error: "One or both faculty records not found" };
+    const merged = await prisma.$transaction(async (tx) => {
+      // Lock both Faculty rows in deterministic ID order to prevent AB-BA deadlocks.
+      const [firstId, secondId] = [sourceId, targetId].sort();
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${firstId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${secondId} FOR UPDATE`;
 
-    await prisma.$transaction(async (tx) => {
+      const [source, target] = await Promise.all([
+        tx.faculty.findUnique({
+          where: { id: sourceId },
+          include: { departments: { select: { id: true } } },
+        }),
+        tx.faculty.findUnique({
+          where: { id: targetId },
+          include: { departments: { select: { id: true } } },
+        }),
+      ]);
+      if (!source || !target) throw new Error("FACULTY_NOT_FOUND");
+
       // Re-link course mappings (merge reportCount on collision)
       const sourceMappings = await tx.courseFacultyMapping.findMany({
         where: { facultyId: sourceId },
@@ -473,6 +478,9 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
         .filter((d) => !targetDeptIds.has(d.id))
         .map((d) => ({ id: d.id }));
 
+      // Delete source FIRST to release Faculty.email unique constraint before backfilling target
+      await tx.faculty.delete({ where: { id: sourceId } });
+
       // Backfill blank metadata & merge department affiliations on target from source
       await tx.faculty.update({
         where: { id: targetId },
@@ -481,12 +489,13 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
           email: target.email || source.email,
           room: target.room || source.room,
           designation: target.designation || source.designation,
+          photoUrl: target.photoUrl || source.photoUrl,
           ...(newDeptConnects.length > 0 ? { departments: { connect: newDeptConnects } } : {}),
         },
       });
 
-      await tx.faculty.delete({ where: { id: sourceId } });
       await recalculateFacultyRating(tx, targetId);
+      return { sourceName: source.name, targetName: target.name };
     });
 
     bustDirectoryCaches();
@@ -495,10 +504,13 @@ export async function mergeFacultyRecords(sourceId: string, targetId: string) {
       action: "directory.faculty.merge",
       targetType: "Faculty",
       targetId,
-      summary: `Merged duplicate faculty "${source.name}" into "${target.name}"`,
+      summary: `Merged duplicate faculty "${merged.sourceName}" into "${merged.targetName}"`,
     });
     return { success: true };
   } catch (err) {
+    if (err instanceof Error && err.message === "FACULTY_NOT_FOUND") {
+      return { success: false, error: "One or both faculty records not found" };
+    }
     console.error("Failed to merge faculty:", err);
     return { success: false, error: "Failed to merge faculty records." };
   }

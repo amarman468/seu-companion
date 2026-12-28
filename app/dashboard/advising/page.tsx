@@ -19,6 +19,7 @@ import { StudioPageHeader } from "@/components/studio/StudioUI";
 import {
   parseSEUData,
   checkSectionsConflict,
+  checkSlotsConflict,
   ParsedCourse,
   ParsedSection,
   ParsedSlot,
@@ -107,6 +108,52 @@ function mergeCatalogs(base: ParsedCourse[], incoming: ParsedCourse[]): ParsedCo
     }
   }
   return Array.from(map.values());
+}
+
+function isValidHydratedSlot(sl: unknown): sl is ParsedSlot {
+  if (!sl || typeof sl !== "object") return false;
+  const s = sl as Partial<ParsedSlot>;
+  return (
+    typeof s.day === "string" &&
+    s.day.trim().length > 0 &&
+    typeof s.startTime === "string" &&
+    typeof s.endTime === "string" &&
+    typeof s.room === "string" &&
+    Number.isFinite(s.startMin) &&
+    Number.isFinite(s.endMin) &&
+    (s.endMin as number) > (s.startMin as number)
+  );
+}
+
+function isValidHydratedSection(sec: unknown): sec is ParsedSection {
+  if (!sec || typeof sec !== "object") return false;
+  const s = sec as Partial<ParsedSection>;
+  return (
+    typeof s.id === "string" &&
+    s.id.trim().length > 0 &&
+    typeof s.courseCode === "string" &&
+    s.courseCode.trim().length > 0 &&
+    typeof s.section === "string" &&
+    typeof s.facultyInitials === "string" &&
+    typeof s.facultyName === "string" &&
+    Array.isArray(s.slots) &&
+    s.slots.length > 0 &&
+    s.slots.every(isValidHydratedSlot)
+  );
+}
+
+function isValidSavedRoutineRecord(rec: unknown): rec is SavedRoutineRecord {
+  if (!rec || typeof rec !== "object") return false;
+  const r = rec as Partial<SavedRoutineRecord>;
+  return (
+    typeof r.id === "string" &&
+    r.id.trim().length > 0 &&
+    typeof r.label === "string" &&
+    r.label.trim().length > 0 &&
+    Array.isArray(r.sections) &&
+    r.sections.length > 0 &&
+    r.sections.every(isValidHydratedSection)
+  );
 }
 
 function defaultSelectionFor(courses: ParsedCourse[], prev: ParsedSection[]): ParsedSection[] {
@@ -240,8 +287,11 @@ export default function AdvisingPlannerPage() {
       }
       if (savedBookmarks) {
         try {
-          const parsedSaved = JSON.parse(savedBookmarks) as SavedRoutineRecord[];
-          if (Array.isArray(parsedSaved)) setSavedRoutines(parsedSaved);
+          const parsedSaved = JSON.parse(savedBookmarks) as unknown;
+          if (Array.isArray(parsedSaved)) {
+            const validSaved = parsedSaved.filter(isValidSavedRoutineRecord);
+            if (validSaved.length > 0) setSavedRoutines(validSaved);
+          }
         } catch {
           // Keep an empty bookmark list when this entry is corrupt.
         }
@@ -307,6 +357,17 @@ export default function AdvisingPlannerPage() {
 
   const conflicts = useMemo(() => {
     const overlapping: Array<{ secA: ParsedSection; secB: ParsedSection; slotA: ParsedSlot; slotB: ParsedSlot }> = [];
+    // Detect intra-section overlapping slots on the same day
+    for (const sec of displayedSections) {
+      for (let a = 0; a < sec.slots.length; a++) {
+        for (let b = a + 1; b < sec.slots.length; b++) {
+          if (checkSlotsConflict(sec.slots[a], sec.slots[b])) {
+            overlapping.push({ secA: sec, secB: sec, slotA: sec.slots[a], slotB: sec.slots[b] });
+          }
+        }
+      }
+    }
+    // Detect inter-section overlapping slots
     for (let i = 0; i < displayedSections.length; i++) {
       for (let j = i + 1; j < displayedSections.length; j++) {
         const result = checkSectionsConflict(displayedSections[i], displayedSections[j]);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Bus,
   Rocket,
@@ -97,6 +98,23 @@ export function PublicToolsTab() {
     data: HackathonEvent;
     tagsStr: string;
   } | null>(null);
+
+  const hasOpenModal = Boolean(editHack);
+
+  useEffect(() => {
+    if (!hasOpenModal) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditHack(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [hasOpenModal]);
 
   const load = async () => {
     setLoading(true);
@@ -697,14 +715,24 @@ export function PublicToolsTab() {
 
       {/* Hackathon Modal */}
       {editHack && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditHack(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editHack.idx !== null ? "Edit Event" : "Add Hackathon / Competition"}
+            className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editHack.idx !== null ? "Edit Event" : "Add Hackathon / Competition"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditHack(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >

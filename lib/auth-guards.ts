@@ -34,6 +34,7 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
       name: true,
       email: true,
       isBanned: true,
+      sessionVersion: true,
       membershipStatus: true,
       membershipExpiresAt: true,
     },
@@ -41,6 +42,13 @@ async function loadActiveUser(): Promise<AuthGuardResult> {
 
   if (!user || user.isBanned) {
     return { ok: false, status: 403, error: "Account is unavailable or suspended" };
+  }
+
+  if (
+    typeof session.user.sessionVersion === "number" &&
+    session.user.sessionVersion !== user.sessionVersion
+  ) {
+    return { ok: false, status: 401, error: "Session expired. Please sign in again." };
   }
 
   if (!canRoleUseEmail(user.role, user.email)) {

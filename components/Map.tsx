@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -147,6 +147,14 @@ export default function Map({
   const defaultCenter: [number, number] = [23.7694, 90.4048];
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const validLocations = useMemo(
     () =>
@@ -195,10 +203,12 @@ export default function Map({
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!mountedRef.current) return;
         setUserPos([pos.coords.latitude, pos.coords.longitude]);
         setLocating(false);
       },
       (err) => {
+        if (!mountedRef.current) return;
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
           toast.error("Location permission denied. Enable GPS access to center on your position.");

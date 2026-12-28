@@ -10,6 +10,7 @@ import remarkGfm from "remark-gfm";
 import {
   Bot,
   Send,
+  Square,
   Paperclip,
   Sparkles,
   User,
@@ -23,11 +24,12 @@ import {
   X,
   Image as ImageIcon,
   Lock,
+  AlertTriangle,
   MessageSquare,
   BrainCircuit,
   ShieldCheck,
 } from "lucide-react";
-import { usePageOverride } from "@/components/studio/StudioContext";
+import { usePageOverride, useSiteFeatures } from "@/components/studio/StudioContext";
 import { StudioEmptyState, StudioPageHeader } from "@/components/studio/StudioUI";
 const SmartQuizPanel = dynamic(
   () => import("./_components/SmartQuizPanel").then((m) => m.SmartQuizPanel),
@@ -51,7 +53,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   isError?: boolean;
-  attachment?: { base64: string; type: string; name: string };
+  attachment?: { base64?: string; type: string; name: string };
 }
 
 const SUGGESTIONS = [
@@ -152,7 +154,10 @@ function trimHistoryToBudget(history: Message[]): Array<{ role: "user" | "assist
 function AIAssistantContent() {
   const searchParams = useSearchParams();
   const page = usePageOverride("/dashboard/ai");
+  const features = useSiteFeatures();
   const isReadOnly = page.isReadOnlyForUser;
+  const isAiPaused = !page.isAdmin && features.aiChat === false;
+  const isInteractionBlocked = isReadOnly || isAiPaused;
   const [studioMode, setStudioMode] = useState<"chat" | "quiz">("chat");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -218,7 +223,7 @@ function AIAssistantContent() {
   }, [messages]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isReadOnly) {
+    if (isInteractionBlocked) {
       e.target.value = "";
       return;
     }
@@ -263,7 +268,7 @@ function AIAssistantContent() {
   };
 
   const handleSend = async (text?: string) => {
-    if (isReadOnly || isLoadingRef.current) return;
+    if (isInteractionBlocked || isLoadingRef.current) return;
     const rawMessageText = text ?? input.trim();
     const messageText = rawMessageText.slice(0, MAX_CHAT_MESSAGE_CHARS);
     // Preserve an attached note/slide even when clicking a suggestion card like "Summarize Notes"
@@ -273,11 +278,23 @@ function AIAssistantContent() {
     setAttachError("");
     setDismissedPromptBanner(true);
 
+    // Keep base64 payload only for the outbound request; avoid retaining multi-MB PDFs in React state.
+    const payloadFileBase64 = activeAttachment?.base64;
+    const storedAttachment = activeAttachment
+      ? {
+          type: activeAttachment.type,
+          name: activeAttachment.name,
+          ...(activeAttachment.type.startsWith("image/")
+            ? { base64: activeAttachment.base64 }
+            : {}),
+        }
+      : undefined;
+
     const userMessage: Message = {
       id: `msg-${messageIdRef.current++}`,
       role: "user",
       content: messageText,
-      attachment: activeAttachment || undefined,
+      attachment: storedAttachment,
     };
 
     const nextHistory = [...messages.filter((m) => !m.isError), userMessage].slice(-40);
@@ -303,7 +320,7 @@ function AIAssistantContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           source: "studio",
-          fileBase64: userMessage.attachment?.base64,
+          fileBase64: payloadFileBase64,
           // Trim oldest turns so total payload always stays under the server 32k character cap
           messages: trimHistoryToBudget(nextHistory),
         }),
@@ -373,15 +390,20 @@ function AIAssistantContent() {
     }
   };
 
-  const clearChat = () => {
+  const handleStop = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     isLoadingRef.current = false;
     setIsLoading(false);
+  };
+
+  const clearChat = () => {
+    handleStop();
     setMessages([]);
   };
 
-  const canSend = (Boolean(input.trim()) || Boolean(attachment)) && !isLoading && !isReadOnly;
+  const canSend =
+    (Boolean(input.trim()) || Boolean(attachment)) && !isLoading && !isInteractionBlocked;
 
   return (
     <div
@@ -447,7 +469,24 @@ function AIAssistantContent() {
       />
 
       {studioMode === "quiz" ? (
-        isReadOnly ? (
+        isAiPaused ? (
+          <StudioEmptyState
+            icon={<AlertTriangle className="w-6 h-6" />}
+            iconAccent="from-amber-400 to-amber-500"
+            title="AI Study Studio is Temporarily Paused"
+            description="Campus Admin has temporarily paused AI Tutor Chat and Smart Quiz generation. Please check back shortly."
+            action={
+              <button
+                type="button"
+                onClick={() => setStudioMode("chat")}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-primary transition-colors duration-150"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Back to AI Tutor Chat
+              </button>
+            }
+          />
+        ) : isReadOnly ? (
           <StudioEmptyState
             icon={<Lock className="w-6 h-6" />}
             iconAccent="from-violet-400 to-purple-500"
@@ -474,6 +513,17 @@ function AIAssistantContent() {
       ) : (
         /* Unified UniChat-style Messenger Shell */
         <div className="flex-1 min-h-0 flex flex-col studio-card overflow-hidden">
+          {isAiPaused && (
+            <div
+              role="status"
+              className="px-4 py-2.5 border-b border-amber-500/30 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2 flex-shrink-0"
+            >
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-500" />
+              <span className="font-medium">
+                AI Study Studio is temporarily paused by Campus Admin. Chat and uploads are disabled until service resumes.
+              </span>
+            </div>
+          )}
           {/* Chat Stage */}
           <div className="flex-1 min-h-0 overflow-y-auto bg-bg-sidebar/50 px-3 py-4 sm:px-5 sm:py-5 space-y-3.5">
             {messages.length === 0 ? (
@@ -494,7 +544,7 @@ function AIAssistantContent() {
                     <button
                       key={suggestion.label}
                       type="button"
-                      disabled={isReadOnly || isLoading}
+                      disabled={isInteractionBlocked || isLoading}
                       onClick={() => handleSend(suggestion.prompt)}
                       className="flex items-start gap-3 p-3.5 rounded-2xl bg-bg-card border border-border/80 hover:border-border-hover text-left transition-colors duration-150 group min-w-0 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -519,7 +569,7 @@ function AIAssistantContent() {
                     <button
                       key={pill.label}
                       type="button"
-                      disabled={isReadOnly || isLoading}
+                      disabled={isInteractionBlocked || isLoading}
                       onClick={() => handleSend(pill.prompt)}
                       className="studio-pill hover:border-border-hover hover:text-text-primary transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -561,7 +611,7 @@ function AIAssistantContent() {
                             message.role === "user" ? "border-white/20" : "border-border/80"
                           }`}
                         >
-                          {message.attachment.type.startsWith("image/") ? (
+                          {message.attachment.type.startsWith("image/") && message.attachment.base64 ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={message.attachment.base64}
@@ -626,33 +676,43 @@ function AIAssistantContent() {
                                       </Link>
                                     );
                                   }
-                                  const safeHref = (() => {
+                                  const parsedExternal = (() => {
                                     if (!href) return null;
                                     try {
                                       const parsed = new URL(href);
-                                      return parsed.protocol === "https:" ||
-                                        parsed.protocol === "http:"
-                                        ? parsed.toString()
-                                        : null;
+                                      if (parsed.protocol !== "https:") return null;
+                                      return {
+                                        url: parsed.toString(),
+                                        hostname: parsed.hostname.toLowerCase(),
+                                      };
                                     } catch {
                                       return null;
                                     }
                                   })();
-                                  if (!safeHref) {
+                                  if (!parsedExternal) {
                                     return (
                                       <span className="text-text-secondary break-all">
                                         {children}
                                       </span>
                                     );
                                   }
+                                  const isSeuDomain =
+                                    parsedExternal.hostname === "seu.edu.bd" ||
+                                    parsedExternal.hostname.endsWith(".seu.edu.bd");
                                   return (
                                     <a
-                                      href={safeHref}
+                                      href={parsedExternal.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
+                                      title={parsedExternal.hostname}
                                       className="text-accent underline underline-offset-2 break-all"
                                     >
                                       {children}
+                                      {!isSeuDomain && (
+                                        <span className="ml-1 text-[10px] font-mono text-text-muted no-underline inline-block">
+                                          ({parsedExternal.hostname})
+                                        </span>
+                                      )}
                                     </a>
                                   );
                                 },
@@ -775,14 +835,14 @@ function AIAssistantContent() {
           </div>
 
           {/* Bottom Composer matching UniChat */}
-          {isReadOnly ? (
+          {isReadOnly && !isAiPaused ? (
             <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md px-4 py-3 flex items-center justify-center gap-2 text-xs text-text-muted flex-shrink-0">
               <Lock className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
               <span>AI Tutor Chat is currently set to read-only by Campus Admin.</span>
             </div>
           ) : (
             <div className="border-t border-border/80 bg-bg-sidebar/75 backdrop-blur-md flex-shrink-0">
-              {promptParam && !dismissedPromptBanner && messages.length === 0 && input.trim().length > 0 && (
+              {!isInteractionBlocked && promptParam && !dismissedPromptBanner && messages.length === 0 && input.trim().length > 0 && (
                 <div className="px-3.5 py-2 border-b border-border/60 bg-accent/10 flex flex-wrap items-center justify-between gap-2 text-xs text-accent">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
@@ -851,14 +911,16 @@ function AIAssistantContent() {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileChange}
+                  disabled={isInteractionBlocked}
                   className="hidden"
                   accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
                 />
                 <button
                   type="button"
+                  disabled={isInteractionBlocked}
                   onClick={() => fileInputRef.current?.click()}
                   aria-label="Attach image or PDF"
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150 flex-shrink-0"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150 flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Attach image or PDF (max 3MB)"
                 >
                   <Paperclip className="w-5 h-5" />
@@ -868,6 +930,7 @@ function AIAssistantContent() {
                   <textarea
                     ref={inputRef}
                     value={input}
+                    disabled={isInteractionBlocked}
                     maxLength={MAX_CHAT_MESSAGE_CHARS}
                     enterKeyHint="send"
                     onChange={(e) => {
@@ -876,9 +939,13 @@ function AIAssistantContent() {
                       e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
                     }}
                     onKeyDown={handleKeyDown}
-                    placeholder="Ask about your classes, CGPA, live buses, blood donors, notes, or upload slides..."
+                    placeholder={
+                      isAiPaused
+                        ? "AI Study Studio is temporarily paused by Campus Admin."
+                        : "Ask about your classes, CGPA, live buses, blood donors, notes, or upload slides..."
+                    }
                     rows={1}
-                    className="w-full min-w-0 resize-none bg-transparent px-3.5 py-2.5 pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none max-h-32 leading-snug"
+                    className="w-full min-w-0 resize-none bg-transparent px-3.5 py-2.5 pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none max-h-32 leading-snug disabled:opacity-50 disabled:cursor-not-allowed"
                     style={{
                       height: "auto",
                       minHeight: "2.5rem",
@@ -897,19 +964,31 @@ function AIAssistantContent() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleSend()}
-                  disabled={!canSend}
-                  aria-label="Send message"
-                  className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-colors duration-150 ${
-                    canSend
-                      ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-sm hover:opacity-95"
-                      : "bg-bg-card border border-border/80 text-text-muted opacity-50 cursor-not-allowed"
-                  }`}
-                >
-                  <Send className="w-4 h-4 translate-x-[0.5px]" />
-                </button>
+                {isLoading ? (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop generating"
+                    title="Stop generating"
+                    className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-danger text-white shadow-sm hover:opacity-90 transition-opacity duration-150"
+                  >
+                    <Square className="w-4 h-4 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSend()}
+                    disabled={!canSend}
+                    aria-label="Send message"
+                    className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-colors duration-150 ${
+                      canSend
+                        ? "bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-sm hover:opacity-95"
+                        : "bg-bg-card border border-border/80 text-text-muted opacity-50 cursor-not-allowed"
+                    }`}
+                  >
+                    <Send className="w-4 h-4 translate-x-[0.5px]" />
+                  </button>
+                )}
               </div>
             </div>
           )}

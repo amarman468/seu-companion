@@ -107,10 +107,15 @@ export function CpLeaderboardClient({
   const isLocked = page.isReadOnlyForUser;
 
   const sessionUser = session?.user as { role?: string; hasActiveMembership?: boolean } | undefined;
+  const userRole = sessionUser?.role;
+  const hasActiveMembership = sessionUser?.hasActiveMembership === true;
+  const isDriver = status === "authenticated" && userRole === "DRIVER";
   const canLinkHandle =
     status === "authenticated" &&
-    (sessionUser?.role === "ADMIN" || sessionUser?.hasActiveMembership === true);
-  const isUnpaidStudent = status === "authenticated" && !canLinkHandle;
+    (userRole === "ADMIN" || (userRole === "STUDENT" && hasActiveMembership));
+  const isUnpaidStudent =
+    status === "authenticated" && userRole === "STUDENT" && !hasActiveMembership;
+  const canCheckMyProfile = canLinkHandle || isUnpaidStudent;
   const [entries, setEntries] = useState<CfLeaderboardEntry[]>(initialEntries);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(initialLastSyncedAt);
   const [stale, setStale] = useState(initialStale);
@@ -126,7 +131,7 @@ export function CpLeaderboardClient({
   const fetchSeqRef = useRef(0);
 
   useEffect(() => {
-    if (!canLinkHandle) return;
+    if (!canCheckMyProfile) return;
     getMyCpProfile()
       .then((res) => {
         if (res.verificationCode) setVerificationCode(res.verificationCode);
@@ -137,7 +142,7 @@ export function CpLeaderboardClient({
         }
       })
       .catch(() => {});
-  }, [canLinkHandle]);
+  }, [canCheckMyProfile]);
 
   const activeCount = useMemo(() => entries.filter((e) => e.isActive).length, [entries]);
 
@@ -194,10 +199,6 @@ export function CpLeaderboardClient({
   };
 
   const handleUnlink = async () => {
-    if (isLocked) {
-      toast.error("Leaderboard modifications are currently locked by Campus Admin.");
-      return;
-    }
     const reqId = ++fetchSeqRef.current;
     setSubmitting(true);
     try {
@@ -307,132 +308,159 @@ export function CpLeaderboardClient({
         </div>
       )}
 
-      {/* Link Handle Card */}
-      <div className="studio-card p-4 sm:p-5 space-y-3">
-        {canLinkHandle ? (
-          <>
-            <form
-              onSubmit={handleLink}
-              className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center"
-            >
-              <input
-                type="text"
-                required
-                disabled={isLocked}
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                placeholder="Your Codeforces handle (e.g. seu_coder)"
-                className="studio-input flex-1 min-w-0 px-3.5 py-2 text-base sm:text-xs font-mono disabled:opacity-60"
-              />
-              <input
-                type="text"
-                disabled={isLocked}
-                value={batch}
-                onChange={(e) => setBatch(e.target.value)}
-                placeholder="SEU Batch (optional)"
-                className="studio-input min-w-0 md:w-36 px-3 py-2 text-base sm:text-xs disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={submitting || isLocked}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 whitespace-nowrap"
+      {/* Link Handle Card (hidden for DRIVER accounts) */}
+      {!isDriver && (
+        <div className="studio-card p-4 sm:p-5 space-y-3">
+          {canLinkHandle ? (
+            <>
+              <form
+                onSubmit={handleLink}
+                className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center"
               >
-                {isLocked ? (
-                  <>
-                    <Lock className="w-3.5 h-3.5" /> Read-Only
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3.5 h-3.5" />
-                    {submitting ? "Verifying..." : linkedHandle ? "Update Handle" : "Verify & Join"}
-                  </>
-                )}
-              </button>
-              {linkedHandle && (
+                <input
+                  type="text"
+                  required
+                  disabled={isLocked}
+                  value={handle}
+                  onChange={(e) => setHandle(e.target.value)}
+                  placeholder="Your Codeforces handle (e.g. seu_coder)"
+                  className="studio-input flex-1 min-w-0 px-3.5 py-2 text-base sm:text-xs font-mono disabled:opacity-60"
+                />
+                <input
+                  type="text"
+                  disabled={isLocked}
+                  value={batch}
+                  onChange={(e) => setBatch(e.target.value)}
+                  placeholder="SEU Batch (optional)"
+                  className="studio-input min-w-0 md:w-36 px-3 py-2 text-base sm:text-xs disabled:opacity-60"
+                />
                 <button
-                  type="button"
+                  type="submit"
                   disabled={submitting || isLocked}
-                  onClick={handleUnlink}
-                  title="Remove my handle from leaderboard"
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold hover:opacity-95 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 whitespace-nowrap"
                 >
-                  <Unlink className="w-3.5 h-3.5" /> Unlink
+                  {isLocked ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" /> Read-Only
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      {submitting ? "Verifying..." : linkedHandle ? "Update Handle" : "Verify & Join"}
+                    </>
+                  )}
                 </button>
-              )}
-            </form>
-            {verificationCode &&
-              (!linkedHandle || linkedHandle.toLowerCase() !== handle.trim().toLowerCase()) && (
-                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80 px-3 py-2.5 text-[11px] text-text-secondary">
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-accent flex-shrink-0 mt-0.5" />
-                    <p className="leading-relaxed">
-                      To verify ownership, temporarily paste{" "}
-                      <code className="px-1.5 py-0.5 rounded bg-bg-card border border-border/80 font-mono font-bold text-accent">
-                        {verificationCode}
-                      </code>{" "}
-                      into your Codeforces First Name or Organization, click Verify &amp; Join, then
-                      you can remove it.
-                    </p>
-                  </div>
+                {linkedHandle && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!navigator.clipboard) {
-                        toast.error("Could not copy verification code.");
-                        return;
-                      }
-                      navigator.clipboard
-                        .writeText(verificationCode)
-                        .then(() => toast.success("Verification code copied."))
-                        .catch(() => toast.error("Could not copy verification code."));
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary hover:border-border-hover font-semibold transition-colors flex-shrink-0 whitespace-nowrap"
+                    disabled={submitting}
+                    onClick={handleUnlink}
+                    title="Remove my handle from leaderboard"
+                    className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/30 text-danger text-xs font-semibold hover:bg-danger/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 whitespace-nowrap"
                   >
-                    <Copy className="w-3 h-3" /> Copy Code
+                    <Unlink className="w-3.5 h-3.5" /> Unlink
                   </button>
-                </div>
+                )}
+              </form>
+              {verificationCode &&
+                (!linkedHandle || linkedHandle.toLowerCase() !== handle.trim().toLowerCase()) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-bg-sidebar/60 border border-border/80 px-3 py-2.5 text-[11px] text-text-secondary">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-accent flex-shrink-0 mt-0.5" />
+                      <p className="leading-relaxed">
+                        To verify ownership, temporarily paste{" "}
+                        <code className="px-1.5 py-0.5 rounded bg-bg-card border border-border/80 font-mono font-bold text-accent">
+                          {verificationCode}
+                        </code>{" "}
+                        into your Codeforces First Name or Organization, click Verify &amp; Join, then
+                        you can remove it.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!navigator.clipboard) {
+                          toast.error("Could not copy verification code.");
+                          return;
+                        }
+                        navigator.clipboard
+                          .writeText(verificationCode)
+                          .then(() => toast.success("Verification code copied."))
+                          .catch(() => toast.error("Could not copy verification code."));
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-bg-card text-text-primary hover:border-border-hover font-semibold transition-colors flex-shrink-0 whitespace-nowrap"
+                    >
+                      <Copy className="w-3 h-3" /> Copy Code
+                    </button>
+                  </div>
+                )}
+            </>
+          ) : isUnpaidStudent ? (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <p className="text-text-secondary">
+                  {linkedHandle ? (
+                    <>
+                      Your linked Codeforces handle is{" "}
+                      <code className="px-1.5 py-0.5 rounded bg-bg-sidebar border border-border/80 font-mono font-bold text-text-primary">
+                        {linkedHandle}
+                      </code>
+                      . You can unlink and remove it anytime, or renew your SEU Student Pass to update
+                      it.
+                    </>
+                  ) : (
+                    "Activate your SEU Student Pass to verify and link your Codeforces handle on the leaderboard."
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                {linkedHandle && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleUnlink}
+                    className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-danger/35 bg-danger/10 text-danger text-xs font-semibold hover:bg-danger/15 transition-colors disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Unlink className="w-3.5 h-3.5" />
+                    {submitting ? "Removing..." : "Unlink Handle"}
+                  </button>
+                )}
+                {isLocked ? (
+                  <span className="studio-pill text-text-muted">
+                    <Lock className="w-3 h-3" /> Read-Only
+                  </span>
+                ) : (
+                  <Link
+                    href="/activate?callbackUrl=%2Ftools%2Fcp-leaderboard"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
+                  >
+                    Activate Student Pass
+                  </Link>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <span className="text-text-secondary">
+                Are you an SEU competitive programmer? Sign in with your Student Pass to verify and
+                link your Codeforces handle.
+              </span>
+              {isLocked ? (
+                <span className="studio-pill text-text-muted">
+                  <Lock className="w-3 h-3" /> Read-Only
+                </span>
+              ) : (
+                <Link
+                  href="/login?callbackUrl=%2Ftools%2Fcp-leaderboard"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
+                >
+                  Sign In to Join
+                </Link>
               )}
-          </>
-        ) : isUnpaidStudent ? (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="text-text-secondary">
-              Activate your SEU Student Pass to verify and link your Codeforces handle on the
-              leaderboard.
-            </span>
-            {isLocked ? (
-              <span className="studio-pill text-text-muted">
-                <Lock className="w-3 h-3" /> Read-Only
-              </span>
-            ) : (
-              <Link
-                href="/activate?callbackUrl=%2Ftools%2Fcp-leaderboard"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
-              >
-                Activate Student Pass
-              </Link>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <span className="text-text-secondary">
-              Are you an SEU competitive programmer? Sign in with your Student Pass to verify and
-              link your Codeforces handle.
-            </span>
-            {isLocked ? (
-              <span className="studio-pill text-text-muted">
-                <Lock className="w-3 h-3" /> Read-Only
-              </span>
-            ) : (
-              <Link
-                href="/login?callbackUrl=%2Ftools%2Fcp-leaderboard"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-bold hover:opacity-95 transition-opacity whitespace-nowrap"
-              >
-                Sign In to Join
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Top-3 Podium */}
       {showPodium && (

@@ -474,6 +474,9 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const shouldRestoreFocusRef = useRef(true);
   const router = useRouter();
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -510,24 +513,64 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
   useEffect(() => {
     if (!open || isDisabled) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    shouldRestoreFocusRef.current = true;
     const releaseLock = acquireBodyScrollLock();
-    const onEscape = (e: KeyboardEvent) => {
+    const onDialogKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        return;
+      }
+      if (e.key === "Tab") {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'input:not([disabled]), button:not([disabled]):not([tabindex="-1"]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !container.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !container.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     // Capture phase ensures Escape closes the palette first without dismissing an underlying modal
-    window.addEventListener("keydown", onEscape, { capture: true });
+    // and keeps Tab focus trapped within the dialog.
+    window.addEventListener("keydown", onDialogKeyDown, { capture: true });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuery("");
     setActiveIndex(0);
     const t = window.setTimeout(() => inputRef.current?.focus(), 10);
     return () => {
       window.clearTimeout(t);
-      window.removeEventListener("keydown", onEscape, { capture: true });
+      window.removeEventListener("keydown", onDialogKeyDown, { capture: true });
       releaseLock();
+      if (shouldRestoreFocusRef.current) {
+        const restoreTarget = previousFocusRef.current;
+        if (restoreTarget && restoreTarget.isConnected) {
+          window.requestAnimationFrame(() => {
+            if (restoreTarget.isConnected) {
+              restoreTarget.focus();
+            }
+          });
+        }
+      }
     };
   }, [open, isDisabled]);
 
@@ -601,11 +644,17 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
   }, [safeIndex, open, isDisabled]);
 
   const handleSelect = (href: string) => {
+    shouldRestoreFocusRef.current = false;
     setOpen(false);
     router.push(href);
   };
 
   if (!open || isDisabled) return null;
+
+  const listboxId = "command-palette-listbox";
+  const activeOptionId = filtered[safeIndex]
+    ? `command-palette-option-${filtered[safeIndex].id}`
+    : undefined;
 
   return (
     <div
@@ -616,6 +665,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
       aria-label="Quick command search"
     >
       <div
+        ref={dialogRef}
         className="modal-surface w-full max-w-xl max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[80dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -627,6 +677,11 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
           <input
             ref={inputRef}
             type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={true}
+            aria-controls={listboxId}
+            aria-activedescendant={activeOptionId}
             enterKeyHint="search"
             autoCapitalize="none"
             autoCorrect="off"
@@ -668,7 +723,10 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
 
         {/* Results Feed */}
         <div
+          id={listboxId}
           ref={listRef}
+          role="listbox"
+          aria-label="Quick navigation destinations"
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1"
         >
           {filtered.length === 0 ? (
@@ -687,7 +745,11 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
               return (
                 <button
                   key={item.id}
+                  id={`command-palette-option-${item.id}`}
                   type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  tabIndex={-1}
                   data-active={isSelected ? "true" : undefined}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(item.href)}

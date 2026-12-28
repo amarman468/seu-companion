@@ -15,9 +15,13 @@ export default auth((req) => {
   const userRole = sessionUser?.role;
   const isActiveMember = sessionUser?.hasActiveMembership ?? false;
 
-  // Avoid redirecting banned/errored users back into /dashboard while the 30s JWT cache refreshes
+  // Avoid redirecting banned/errored users back into /dashboard while the 30s JWT cache refreshes,
+  // while keeping authenticated DRIVER accounts jailed to the Driver Portal unless suspended.
   if (req.nextUrl.pathname === LOGIN_PATH && req.nextUrl.searchParams.has("error")) {
-    return NextResponse.next();
+    const errorCode = req.nextUrl.searchParams.get("error");
+    if (!(isLoggedIn && userRole === "DRIVER" && errorCode !== "AccountSuspended")) {
+      return NextResponse.next();
+    }
   }
 
   // Allow active students/admins to open /activate?renew=1 to extend or upgrade to Lifetime

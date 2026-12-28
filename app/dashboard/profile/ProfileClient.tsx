@@ -29,7 +29,7 @@ interface ProfileUser {
   studentId?: string | null;
   department?: { name: string; code: string } | null;
   batch?: string | null;
-  image?: string | null;
+  hasImage?: boolean;
   avatarVersion?: number;
   role?: string;
   membershipExpiresLabel?: string | null;
@@ -45,7 +45,7 @@ export function ProfileClient({ user }: { user: ProfileUser }) {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(
-    user?.image
+    user?.hasImage
       ? `/api/avatar/${user.id}${user.avatarVersion ? `?v=${user.avatarVersion}` : ""}`
       : null
   );

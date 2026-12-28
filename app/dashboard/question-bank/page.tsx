@@ -905,6 +905,9 @@ export default function QuestionBankPage() {
           onClick={() => !uploading && setShowUpload(false)}
         >
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Upload Past Question Paper"
             onSubmit={handleUpload}
             onClick={(e) => e.stopPropagation()}
             className="modal-surface w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden"

@@ -10,9 +10,15 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import { SEU_DEPARTMENTS } from "@/lib/constants";
 import { recalculateFacultyRating } from "@/lib/faculty-rating";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
-import { assertPageWritable, getLiveUiConfig } from "@/lib/site-config";
+import { assertPageWritable, getLiveAppSettings, getLiveUiConfig } from "@/lib/site-config";
 import { DEFAULT_UI_CONFIG, type UiConfig } from "@/lib/site-config-types";
 import { formatDhakaDate } from "@/lib/timezone";
+import datasetRaw from "@/records/seu-programs-curriculum.json";
+import {
+  getProgramCatalogCourses,
+  normalizeCourseCode,
+  type SeuCurriculaDataset,
+} from "@/lib/curriculum-data";
 import {
   isEligibleForAutoCreateFaculty,
   normalizeCourseCodeKey,
@@ -59,13 +65,64 @@ async function safeGetLiveUiConfig(): Promise<UiConfig> {
 
 const VALID_DEPT_CODES = new Set<string>(SEU_DEPARTMENTS.map((d) => d.code));
 
+const CANONICAL_CURRICULUM_COURSE_CODES: Set<string> = (() => {
+  const codes = new Set<string>();
+  const dataset = datasetRaw as SeuCurriculaDataset;
+  for (const program of dataset.programs ?? []) {
+    for (const course of getProgramCatalogCourses(program)) {
+      const norm = normalizeCourseCodeKey(normalizeCourseCode(course.code));
+      if (norm && isValidRealCourseCode(norm)) {
+        codes.add(norm);
+      }
+    }
+    for (const sem of program.semesters ?? []) {
+      for (const course of sem.courses ?? []) {
+        const norm = normalizeCourseCodeKey(normalizeCourseCode(course.code));
+        if (norm && isValidRealCourseCode(norm)) {
+          codes.add(norm);
+        }
+      }
+    }
+    for (const track of program.electiveTracks ?? []) {
+      for (const course of track.courses ?? []) {
+        const norm = normalizeCourseCodeKey(normalizeCourseCode(course.code));
+        if (norm && isValidRealCourseCode(norm)) {
+          codes.add(norm);
+        }
+      }
+    }
+  }
+  return codes;
+})();
+
+function isCanonicalCurriculumCourseCode(raw: string): boolean {
+  if (!isValidRealCourseCode(raw)) return false;
+  const norm = normalizeCourseCodeKey(normalizeCourseCode(raw));
+  return CANONICAL_CURRICULUM_COURSE_CODES.has(norm);
+}
+
+const SAFE_ACADEMIC_DESIGNATION_RE = /^[A-Za-z][A-Za-z\s./,&()-]{1,59}$/;
+
+function isSafeAcademicDesignation(val: string): boolean {
+  if (!SAFE_ACADEMIC_DESIGNATION_RE.test(val)) return false;
+  if (/\d/.test(val)) return false;
+  if (/https?:\/\/|www\.|\.(?:com|net|org|io|xyz|info|biz|me|gg|ly|tk|bd)\b/i.test(val)) {
+    return false;
+  }
+  if (/[./,&()-]{3,}/.test(val)) return false;
+  return true;
+}
+
 const reportSchema = z.object({
   courseCode: z
     .string()
     .trim()
     .min(4)
     .max(24)
-    .refine(isValidRealCourseCode, "Invalid or placeholder course code"),
+    .refine(
+      isCanonicalCurriculumCourseCode,
+      "Course code must match an official SEU curriculum course"
+    ),
   facultyId: z.string().cuid("Invalid faculty selection"),
   programId: z.string().trim().max(32).optional(),
 });
@@ -99,9 +156,13 @@ const customFacultySchema = z.object({
   designation: z
     .string()
     .trim()
-    .max(60)
+    .max(60, "Designation is too long")
     .optional()
-    .transform((v) => v || "Visiting / Adjunct Faculty"),
+    .transform((v) => (v && v.length > 0 ? v : "Visiting / Adjunct Faculty"))
+    .refine(
+      isSafeAcademicDesignation,
+      "Designation must be a valid academic title (letters and standard punctuation only, no numbers or URLs)"
+    ),
   courseCode: z
     .string()
     .trim()
@@ -131,17 +192,47 @@ const inlineReviewSchema = z.object({
   isAnonymous: z.boolean().optional(),
 });
 
-async function resolveActor(): Promise<{ actorKey: string; role: string | null }> {
+type ActorResolution =
+  | { ok: true; actorKey: string; role: string | null }
+  | { ok: false; error: string };
+
+async function resolveActor(): Promise<ActorResolution> {
+  let actorKey: string;
+  let role: string | null = null;
   const session = await auth();
   if (session?.user?.id) {
-    return {
-      actorKey: `u:${session.user.id}`,
-      role: (session.user as { role?: string } | undefined)?.role ?? null,
-    };
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, role: true, isBanned: true },
+    });
+    if (!dbUser || dbUser.isBanned) {
+      return { ok: false, error: "Account is unavailable or suspended." };
+    }
+    actorKey = `u:${dbUser.id}`;
+    role = dbUser.role;
+  } else {
+    const hdrs = await headers();
+    const ip = resolveClientIp(hdrs) || "unknown";
+    actorKey = `ip:${ip}`;
   }
-  const hdrs = await headers();
-  const ip = resolveClientIp(hdrs) || "unknown";
-  return { actorKey: `ip:${ip}`, role: null };
+
+  if (role !== "ADMIN" && typeof getLiveAppSettings === "function") {
+    try {
+      const settings = await getLiveAppSettings();
+      if (settings?.maintenanceMode) {
+        return {
+          ok: false,
+          error:
+            settings.maintenanceMessage ||
+            "SEU Companion is undergoing scheduled maintenance. Please check back shortly.",
+        };
+      }
+    } catch {
+      // Graceful fallback if site-config is mocked/unavailable
+    }
+  }
+
+  return { ok: true, actorKey, role };
 }
 
 /**
@@ -155,7 +246,11 @@ export async function reportCourseFacultyAction(input: z.infer<typeof reportSche
       return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid input" };
     }
 
-    const { actorKey, role } = await resolveActor();
+    const actor = await resolveActor();
+    if (!actor.ok) {
+      return { ok: false as const, error: actor.error };
+    }
+    const { actorKey, role } = actor;
     const readOnlyErr = await safeAssertPageWritable(
       ["/tools/curriculum", "/tools/course-catalog"],
       role,
@@ -212,7 +307,11 @@ export async function reportBulkCourseFacultyAction(
       return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid submission" };
     }
 
-    const { actorKey, role } = await resolveActor();
+    const actor = await resolveActor();
+    if (!actor.ok) {
+      return { ok: false as const, error: actor.error };
+    }
+    const { actorKey, role } = actor;
     const readOnlyErr = await safeAssertPageWritable(
       ["/tools/curriculum", "/tools/course-catalog"],
       role,
@@ -456,6 +555,10 @@ export async function submitCourseFacultyReviewAction(
       : null;
 
     await prisma.$transaction(async (tx) => {
+      // Acquire Faculty FOR UPDATE lock BEFORE mutating FacultyReview (whose FK acquires FOR KEY SHARE)
+      // to prevent PostgreSQL lock-upgrade deadlocks (40P01) under concurrent reviews.
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${parsed.data.facultyId} FOR UPDATE`;
+
       // Do NOT force `isApproved: true` on update — preserves admin moderation decisions
       await tx.facultyReview.upsert({
         where: {

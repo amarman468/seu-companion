@@ -8,6 +8,7 @@ import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
 import { checkPersistentRateLimit, resolveClientIp } from "@/lib/rate-limit";
 import {
   computeNextExpiryDate,
+  hasActiveMembership,
   normalizeAccessCode,
   normalizeTrxId,
   type PlanCode,
@@ -221,8 +222,13 @@ export async function submitMembershipPayment(rawInput: {
         },
       });
 
-      // Keep active users ACTIVE while their early renewal is being verified
-      if (!guard.user.hasActiveMembership) {
+      // Keep active users ACTIVE while their early renewal is being verified, using the locked freshUser state
+      const freshHasActive = hasActiveMembership(
+        guard.user.role,
+        freshUser?.membershipStatus,
+        freshUser?.membershipExpiresAt
+      );
+      if (!freshHasActive) {
         await tx.user.update({
           where: { id: guard.user.id },
           data: { membershipStatus: "PENDING" },
@@ -256,17 +262,19 @@ export async function redeemAccessCode(rawCode: string) {
   if (!guard.ok) return { success: false, error: guard.error };
 
   const reqHeaders = await headers();
-  const clientIp = resolveClientIp(reqHeaders) || "unknown";
+  const resolvedIp = resolveClientIp(reqHeaders);
 
   const [userRl, ipRl] = await Promise.all([
     checkPersistentRateLimit(`code-redeem:${guard.user.id}`, {
       maxRequests: 10,
       windowSeconds: 900,
     }),
-    checkPersistentRateLimit(`code-redeem-ip:${clientIp}`, {
-      maxRequests: 20,
-      windowSeconds: 900,
-    }),
+    resolvedIp !== null
+      ? checkPersistentRateLimit(`code-redeem-ip:${resolvedIp}`, {
+          maxRequests: 20,
+          windowSeconds: 900,
+        })
+      : Promise.resolve({ success: true }),
   ]);
   if (!userRl.success || !ipRl.success) {
     return { success: false, error: "Too many code attempts. Please wait 15 minutes and try again." };

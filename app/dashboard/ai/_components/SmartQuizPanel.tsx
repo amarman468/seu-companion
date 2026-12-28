@@ -79,17 +79,27 @@ export function SmartQuizPanel({
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isPracticeRetry, setIsPracticeRetry] = useState(false);
   const [history, setHistory] = useState<QuizHistoryItem[]>([]);
+  const [historyError, setHistoryError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const submittingRef = useRef(false);
+  const savedCurrentQuizRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     getQuizHistory()
       .then((res) => {
-        if (!cancelled) setHistory(res.data);
+        if (cancelled) return;
+        setHistory(res.data);
+        setHistoryError(res.error || "");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setHistoryError("Could not load your saved quiz history right now.");
+        }
+      });
     return () => {
       cancelled = true;
       abortRef.current?.abort();
@@ -150,6 +160,8 @@ export function SmartQuizPanel({
     setAnswers({});
     setSubmitted(false);
     setSavedOk(null);
+    setIsPracticeRetry(false);
+    savedCurrentQuizRef.current = false;
 
     try {
       const res = await fetch("/api/ai/quiz", {
@@ -190,13 +202,27 @@ export function SmartQuizPanel({
   };
 
   const handleSubmitAnswers = async () => {
-    if (submitted || submitting || questions.length === 0 || isReadOnly) return;
-    setSubmitting(true);
-    setSubmitted(true);
+    if (submitted || submittingRef.current || questions.length === 0 || isReadOnly) return;
+
     const computedScore = questions.reduce(
       (sum, q, idx) => sum + (answers[idx] === q.correctIndex ? 1 : 0),
       0
     );
+
+    // Prevent farming duplicate DB attempts by retrying an already-revealed quiz.
+    if (savedCurrentQuizRef.current) {
+      setSubmitted(true);
+      setIsPracticeRetry(true);
+      setSavedOk(null);
+      toast.info(`Practice retry graded: ${computedScore}/${questions.length} (not logged again).`);
+      return;
+    }
+
+    submittingRef.current = true;
+    savedCurrentQuizRef.current = true;
+    setSubmitting(true);
+    setSubmitted(true);
+    setIsPracticeRetry(false);
     const quizCode = activeQuizMeta?.courseCode || courseCode.trim() || undefined;
     const quizTopic = activeQuizMeta?.topic || topic.trim() || "General Study Quiz";
     try {
@@ -208,6 +234,7 @@ export function SmartQuizPanel({
       });
       if (saved.success && saved.data) {
         setSavedOk(true);
+        setHistoryError("");
         setHistory((prev) => [saved.data!, ...prev].slice(0, 20));
         toast.success(`Quiz graded: ${computedScore}/${questions.length} saved to history!`);
       } else {
@@ -218,6 +245,7 @@ export function SmartQuizPanel({
       setSavedOk(false);
       toast.error("Graded locally, but could not sync attempt due to a network error.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -368,11 +396,13 @@ export function SmartQuizPanel({
                     {Math.round((score / questions.length) * 100)}%)
                   </p>
                   <p className="text-xs text-text-secondary mt-0.5">
-                    {submitting || savedOk === null
-                      ? "Saving attempt to your quiz progress history..."
-                      : savedOk === false
-                        ? "Score calculated locally (could not sync to history)."
-                        : "Attempt saved to your quiz progress history below."}
+                    {isPracticeRetry
+                      ? "Practice retry graded locally — generate a new quiz to log a fresh attempt in history."
+                      : submitting || savedOk === null
+                        ? "Saving attempt to your quiz progress history..."
+                        : savedOk === false
+                          ? "Score calculated locally (could not sync to history)."
+                          : "Attempt saved to your quiz progress history below."}
                   </p>
                 </div>
               </div>
@@ -470,6 +500,14 @@ export function SmartQuizPanel({
       )}
 
       {/* Saved Score History */}
+      {historyError && (
+        <p
+          role="alert"
+          className="text-xs text-danger px-3.5 py-2.5 rounded-xl bg-danger/10 border border-danger/25"
+        >
+          {historyError}
+        </p>
+      )}
       {history.length > 0 && (
         <div className="studio-card overflow-hidden">
           <div className="px-4 py-3 sm:px-5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">

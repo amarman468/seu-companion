@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Hash,
   Plus,
@@ -53,6 +54,23 @@ export function UniChatAdminPanel({
     idx: number | null;
     data: UniChatRoomConfig;
   } | null>(null);
+
+  const hasOpenModal = Boolean(editingRoom);
+
+  useEffect(() => {
+    if (!hasOpenModal) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditingRoom(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [hasOpenModal]);
 
   // Admin broadcast into any room
   const [broadcastRoom, setBroadcastRoom] = useState(initialConfig.rooms[0]?.id || "general");
@@ -307,6 +325,7 @@ export function UniChatAdminPanel({
                   disabled={idx === 0}
                   onClick={() => moveRoom(idx, -1)}
                   title="Move up"
+                  aria-label={`Move ${room.label} up`}
                   className="p-1.5 rounded-lg border border-border text-text-secondary disabled:opacity-30"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
@@ -316,6 +335,7 @@ export function UniChatAdminPanel({
                   disabled={idx === config.rooms.length - 1}
                   onClick={() => moveRoom(idx, 1)}
                   title="Move down"
+                  aria-label={`Move ${room.label} down`}
                   className="p-1.5 rounded-lg border border-border text-text-secondary disabled:opacity-30"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
@@ -346,6 +366,7 @@ export function UniChatAdminPanel({
                   type="button"
                   onClick={() => setEditingRoom({ idx, data: { ...room } })}
                   title="Edit channel"
+                  aria-label={`Edit ${room.label} channel`}
                   className="p-1.5 rounded-lg border border-border text-text-secondary hover:border-accent"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -355,6 +376,7 @@ export function UniChatAdminPanel({
                   disabled={busy}
                   onClick={() => void handleClearRoom(room.id)}
                   title="Clear all messages in room"
+                  aria-label={`Clear all messages in ${room.label}`}
                   className="p-1.5 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
                 >
                   <Eraser className="w-3.5 h-3.5" />
@@ -363,6 +385,7 @@ export function UniChatAdminPanel({
                   type="button"
                   onClick={() => removeRoom(idx)}
                   title="Remove channel"
+                  aria-label={`Remove ${room.label} channel`}
                   className="p-1.5 rounded-lg border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -566,18 +589,23 @@ export function UniChatAdminPanel({
       {/* Room Add / Edit Modal */}
       {editingRoom && (
         <div
-          role="dialog"
-          aria-modal="true"
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditingRoom(null)}
         >
-          <div className="modal-surface max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 space-y-3">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingRoom.idx !== null ? "Edit UniChat Channel" : "Add UniChat Channel"}
+            className="modal-surface max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">
                 {editingRoom.idx !== null ? "Edit UniChat Channel" : "Add UniChat Channel"}
               </h3>
               <button
                 type="button"
-                aria-label="Close channel editor"
+                aria-label="Close modal"
                 onClick={() => setEditingRoom(null)}
                 className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card-hover transition-colors"
               >
@@ -640,6 +668,8 @@ export function UniChatAdminPanel({
                     <button
                       key={preset}
                       type="button"
+                      aria-label={`Select channel color ${preset}`}
+                      aria-pressed={editingRoom.data.accent === preset}
                       onClick={() =>
                         setEditingRoom({
                           ...editingRoom,

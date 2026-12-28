@@ -142,7 +142,7 @@ export function computeMetrics(sections: ParsedSection[]): RoutineMetrics {
     maxGapMinutes: daily.reduce((a, d) => Math.max(a, d.maxGapMinutes), 0),
     earliestStart: daily.length ? Math.min(...daily.map((d) => d.earliestStart)) : null,
     latestEnd: daily.length ? Math.max(...daily.map((d) => d.latestEnd)) : null,
-    totalCredits: sections.reduce((a, s) => a + (s.credits ?? 3), 0),
+    totalCredits: Number(sections.reduce((a, s) => a + (s.credits ?? 3), 0).toFixed(2)),
     classCount: daily.reduce((a, d) => a + d.classCount, 0),
   };
 }
@@ -227,6 +227,19 @@ export function rankRoutines(courses: ParsedCourse[], prefs: PlannerPreferences,
 
   // Soft constraint: favourite faculty.
   const hasFavs = dayFiltered.some((c) => (prefs.favouriteFaculty[c.courseCode]?.length ?? 0) > 0);
+  const favPrioritizedDayFiltered: ParsedCourse[] = hasFavs
+    ? dayFiltered.map((c) => {
+        const favs = prefs.favouriteFaculty[c.courseCode];
+        if (!favs?.length || c.sections.some((s) => s.isLocked)) return c;
+        const sorted = [...c.sections].sort((a, b) => {
+          const aFav = favs.includes(a.facultyInitials) ? 0 : 1;
+          const bFav = favs.includes(b.facultyInitials) ? 0 : 1;
+          return aFav - bFav;
+        });
+        return { ...c, sections: sorted };
+      })
+    : dayFiltered;
+
   let pool = dayFiltered;
   if (hasFavs) {
     pool = dayFiltered.map((c) => {
@@ -237,45 +250,81 @@ export function rankRoutines(courses: ParsedCourse[], prefs: PlannerPreferences,
     });
   }
 
-  // Soft constraint: time preference pre-filter so large catalogs don't starve matching slots at maxGenerate
-  let combos: ParsedSection[][] = [];
-  if (prefs.timePreference !== "any") {
-    const timePool = pool.map((c) => {
-      if (c.sections.some((s) => s.isLocked)) return c;
-      const matching = c.sections.filter((s) => sectionFitsTime(s, prefs.timePreference));
-      return matching.length ? { ...c, sections: matching } : c;
-    });
-    const allCoursesHaveTimeMatch = timePool.every((c) =>
-      c.sections.some((s) => sectionFitsTime(s, prefs.timePreference))
-    );
-    if (allCoursesHaveTimeMatch) {
-      combos = generateAllConflictFreeRoutines(timePool, maxGenerate);
+  const generateWithTimePreference = (sourceCourses: ParsedCourse[]): ParsedSection[][] => {
+    if (prefs.timePreference !== "any") {
+      const timePool = sourceCourses.map((c) => {
+        if (c.sections.some((s) => s.isLocked)) return c;
+        const matching = c.sections.filter((s) => sectionFitsTime(s, prefs.timePreference));
+        return matching.length ? { ...c, sections: matching } : c;
+      });
+      const allCoursesHaveTimeMatch = timePool.every((c) =>
+        c.sections.some((s) => sectionFitsTime(s, prefs.timePreference))
+      );
+      if (allCoursesHaveTimeMatch) {
+        const timeCombos = generateAllConflictFreeRoutines(timePool, maxGenerate);
+        if (timeCombos.length > 0) return timeCombos;
+      }
     }
-  }
+    return generateAllConflictFreeRoutines(sourceCourses, maxGenerate);
+  };
 
-  if (combos.length === 0) {
-    combos = generateAllConflictFreeRoutines(pool, maxGenerate);
-  }
+  const toRanked = (rawCombos: ParsedSection[][]): RankedRoutine[] =>
+    rawCombos.map((sections) => {
+      const metrics = computeMetrics(sections);
+      return {
+        id: routineId(sections),
+        sections,
+        metrics,
+        score: scoreRoutine(sections, prefs, metrics),
+        matchesTime: sections.every((s) => sectionFitsTime(s, prefs.timePreference)),
+        matchesGap: metrics.maxGapMinutes <= LONG_GAP_MINUTES,
+        favouriteHits: countFavouriteHits(sections, prefs.favouriteFaculty),
+      };
+    });
+
+  let combos = generateWithTimePreference(pool);
+  let fellBackFromFavs = false;
   if (combos.length === 0 && hasFavs) {
+    fellBackFromFavs = true;
     notices.push("Your favourite faculty can't all fit together, so other faculty are included.");
-    combos = generateAllConflictFreeRoutines(dayFiltered, maxGenerate);
+    combos = generateWithTimePreference(favPrioritizedDayFiltered);
   }
   if (combos.length === 0) {
     return empty("No conflict-free combination exists. Try allowing more days or unlocking a section.");
   }
 
-  let ranked: RankedRoutine[] = combos.map((sections) => {
-    const metrics = computeMetrics(sections);
-    return {
-      id: routineId(sections),
-      sections,
-      metrics,
-      score: scoreRoutine(sections, prefs, metrics),
-      matchesTime: sections.every((s) => sectionFitsTime(s, prefs.timePreference)),
-      matchesGap: metrics.maxGapMinutes <= LONG_GAP_MINUTES,
-      favouriteHits: countFavouriteHits(sections, prefs.favouriteFaculty),
-    };
-  });
+  let ranked: RankedRoutine[] = toRanked(combos);
+
+  // Don't starve valid time-window or gap-free routines when favourite faculty conflicts with them
+  if (hasFavs && !fellBackFromFavs) {
+    const needsTime = prefs.timePreference !== "any" && !ranked.some((r) => r.matchesTime);
+    const timeSlice =
+      prefs.timePreference !== "any" && ranked.some((r) => r.matchesTime)
+        ? ranked.filter((r) => r.matchesTime)
+        : ranked;
+    const needsGap =
+      prefs.gapPreference === "no_long_gap" && !timeSlice.some((r) => r.matchesGap);
+
+    if (needsTime || needsGap) {
+      const broaderRanked = toRanked(generateWithTimePreference(favPrioritizedDayFiltered));
+      const broaderHasTime =
+        prefs.timePreference === "any" || broaderRanked.some((r) => r.matchesTime);
+      const broaderTimeSlice =
+        prefs.timePreference !== "any" && broaderRanked.some((r) => r.matchesTime)
+          ? broaderRanked.filter((r) => r.matchesTime)
+          : broaderRanked;
+      const broaderHasGap =
+        prefs.gapPreference !== "no_long_gap" ||
+        broaderTimeSlice.some((r) => r.matchesGap);
+
+      if ((needsTime && broaderHasTime) || (needsGap && broaderHasGap)) {
+        notices.push(
+          "Your favourite faculty conflicted with your time or gap preferences, so other faculty are included."
+        );
+        ranked = broaderRanked;
+      }
+    }
+  }
 
   if (prefs.timePreference !== "any") {
     const exact = ranked.filter((r) => r.matchesTime);

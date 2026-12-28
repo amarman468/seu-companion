@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { PUBLIC_TOOLS } from "@/lib/seo";
 
 export const alt = "SEU Companion — All-in-One Student Hub for Southeast University";
 export const size = { width: 1200, height: 630 };
@@ -59,7 +60,7 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            13 Free Public Tools + Student Pass
+            {`${PUBLIC_TOOLS.length} Free Public Tools + Student Pass`}
           </div>
         </div>
 
@@ -75,8 +76,7 @@ export default function OpenGraphImage() {
             Everything Every SEU Student Needs — In One Place.
           </div>
           <div style={{ fontSize: "24px", color: "#cbd5e1", lineHeight: 1.4 }}>
-            13 instant public tools + Past Question Bank, UniChat, Campus Mart, Advising Clash Solver,
-            Exam Routine AI OCR, ATS Resume Studio, AI Study Studio &amp; Live Bus GPS.
+            {`${PUBLIC_TOOLS.length} instant public tools + Past Question Bank, UniChat, Campus Mart, Campus To-Let, Advising Clash Solver, Exam Routine AI OCR, ATS Resume Studio, AI Study Studio & Live Bus GPS.`}
           </div>
         </div>
 
@@ -84,7 +84,7 @@ export default function OpenGraphImage() {
           {[
             "Advising Clash Solver",
             "Free PDF Cover Pages",
-            "CGPA & Tuition",
+            "Campus To-Let",
             "8 Bus Routes + Live GPS",
             "AI Study Studio",
             "Blood Bank & CP",

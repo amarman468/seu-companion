@@ -13,8 +13,8 @@ const MAX_QUIZ_ATTEMPTS_PER_USER = 100;
 const saveAttemptSchema = z.object({
   courseCode: z.string().trim().max(40).optional(),
   topic: z.string().trim().min(1).max(200),
-  score: z.number().int().min(0).max(50),
-  totalQuestions: z.number().int().min(1).max(50),
+  score: z.number().int().min(0).max(10),
+  totalQuestions: z.number().int().min(1).max(10),
 });
 
 export interface QuizHistoryItem {
@@ -26,9 +26,9 @@ export interface QuizHistoryItem {
   date: string;
 }
 
-export async function getQuizHistory(): Promise<{ data: QuizHistoryItem[] }> {
+export async function getQuizHistory(): Promise<{ data: QuizHistoryItem[]; error?: string }> {
   const guard = await requireStudentOrAdmin();
-  if (!guard.ok) return { data: [] };
+  if (!guard.ok) return { data: [], error: guard.error };
 
   try {
     const rows = await prisma.smartQuizAttempt.findMany({
@@ -47,7 +47,7 @@ export async function getQuizHistory(): Promise<{ data: QuizHistoryItem[] }> {
       })),
     };
   } catch {
-    return { data: [] };
+    return { data: [], error: "Could not load your saved quiz history right now." };
   }
 }
 

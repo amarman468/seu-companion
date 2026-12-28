@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FileText } from "lucide-react";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { buildPageMetadata } from "@/lib/seo";
+import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Terms of Use",
@@ -49,37 +49,50 @@ export default function TermsPage() {
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">1.</span>
-              <span>Unofficial Student Companion &amp; Student Pass</span>
+              <span>Unofficial Student Companion, SEU Workspace Eligibility &amp; Student Pass</span>
             </h2>
             <p>
               SEU Companion is an independent platform created for Southeast University (SEU)
-              students. All 13 public utilities under{" "}
+              students. All {PUBLIC_TOOLS.length} public utilities under{" "}
               <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
                 /tools
               </code>{" "}
-              are free without login, while the optional SEU Student Dashboard Pass (Semester or
-              Lifetime, activated via manual bKash/Nagad verification or Access Code) unlocks cloud
-              sync, AI Study Studio, UMS OCR, Past Question Bank, UniChat, Campus Mart, and Live Bus
-              GPS. Calculations (CGPA, tuition estimates, attendance eligibility, and marks targets)
-              are provided for planning convenience; official records on SEU UMS always take
-              precedence. Pass fees are non-refundable once activated except for verified duplicate
-              payments.
+              are free without login. Student cloud accounts require signing in with an official
+              Southeast University Google Workspace account (
+              <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
+                id@seu.edu.bd
+              </code>
+              ). When our complimentary first-semester pass promotion is active, eligible first-time
+              verified SEU student accounts receive a complimentary 1st-semester Student Pass upon
+              initial sign-in (one complimentary semester per student account, subject to Campus
+              Admin availability). Subsequent renewals or Lifetime passes are optional via manual
+              bKash/Nagad verification or Access Code, unlocking cloud sync, AI Study Studio, UMS
+              OCR, Past Question Bank, UniChat, Campus Mart, Campus To-Let, and Live Bus GPS.
+              Calculations (CGPA, tuition estimates, attendance eligibility, and marks targets) are
+              provided for planning convenience; official records on SEU UMS always take precedence.
+              Pass fees are non-refundable once activated except for verified duplicate payments.
             </p>
           </section>
 
           <section className="p-5 sm:p-6 space-y-2">
             <h2 className="text-base font-bold text-text-primary flex items-baseline gap-2">
               <span className="font-mono tabular-nums text-accent text-sm">2.</span>
-              <span>Respectful Community Conduct &amp; Campus Mart</span>
+              <span>Respectful Community Conduct, Campus Mart &amp; Campus To-Let</span>
             </h2>
             <p>
               Users posting on the Community Forum, UniChat, Past Question Bank, CodeShare, Campus
-              Mart, Faculty Reviews, Study Resources, Blood Donor Directory, or Bus Sightings agree
-              to share honest, respectful, and lawful content (never copyrighted textbooks or exam
-              leaks of active exams). Campus Mart is a peer-to-peer student bulletin board—SEU
-              Companion does not broker payments or guarantee items; always inspect items in person
-              at campus before paying. Spam, harassment, scams, defamatory reviews, or fake
-              emergency listings may result in content removal or account suspension.
+              Mart, Campus To-Let, Faculty Reviews, Study Resources, Blood Donor Directory, or Bus
+              Sightings agree to share honest, respectful, and lawful content (never copyrighted
+              textbooks or exam leaks of active exams). Campus Mart is a peer-to-peer student
+              bulletin board—SEU Companion does not broker payments or guarantee items; always
+              inspect items in person at campus before paying. Likewise, Campus To-Let is strictly a
+              peer-to-peer housing and roommate notice board: SEU Companion does not own, inspect,
+              verify, broker, or guarantee any seat, room, sublet, flat, landlord, or roommate, nor
+              does it process rent or security deposits. Always visit accommodations in person,
+              verify landlord and roommate identities (NID and written rental terms), and never send
+              advance payments before inspecting the space. Spam, harassment, scams, broker
+              impersonation, defamatory reviews, or fake emergency listings may result in content
+              removal or account suspension.
             </p>
           </section>
 

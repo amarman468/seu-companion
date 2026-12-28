@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PublicNavbar } from "@/components/PublicNavbar";
+import { ServerMaintenanceView } from "@/components/ServerMaintenanceView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { requireStudentOrAdminAllowUnpaid } from "@/lib/auth-guards";
 import { getLiveAppSettings, getLiveMembershipPlansAndChannels } from "@/lib/site-config";
@@ -34,6 +35,9 @@ export default async function ActivatePage({
 
   const guard = await requireStudentOrAdminAllowUnpaid();
   if (!guard.ok) {
+    if (guard.status === 503) {
+      return <ServerMaintenanceView message={guard.error} />;
+    }
     if (guard.status === 403) {
       if (guard.error.includes("Driver")) {
         redirect(DRIVER_PORTAL_PATH);

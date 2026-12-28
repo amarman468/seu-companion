@@ -12,6 +12,7 @@ import { formatDhakaDate } from "@/lib/timezone";
 import { isValidRealCourseCode } from "@/lib/course-faculty";
 import { normalizeCourseCodeKey } from "@/lib/course-faculty-utils";
 import { recordMappingWithDedupe } from "@/lib/course-faculty";
+import { recalculateFacultyRating } from "@/lib/faculty-rating";
 
 const cuidSchema = z.string().cuid();
 
@@ -173,31 +174,7 @@ export async function submitReview(data: z.infer<typeof reviewSchema>) {
         },
       });
 
-      const stats = await tx.facultyReview.aggregate({
-        where: { facultyId, isApproved: true },
-        _avg: {
-          teachingQuality: true,
-          gradingFairness: true,
-          helpfulness: true,
-        },
-        _count: { _all: true },
-      });
-
-      const count = stats._count._all;
-      const rawT = stats._avg.teachingQuality ?? 0;
-      const rawG = stats._avg.gradingFairness ?? 0;
-      const rawH = stats._avg.helpfulness ?? 0;
-
-      await tx.faculty.update({
-        where: { id: facultyId },
-        data: {
-          avgTeachingQuality: count > 0 ? Number(rawT.toFixed(1)) : 0,
-          avgGradingFairness: count > 0 ? Number(rawG.toFixed(1)) : 0,
-          avgHelpfulness: count > 0 ? Number(rawH.toFixed(1)) : 0,
-          overallRating: count > 0 ? Number(((rawT + rawG + rawH) / 3).toFixed(1)) : 0,
-          totalReviews: count,
-        },
-      });
+      await recalculateFacultyRating(tx, facultyId);
     });
 
     if (normalizedCourseCode) {
@@ -240,23 +217,45 @@ export async function flagFacultyReview(reviewId: string) {
 
     const review = await prisma.facultyReview.findFirst({
       where: { id: reviewId, isApproved: true },
-      select: { id: true },
+      select: { id: true, userId: true, facultyId: true },
     });
     if (!review) return { error: "Review not found" };
+    if (review.userId === authRes.user.id) {
+      return { error: "You cannot report your own review." };
+    }
 
+    let autoHidden = false;
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Faculty" WHERE "id" = ${review.facultyId} FOR UPDATE`;
       await tx.reviewFlag.create({
         data: {
           reviewId,
           userId: authRes.user.id,
         },
       });
-      await tx.facultyReview.update({
-        where: { id: reviewId },
-        data: { isFlagged: true },
+      const distinctFlags = await tx.reviewFlag.count({
+        where: { reviewId },
       });
+      if (distinctFlags >= 3) {
+        autoHidden = true;
+        await tx.facultyReview.update({
+          where: { id: reviewId },
+          data: { isFlagged: true, isApproved: false },
+        });
+        await recalculateFacultyRating(tx, review.facultyId);
+      } else {
+        await tx.facultyReview.update({
+          where: { id: reviewId },
+          data: { isFlagged: true },
+        });
+      }
     });
 
+    if (autoHidden) {
+      updateTag(CACHE_TAGS.faculty);
+      revalidatePath("/dashboard/faculty");
+      revalidatePath("/tools/course-catalog");
+    }
     revalidatePath("/dashboard/admin");
     return { success: true };
   } catch (err: unknown) {

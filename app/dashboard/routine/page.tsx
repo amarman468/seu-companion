@@ -280,9 +280,13 @@ export default function RoutinePage() {
     }
   };
 
-  const handleDelete = async (id: string): Promise<boolean> => {
+  const handleDelete = async (
+    id: string,
+    source: "page" | "modal" = "page"
+  ): Promise<boolean> => {
     if (isReadOnly || busyIds.has(id)) return false;
-    setPageError("");
+    const reportError = source === "modal" ? setModalError : setPageError;
+    reportError("");
     setBusyIds((prev) => new Set(prev).add(id));
     try {
       const res = await deleteClass(id);
@@ -291,10 +295,10 @@ export default function RoutinePage() {
         notifyClassesUpdated();
         return true;
       }
-      setPageError(res.error || "Failed to delete class");
+      reportError(res.error || "Failed to delete class");
       return false;
     } catch {
-      setPageError("Network error while deleting class.");
+      reportError("Network error while deleting class.");
       return false;
     } finally {
       setBusyIds((prev) => {
@@ -1079,7 +1083,15 @@ export default function RoutinePage() {
                         type="button"
                         disabled={isSaving || busyIds.has(editingClass.id)}
                         onClick={async () => {
-                          const deleted = await handleDelete(editingClass.id);
+                          if (
+                            typeof window !== "undefined" &&
+                            !window.confirm(
+                              `Remove "${editingClass.courseName}" from your class routine?`
+                            )
+                          ) {
+                            return;
+                          }
+                          const deleted = await handleDelete(editingClass.id, "modal");
                           if (deleted) setShowModal(false);
                         }}
                         className="col-span-2 sm:col-span-1 order-last sm:order-first px-3.5 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger text-sm font-semibold hover:bg-danger/20 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40"

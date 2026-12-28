@@ -23,12 +23,15 @@ export async function recalculateFacultyRating(
   });
 
   const totalReviews = agg._count.id;
-  const avgTeaching = Number((agg._avg.teachingQuality ?? 0).toFixed(2));
-  const avgGrading = Number((agg._avg.gradingFairness ?? 0).toFixed(2));
-  const avgHelpful = Number((agg._avg.helpfulness ?? 0).toFixed(2));
+  const rawT = agg._avg.teachingQuality ?? 0;
+  const rawG = agg._avg.gradingFairness ?? 0;
+  const rawH = agg._avg.helpfulness ?? 0;
+  const avgTeaching = totalReviews > 0 ? Number(rawT.toFixed(2)) : 0;
+  const avgGrading = totalReviews > 0 ? Number(rawG.toFixed(2)) : 0;
+  const avgHelpful = totalReviews > 0 ? Number(rawH.toFixed(2)) : 0;
   const overall =
     totalReviews > 0
-      ? Number(((avgTeaching + avgGrading + avgHelpful) / 3).toFixed(2))
+      ? Number(((rawT + rawG + rawH) / 3).toFixed(2))
       : 0;
 
   await tx.faculty.update({

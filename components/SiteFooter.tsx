@@ -194,9 +194,13 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 pt-6 border-t border-border/80 flex flex-col sm:flex-row items-center justify-between text-center sm:text-left gap-3 sm:gap-4 sm:pr-16 text-[11px] text-text-muted">
-          <p suppressHydrationWarning className="tabular-nums">
-            © <span className="font-mono">{new Date().getUTCFullYear()}</span> {brandFullName}.
-            Unofficial student-built companion for Southeast University (SEU), Dhaka.
+          <p className="tabular-nums">
+            ©{" "}
+            <span suppressHydrationWarning className="font-mono">
+              {new Date().getUTCFullYear()}
+            </span>{" "}
+            {brandFullName}. Unofficial student-built companion for Southeast University (SEU),
+            Dhaka.
           </p>
           {ui.theme.showQuickJump && (
             <p className="inline-flex items-center gap-1.5">

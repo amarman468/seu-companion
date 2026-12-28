@@ -197,7 +197,7 @@ export function PublicNavbar() {
                   <span className="sr-only sm:not-sr-only">Activate Pass</span>
                 </Link>
               )
-            ) : (
+            ) : features.registrations ? (
               <>
                 <Link
                   href="/login"
@@ -212,6 +212,13 @@ export function PublicNavbar() {
                   Get Pass
                 </Link>
               </>
+            ) : (
+              <Link
+                href="/login"
+                className="studio-cta inline-flex items-center justify-center min-h-10 px-3 sm:px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap shadow-xs"
+              >
+                Login
+              </Link>
             )}
 
             <button
@@ -219,6 +226,7 @@ export function PublicNavbar() {
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={mobileOpen}
+              aria-controls="public-mobile-nav"
               className="lg:hidden inline-flex items-center justify-center min-h-10 min-w-10 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-card/80 transition-colors duration-150"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -235,7 +243,10 @@ export function PublicNavbar() {
             onClick={() => setMobileOpen(false)}
             className="lg:hidden fixed inset-0 top-[calc(3.5rem+var(--site-banner-h,0px)+env(safe-area-inset-top,0px))] sm:top-[calc(4rem+var(--site-banner-h,0px)+env(safe-area-inset-top,0px))] bg-black/50 backdrop-blur-[2px] -z-10"
           />
-          <div className="lg:hidden border-t border-border/80 bg-bg-sidebar/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl">
+          <div
+            id="public-mobile-nav"
+            className="lg:hidden border-t border-border/80 bg-bg-sidebar/98 backdrop-blur-md px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5 max-h-[calc(100dvh-3.5rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-4rem-var(--site-banner-h,0px)-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain shadow-xl"
+          >
             {visibleTopLinks.map((link) => {
               const active =
                 link.href === "/tools"

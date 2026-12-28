@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { acquireBodyScrollLock } from "@/lib/scroll-lock";
 import {
   Bell,
   Calendar,
@@ -90,12 +91,37 @@ export function SeuDataTab() {
 
   // Tuition program editor
   const [editingProg, setEditingProg] = useState<OfficialProgramTuition | null>(null);
+  const [editingProgIsExisting, setEditingProgIsExisting] = useState(false);
   const [feesJsonModal, setFeesJsonModal] = useState(false);
   const [feesDraft, setFeesDraft] = useState("");
 
   // Generic JSON import modal
   const [importModal, setImportModal] = useState(false);
   const [importText, setImportText] = useState("");
+
+  const hasOpenModal = Boolean(
+    editingNotice || editingCal || editingProg || feesJsonModal || importModal
+  );
+
+  useEffect(() => {
+    if (!hasOpenModal) return;
+    const releaseLock = acquireBodyScrollLock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditingNotice(null);
+        setEditingCal(null);
+        setEditingProg(null);
+        setEditingProgIsExisting(false);
+        setFeesJsonModal(false);
+        setImportModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      releaseLock();
+    };
+  }, [hasOpenModal]);
 
   const load = async () => {
     setLoading(true);
@@ -254,6 +280,7 @@ export function SeuDataTab() {
       setTuition(res.data);
       setDbOverrides((p) => ({ ...p, tuition: true }));
       setEditingProg(null);
+      setEditingProgIsExisting(false);
       toast.success("Tuition program saved live to /tools/tuition.");
     } else {
       toast.error(res.error || "Failed to save tuition program");
@@ -533,7 +560,8 @@ export function SeuDataTab() {
               </button>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  setEditingProgIsExisting(false);
                   setEditingProg({
                     id: "",
                     programName: "",
@@ -548,8 +576,8 @@ export function SeuDataTab() {
                     otherFee: 0,
                     approxTotalCost: 700000,
                     suggestedSemesterLab: 3000,
-                  })
-                }
+                  });
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-bold shadow-sm hover:opacity-95 transition-colors whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Program
@@ -738,7 +766,10 @@ export function SeuDataTab() {
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
-                    onClick={() => setEditingProg({ ...p })}
+                    onClick={() => {
+                      setEditingProgIsExisting(true);
+                      setEditingProg({ ...p });
+                    }}
                     className="p-1.5 rounded-lg bg-bg-card border border-border hover:border-accent text-text-secondary hover:text-text-primary transition-colors"
                     aria-label="Edit tuition program"
                   >
@@ -762,14 +793,24 @@ export function SeuDataTab() {
 
       {/* Notice Editor Modal */}
       {editingNotice && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditingNotice(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingNotice.id ? "Edit SEU Notice" : "Add SEU Notice"}
+            className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editingNotice.id ? "Edit SEU Notice" : "Add SEU Notice"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditingNotice(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -868,14 +909,24 @@ export function SeuDataTab() {
 
       {/* Calendar Editor Modal */}
       {editingCal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setEditingCal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingCal.id ? "Edit Calendar Event" : "Add Calendar Event"}
+            className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 {editingCal.id ? "Edit Calendar Event" : "Add Calendar Event"}
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditingCal(null)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -1040,13 +1091,31 @@ export function SeuDataTab() {
 
       {/* Tuition Program Modal */}
       {editingProg && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => {
+            setEditingProg(null);
+            setEditingProgIsExisting(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingProgIsExisting ? "Edit Tuition Program" : "Add Tuition Program"}
+            className="modal-surface max-w-lg w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-text-primary">Edit Tuition Program</h3>
+              <h3 className="text-sm font-bold text-text-primary">
+                {editingProgIsExisting ? "Edit Tuition Program" : "Add Tuition Program"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setEditingProg(null)}
+                aria-label="Close modal"
+                onClick={() => {
+                  setEditingProg(null);
+                  setEditingProgIsExisting(false);
+                }}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -1055,14 +1124,23 @@ export function SeuDataTab() {
             <div className="p-5 grid grid-cols-2 gap-3 overflow-y-auto">
               <div>
                 <label className="block text-[11px] font-semibold text-text-secondary mb-1">
-                  Program Slug ID
+                  Program Slug ID {editingProgIsExisting ? "(locked)" : ""}
                 </label>
                 <input
                   type="text"
                   placeholder="e.g. cse"
                   value={editingProg.id}
-                  onChange={(e) => setEditingProg({ ...editingProg, id: e.target.value })}
-                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono"
+                  disabled={editingProgIsExisting}
+                  title={
+                    editingProgIsExisting
+                      ? "Slug ID is locked while editing to avoid creating duplicate programs."
+                      : undefined
+                  }
+                  onChange={(e) => {
+                    if (editingProgIsExisting) return;
+                    setEditingProg({ ...editingProg, id: e.target.value });
+                  }}
+                  className="studio-input w-full px-3 py-2 text-base sm:text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
               <div>
@@ -1198,7 +1276,10 @@ export function SeuDataTab() {
             <div className="px-5 py-3 border-t border-border/80 bg-bg-sidebar/30 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setEditingProg(null)}
+                onClick={() => {
+                  setEditingProg(null);
+                  setEditingProgIsExisting(false);
+                }}
                 className="px-3.5 py-2 rounded-xl bg-bg-card border border-border hover:border-border-hover text-xs font-semibold text-text-secondary hover:text-text-primary transition-colors"
               >
                 Cancel
@@ -1218,14 +1299,24 @@ export function SeuDataTab() {
 
       {/* Fees & Waivers JSON Modal */}
       {feesJsonModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-2xl w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setFeesJsonModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Admission Fees & Merit Waiver Slabs (JSON)"
+            className="modal-surface max-w-2xl w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 Edit Admission Fees & Merit Waiver Slabs (JSON)
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setFeesJsonModal(false)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >
@@ -1263,14 +1354,24 @@ export function SeuDataTab() {
 
       {/* Generic Snapshot JSON Import Modal */}
       {importModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe">
-          <div className="modal-surface max-w-2xl w-full overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center modal-safe"
+          onClick={() => setImportModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Import SEU ${section} JSON Snapshot`}
+            className="modal-surface max-w-2xl w-full overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-3.5 border-b border-border/80 bg-bg-sidebar/50 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-text-primary">
                 Import SEU {section} JSON Snapshot
               </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setImportModal(false)}
                 className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors"
               >

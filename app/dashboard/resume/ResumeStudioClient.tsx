@@ -111,11 +111,19 @@ export function ResumeStudioClient({
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(initialUpdatedAt);
   const [legacyDraft, setLegacyDraft] = useState<ResumeData | null>(null);
   const [loadFailed] = useState<string | null>(initialError);
+  const [syncErrorBanner, setSyncErrorBanner] = useState<string | null>(null);
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const hasEditedRef = useRef(false);
   const skipNextDebounceRef = useRef(false);
   const saveSeqRef = useRef(0);
+  const editRevisionRef = useRef(0);
+  const lastSavedSnapshotRef = useRef<string | null>(
+    initialExists && !initialError
+      ? JSON.stringify({ template: initialTemplate, data: initialData })
+      : null
+  );
+  const rateLimitNotifiedRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Warn before closing/reloading tab if cloud edits are still unsaved or saving
@@ -167,6 +175,17 @@ export function ResumeStudioClient({
         if (showToast) toast.error("Reload the page before saving so existing cloud data isn't overwritten.");
         return false;
       }
+      const saveRev = editRevisionRef.current;
+      const serialized = JSON.stringify({ template: nextTemplate, data: nextData });
+      if (serialized === lastSavedSnapshotRef.current) {
+        if (editRevisionRef.current === saveRev) {
+          setSyncState("saved");
+          setSyncErrorBanner(null);
+        }
+        if (showToast) toast.success("Resume is already synced to your SEU Companion cloud account!");
+        return true;
+      }
+
       const seq = ++saveSeqRef.current;
       setSyncState("saving");
       try {
@@ -175,11 +194,24 @@ export function ResumeStudioClient({
         if (seq !== saveSeqRef.current) return false;
         if (res.error) {
           setSyncState("error");
-          if (showToast) toast.error(res.error);
+          const isRateLimit = /too many|rate|try again/i.test(res.error);
+          if (isRateLimit) {
+            setSyncErrorBanner(res.error);
+            if (showToast || !rateLimitNotifiedRef.current) {
+              rateLimitNotifiedRef.current = true;
+              toast.error(res.error);
+            }
+          } else if (showToast) {
+            toast.error(res.error);
+          }
           return false;
         }
-        setSyncState("saved");
+        lastSavedSnapshotRef.current = serialized;
+        rateLimitNotifiedRef.current = false;
+        setSyncErrorBanner(null);
         if (res.updatedAt) setLastSavedAt(res.updatedAt);
+        // Never clear "dirty" if newer edits occurred while this save was in flight
+        setSyncState(editRevisionRef.current === saveRev ? "saved" : "dirty");
         if (showToast) toast.success("Resume synced to your SEU Companion cloud account!");
         return true;
       } catch {
@@ -203,7 +235,7 @@ export function ResumeStudioClient({
 
     saveTimerRef.current = setTimeout(() => {
       void persistToCloud(data, template, false);
-    }, 1100);
+    }, 2500);
 
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -214,6 +246,7 @@ export function ResumeStudioClient({
     (updater: (prev: ResumeData) => ResumeData) => {
       if (readOnly) return;
       hasEditedRef.current = true;
+      editRevisionRef.current += 1;
       setSyncState("dirty");
       setData(updater);
     },
@@ -224,6 +257,7 @@ export function ResumeStudioClient({
     (next: ResumeTemplateKey) => {
       if (readOnly) return;
       hasEditedRef.current = true;
+      editRevisionRef.current += 1;
       setSyncState("dirty");
       setTemplate(next);
     },
@@ -244,9 +278,10 @@ export function ResumeStudioClient({
   };
 
   const handleImportLegacy = async () => {
-    if (!legacyDraft || readOnly) return;
+    if (!legacyDraft || readOnly || loadFailed) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     hasEditedRef.current = true;
+    editRevisionRef.current += 1;
     skipNextDebounceRef.current = true;
     setData(legacyDraft);
     const ok = await persistToCloud(legacyDraft, template, false);
@@ -273,8 +308,12 @@ export function ResumeStudioClient({
   };
 
   const handleAutofillProfile = async () => {
-    if (readOnly) {
-      toast.error("ATS Resume Studio is currently set to read-only by Campus Admin.");
+    if (readOnly || loadFailed) {
+      toast.error(
+        loadFailed
+          ? "Reload the page before editing so existing cloud data isn't overwritten."
+          : "ATS Resume Studio is currently set to read-only by Campus Admin."
+      );
       return;
     }
     setAutofilling(true);
@@ -295,6 +334,7 @@ export function ResumeStudioClient({
       const degreeLine = [baseDegree, cgpaNote].filter(Boolean).join(" · ");
 
       hasEditedRef.current = true;
+      editRevisionRef.current += 1;
       setSyncState("dirty");
       setData((prev) => {
         const nextLinks = [...prev.links];
@@ -422,13 +462,17 @@ export function ResumeStudioClient({
       const hasUnicode = hasUnsupportedPdfChars([
         payload.name,
         payload.title,
+        payload.email,
+        payload.phone,
+        payload.location,
         payload.summary,
         payload.technicalSkills,
         payload.softSkills,
         payload.languages,
-        ...payload.education.flatMap((e) => [e.institute, e.degree]),
-        ...payload.projects.flatMap((p) => [p.name, p.tools, p.description]),
-        ...payload.experience.flatMap((e) => [e.org, e.role, e.details]),
+        ...payload.links.flatMap((l) => [l.platform, l.url]),
+        ...payload.education.flatMap((e) => [e.institute, e.degree, e.year]),
+        ...payload.projects.flatMap((p) => [p.name, p.tools, p.description, p.link]),
+        ...payload.experience.flatMap((e) => [e.org, e.role, e.duration, e.details]),
         ...payload.achievements,
         ...payload.certifications,
       ]);
@@ -471,7 +515,7 @@ export function ResumeStudioClient({
   const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || readOnly) return;
+    if (!file || readOnly || loadFailed) return;
     if (file.size > 512_000) {
       toast.error("Backup JSON file is too large (max 500 KB).");
       return;
@@ -494,6 +538,7 @@ export function ResumeStudioClient({
       }
 
       hasEditedRef.current = true;
+      editRevisionRef.current += 1;
       setSyncState("dirty");
       setData(sanitized);
       setTemplate(nextTpl);
@@ -504,7 +549,7 @@ export function ResumeStudioClient({
   };
 
   const handleConfirmReset = async () => {
-    if (resetting || readOnly) return;
+    if (resetting || readOnly || loadFailed) return;
     setResetting(true);
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     // Invalidate any in-flight save so it can never re-populate the reset cloud row
@@ -516,6 +561,9 @@ export function ResumeStudioClient({
         setSyncState("error");
       } else {
         hasEditedRef.current = false;
+        editRevisionRef.current += 1;
+        lastSavedSnapshotRef.current = null;
+        setSyncErrorBanner(null);
         setData(EMPTY_RESUME);
         setTemplate("classic");
         setConfirmResetOpen(false);
@@ -668,6 +716,26 @@ export function ResumeStudioClient({
         </div>
       )}
 
+      {syncErrorBanner && !loadFailed && (
+        <div
+          role="alert"
+          className="no-print studio-card p-3.5 border-amber-500/40 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            {syncErrorBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSyncErrorBanner(null)}
+            aria-label="Dismiss sync notice"
+            className="p-1 rounded-lg hover:bg-bg-card transition-colors duration-150"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Unified Studio Header */}
       <StudioPageHeader
         routePath="/dashboard/resume"
@@ -732,7 +800,7 @@ export function ResumeStudioClient({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={autofilling || readOnly}
+            disabled={autofilling || readOnly || Boolean(loadFailed)}
             onClick={handleAutofillProfile}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-accent/35 bg-accent/10 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
           >
@@ -746,10 +814,11 @@ export function ResumeStudioClient({
 
           <button
             type="button"
-            disabled={readOnly}
+            disabled={readOnly || Boolean(loadFailed)}
             onClick={() => {
-              if (readOnly) return;
+              if (readOnly || loadFailed) return;
               hasEditedRef.current = true;
+              editRevisionRef.current += 1;
               setSyncState("dirty");
               setData(SAMPLE_SEU_RESUME);
               toast.success("Loaded sample SEU CSE resume!");
@@ -772,7 +841,7 @@ export function ResumeStudioClient({
 
           <button
             type="button"
-            disabled={readOnly}
+            disabled={readOnly || Boolean(loadFailed)}
             onClick={() => jsonInputRef.current?.click()}
             title="Restore JSON backup"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border/80 bg-bg-card text-xs font-medium text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
@@ -789,7 +858,7 @@ export function ResumeStudioClient({
 
           <button
             type="button"
-            disabled={readOnly}
+            disabled={readOnly || Boolean(loadFailed)}
             onClick={() => setConfirmResetOpen(true)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border/80 bg-bg-card text-xs font-medium text-text-muted hover:text-danger hover:border-danger/40 transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
           >
@@ -817,7 +886,7 @@ export function ResumeStudioClient({
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <button
               type="button"
-              disabled={readOnly}
+              disabled={readOnly || Boolean(loadFailed)}
               onClick={handleImportLegacy}
               className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-semibold hover:opacity-95 transition-opacity duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
             >
@@ -2084,7 +2153,7 @@ export function ResumeStudioClient({
               </button>
               <button
                 type="button"
-                disabled={resetting || readOnly}
+                disabled={resetting || readOnly || Boolean(loadFailed)}
                 onClick={handleConfirmReset}
                 className="px-4 py-2 rounded-xl bg-danger text-white text-xs font-bold hover:opacity-90 transition-opacity duration-150 disabled:opacity-50"
               >

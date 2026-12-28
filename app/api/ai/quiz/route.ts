@@ -9,6 +9,10 @@ import { assertAiRouteAllowed, isTimeoutError, resolveLiveAiModels } from "@/lib
 
 export const maxDuration = 60;
 
+function escapeXmlInput(value: string): string {
+  return value.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
 const quizRequestSchema = z.object({
   topic: z.string().trim().min(2).max(200),
   courseCode: z.string().trim().max(40).optional(),
@@ -77,6 +81,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const dailyRl = await checkPersistentRateLimit(`ai-quiz-daily:${guard.user.id}`, {
+      maxRequests: 60,
+      windowSeconds: 86_400,
+    });
+    if (!dailyRl.success) {
+      return NextResponse.json(
+        {
+          error: `Daily quiz generation limit reached. Try again in ${Math.ceil(dailyRl.resetInSeconds / 60)} minutes.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const body = await readJsonBody(req, 4_600_000);
     if (!body.ok) {
       return NextResponse.json(
@@ -120,7 +137,9 @@ export async function POST(req: NextRequest) {
   }
 ]`;
 
-    const prompt = `<course>${courseCode || "General University Course"}</course>\n<topic>${topic}</topic>${
+    const safeCourseCode = escapeXmlInput(courseCode || "General University Course");
+    const safeTopic = escapeXmlInput(topic);
+    const prompt = `<course>${safeCourseCode}</course>\n<topic>${safeTopic}</topic>${
       attachment ? "\nBase the questions primarily on the attached lecture slide/notes document." : ""
     }`;
 

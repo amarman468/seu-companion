@@ -75,6 +75,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const dailyLimitResult = await checkPersistentRateLimit(`ai-extract-exam-daily:${guard.user.id}`, {
+      maxRequests: 60,
+      windowSeconds: 86_400,
+    });
+    if (!dailyLimitResult.success) {
+      return NextResponse.json(
+        {
+          error: `Daily Exam OCR limit reached. Try again in ${Math.ceil(dailyLimitResult.resetInSeconds / 60)} minutes.`,
+        },
+        { status: 429 }
+      );
+    }
+
     if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
       return NextResponse.json(
         { error: "AI Exam OCR service is not configured on the server." },

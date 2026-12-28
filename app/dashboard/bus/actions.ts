@@ -38,10 +38,20 @@ export async function getBusUpdates() {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("busLiveTracking", authRes.user.role))
+    ) {
+      return { data: [], paused: true as const };
+    }
+
     const updates = await prisma.busUpdate.findMany({
       where: {
         expiresAt: {
           gt: new Date(),
+        },
+        user: {
+          isBanned: false,
         },
       },
       include: {
@@ -172,7 +182,6 @@ export async function getLiveBusLocations() {
       .map((s) => {
         const loc = s.locations[0];
         return {
-          id: s.id,
           routeId: s.routeId,
           routeName: routeNameById.get(s.routeId) || `Route ${s.routeId}`,
           latitude: loc.latitude,

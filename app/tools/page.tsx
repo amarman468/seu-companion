@@ -21,7 +21,14 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { PUBLIC_TOOLS, buildPageMetadata } from "@/lib/seo";
-import { getLiveUiConfig } from "@/lib/site-config";
+import { getLiveAppSettings, getLiveUiConfig } from "@/lib/site-config";
+import type { FeatureFlagKey } from "@/lib/site-config-types";
+
+const TOOL_FEATURE_FLAGS: Partial<Record<string, FeatureFlagKey>> = {
+  "blood-donors": "bloodDonors",
+  "cp-leaderboard": "cpLeaderboard",
+  codeshare: "codeShare",
+};
 
 export const metadata: Metadata = buildPageMetadata({
   title: "SEU Student Toolkit — 13 Free Instant Tools (No Sign-In Needed)",
@@ -86,13 +93,20 @@ const CATEGORIES = [
 ] as const;
 
 export default async function AllToolsPage() {
-  const ui = await getLiveUiConfig();
+  const [ui, appSettings] = await Promise.all([
+    getLiveUiConfig(),
+    getLiveAppSettings(),
+  ]);
   const pageOverride = ui.pageOverrides["/tools"];
   const hiddenSlugs = new Set(ui.modules.toolsHub.hiddenToolSlugs);
 
-  const visibleTools = PUBLIC_TOOLS.filter(
-    (tool) => !hiddenSlugs.has(tool.slug) && !ui.pageOverrides[tool.path]?.isHiddenInNav
-  );
+  const visibleTools = PUBLIC_TOOLS.filter((tool) => {
+    if (hiddenSlugs.has(tool.slug)) return false;
+    if (ui.pageOverrides[tool.path]?.isHiddenInNav) return false;
+    const flag = TOOL_FEATURE_FLAGS[tool.slug];
+    if (flag && appSettings.features[flag] === false) return false;
+    return true;
+  });
 
   const resolvedTitle =
     pageOverride?.customTitle?.trim() ||

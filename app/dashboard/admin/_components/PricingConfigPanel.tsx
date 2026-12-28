@@ -58,8 +58,24 @@ export function PricingConfigPanel({ onBulkExtended }: { onBulkExtended?: () => 
   }, [open, loaded]);
 
   const handleSave = async () => {
+    const sanitized: MembershipConfig = {
+      ...config,
+      semesterPriceBdt: Math.max(
+        1,
+        Math.min(100_000, Math.round(config.semesterPriceBdt || 1))
+      ),
+      semesterDurationDays: Math.max(
+        1,
+        Math.min(1095, Math.round(config.semesterDurationDays || 120))
+      ),
+      lifetimePriceBdt: Math.max(
+        1,
+        Math.min(100_000, Math.round(config.lifetimePriceBdt || 1))
+      ),
+    };
+    setConfig(sanitized);
     setSaving(true);
-    const res = await updateMembershipConfig(config);
+    const res = await updateMembershipConfig(sanitized);
     if (res.success && res.data) {
       setConfig(res.data);
       setHasCustom(true);

@@ -360,20 +360,22 @@ export async function importExamSchedules(rawRows: unknown): Promise<{
         skippedDuplicates,
         skippedLimit,
         data: all.map(mapRow),
+        insertedEntries: toInsert.map((row) => ({
+          courseCode: row.courseCode,
+          faculty: row.faculty,
+        })),
       };
     });
 
-    const facultySynced = await syncExamFacultyBestEffort(
-      guard.user.id,
-      parsed.data.map((row) => ({
-        courseCode: row.courseCode,
-        faculty: row.faculty,
-      }))
-    );
+    const { insertedEntries, ...importSummary } = result;
+    const facultySynced =
+      insertedEntries.length > 0
+        ? await syncExamFacultyBestEffort(guard.user.id, insertedEntries)
+        : { createdFaculty: 0, enrichedFaculty: 0, mappingsAdded: 0 };
 
     revalidatePath("/dashboard/exams");
     revalidatePath("/dashboard");
-    return { success: true, ...result, facultySynced };
+    return { success: true, ...importSummary, facultySynced };
   } catch (err) {
     console.error("Batch import exam error:", err);
     return { error: "Failed to import exams" };

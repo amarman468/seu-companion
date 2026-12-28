@@ -226,11 +226,24 @@ export default function ResourcesPage() {
   const handleDownload = async (id: string, url: string) => {
     if (!isSafeOpenUrl(url)) return;
     window.open(url, "_blank", "noopener,noreferrer");
+    setResources((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, downloads: r.downloads + 1 } : r))
+    );
     try {
-      await downloadResource(id);
-      void fetchResources({ silent: true });
+      const res = await downloadResource(id);
+      if (!res || !("success" in res) || !res.success || res.counted === false) {
+        setResources((prev) =>
+          prev.map((r) =>
+            r.id === id ? { ...r, downloads: Math.max(0, r.downloads - 1) } : r
+          )
+        );
+      }
     } catch {
-      // Non-fatal download count tracking error
+      setResources((prev) =>
+        prev.map((r) =>
+          r.id === id ? { ...r, downloads: Math.max(0, r.downloads - 1) } : r
+        )
+      );
     }
   };
 

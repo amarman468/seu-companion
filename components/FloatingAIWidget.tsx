@@ -8,7 +8,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion, AnimatePresence } from "framer-motion";
 import { acquireBodyScrollLock } from "@/lib/scroll-lock";
-import { useUiConfig } from "@/components/studio/StudioContext";
+import { useSiteFeatures, useUiConfig } from "@/components/studio/StudioContext";
 import {
   Bot,
   MessageCircle,
@@ -26,6 +26,7 @@ interface MiniMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  isError?: boolean;
 }
 
 const QUICK_PROMPTS = [
@@ -124,26 +125,37 @@ function createMarkdownComponents(onNavigateInternal: () => void) {
           </Link>
         );
       }
-      const safeExternal = (() => {
+      const parsedExternal = (() => {
         if (!href) return null;
         try {
           const parsed = new URL(href);
-          return parsed.protocol === "https:" || parsed.protocol === "http:"
-            ? parsed.toString()
-            : null;
+          if (parsed.protocol !== "https:") return null;
+          return {
+            url: parsed.toString(),
+            hostname: parsed.hostname.toLowerCase(),
+          };
         } catch {
           return null;
         }
       })();
-      if (safeExternal) {
+      if (parsedExternal) {
+        const isSeuDomain =
+          parsedExternal.hostname === "seu.edu.bd" ||
+          parsedExternal.hostname.endsWith(".seu.edu.bd");
         return (
           <a
-            href={safeExternal}
+            href={parsedExternal.url}
             target="_blank"
             rel="noopener noreferrer"
+            title={parsedExternal.hostname}
             className="text-accent underline hover:text-accent-glow break-all"
           >
             {children}
+            {!isSeuDomain && (
+              <span className="ml-1 text-[10px] font-mono text-text-muted no-underline inline-block">
+                ({parsedExternal.hostname})
+              </span>
+            )}
           </a>
         );
       }
@@ -157,6 +169,7 @@ export function FloatingAIWidget() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const ui = useUiConfig();
+  const features = useSiteFeatures();
   const brandPrefix = ui.brand.siteNamePrefix.trim() || "SEU";
   const brandFullName = `${ui.brand.siteNamePrefix} ${ui.brand.siteNameAccent}`.trim() || "SEU Companion";
 
@@ -173,11 +186,19 @@ export function FloatingAIWidget() {
   const isNearBottomRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const isLoadingRef = useRef(false);
   const openRef = useRef(open);
   const idRef = useRef(0);
 
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const hasActivePass = session?.user?.hasActiveMembership ?? false;
+  const guestCtaHref = features.registrations === false ? "/login" : "/register";
+  const passCtaHref =
+    status === "authenticated"
+      ? hasActivePass
+        ? "/dashboard/ai"
+        : "/activate"
+      : guestCtaHref;
   const hidden =
     userRole === "DRIVER" ||
     HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -245,6 +266,7 @@ export function FloatingAIWidget() {
   const stopGeneration = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    isLoadingRef.current = false;
     setIsLoading(false);
   };
 
@@ -264,8 +286,8 @@ export function FloatingAIWidget() {
   };
 
   const sendMessage = async (text?: string) => {
-    if (isLoading) return;
-    const trimmed = (text ?? input).trim();
+    if (isLoadingRef.current) return;
+    const trimmed = (text ?? input).trim().slice(0, 7800);
     if (!trimmed) return;
 
     const userMsg: MiniMessage = {
@@ -274,12 +296,17 @@ export function FloatingAIWidget() {
       content: trimmed,
     };
     const assistantId = `w-${idRef.current++}`;
-    const rawHistory = [...messages, userMsg]
-      .slice(-16)
+    const maxHistoryCount = hasActivePass ? 16 : 10;
+    const maxHistoryChars = hasActivePass ? 30_000 : 7_800;
+    const rawHistory = [
+      ...messages.filter((m) => !m.isError && m.content.trim().length > 0),
+      userMsg,
+    ]
+      .slice(-maxHistoryCount)
       .map((m) => ({ role: m.role, content: m.content.slice(0, 7800) }));
-    // Keep total history payload safely under the 32,000-char API ceiling
+    // Keep total history payload safely under the API character ceiling
     let totalChars = rawHistory.reduce((sum, m) => sum + m.content.length, 0);
-    while (rawHistory.length > 1 && totalChars > 30_000) {
+    while (rawHistory.length > 1 && totalChars > maxHistoryChars) {
       const removed = rawHistory.shift();
       totalChars -= removed?.content.length ?? 0;
     }
@@ -288,6 +315,7 @@ export function FloatingAIWidget() {
       rawHistory.shift();
     }
 
+    isLoadingRef.current = true;
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: "assistant", content: "" }]);
     if (!text) setInput("");
     setIsLoading(true);
@@ -321,7 +349,9 @@ export function FloatingAIWidget() {
           setUpgradePromptUrl(errData.upgradeUrl);
         }
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, content: errMsg } : m))
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, content: errMsg, isError: true } : m
+          )
         );
         return;
       }
@@ -372,7 +402,9 @@ export function FloatingAIWidget() {
         if (!accumulated.trim()) {
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId ? { ...m, content: "No response generated." } : m
+              m.id === assistantId
+                ? { ...m, content: "No response generated.", isError: true }
+                : m
             )
           );
         }
@@ -380,7 +412,11 @@ export function FloatingAIWidget() {
         const data = await res.json().catch(() => ({}));
         const reply = data.reply || "No response generated.";
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m))
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: reply, isError: !data.reply }
+              : m
+          )
         );
       }
 
@@ -389,21 +425,30 @@ export function FloatingAIWidget() {
       if ((err as Error)?.name === "AbortError") {
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === assistantId && !m.content ? { ...m, content: "*(Stopped.)*" } : m
+            m.id === assistantId && !m.content
+              ? { ...m, content: "*(Stopped.)*", isError: true }
+              : m
           )
         );
       } else {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: "Network error. Please check your connection and try again." }
+              ? {
+                  ...m,
+                  content: "Network error. Please check your connection and try again.",
+                  isError: true,
+                }
               : m
           )
         );
       }
     } finally {
-      abortRef.current = null;
-      setIsLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        isLoadingRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -476,18 +521,16 @@ export function FloatingAIWidget() {
                   </button>
                 )}
                 <Link
-                  href={
-                    status === "authenticated"
-                      ? hasActivePass
-                        ? "/dashboard/ai"
-                        : "/activate"
-                      : "/register"
-                  }
+                  href={passCtaHref}
                   onClick={() => setOpen(false)}
                   title={hasActivePass ? "Open full AI Study Studio" : `Unlock ${brandFullName} Student Pass`}
                   className="inline-flex items-center px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-accent/12 border border-accent/25 text-[var(--gradient-text-start)] dark:text-accent whitespace-nowrap hover:bg-accent/20 transition-colors duration-150"
                 >
-                  {hasActivePass ? "Studio" : "Get Pass"}
+                  {hasActivePass
+                    ? "Studio"
+                    : status !== "authenticated" && features.registrations === false
+                      ? "Sign In"
+                      : "Get Pass"}
                 </Link>
                 <button
                   type="button"
@@ -529,17 +572,15 @@ export function FloatingAIWidget() {
                         ? `Read-only access to your routine, exams, CGPA, live buses, blood donors, shared resources, notices, To-Let, and Campus Mart. Zero edits, full privacy. For unlimited chat, PDF slide uploads & Smart Quizzes,`
                         : `Grounded in ${brandPrefix} grading, 75% attendance, waivers, bus routes & coursework. For unlimited chat, PDF slide uploads & Smart Quizzes,`}{" "}
                       <Link
-                        href={
-                          status === "authenticated"
-                            ? hasActivePass
-                              ? "/dashboard/ai"
-                              : "/activate"
-                            : "/register"
-                        }
+                        href={passCtaHref}
                         onClick={() => setOpen(false)}
                         className="text-accent font-semibold underline underline-offset-2"
                       >
-                        {hasActivePass ? "open AI Study Studio" : `unlock the ${brandFullName} Pass`}
+                        {hasActivePass
+                          ? "open AI Study Studio"
+                          : status !== "authenticated" && features.registrations === false
+                            ? `sign in to ${brandFullName}`
+                            : `unlock the ${brandFullName} Pass`}
                       </Link>
                       .
                     </p>
@@ -570,7 +611,9 @@ export function FloatingAIWidget() {
                       className={`group relative max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed break-words overflow-x-auto ${
                         m.role === "user"
                           ? "bg-primary text-white rounded-br-md shadow-xs"
-                          : "bg-bg-sidebar/80 border border-border/80 text-text-primary rounded-bl-md shadow-xs"
+                          : m.isError
+                            ? "bg-danger/10 border border-danger/30 text-danger rounded-bl-md shadow-xs"
+                            : "bg-bg-sidebar/80 border border-border/80 text-text-primary rounded-bl-md shadow-xs"
                       }`}
                     >
                       {m.role === "user" ? (
@@ -579,28 +622,32 @@ export function FloatingAIWidget() {
                         <>
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
+                            disallowedElements={["img"]}
+                            unwrapDisallowed
                             components={markdownComponents}
                           >
                             {m.content}
                           </ReactMarkdown>
-                          <div className="mt-1.5 pt-1 border-t border-border/50 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => copyMessage(m.id, m.content)}
-                              aria-label="Copy response"
-                              className="inline-flex items-center gap-1 px-2 py-1 -mr-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150"
-                            >
-                              {copiedId === m.id ? (
-                                <>
-                                  <Check className="w-3 h-3 text-success" /> Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" /> Copy
-                                </>
-                              )}
-                            </button>
-                          </div>
+                          {!m.isError && (
+                            <div className="mt-1.5 pt-1 border-t border-border/50 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => copyMessage(m.id, m.content)}
+                                aria-label="Copy response"
+                                className="inline-flex items-center gap-1 px-2 py-1 -mr-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-accent hover:bg-bg-card transition-colors duration-150"
+                              >
+                                {copiedId === m.id ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-success" /> Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" /> Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
                         </>
                       ) : (
                         <span className="inline-flex items-center gap-2 text-text-muted">
@@ -618,11 +665,17 @@ export function FloatingAIWidget() {
                     Ready for unlimited AI Study Studio &amp; UMS OCR?
                   </p>
                   <Link
-                    href={upgradePromptUrl}
+                    href={
+                      upgradePromptUrl === "/register" && features.registrations === false
+                        ? "/login"
+                        : upgradePromptUrl
+                    }
                     onClick={() => setOpen(false)}
                     className="studio-cta inline-flex items-center justify-center w-full py-2 px-3 font-bold"
                   >
-                    Unlock {brandPrefix} Student Pass →
+                    {upgradePromptUrl === "/register" && features.registrations === false
+                      ? `Sign In to ${brandPrefix} →`
+                      : `Unlock ${brandPrefix} Student Pass →`}
                   </Link>
                 </div>
               )}
@@ -640,6 +693,7 @@ export function FloatingAIWidget() {
               <textarea
                 ref={textareaRef}
                 rows={1}
+                maxLength={7800}
                 enterKeyHint="send"
                 aria-label={`Ask ${brandPrefix} AI a question`}
                 value={input}

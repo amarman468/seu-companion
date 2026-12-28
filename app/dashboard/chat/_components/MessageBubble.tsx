@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   RotateCw,
   SmilePlus,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   ALLOWED_CHAT_REACTIONS,
@@ -288,25 +289,46 @@ export function MessageBubble({
               </div>
             </div>
 
-            {/* Desktop subtle quick action trigger (hover-only on fine pointers) */}
-            {!isOptimistic && !isReadOnlyForUser && (
-              <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
+            {/* Keyboard-focusable quick action trigger (visible on focus, hover, or when open) */}
+            {!isOptimistic && (
+              <div
+                className={`flex items-center gap-0.5 transition-opacity flex-shrink-0 ${
+                  isActionsOpen
+                    ? "opacity-100"
+                    : "opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => onToggleActions(msg.id)}
-                  title="React"
-                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card border border-transparent hover:border-border"
+                  title={isReadOnlyForUser ? "Message actions" : "React & message actions"}
+                  aria-label={
+                    isActionsOpen
+                      ? "Hide message actions"
+                      : isReadOnlyForUser
+                        ? "Open message actions"
+                        : "React or open message actions"
+                  }
+                  aria-expanded={isActionsOpen}
+                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card border border-transparent hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <SmilePlus className="w-3.5 h-3.5" />
+                  {isReadOnlyForUser ? (
+                    <MoreHorizontal className="w-3.5 h-3.5" />
+                  ) : (
+                    <SmilePlus className="w-3.5 h-3.5" />
+                  )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onReply(msg)}
-                  title="Reply"
-                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card border border-transparent hover:border-border"
-                >
-                  <Reply className="w-3.5 h-3.5" />
-                </button>
+                {!isReadOnlyForUser && (
+                  <button
+                    type="button"
+                    onClick={() => onReply(msg)}
+                    title="Reply"
+                    aria-label="Reply to message"
+                    className="hidden sm:inline-flex p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-card border border-transparent hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
           </div>

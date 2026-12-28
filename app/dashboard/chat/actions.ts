@@ -11,6 +11,7 @@ import {
 } from "@/lib/site-config";
 import type { UniChatConfig, UniChatRoomConfig } from "@/lib/site-config-types";
 import { formatDhakaDate, formatDhakaTime } from "@/lib/timezone";
+import { recordAdminAudit } from "@/lib/admin-audit";
 import { z } from "zod";
 
 const cuidSchema = z.string().cuid();
@@ -465,11 +466,18 @@ async function computeRoomSummaries(
 
 export async function getChatMessages(
   roomInput?: string,
-  options?: { markRead?: boolean }
+  options?: { markRead?: boolean; touchPresence?: boolean }
 ) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("uniChat", authRes.user.role))
+    ) {
+      return { error: "UniChat is temporarily paused by the administrator." };
+    }
 
     const userId = authRes.user.id;
     const isAdmin = authRes.user.role === "ADMIN";
@@ -484,21 +492,42 @@ export async function getChatMessages(
     const recentActiveCutoff = new Date(nowMs - 20 * 60 * 1000);
     const shouldMarkRead = options?.markRead !== false;
 
-    await prisma.campusChatState
-      .upsert({
-        where: { userId_room: { userId, room } },
-        update: {
-          lastSeenAt: now,
-          ...(shouldMarkRead ? { lastReadAt: now } : {}),
-        },
-        create: {
-          userId,
-          room,
-          lastSeenAt: now,
-          lastReadAt: now,
-        },
-      })
-      .catch(() => {});
+    const PRESENCE_THROTTLE_MS = 30 * 1000;
+    let shouldUpsertPresence = options?.touchPresence === true;
+    if (!shouldUpsertPresence && typeof prisma.campusChatState.findUnique === "function") {
+      const existingState = await prisma.campusChatState
+        .findUnique({
+          where: { userId_room: { userId, room } },
+          select: { lastSeenAt: true },
+        })
+        .catch(() => null);
+      if (
+        !existingState ||
+        nowMs - existingState.lastSeenAt.getTime() >= PRESENCE_THROTTLE_MS
+      ) {
+        shouldUpsertPresence = true;
+      }
+    } else if (!shouldUpsertPresence) {
+      shouldUpsertPresence = true;
+    }
+
+    if (shouldUpsertPresence) {
+      await prisma.campusChatState
+        .upsert({
+          where: { userId_room: { userId, room } },
+          update: {
+            lastSeenAt: now,
+            ...(shouldMarkRead ? { lastReadAt: now } : {}),
+          },
+          create: {
+            userId,
+            room,
+            lastSeenAt: now,
+            lastReadAt: now,
+          },
+        })
+        .catch(() => {});
+    }
 
     const PAGE_SIZE = 60;
     const [
@@ -525,12 +554,16 @@ export async function getChatMessages(
           room,
           userId: { not: userId },
           typingUntil: { gt: now },
+          user: { isBanned: false },
         },
         select: { user: { select: { name: true } } },
         take: 5,
       }),
       prisma.campusChatState.findMany({
-        where: { lastSeenAt: { gte: onlineCutoff } },
+        where: {
+          lastSeenAt: { gte: onlineCutoff },
+          user: { isBanned: false },
+        },
         distinct: ["userId"],
         select: {
           user: {
@@ -547,7 +580,12 @@ export async function getChatMessages(
         take: 40,
       }),
       prisma.campusChatMessage.findMany({
-        where: { room, isDeleted: false, createdAt: { gte: recentActiveCutoff } },
+        where: {
+          room,
+          isDeleted: false,
+          createdAt: { gte: recentActiveCutoff },
+          user: { isBanned: false },
+        },
         distinct: ["userId"],
         select: {
           user: {
@@ -658,6 +696,13 @@ export async function loadOlderChatMessages(roomInput: string, beforeIso: string
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
+
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("uniChat", authRes.user.role))
+    ) {
+      return { error: "UniChat is temporarily paused by the administrator." };
+    }
 
     const parsedDate = new Date(beforeIso);
     if (Number.isNaN(parsedDate.getTime())) {
@@ -883,6 +928,17 @@ export async function editChatMessage(raw: { messageId: string; content: string 
       include: MESSAGE_INCLUDE,
     });
 
+    if (isAdmin && !isMine) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "CHAT_ADMIN_EDIT_MESSAGE",
+        targetType: "CampusChatMessage",
+        targetId: existing.id,
+        summary: `Edited UniChat message in #${existing.room}`,
+        metadata: { room: existing.room, authorId: existing.userId },
+      });
+    }
+
     return {
       success: true,
       data: toMessageDto(updated as RawMessageWithRelations, authRes.user.id, isAdmin, chatConfig),
@@ -1025,6 +1081,15 @@ export async function togglePinChatMessage(messageId: string) {
       });
     });
 
+    await recordAdminAudit({
+      adminId: authRes.user.id,
+      action: nextPinned ? "CHAT_PIN_MESSAGE" : "CHAT_UNPIN_MESSAGE",
+      targetType: "CampusChatMessage",
+      targetId: target.id,
+      summary: `${nextPinned ? "Pinned" : "Unpinned"} UniChat message in #${target.room}`,
+      metadata: { room: target.room, isPinned: nextPinned },
+    });
+
     return { success: true, isPinned: nextPinned };
   } catch (err) {
     console.error("Failed to pin UniChat message:", err);
@@ -1036,6 +1101,12 @@ export async function setChatTyping(roomInput: string, isTyping: boolean) {
   try {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { ok: false };
+
+    const rl = await checkPersistentRateLimit(`chat-typing:${authRes.user.id}`, {
+      maxRequests: 20,
+      windowSeconds: 60,
+    });
+    if (!rl.success) return { ok: false };
 
     const chatConfig = await getLiveUniChatConfig();
     const parsedRoom = roomIdSchema.safeParse(roomInput);
@@ -1071,8 +1142,21 @@ export async function searchChatMessages(roomInput: string, rawQuery: string) {
     const authRes = await requireStudentOrAdmin();
     if (!authRes.ok) return { error: authRes.error };
 
+    if (
+      typeof isFeatureEnabledForRole === "function" &&
+      !(await isFeatureEnabledForRole("uniChat", authRes.user.role))
+    ) {
+      return { error: "UniChat is temporarily paused by the administrator." };
+    }
+
     const query = rawQuery.trim().slice(0, 100);
     if (query.length < 2) return { data: [] as ChatMessageDto[] };
+
+    const rl = await checkPersistentRateLimit(`chat-search:${authRes.user.id}`, {
+      maxRequests: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.success) return { error: "Too many search requests. Try again shortly." };
 
     const isAdmin = authRes.user.role === "ADMIN";
     const chatConfig = await getLiveUniChatConfig();
@@ -1141,6 +1225,17 @@ export async function deleteChatMessage(messageId: string) {
       where: { id: existing.id },
       data: { isDeleted: true, isPinned: false },
     });
+
+    if (authRes.user.role === "ADMIN" && existing.userId !== authRes.user.id) {
+      await recordAdminAudit({
+        adminId: authRes.user.id,
+        action: "CHAT_ADMIN_DELETE_MESSAGE",
+        targetType: "CampusChatMessage",
+        targetId: existing.id,
+        summary: `Deleted UniChat message in #${existing.room}`,
+        metadata: { room: existing.room, authorId: existing.userId },
+      });
+    }
 
     return { success: true };
   } catch (err) {

@@ -1588,7 +1588,19 @@ describe("AI Campus Context & Route Security/Privacy Suite", () => {
         error: "Unauthorized",
       });
 
-      // Non-streaming guest call
+      // Guest attempting studio source is rejected before touching Gemini or DB
+      const blockedStudioReq = new NextRequest("http://localhost/api/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          source: "studio",
+          messages: [{ role: "user", content: "What is SEU attendance policy?" }],
+        }),
+      });
+      const blockedStudioRes = await aiChatPost(blockedStudioReq);
+      expect(blockedStudioRes.status).toBe(401);
+      expect(mocks.geminiGenerateContent).not.toHaveBeenCalled();
+
+      // Non-streaming guest widget call
       mocks.geminiGenerateContent.mockResolvedValueOnce({
         text: "SEU requires minimum 75% attendance to sit for finals.",
       });
@@ -1596,7 +1608,7 @@ describe("AI Campus Context & Route Security/Privacy Suite", () => {
       const nonStreamReq = new NextRequest("http://localhost/api/ai/chat", {
         method: "POST",
         body: JSON.stringify({
-          source: "studio",
+          source: "widget",
           messages: [{ role: "user", content: "What is SEU attendance policy?" }],
         }),
       });

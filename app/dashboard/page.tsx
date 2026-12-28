@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireStudentOrAdmin } from "@/lib/auth-guards";
 import { DRIVER_PORTAL_PATH } from "@/lib/role-access";
 import { getOfficialSeuNotices } from "@/lib/seu-live-sync";
+import { ServerMaintenanceView } from "@/components/ServerMaintenanceView";
 import { getDashboardStats } from "./actions";
 import DashboardClient from "./DashboardClient";
 
@@ -22,6 +23,9 @@ function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T |
 export default async function DashboardPage() {
   const guard = await requireStudentOrAdmin();
   if (!guard.ok) {
+    if (guard.status === 503) {
+      return <ServerMaintenanceView message={guard.error} />;
+    }
     if (guard.status === 402) redirect("/activate");
     if (guard.status === 403) {
       if (guard.error.includes("Driver")) redirect(DRIVER_PORTAL_PATH);

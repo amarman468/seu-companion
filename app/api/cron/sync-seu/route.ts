@@ -2,15 +2,21 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
+import prisma from "@/lib/prisma";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { readJsonBody } from "@/lib/read-json-body";
 import { runFullSeuDirectorySync } from "@/lib/seu-directory-sync";
 import {
+  ADMIN_SEU_OVERRIDE_SOURCE,
+  SEU_SNAPSHOT_KEYS,
   persistOfficialSeuSnapshots,
   syncOfficialSeuLiveSnapshotsToDb,
 } from "@/lib/seu-live-sync";
 
 export const maxDuration = 60;
+
+const HOUSEKEEPING_BATCH_LIMIT = 500;
+const STALE_BUS_SESSION_DAYS = 7;
 
 const SEU_HTTPS_URL_RE = /^https:\/\/([a-z0-9-]+\.)?seu\.edu\.bd(\/|$)/i;
 const parseableDateSchema = z
@@ -18,6 +24,23 @@ const parseableDateSchema = z
   .min(4)
   .max(64)
   .refine((val) => !Number.isNaN(Date.parse(val)), "Invalid timestamp");
+
+function isValidIsoCalendarDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    !Number.isNaN(dt.getTime()) &&
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+const strictIsoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+  .refine(isValidIsoCalendarDate, "Invalid calendar date");
 
 const noticeItemSchema = z.object({
   id: z.string().min(1).max(200),
@@ -30,19 +53,31 @@ const noticeItemSchema = z.object({
   imageUrl: z.string().url().regex(SEU_HTTPS_URL_RE).nullable(),
 });
 
-const calendarItemSchema = z.object({
-  id: z.string().min(1).max(200),
-  dateLabel: z.string().min(1).max(120),
-  isoDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  isoEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  semesterLabel: z.string().min(1).max(120),
-  semester: z.enum(["Spring", "Summer", "Fall"]),
-  year: z.number().int().min(2020).max(2100),
-  system: z.enum(["Trimester", "Bi-Semester"]),
-  title: z.string().min(1).max(500),
-  category: z.enum(["Academic", "Payment", "Exam", "Holiday"]),
-  critical: z.boolean().optional(),
-});
+const calendarItemSchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    dateLabel: z.string().min(1).max(120),
+    isoDate: strictIsoDateSchema.nullable(),
+    isoEndDate: strictIsoDateSchema.nullable(),
+    semesterLabel: z.string().min(1).max(120),
+    semester: z.enum(["Spring", "Summer", "Fall"]),
+    year: z.number().int().min(2020).max(2100),
+    system: z.enum(["Trimester", "Bi-Semester"]),
+    title: z.string().min(1).max(500),
+    category: z.enum(["Academic", "Payment", "Exam", "Holiday"]),
+    critical: z.boolean().optional(),
+  })
+  .refine(
+    (item) => {
+      if (item.isoEndDate === null) return true;
+      if (item.isoDate === null) return false;
+      return item.isoEndDate >= item.isoDate;
+    },
+    {
+      message: "isoEndDate must be on or after isoDate",
+      path: ["isoEndDate"],
+    }
+  );
 
 const tuitionProgramSchema = z.object({
   id: z.string().min(1).max(60),
@@ -109,6 +144,18 @@ const pushSnapshotBodySchema = z.object({
     .optional(),
 });
 
+type SectionStatus = "saved" | "skipped_admin_override" | "skipped_empty" | "failed";
+
+function resolveSectionStatus(
+  isRequested: boolean,
+  isAdminOverridden: boolean,
+  wasSaved: boolean
+): SectionStatus {
+  if (!isRequested) return "skipped_empty";
+  if (isAdminOverridden) return "skipped_admin_override";
+  return wasSaved ? "saved" : "failed";
+}
+
 function isAuthorizedCron(req: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
   if (!secret) return false;
@@ -144,6 +191,78 @@ function revalidateLiveSeuViews(saved: {
   }
 }
 
+async function runBoundedHousekeeping(): Promise<{
+  expiredSnippetsDeleted: number;
+  expiredBusUpdatesDeleted: number;
+  staleBusSessionsDeleted: number;
+}> {
+  const now = new Date();
+  const staleSessionCutoff = new Date(
+    now.getTime() - STALE_BUS_SESSION_DAYS * 24 * 60 * 60 * 1000
+  );
+
+  let expiredSnippetsDeleted = 0;
+  let expiredBusUpdatesDeleted = 0;
+  let staleBusSessionsDeleted = 0;
+
+  try {
+    const expiredSnippets = await prisma.codeSnippet.findMany({
+      where: { expiresAt: { lt: now } },
+      select: { id: true },
+      take: HOUSEKEEPING_BATCH_LIMIT,
+    });
+    if (expiredSnippets.length > 0) {
+      const res = await prisma.codeSnippet.deleteMany({
+        where: { id: { in: expiredSnippets.map((r) => r.id) } },
+      });
+      expiredSnippetsDeleted = res.count;
+    }
+  } catch (err) {
+    console.warn("SEU cron housekeeping (CodeSnippet) failed:", err);
+  }
+
+  try {
+    const expiredUpdates = await prisma.busUpdate.findMany({
+      where: { expiresAt: { lt: now } },
+      select: { id: true },
+      take: HOUSEKEEPING_BATCH_LIMIT,
+    });
+    if (expiredUpdates.length > 0) {
+      const res = await prisma.busUpdate.deleteMany({
+        where: { id: { in: expiredUpdates.map((r) => r.id) } },
+      });
+      expiredBusUpdatesDeleted = res.count;
+    }
+  } catch (err) {
+    console.warn("SEU cron housekeeping (BusUpdate) failed:", err);
+  }
+
+  try {
+    const staleSessions = await prisma.busSession.findMany({
+      where: {
+        isActive: false,
+        createdAt: { lt: staleSessionCutoff },
+      },
+      select: { id: true },
+      take: HOUSEKEEPING_BATCH_LIMIT,
+    });
+    if (staleSessions.length > 0) {
+      const res = await prisma.busSession.deleteMany({
+        where: { id: { in: staleSessions.map((r) => r.id) } },
+      });
+      staleBusSessionsDeleted = res.count;
+    }
+  } catch (err) {
+    console.warn("SEU cron housekeeping (BusSession) failed:", err);
+  }
+
+  return {
+    expiredSnippetsDeleted,
+    expiredBusUpdatesDeleted,
+    staleBusSessionsDeleted,
+  };
+}
+
 /**
  * Automated daily cron endpoint (Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`).
  * Cookie auth is intentionally NOT accepted on GET to prevent CSRF/prefetch mutations;
@@ -155,9 +274,10 @@ export async function GET(req: Request) {
   }
 
   try {
-    const [directoryResult, liveSnapshots] = await Promise.all([
+    const [directoryResult, liveSnapshots, housekeeping] = await Promise.all([
       runFullSeuDirectorySync(),
       syncOfficialSeuLiveSnapshotsToDb(),
+      runBoundedHousekeeping(),
     ]);
     revalidateLiveSeuViews({
       noticesSaved: liveSnapshots.noticesCount > 0,
@@ -174,7 +294,7 @@ export async function GET(req: Request) {
       revalidatePath("/tools/curriculum");
       revalidatePath("/tools/cover-page");
     }
-    return NextResponse.json({ ok: true, ...directoryResult, liveSnapshots });
+    return NextResponse.json({ ok: true, ...directoryResult, liveSnapshots, housekeeping });
   } catch (err) {
     console.error("SEU official sync cron failed:", err);
     return NextResponse.json({ ok: false, error: "Official SEU sync failed" }, { status: 500 });
@@ -209,16 +329,79 @@ export async function POST(req: Request) {
       );
     }
 
-    const saved = await persistOfficialSeuSnapshots({
-      notices: parsed.data.notices ?? null,
-      calendar: parsed.data.calendar ?? null,
-      tuition: parsed.data.tuition ?? null,
+    const requested = {
+      notices: Boolean(parsed.data.notices && parsed.data.notices.items.length > 0),
+      calendar: Boolean(parsed.data.calendar && parsed.data.calendar.items.length > 0),
+      tuition: Boolean(parsed.data.tuition && parsed.data.tuition.programs.length >= 6),
+    };
+
+    const existingRows = await prisma.seuSyncSnapshot.findMany({
+      where: {
+        key: {
+          in: [
+            SEU_SNAPSHOT_KEYS.notices,
+            SEU_SNAPSHOT_KEYS.calendar,
+            SEU_SNAPSHOT_KEYS.tuition,
+          ],
+        },
+      },
+      select: { key: true, sourceUrl: true },
     });
+    const adminOverrideKeys = new Set(
+      existingRows
+        .filter((r) => r.sourceUrl === ADMIN_SEU_OVERRIDE_SOURCE)
+        .map((r) => r.key)
+    );
+
+    const saved = await persistOfficialSeuSnapshots(
+      {
+        notices: parsed.data.notices ?? null,
+        calendar: parsed.data.calendar ?? null,
+        tuition: parsed.data.tuition ?? null,
+      },
+      { respectAdminOverride: true }
+    );
     revalidateLiveSeuViews(saved);
+
+    const sections = {
+      notices: resolveSectionStatus(
+        requested.notices,
+        adminOverrideKeys.has(SEU_SNAPSHOT_KEYS.notices),
+        saved.noticesSaved
+      ),
+      calendar: resolveSectionStatus(
+        requested.calendar,
+        adminOverrideKeys.has(SEU_SNAPSHOT_KEYS.calendar),
+        saved.calendarSaved
+      ),
+      tuition: resolveSectionStatus(
+        requested.tuition,
+        adminOverrideKeys.has(SEU_SNAPSHOT_KEYS.tuition),
+        saved.tuitionSaved
+      ),
+    };
+
+    const failedSections = (Object.entries(sections) as Array<[string, SectionStatus]>)
+      .filter(([, status]) => status === "failed")
+      .map(([name]) => name);
+
+    if (failedSections.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `Failed to persist snapshot section(s): ${failedSections.join(", ")}`,
+          ...saved,
+          sections,
+          syncedAt: new Date().toISOString(),
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       ok: true,
       ...saved,
+      sections,
       syncedAt: new Date().toISOString(),
     });
   } catch (err) {
