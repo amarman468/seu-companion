@@ -44,6 +44,7 @@ const FEATURE_LABELS: Array<{ key: FeatureFlagKey; label: string; desc: string }
   { key: "bloodDonors", label: "Blood Donor Signup", desc: "Allow students to register/update donor cards" },
   { key: "cpLeaderboard", label: "CP Leaderboard Linking", desc: "Allow linking new Codeforces handles" },
   { key: "busLiveTracking", label: "Bus Live Tracking Flag", desc: "Global live shuttle tracking availability" },
+  { key: "umsSync", label: "UMS 1-Click Sync", desc: "Allow zero-password UMS extension & web sync at /dashboard/ums-sync" },
 ];
 
 export function SettingsTab() {

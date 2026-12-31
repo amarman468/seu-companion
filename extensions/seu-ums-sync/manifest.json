@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "SEU Companion — UMS 1-Click Sync",
+  "version": "1.0.0",
+  "description": "Zero-password academic sync from ums.seu.edu.bd into SEU Companion (Profile, Routine, CGPA Transcript, Exams & Tuition Ledger).",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "https://ums.seu.edu.bd/*",
+    "https://seu-companion.vercel.app/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "SEU Companion — UMS Sync",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://seu-companion.vercel.app/dashboard/ums-sync*"
+      ],
+      "js": ["content/companion-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -77,6 +77,6 @@ export const config = {
     "/dashboard/:path*",
     "/activate/:path*",
     // Skip API routes, all Next internals (_next/static, _next/image, _next/hmr, etc.), service worker, SEO endpoints, OG image, manifest, and static files
-    "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|opengraph-image|manifest\\.webmanifest|sw\\.js|faculty_extracted/|uploads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?)$).*)",
+    "/((?!api(?:/|$)|_next/|favicon\\.ico|robots\\.txt|sitemap\\.xml|opengraph-image|manifest\\.webmanifest|sw\\.js|faculty_extracted/|uploads/|downloads/|.*\\.(?:webp|png|jpe?g|gif|svg|ico|css|js|map|woff2?|zip)$).*)",
   ],
 };

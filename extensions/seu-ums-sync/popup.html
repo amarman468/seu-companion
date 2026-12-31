@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SEU Companion — UMS Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <span class="logo">SEU</span>
+        <div>
+          <h1>SEU UMS 1-Click Sync</h1>
+          <p class="subtitle">Zero-password verified student sync</p>
+        </div>
+      </div>
+      <span id="statusPill" class="pill pill-muted">Not Paired</span>
+    </header>
+
+    <main class="content">
+      <section id="pairSection" class="card">
+        <p class="hint">
+          Open <strong>SEU Companion → UMS Sync</strong> and click <strong>Connect Extension</strong>,
+          or paste your 10-minute code below:
+        </p>
+        <div class="row">
+          <input
+            id="tokenInput"
+            type="text"
+            placeholder="seu_sync_..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="saveTokenBtn" class="btn-secondary" type="button">Pair</button>
+        </div>
+        <a
+          class="link-btn"
+          href="https://seu-companion.vercel.app/dashboard/ums-sync"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open SEU Companion (/dashboard/ums-sync) →
+        </a>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>1. Capture From Active UMS Tab</h2>
+          <a
+            href="https://ums.seu.edu.bd/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="tiny-link"
+          >
+            Open UMS ↗
+          </a>
+        </div>
+        <p id="tabHint" class="hint">
+          Navigate to your UMS Profile, Routine, Grade Sheet, Exam Schedule, or Tuition Ledger page,
+          then click Capture.
+        </p>
+        <button id="captureBtn" class="btn-primary" type="button">
+          Capture Current UMS Page
+        </button>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>2. Preview Staged Sections</h2>
+          <button id="clearStagedBtn" class="tiny-btn" type="button">Clear</button>
+        </div>
+        <div id="checklist" class="checklist">
+          <label class="check-item">
+            <input type="checkbox" data-section="profile" disabled />
+            <span class="check-label">Profile (ID, Name, Dept, Batch)</span>
+            <span class="count" data-count="profile">Not captured</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-section="routine" disabled />
+            <span class="check-label">Class Routine</span>
+            <span class="count" data-count="routine">0 slots</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-section="cgpa" disabled />
+            <span class="check-label">CGPA Transcript</span>
+            <span class="count" data-count="cgpa">0 sem</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-section="exams" disabled />
+            <span class="check-label">Exam Schedule</span>
+            <span class="count" data-count="exams">0 exams</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-section="tuition" disabled />
+            <span class="check-label">Tuition Ledger</span>
+            <span class="count" data-count="tuition">Not captured</span>
+          </label>
+        </div>
+
+        <details class="json-details">
+          <summary>Inspect exact JSON payload before sending</summary>
+          <pre id="jsonPreview">{}</pre>
+        </details>
+
+        <button id="syncBtn" class="btn-cta" type="button" disabled>
+          Sync Selected to SEU Companion
+        </button>
+      </section>
+
+      <div id="feedback" class="feedback hidden" role="status"></div>
+    </main>
+
+    <footer class="footer">
+      Never reads UMS passwords or cookies · Open-source MV3
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

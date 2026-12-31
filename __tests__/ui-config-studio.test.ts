@@ -111,9 +111,9 @@ function makeCustomConfig(overrides?: Partial<UiConfig>): UiConfig {
 }
 
 describe("UI Studio Config Schema & mergeUiConfig", () => {
-  it("exposes 6 accent presets and 32 managed pages in catalog", () => {
+  it("exposes 6 accent presets and 33 managed pages in catalog", () => {
     expect(UI_ACCENT_PRESETS).toHaveLength(6);
-    expect(MANAGED_PAGES_CATALOG).toHaveLength(32);
+    expect(MANAGED_PAGES_CATALOG).toHaveLength(33);
   });
 
   it("returns DEFAULT_UI_CONFIG for null, undefined, primitives, and empty object", () => {

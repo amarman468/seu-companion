@@ -41,6 +41,7 @@ export async function getDashboardStats() {
       forumPosts,
       upcomingExams,
       upcomingAssignments,
+      tuitionSnapshot,
     ] = await Promise.all([
         prisma.classSchedule.findMany({
           where: {
@@ -80,6 +81,17 @@ export async function getDashboardStats() {
           orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
           take: 3,
           select: { id: true, title: true, courseCode: true, dueDate: true, status: true },
+        }),
+        prisma.studentTuitionSnapshot.findUnique({
+          where: { userId },
+          select: {
+            semesterLabel: true,
+            totalPayableBdt: true,
+            totalPaidBdt: true,
+            totalDueBdt: true,
+            waiverPercent: true,
+            syncedAt: true,
+          },
         }),
       ]);
 
@@ -146,6 +158,16 @@ export async function getDashboardStats() {
           dueDate: a.dueDate ? getDhakaIsoDate(a.dueDate) : null,
           status: a.status,
         })),
+        tuitionSnapshot: tuitionSnapshot
+          ? {
+              semesterLabel: tuitionSnapshot.semesterLabel,
+              totalPayableBdt: tuitionSnapshot.totalPayableBdt,
+              totalPaidBdt: tuitionSnapshot.totalPaidBdt,
+              totalDueBdt: tuitionSnapshot.totalDueBdt,
+              waiverPercent: tuitionSnapshot.waiverPercent,
+              syncedAt: tuitionSnapshot.syncedAt.toISOString(),
+            }
+          : null,
       },
     };
   } catch (err) {

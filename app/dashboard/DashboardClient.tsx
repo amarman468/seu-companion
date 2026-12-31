@@ -31,6 +31,8 @@ import {
   Radio,
   AlertTriangle,
   MapPin,
+  RefreshCw,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -49,6 +51,14 @@ import { createAssignment } from "./assignments/actions";
 const QUICK_ACTIONS_STORAGE_KEY = "seu_dashboard_quick_actions_v1";
 
 const ALL_QUICK_ACTIONS = [
+  {
+    id: "ums-sync",
+    href: "/dashboard/ums-sync",
+    icon: RefreshCw,
+    label: "UMS 1-Click Sync",
+    desc: "Sync routine, CGPA & ledger",
+    color: "#10b981",
+  },
   {
     id: "question-bank",
     href: "/dashboard/question-bank",
@@ -158,6 +168,7 @@ const ALL_QUICK_ACTIONS = [
 const QUICK_ACTION_FEATURE_KEYS: Partial<
   Record<string, keyof ReturnType<typeof useSiteFeatures>>
 > = {
+  "ums-sync": "umsSync",
   "question-bank": "questionBank",
   chat: "uniChat",
   mart: "campusMart",
@@ -210,6 +221,14 @@ interface DashboardStats {
     dueDate: string | null;
     status: string;
   }>;
+  tuitionSnapshot?: {
+    semesterLabel: string | null;
+    totalPayableBdt: number;
+    totalPaidBdt: number;
+    totalDueBdt: number;
+    waiverPercent: number | null;
+    syncedAt: string;
+  } | null;
 }
 
 function formatRoom(room: string): string {
@@ -799,6 +818,43 @@ export default function DashboardClient({
           </Link>
         )}
       </div>
+
+      {/* Optional Synced UMS Tuition Ledger Strip */}
+      {stats?.tuitionSnapshot && features.umsSync !== false && (
+        <Link
+          href="/dashboard/ums-sync"
+          className="studio-card studio-card-interactive p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+              <Wallet className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text-primary truncate">
+                UMS Tuition Ledger{stats.tuitionSnapshot.semesterLabel ? ` · ${stats.tuitionSnapshot.semesterLabel}` : ""}
+              </p>
+              <p className="text-[11px] text-text-muted font-mono tabular-nums">
+                Payable ৳{Math.round(stats.tuitionSnapshot.totalPayableBdt).toLocaleString()} · Paid ৳{Math.round(stats.tuitionSnapshot.totalPaidBdt).toLocaleString()}
+                {typeof stats.tuitionSnapshot.waiverPercent === "number" ? ` · ${stats.tuitionSnapshot.waiverPercent}% waiver` : ""}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <span
+              className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold tabular-nums border ${
+                stats.tuitionSnapshot.totalDueBdt > 0
+                  ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                  : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+              }`}
+            >
+              {stats.tuitionSnapshot.totalDueBdt > 0
+                ? `Due ৳${Math.round(stats.tuitionSnapshot.totalDueBdt).toLocaleString()}`
+                : "Cleared"}
+            </span>
+            <ArrowRight className="w-4 h-4 text-text-muted" />
+          </div>
+        </Link>
+      )}
 
       {/* Today's Classes Schedule */}
       {todayClasses && todayClasses.length > 0 && (

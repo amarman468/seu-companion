@@ -82,6 +82,7 @@ const mocks = vi.hoisted(() => {
     assignment: createReadOnlyModelMock(),
     smartQuizAttempt: createReadOnlyModelMock(),
     studentResume: createReadOnlyModelMock(),
+    studentTuitionSnapshot: createReadOnlyModelMock(),
     cpProfile: createReadOnlyModelMock(),
     bloodDonor: createReadOnlyModelMock(),
     membershipPayment: createReadOnlyModelMock(),

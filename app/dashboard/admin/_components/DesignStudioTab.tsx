@@ -42,6 +42,7 @@ import {
   FileUser,
   Code2,
   Building2,
+  RefreshCw,
 } from "lucide-react";
 import {
   getAdminUiConfig,
@@ -81,6 +82,7 @@ const EMPTY_PAGE_OVERRIDE: PageOverrideConfig = {
 };
 
 const DASHBOARD_QUICK_ACTION_OPTIONS = [
+  { id: "ums-sync", label: "UMS 1-Click Sync", desc: "Import routine, CGPA & ledger", icon: RefreshCw },
   { id: "question-bank", label: "Question Bank", desc: "Past mid & final papers", icon: FolderArchive },
   { id: "chat", label: "UniChat", desc: "Live SEU student rooms", icon: MessageSquareHeart },
   { id: "mart", label: "Campus Mart", desc: "Buy, sell & student shops", icon: ShoppingBag },

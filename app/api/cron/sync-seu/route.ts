@@ -195,15 +195,18 @@ async function runBoundedHousekeeping(): Promise<{
   expiredSnippetsDeleted: number;
   expiredBusUpdatesDeleted: number;
   staleBusSessionsDeleted: number;
+  expiredUmsTokensDeleted: number;
 }> {
   const now = new Date();
   const staleSessionCutoff = new Date(
     now.getTime() - STALE_BUS_SESSION_DAYS * 24 * 60 * 60 * 1000
   );
+  const expiredUmsTokenCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
   let expiredSnippetsDeleted = 0;
   let expiredBusUpdatesDeleted = 0;
   let staleBusSessionsDeleted = 0;
+  let expiredUmsTokensDeleted = 0;
 
   try {
     const expiredSnippets = await prisma.codeSnippet.findMany({
@@ -256,10 +259,32 @@ async function runBoundedHousekeeping(): Promise<{
     console.warn("SEU cron housekeeping (BusSession) failed:", err);
   }
 
+  try {
+    const expiredTokens = await prisma.umsSyncToken.findMany({
+      where: {
+        OR: [
+          { expiresAt: { lt: expiredUmsTokenCutoff } },
+          { consumedAt: { lt: expiredUmsTokenCutoff } },
+        ],
+      },
+      select: { id: true },
+      take: HOUSEKEEPING_BATCH_LIMIT,
+    });
+    if (expiredTokens.length > 0) {
+      const res = await prisma.umsSyncToken.deleteMany({
+        where: { id: { in: expiredTokens.map((r) => r.id) } },
+      });
+      expiredUmsTokensDeleted = res.count;
+    }
+  } catch (err) {
+    console.warn("SEU cron housekeeping (UmsSyncToken) failed:", err);
+  }
+
   return {
     expiredSnippetsDeleted,
     expiredBusUpdatesDeleted,
     staleBusSessionsDeleted,
+    expiredUmsTokensDeleted,
   };
 }
 

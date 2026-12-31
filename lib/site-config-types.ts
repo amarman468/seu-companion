@@ -47,6 +47,7 @@ export const featureFlagsSchema = z.object({
   cpLeaderboard: z.boolean(),
   codeShare: z.boolean(),
   busLiveTracking: z.boolean(),
+  umsSync: z.boolean(),
 });
 
 export type FeatureFlags = z.infer<typeof featureFlagsSchema>;
@@ -108,6 +109,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     cpLeaderboard: true,
     codeShare: true,
     busLiveTracking: true,
+    umsSync: true,
   },
   currentSemesterOverride: "",
   ai: {
@@ -546,6 +548,7 @@ export interface ManagedPageCatalogEntry {
 
 export const MANAGED_PAGES_CATALOG: readonly ManagedPageCatalogEntry[] = [
   { path: "/dashboard", group: "Dashboard", defaultTitle: "Student Dashboard", defaultSubtitle: "Daily classes, deadlines, CGPA snapshot, and live campus updates." },
+  { path: "/dashboard/ums-sync", group: "Dashboard", defaultTitle: "UMS 1-Click Sync", defaultSubtitle: "Zero-password sync for your SEU profile, routine, CGPA, exams & tuition ledger." },
   { path: "/dashboard/profile", group: "Dashboard", defaultTitle: "Student Profile", defaultSubtitle: "Identity, department settings, avatar, and Student Pass status." },
   { path: "/dashboard/routine", group: "Academics", defaultTitle: "Class Routine", defaultSubtitle: "Weekly timetable, room alerts, and live class reminders." },
   { path: "/dashboard/advising", group: "Academics", defaultTitle: "Advising Planner", defaultSubtitle: "Zero-clash section builder and schedule comparison studio." },

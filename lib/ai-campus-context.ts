@@ -590,6 +590,7 @@ const myDataArgsSchema = z.object({
       "resume",
       "cp_donor",
       "my_posts_uploads",
+      "tuition_ledger",
       "tools",
     ])
     .optional()
@@ -673,6 +674,7 @@ async function handleMyPersonalData(
   const all = section === "all";
   const wantProfile = all || section === "profile" || section === "pass_payments";
   const wantPayments = all || section === "pass_payments";
+  const wantTuitionLedger = all || section === "tuition_ledger" || section === "pass_payments";
   const wantRoutine = all || section === "routine" || section === "schedule";
   const wantExams = all || section === "exams";
   const wantGrades = all || section === "grades" || section === "academics";
@@ -698,6 +700,7 @@ async function handleMyPersonalData(
     myPosts,
     myMart,
     myToLet,
+    tuitionSnapshot,
   ] = await Promise.all([
     wantProfile
       ? prisma.user.findUnique({
@@ -931,6 +934,20 @@ async function handleMyPersonalData(
           take: 12,
         })
       : Promise.resolve([]),
+    wantTuitionLedger && prisma.studentTuitionSnapshot
+      ? prisma.studentTuitionSnapshot.findUnique({
+          where: { userId },
+          select: {
+            semesterLabel: true,
+            totalPayableBdt: true,
+            totalPaidBdt: true,
+            totalDueBdt: true,
+            waiverPercent: true,
+            installments: true,
+            syncedAt: true,
+          },
+        })
+      : Promise.resolve(null),
   ]);
 
   const out: Record<string, unknown> = {
@@ -942,6 +959,7 @@ async function handleMyPersonalData(
       assignments: "/dashboard/assignments",
       resume: "/dashboard/resume",
       quizzes: "/dashboard/ai?tab=quiz",
+      umsSync: "/dashboard/ums-sync",
       pass: "/activate",
     },
   };
@@ -973,6 +991,21 @@ async function handleMyPersonalData(
       submittedAt: formatDhakaDate(p.createdAt),
       reviewedAt: p.reviewedAt ? formatDhakaDate(p.reviewedAt) : null,
     }));
+  }
+
+  if (wantTuitionLedger && tuitionSnapshot) {
+    out.tuitionLedger = {
+      semesterLabel: tuitionSnapshot.semesterLabel,
+      totalPayableBdt: tuitionSnapshot.totalPayableBdt,
+      totalPaidBdt: tuitionSnapshot.totalPaidBdt,
+      totalDueBdt: tuitionSnapshot.totalDueBdt,
+      waiverPercent: tuitionSnapshot.waiverPercent,
+      installments: Array.isArray(tuitionSnapshot.installments)
+        ? tuitionSnapshot.installments.slice(0, 12)
+        : [],
+      syncedAt: formatDhakaDate(tuitionSnapshot.syncedAt),
+      citation: "/dashboard/ums-sync",
+    };
   }
 
   if (wantRoutine) {

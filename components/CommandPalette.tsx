@@ -47,6 +47,7 @@ import {
   Crown,
   ShieldAlert,
   Navigation,
+  RefreshCw,
 } from "lucide-react";
 
 interface CommandItem {
@@ -254,6 +255,16 @@ const COMMAND_ITEMS: CommandItem[] = [
     category: "Dashboard",
     keywords: ["dashboard", "home", "overview", "student"],
     icon: LayoutDashboard,
+  },
+  {
+    id: "dash-ums-sync",
+    label: "UMS 1-Click Sync (Zero Password)",
+    description: "Sync your SEU profile, routine, CGPA transcript, exams & tuition ledger from UMS",
+    href: "/dashboard/ums-sync",
+    category: "Dashboard",
+    keywords: ["ums", "sync", "import", "extension", "transcript", "ledger", "tuition", "routine"],
+    icon: RefreshCw,
+    feature: "umsSync",
   },
   {
     id: "dash-profile",

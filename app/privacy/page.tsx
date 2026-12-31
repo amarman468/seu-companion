@@ -89,15 +89,29 @@ export default function PrivacyPage() {
               accounts. When you use a Student Pass, we store your name, SEU email, optional SEU
               student ID/department/batch, payment verification metadata (sender number and TrxID),
               and the content you explicitly save in your Cloud Dashboard—including your Class
-              Routine, Cloud Exam Routine, Cloud ATS Resume, CGPA transcript records, quiz attempts,
-              assignments, Past Question Bank uploads (images/PDFs), UniChat messages, Campus Mart
-              listings and seller contact details, Campus To-Let housing/roommate listings, contact
-              details, and room photos, faculty reviews, and forum posts. Uploaded Past Question
-              Bank files and Campus To-Let room photos are stored in private Vercel Blob storage and
-              delivered exclusively through authenticated, Student-Pass-gated server proxy routes
-              rather than public buckets. You can delete your own uploads, chat messages,
-              marketplace listings, Campus To-Let listings and photos, saved resumes, and exam
-              records directly from their studios at any time.
+              Routine, Cloud Exam Routine, Cloud ATS Resume, CGPA transcript records, optional
+              UMS-synced Tuition Ledger summary, quiz attempts, assignments, Past Question Bank
+              uploads (images/PDFs), UniChat messages, Campus Mart listings and seller contact
+              details, Campus To-Let housing/roommate listings, contact details, and room photos,
+              faculty reviews, and forum posts. If you use our optional{" "}
+              <strong className="text-text-primary">Zero-Password UMS 1-Click Sync</strong>{" "}
+              (Companion Browser Extension or Web Import Hub), SEU Companion never asks for,
+              receives, or stores your UMS password or UMS session cookies—syncing runs via a
+              short-lived (10-minute), single-use SHA-256 hashed bearer token paired to your
+              verified{" "}
+              <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
+                id@seu.edu.bd
+              </code>{" "}
+              student ID, and you can delete your synced Tuition Ledger snapshot in one click at any
+              time from{" "}
+              <code className="px-1.5 py-0.5 rounded-md bg-bg-input border border-border/80 font-mono text-xs text-text-primary">
+                /dashboard/ums-sync
+              </code>
+              . Uploaded Past Question Bank files and Campus To-Let room photos are stored in
+              private Vercel Blob storage and delivered exclusively through authenticated,
+              Student-Pass-gated server proxy routes rather than public buckets. You can delete your
+              own uploads, chat messages, marketplace listings, Campus To-Let listings and photos,
+              saved resumes, and exam records directly from their studios at any time.
             </p>
           </section>
 

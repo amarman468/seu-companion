@@ -12,6 +12,7 @@
     "db:seed": "prisma db seed",
     "sync:seu": "tsx scripts/sync-seu.ts",
     "migrate:qbank-blobs": "tsx scripts/migrate-question-bank-blobs.ts",
+    "pack:ums-ext": "node scripts/pack-ums-extension.mjs",
     "postinstall": "prisma generate"
   },
   "engines": {

@@ -37,6 +37,7 @@ import {
   ShoppingBag,
   Home,
   EyeOff,
+  RefreshCw,
   type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
@@ -88,6 +89,14 @@ const navItems: readonly NavItem[] = [
     icon: LayoutDashboard,
     group: "WORKSPACE",
     accent: "from-amber-400 to-amber-500",
+  },
+  {
+    href: "/dashboard/ums-sync",
+    label: "UMS Sync",
+    icon: RefreshCw,
+    group: "WORKSPACE",
+    accent: "from-emerald-400 to-teal-500",
+    feature: "umsSync",
   },
   {
     href: "/dashboard/routine",
